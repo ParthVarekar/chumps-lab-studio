@@ -1,0 +1,252 @@
+/**
+ * Export of a v2 sequence (Premiere's Export mode, server side):
+ *   video  → rendered in chunks of CHUNK frames, each cached by a hash of everything that can change it
+ *   audio  → mixed by ffmpeg from the audio tracks (gain, volume keyframes, crossfades, pan, speed, audio effects)
+ *   master → loudness normalised to the sequence's target (two passes, then a soft limiter), muxed
+ */
+import { openBrowser, renderMedia, selectComposition } from '@remotion/renderer';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { EFFECT_BY_TYPE } from '../../src/seq/defs';
+import { isAnimated, valueAt } from '../../src/seq/keyframes';
+import { dbToGain, transitionWindows } from '../../src/seq/render';
+import { Project, sequenceDuration, type Clip, type Effect, type Sequence, type Track } from '../../src/seq/schema';
+import { fileFingerprint, sha256, stableStringify } from './hash';
+import { startMediaServer } from './media-server';
+import { getBundle } from './pipeline';
+
+const CHUNK_SECONDS = 10;
+
+export interface ExportOptions {
+	projectDir: string;
+	sequenceId?: string;
+	out?: string;
+	range?: 'entire' | 'inout' | 'workarea' | { from: number; to: number };
+	scale?: number;
+	crf?: number;
+	preset?: 'ultrafast' | 'superfast' | 'veryfast' | 'faster' | 'fast' | 'medium' | 'slow';
+	captions?: 'burn' | 'srt' | 'none';
+	loudness?: number | null;
+	audioBitrate?: string;
+	concurrency?: number;
+	useCache?: boolean;
+	log?: (s: string) => void;
+}
+
+const ffmpeg = (args: string[]) => {
+	const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8', maxBuffer: 64e6 });
+	if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr ?? '').slice(-2000)}`);
+	return r;
+};
+const fmtSrt = (s: number) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
+
+/** Linear gain envelope of a clip as (local seconds, gain) points: level keyframes, gain, track volume and crossfades. */
+function envelope(track: Track, c: Clip, pre: number, post: number): [number, number][] {
+	const vol = c.effects.find((e) => e.type === 'volume');
+	const bypass = vol?.params.bypass === true;
+	const base = bypass ? 0 : Number(vol?.params.gain ?? 0);
+	const level = (t: number) => (bypass || !vol || !vol.enabled ? 0 : valueAt(vol.params.level, Math.min(c.duration, Math.max(0, t)), 0 as number));
+	const w = transitionWindows(track, c);
+	const fade = (t: number) => {
+		const curve = (type: string | undefined, q: number) => (type === 'constant_gain' ? q : type === 'exponential_fade' ? q * q : Math.sin((q * Math.PI) / 2));
+		if (w.headWin && c.tIn && t >= w.headWin[0] && t < w.headWin[1]) return curve(c.tIn.type, (t - w.headWin[0]) / (w.headWin[1] - w.headWin[0]));
+		if (w.tailWin && t >= w.tailWin[0] && t < w.tailWin[1]) return curve((w.next?.tIn ?? c.tOut)?.type, 1 - (t - w.tailWin[0]) / (w.tailWin[1] - w.tailWin[0]));
+		return 1;
+	};
+	const pts = new Set<number>([-pre, c.duration + post]);
+	if (vol && isAnimated(vol.params.level)) for (const k of vol.params.level.kf) { pts.add(k.t); for (let i = 1; i < 6; i++) pts.add(k.t + i * 0.05); }
+	for (const win of [w.headWin, w.tailWin]) if (win) for (let i = 0; i <= 12; i++) pts.add(win[0] + ((win[1] - win[0]) * i) / 12);
+	return [...pts].filter((t) => t >= -pre - 1e-6 && t <= c.duration + post + 1e-6).sort((a, b) => a - b).map((t) => [t, dbToGain(level(t) + base + track.volume) * fade(t)]);
+}
+
+/** ffmpeg expression for a piecewise-linear envelope in local time (t = 0 at the start of the trimmed input). */
+function envExpr(points: [number, number][], offset: number): string {
+	if (points.every((p) => Math.abs(p[1] - points[0][1]) < 1e-4)) return points[0][1].toFixed(5);
+	let expr = points[points.length - 1][1].toFixed(5);
+	for (let i = points.length - 2; i >= 0; i--) {
+		const [t0, g0] = points[i], [t1, g1] = points[i + 1];
+		const a = (t0 + offset).toFixed(4), b = (t1 + offset).toFixed(4);
+		const seg = Math.abs(t1 - t0) < 1e-6 ? g1.toFixed(5) : `${g0.toFixed(5)}+(${(g1 - g0).toFixed(5)})*(t-${a})/${(t1 - t0).toFixed(4)}`;
+		expr = `if(lt(t,${b}),${seg},${expr})`;
+	}
+	return `if(lt(t,${(points[0][0] + offset).toFixed(4)}),${points[0][1].toFixed(5)},${expr})`;
+}
+
+const atempo = (speed: number) => {
+	const parts: string[] = [];
+	let s = speed;
+	while (s < 0.5) { parts.push('atempo=0.5'); s /= 0.5; }
+	while (s > 2) { parts.push('atempo=2'); s /= 2; }
+	if (Math.abs(s - 1) > 1e-3) parts.push(`atempo=${s.toFixed(5)}`);
+	return parts;
+};
+
+/** ffmpeg filters for one audio effect (constant parameters: their value at the clip's middle). */
+function audioFilter(e: Effect, mid: number): string[] {
+	if (!e.enabled) return [];
+	const v = (k: string) => {
+		const d = EFFECT_BY_TYPE[e.type]?.params.find((p) => p.key === k)?.default;
+		return valueAt(e.params[k], mid, d as never) as never as number & string;
+	};
+	const lin = (db: number) => Math.pow(10, db / 20).toFixed(5);
+	switch (e.type) {
+		case 'parametric_eq': return [`equalizer=f=100:t=q:w=0.8:g=${v('low')}`, `equalizer=f=1000:t=q:w=1:g=${v('mid')}`, `equalizer=f=8000:t=q:w=0.8:g=${v('high')}`];
+		case 'highpass': return [`highpass=f=${v('cutoff')}`];
+		case 'lowpass': return [`lowpass=f=${v('cutoff')}`];
+		case 'denoise': return [`afftdn=nr=${(4 + Number(v('amount')) * 0.3).toFixed(1)}:nf=-40`];
+		case 'dehum': { const f = String(v('frequency')).startsWith('50') ? 50 : 60; return [f, f * 2, f * 3].map((x) => `bandreject=f=${x}:width_type=q:w=30`); }
+		case 'deesser': return [`deesser=i=${(Number(v('amount')) / 100).toFixed(2)}`];
+		case 'compressor': return [`acompressor=threshold=${lin(Number(v('threshold')))}:ratio=${v('ratio')}:attack=${v('attack')}:release=${v('release')}:makeup=${Math.max(1, Number(lin(Number(v('makeup')))))}`];
+		case 'hard_limiter': return [`alimiter=limit=${lin(Number(v('ceiling')))}:level=false`];
+		case 'reverb': { const mix = Number(v('mix')) / 100, d = Number(v('decay')) / 100; return [`aecho=1:${(1 - mix * 0.3).toFixed(2)}:${Math.round(40 + d * 60)}|${Math.round(70 + d * 110)}:${(mix * d).toFixed(2)}|${(mix * d * 0.6).toFixed(2)}`]; }
+		case 'delay': return [`aecho=1:1:${v('time')}:${(Number(v('feedback')) / 100 * Number(v('mix')) / 100).toFixed(2)}`];
+		case 'pitch_shift': { const r = Math.pow(2, Number(v('semitones')) / 12); return Math.abs(r - 1) < 1e-3 ? [] : [`asetrate=48000*${r.toFixed(5)}`, 'aresample=48000', ...atempo(1 / r)]; }
+		case 'vocal_enhancer': return v('mode') === 'Music' ? ['equalizer=f=60:t=q:w=1:g=2', 'equalizer=f=10000:t=q:w=1:g=2'] : v('mode') === 'High Tone' ? ['highpass=f=120', 'equalizer=f=3500:t=q:w=1:g=3'] : ['highpass=f=70', 'equalizer=f=200:t=q:w=1:g=2', 'equalizer=f=3000:t=q:w=1:g=2'];
+		default: return [];
+	}
+}
+
+/** The audio mix of a sequence as an ffmpeg input list + filter graph producing [mix] (48 kHz stereo, `total` seconds). */
+export function audioGraph(project: Project, seq: Sequence, projectDir: string, total: number): { inputs: string[]; graph: string[]; count: number } {
+	const items = new Map(project.items.map((i) => [i.id, i]));
+	const anySolo = seq.audioTracks.some((t) => t.solo);
+	const inputs: string[] = [];
+	const graph: string[] = [];
+	let k = 0;
+	for (const track of seq.audioTracks) {
+		if (track.muted || (anySolo && !track.solo)) continue;
+		for (const c of track.clips) {
+			const it = c.itemId ? items.get(c.itemId) : undefined;
+			if (!c.enabled || !it?.path || !(it.kind === 'audio' || (it.kind === 'video' && it.hasAudio))) continue;
+			const file = join(projectDir, it.path);
+			if (!existsSync(file)) continue;
+			const w = transitionWindows(track, c);
+			const pre = w.pre, post = w.post;
+			const srcStart = Math.max(0, c.srcIn - pre * c.speed);
+			const srcEnd = srcStart + (c.duration + pre + post) * c.speed;
+			const startAt = c.start - pre;
+			if (startAt >= total) continue;
+			inputs.push('-i', file);
+			const chain = [`atrim=start=${srcStart.toFixed(4)}:end=${srcEnd.toFixed(4)}`, 'asetpts=PTS-STARTPTS', 'aresample=48000', 'aformat=channel_layouts=stereo', ...atempo(c.speed)];
+			for (const e of c.effects) if (EFFECT_BY_TYPE[e.type]?.exportOnly) chain.push(...audioFilter(e, c.duration / 2));
+			chain.push(`volume='${envExpr(envelope(track, c, pre, post), pre)}':eval=frame`);
+			const pan = c.effects.find((e) => e.type === 'panner');
+			const bal = pan && pan.enabled ? valueAt(pan.params.balance, c.duration / 2, 0 as number) / 100 : 0;
+			if (Math.abs(bal) > 0.005) chain.push(`pan=stereo|c0=${Math.min(1, 1 - bal).toFixed(3)}*c0|c1=${Math.min(1, 1 + bal).toFixed(3)}*c1`);
+			chain.push(`adelay=${Math.max(0, Math.round(startAt * 1000))}:all=1`);
+			graph.push(`[${k}:a]${chain.join(',')}[a${k}]`);
+			k++;
+		}
+	}
+	if (!k) {
+		inputs.push('-f', 'lavfi', '-t', total.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo');
+		graph.push(`[0:a]anull[mix]`);
+		return { inputs, graph, count: 0 };
+	}
+	graph.push(`${Array.from({ length: k }, (_, i) => `[a${i}]`).join('')}amix=inputs=${k}:duration=longest:normalize=0:dropout_transition=0,apad=whole_dur=${total.toFixed(3)},atrim=0:${total.toFixed(3)}[mix]`);
+	return { inputs, graph, count: k };
+}
+
+export async function exportSequence(o: ExportOptions) {
+	const log = o.log ?? ((s: string) => console.log(s));
+	const t0 = performance.now();
+	const projectDir = resolve(o.projectDir);
+	const project = Project.parse(JSON.parse(readFileSync(join(projectDir, 'studio.json'), 'utf8')));
+	const seq = project.sequences.find((s) => s.id === o.sequenceId) ?? project.sequences.find((s) => s.id === project.activeSequence) ?? project.sequences[0];
+	const fps = seq.fps;
+	const full = sequenceDuration(seq);
+	if (full <= 0) throw new Error('the sequence is empty');
+	let [from, to] = [0, full];
+	if (o.range === 'inout') { from = seq.inPoint ?? 0; to = seq.outPoint ?? full; }
+	else if (o.range === 'workarea' && seq.workArea) [from, to] = seq.workArea;
+	else if (o.range && typeof o.range === 'object') [from, to] = [o.range.from, o.range.to];
+	from = Math.max(0, from); to = Math.min(full, to);
+	if (to - from < 1 / fps) throw new Error('nothing to export in that range');
+	const fa = Math.round(from * fps), fb = Math.round(to * fps);
+	const scale = o.scale ?? 1;
+	const W = Math.round((seq.width * scale) / 2) * 2, H = Math.round((seq.height * scale) / 2) * 2;
+	const crf = o.crf ?? 18, preset = o.preset ?? 'veryfast';
+	const captions = o.captions ?? 'burn';
+	const out = resolve(o.out ?? join(projectDir, 'renders', `${seq.name.replace(/[^\w.-]+/g, '_')}-${H}p.mp4`));
+	mkdirSync(dirname(out), { recursive: true });
+	const cacheDir = join(projectDir, 'cache', 'seq-chunks');
+	mkdirSync(cacheDir, { recursive: true });
+
+	const { serveUrl, engineHash } = await getBundle(true);
+	const media = await startMediaServer(projectDir);
+	const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
+	const inputProps = { project, sequenceId: seq.id, assetBase: media.url, noAudio: true, hideCaptions: captions !== 'burn' };
+	const chunks: string[] = [];
+	const step = CHUNK_SECONDS * fps;
+	const nChunks = Math.ceil((fb - fa) / step);
+	let rendered = 0;
+	try {
+		const composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
+		for (let i = 0; i < nChunks; i++) {
+			const a = fa + i * step, b = Math.min(fb, a + step);
+			const ta = a / fps - 2, tb = b / fps + 2; // a margin for transitions and pre-rolls
+			const touching = (c: Clip) => c.start < tb && c.start + c.duration > ta;
+			const nestedIds = new Set<string>();
+			const visible = seq.videoTracks.map((t) => ({ ...t, clips: t.clips.filter(touching) }));
+			for (const t of visible) for (const c of t.clips) { const it = project.items.find((q) => q.id === c.itemId); if (it?.kind === 'sequence' && it.sequenceId) nestedIds.add(it.sequenceId); }
+			const usedItems = project.items.filter((it) => visible.some((t) => t.clips.some((c) => c.itemId === it.id)));
+			const key = sha256(stableStringify({
+				engineHash, v: 2, W, H, fps, a, b, look: seq.look, captions: captions === 'burn' ? seq.captionTracks.map((ct) => ({ ...ct, segments: ct.segments.filter((g) => g.start < tb && g.end > ta) })) : null,
+				tracks: visible.map((t) => ({ hidden: t.hidden, clips: t.clips })), nested: project.sequences.filter((s) => nestedIds.has(s.id)),
+				items: usedItems.map((it) => ({ ...it, fp: it.path ? fileFingerprint(join(projectDir, it.path)) : null })),
+			})).slice(0, 24);
+			const file = join(cacheDir, `${key}-${W}x${H}-crf${crf}-${preset}.mp4`);
+			if (o.useCache !== false && existsSync(file)) { chunks.push(file); log(`chunk ${i + 1}/${nChunks} cached`); continue; }
+			const tr = performance.now();
+			await renderMedia({
+				composition, serveUrl, codec: 'h264', outputLocation: `${file}.part.mp4`, inputProps, muted: true, scale, frameRange: [a, b - 1],
+				concurrency: o.concurrency ?? 6, imageFormat: 'jpeg', jpegQuality: 92, pixelFormat: 'yuv420p', crf, x264Preset: preset,
+				chromiumOptions: { gl: 'angle' }, puppeteerInstance: browser, logLevel: 'error',
+			});
+			renameSync(`${file}.part.mp4`, file);
+			chunks.push(file);
+			rendered += b - a;
+			log(`chunk ${i + 1}/${nChunks} rendered (${((b - a) / ((performance.now() - tr) / 1000)).toFixed(1)} fps)`);
+		}
+	} finally {
+		await browser.close({ silent: true });
+		await media.close();
+	}
+
+	// video: join the chunks without re-encoding
+	const list = `${out}.concat.txt`;
+	writeFileSync(list, chunks.map((f) => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
+	const silent = `${out}.video.mp4`;
+	ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
+	rmSync(list);
+
+	// audio: mix the whole sequence, take the exported range, normalise loudness
+	log('mixing audio…');
+	const { inputs, graph, count } = audioGraph(project, seq, projectDir, full);
+	const span = to - from;
+	const ranged = [...graph, `[mix]atrim=${from.toFixed(4)}:${to.toFixed(4)},asetpts=PTS-STARTPTS[r]`];
+	const target = o.loudness === undefined ? seq.loudness : o.loudness;
+	let master = '[r]anull[a]';
+	if (target !== null && count) {
+		const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...inputs, '-filter_complex', [...ranged, `[r]loudnorm=I=${target}:TP=-1.5:LRA=11:print_format=json[a]`].join(';'), '-map', '[a]', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6 });
+		const json = /\{[^{}]*"input_i"[^{}]*\}/.exec(m.stderr ?? '')?.[0];
+		const gain = json ? target - Number(JSON.parse(json).input_i) : NaN;
+		if (Number.isFinite(gain)) master = `[r]volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=5:release=60:level=false[a]`;
+		log(json ? `loudness ${Number(JSON.parse(json).input_i).toFixed(1)} LUFS → ${target} LUFS` : 'loudness: could not measure, left as is');
+	}
+	ffmpeg([
+		'-i', silent, ...inputs,
+		'-filter_complex', [...ranged.map((g) => g.replace(/\[(\d+):a\]/g, (_, n) => `[${Number(n) + 1}:a]`)), master].join(';'),
+		'-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', o.audioBitrate ?? '192k', '-t', span.toFixed(3), '-movflags', '+faststart', out,
+	]);
+	rmSync(silent);
+
+	if (captions === 'srt') {
+		const segs = seq.captionTracks.filter((c) => c.enabled).flatMap((c) => c.segments).filter((g) => g.end > from && g.start < to).sort((a, b) => a.start - b.start);
+		writeFileSync(out.replace(/\.mp4$/, '.srt'), segs.map((g, i) => `${i + 1}\n${fmtSrt(Math.max(0, g.start - from))} --> ${fmtSrt(g.end - from)}\n${g.text}\n`).join('\n'));
+	}
+	const report = { output: out, width: W, height: H, from, to, frames: fb - fa, renderedFrames: rendered, chunks: nChunks, audioClips: count, seconds: (performance.now() - t0) / 1000 };
+	writeFileSync(`${out}.report.json`, JSON.stringify(report, null, 1));
+	return report;
+}

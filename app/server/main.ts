@@ -24,6 +24,7 @@ import { designElement, listElements, saveElement } from './elements';
 import { loadContext } from './context';
 import { LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
+import { routes2 } from './routes2';
 
 const require = createRequire(import.meta.url);
 const handler = require('serve-handler');
@@ -240,6 +241,14 @@ const routes: Record<string, Handler> = {
 		return assistant({ dir, edd: doc.edd, message: String(b.message ?? ''), time: Number(b.time ?? 0), selection: (b.selection as string[]) ?? [], region: b.region });
 	},
 };
+
+// The Premiere-style editor's API (studio.json projects): see routes2.ts.
+Object.assign(routes, routes2({
+	safeDir: core.safeDir,
+	serve: async (dir) => (await core.openProject(dir)).assetBase,
+	emit,
+	replan: (dir) => core.startReplan(dir),
+}));
 
 http
 	.createServer(async (req, res) => {

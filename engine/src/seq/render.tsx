@@ -1,0 +1,727 @@
+/**
+ * Draws a v2 sequence: video tracks bottom-up (V1 first), adjustment layers wrapping everything beneath them,
+ * each clip's effect stack (added effects in order, then Motion, then Opacity), transitions at cuts, captions on top,
+ * and the audio tracks (volume curves, mute/solo, crossfades) for the preview.
+ *
+ * The tree has the same shape on every frame (only styles change), so video elements are never remounted mid-playback.
+ */
+import React, { createContext, useContext } from 'react';
+import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { REGISTRY } from '../components/registry';
+import { CameraScaleContext, StudioProvider, useAsset, useFontsReady } from '../context';
+import type { Layer, Mood } from '../edd/schema';
+import { easeBy } from '../element/motion';
+import { layerMotion } from '../motion/enter';
+import { moodEffects } from '../motion/moods';
+import { EFFECT_BY_TYPE } from './defs';
+import { valueAt } from './keyframes';
+import { activeSequence, type CaptionTrack, type Clip, type Effect, type GraphicLayer, type Item, type Project, type Sequence, type Track, type Transition } from './schema';
+
+// ------------------------------------------------------------------ context
+interface SeqCtx { project: Project; items: Map<string, Item>; depth: number }
+const Ctx = createContext<SeqCtx | null>(null);
+const useSeq = () => useContext(Ctx)!;
+
+const EPS = 1e-3;
+const fr = (s: number, fps: number) => Math.round(s * fps);
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/** Value of an effect parameter at local time lt (falls back to the registry default; points default to frame-relative). */
+function param<T>(e: Effect | undefined, key: string, lt: number, W: number, H: number): T {
+	const def = e ? EFFECT_BY_TYPE[e.type]?.params.find((p) => p.key === key) : undefined;
+	let fb: unknown = def?.default;
+	if (def?.type === 'point' && Array.isArray(fb)) fb = [(fb[0] as number) * W, (fb[1] as number) * H];
+	return valueAt(e?.params[key], lt, fb as never) as T;
+}
+export const fixedEffect = (c: Clip, type: string): Effect | undefined => c.effects.find((e) => e.type === type);
+
+// ------------------------------------------------------------------ transitions
+interface Windows { pre: number; post: number; headWin: [number, number] | null; tailWin: [number, number] | null; prev?: Clip; next?: Clip }
+
+/** Where this clip's transitions fall, in local seconds (0 = clip start), and how far it must extend past its edges. */
+export function transitionWindows(track: Track, c: Clip): Windows {
+	const prev = track.clips.find((o) => o !== c && Math.abs(o.start + o.duration - c.start) < EPS);
+	const next = track.clips.find((o) => o !== c && Math.abs(c.start + c.duration - o.start) < EPS);
+	let pre = 0, post = 0;
+	let headWin: [number, number] | null = null, tailWin: [number, number] | null = null;
+	if (c.tIn) {
+		const d = c.tIn.duration;
+		if (prev) {
+			const before = c.tIn.align === 'center' ? d / 2 : c.tIn.align === 'end' ? d : 0;
+			pre = before;
+			headWin = [-before, d - before];
+		} else headWin = [0, d];
+	}
+	if (next?.tIn) {
+		const d = next.tIn.duration;
+		const after = next.tIn.align === 'center' ? d / 2 : next.tIn.align === 'start' ? d : 0;
+		post = after;
+		tailWin = [c.duration - (d - after), c.duration + after];
+	} else if (c.tOut) tailWin = [c.duration - c.tOut.duration, c.duration];
+	return { pre, post, headWin, tailWin, prev, next };
+}
+
+interface TStyle { style: React.CSSProperties; overlay?: string; overlayOpacity?: number }
+
+/** Styles for the outgoing (A) or incoming (B) side of a transition at progress p (0..1). `single` = no other clip. */
+function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H: number, single: boolean): TStyle {
+	const dir = String(t.params.direction ?? 'left');
+	const sx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, sy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+	switch (t.type) {
+		case 'dip_to_black':
+		case 'dip_to_white': {
+			const color = t.type === 'dip_to_black' ? '#000' : '#fff';
+			if (single) return side === 'B' ? { style: {}, overlay: color, overlayOpacity: 1 - p } : { style: {}, overlay: color, overlayOpacity: p };
+			if (side === 'A') return p < 0.5 ? { style: {}, overlay: color, overlayOpacity: p * 2 } : { style: { opacity: 0 } };
+			return p >= 0.5 ? { style: {}, overlay: color, overlayOpacity: (1 - p) * 2 } : { style: { opacity: 0 } };
+		}
+		case 'push':
+		case 'whip': {
+			const blur = t.type === 'whip' ? `blur(${(Math.sin(p * Math.PI) * 30).toFixed(1)}px)` : undefined;
+			if (side === 'B') return { style: { transform: `translate(${-sx * (1 - p) * W}px, ${-sy * (1 - p) * H}px)`, filter: blur } };
+			return { style: { transform: `translate(${sx * p * W}px, ${sy * p * H}px)`, filter: blur } };
+		}
+		case 'slide':
+			return side === 'B' ? { style: { transform: `translate(${-sx * (1 - p) * W}px, ${-sy * (1 - p) * H}px)` } } : { style: {} };
+		case 'split': {
+			if (side === 'B') return { style: {} };
+			const q = (p * 50).toFixed(2);
+			return { style: { clipPath: t.params.orientation === 'vertical' ? `polygon(0 0, 100% 0, 100% ${50 - +q}%, 0 ${50 - +q}%, 0 ${50 + +q}%, 100% ${50 + +q}%, 100% 100%, 0 100%)` : `polygon(0 0, ${50 - +q}% 0, ${50 - +q}% 100%, 0 100%, 0 0, 100% 0, 100% 100%, ${50 + +q}% 100%, ${50 + +q}% 0)`, zIndex: 2 } };
+		}
+		case 'wipe': {
+			if (side === 'A') return { style: {} };
+			const r = ((1 - p) * 100).toFixed(2);
+			const inset = dir === 'left' ? `0 0 0 ${r}%` : dir === 'right' ? `0 ${r}% 0 0` : dir === 'up' ? `${r}% 0 0 0` : `0 0 ${r}% 0`;
+			return { style: { clipPath: `inset(${inset})` } };
+		}
+		case 'barn_doors':
+			return side === 'B' ? { style: { clipPath: `inset(0 ${((1 - p) * 50).toFixed(2)}% 0 ${((1 - p) * 50).toFixed(2)}%)` } } : { style: {} };
+		case 'clock_wipe':
+			return side === 'B' ? { style: { WebkitMaskImage: `conic-gradient(#000 ${(p * 360).toFixed(1)}deg, transparent 0)`, maskImage: `conic-gradient(#000 ${(p * 360).toFixed(1)}deg, transparent 0)` } } : { style: {} };
+		case 'band_wipe': {
+			if (side === 'A') return { style: {} };
+			const n = Number(t.params.bands ?? 6);
+			const stops: string[] = [];
+			for (let i = 0; i < n; i++) {
+				const a = (i / n) * 100, b = ((i + 1) / n) * 100;
+				const edge = i % 2 === 0 ? a + (b - a) * p : b - (b - a) * p;
+				stops.push(i % 2 === 0 ? `#000 ${a}%, #000 ${edge}%, transparent ${edge}%, transparent ${b}%` : `transparent ${a}%, transparent ${edge}%, #000 ${edge}%, #000 ${b}%`);
+			}
+			const g = `linear-gradient(180deg, ${stops.join(', ')})`;
+			return { style: { WebkitMaskImage: g, maskImage: g } };
+		}
+		case 'iris_round':
+			return side === 'B' ? { style: { clipPath: `circle(${(p * 75).toFixed(2)}% at 50% 50%)` } } : { style: {} };
+		case 'iris_box':
+			return side === 'B' ? { style: { clipPath: `inset(${((1 - p) * 50).toFixed(2)}%)` } } : { style: {} };
+		case 'iris_diamond': {
+			if (side === 'A') return { style: {} };
+			const q = p * 100;
+			return { style: { clipPath: `polygon(50% ${50 - q}%, ${50 + q}% 50%, 50% ${50 + q}%, ${50 - q}% 50%)` } };
+		}
+		case 'cross_zoom': {
+			if (side === 'A') return p < 0.5 ? { style: { transform: `scale(${1 + p * 6})`, filter: `blur(${(p * 40).toFixed(1)}px)` } } : { style: { opacity: 0 } };
+			return p >= 0.5 ? { style: { transform: `scale(${1 + (1 - p) * 6})`, filter: `blur(${((1 - p) * 40).toFixed(1)}px)` } } : { style: { opacity: 0 } };
+		}
+		case 'additive_dissolve':
+			return side === 'B' ? { style: { opacity: p, mixBlendMode: single ? undefined : 'plus-lighter' } } : { style: { opacity: single ? 1 - p : 1 - Math.max(0, p - 0.5) * 2 } };
+		case 'film_dissolve':
+			return side === 'B' ? { style: { opacity: Math.pow(p, 0.8) } } : single ? { style: { opacity: 1 - p } } : { style: {} };
+		case 'cross_dissolve':
+		case 'morph_cut':
+		default:
+			return side === 'B' ? { style: { opacity: p } } : single ? { style: { opacity: 1 - p } } : { style: {} };
+	}
+}
+
+/** Combined transition styling of a clip at local time lt. */
+function transitionAt(c: Clip, w: Windows, lt: number, W: number, H: number): TStyle | null {
+	if (w.headWin && c.tIn && lt >= w.headWin[0] && lt < w.headWin[1]) {
+		const p = (lt - w.headWin[0]) / (w.headWin[1] - w.headWin[0]);
+		return transitionStyle(c.tIn, 'B', p, W, H, !w.prev);
+	}
+	if (w.tailWin && lt >= w.tailWin[0] && lt < w.tailWin[1]) {
+		const t = w.next?.tIn ?? c.tOut!;
+		const p = (lt - w.tailWin[0]) / (w.tailWin[1] - w.tailWin[0]);
+		return transitionStyle(t, 'A', p, W, H, !w.next?.tIn);
+	}
+	return null;
+}
+
+// ------------------------------------------------------------------ Lumetri (an SVG filter: tone curve per channel + colour matrix)
+const LOOKS: Record<string, Partial<Record<string, number | number[]>>> = {
+	'Warm Film': { temperature: 22, faded: 18, contrast: 8, creativeSat: 92 },
+	'Cool Teal': { temperature: -22, tint: -6, creativeSat: 95 },
+	'Bleach Bypass': { creativeSat: 55, contrast: 35, highlights: -10 },
+	'Mono Contrast': { creativeSat: 0, contrast: 30 },
+	'Faded Pastel': { faded: 38, creativeSat: 80, contrast: -12 },
+	'Teal & Orange': { shadowTint: [-0.6, -0.35], highlightTint: [0.55, 0.3], creativeSat: 112, contrast: 10 },
+	'Night Blue': { temperature: -45, exposure: -0.5, creativeSat: 85 },
+};
+const hueVec = (w: number[]): [number, number, number] => {
+	const [x = 0, y = 0] = w;
+	const m = Math.min(1, Math.hypot(x, y));
+	if (m < 1e-4) return [0, 0, 0];
+	const a = Math.atan2(y, x);
+	return [Math.cos(a) * m, Math.cos(a - (2 * Math.PI) / 3) * m, Math.cos(a + (2 * Math.PI) / 3) * m];
+};
+/** Piecewise-linear curve through [x0,y0,x1,y1,…] (points 0..1). */
+const curve = (pts: number[], x: number) => {
+	if (!pts || pts.length < 4) return x;
+	const xs: [number, number][] = [];
+	for (let i = 0; i + 1 < pts.length; i += 2) xs.push([pts[i], pts[i + 1]]);
+	xs.sort((a, b) => a[0] - b[0]);
+	if (x <= xs[0][0]) return xs[0][1];
+	for (let i = 0; i < xs.length - 1; i++) if (x <= xs[i + 1][0]) { const [x0, y0] = xs[i], [x1, y1] = xs[i + 1]; return y0 + ((y1 - y0) * (x - x0)) / Math.max(1e-6, x1 - x0); }
+	return xs[xs.length - 1][1];
+};
+
+export function lumetriTables(v: (k: string) => any) {
+	const look = String(v('look') ?? 'None');
+	const k = (Number(v('intensity') ?? 100) / 100);
+	const L = LOOKS[look] ?? {};
+	const g = (key: string, d = 0): number => Number(v(key) ?? d) + (typeof L[key] === 'number' ? ((L[key] as number) - (key === 'creativeSat' ? 100 : 0)) * k : 0);
+	const gv = (key: string): number[] => { const base = (v(key) as number[]) ?? [0, 0]; const lk = L[key] as number[] | undefined; return lk ? [base[0] + lk[0] * k, base[1] + lk[1] * k] : base; };
+	const exposure = g('exposure'), contrast = g('contrast') / 100, hi = g('highlights') / 100, sh = g('shadows') / 100, wh = g('whites') / 100, bl = g('blacks') / 100, faded = g('faded') / 100;
+	const lS = g('lumaShadows') / 100, lM = g('lumaMidtones') / 100, lH = g('lumaHighlights') / 100;
+	const wS = hueVec(v('wheelShadows') ?? [0, 0]), wM = hueVec(v('wheelMidtones') ?? [0, 0]), wHh = hueVec(v('wheelHighlights') ?? [0, 0]);
+	const tS = hueVec(gv('shadowTint')), tH = hueVec(gv('highlightTint'));
+	const cm = (v('curveMaster') as number[]) ?? [0, 0, 1, 1], cr = (v('curveR') as number[]) ?? [0, 0, 1, 1], cg = (v('curveG') as number[]) ?? [0, 0, 1, 1], cb = (v('curveB') as number[]) ?? [0, 0, 1, 1];
+	const N = 33;
+	const tables: [number[], number[], number[]] = [[], [], []];
+	for (let i = 0; i < N; i++) {
+		const x = i / (N - 1);
+		let y = x * Math.pow(2, exposure);
+		y = (y - 0.5) * (1 + contrast) + 0.5;
+		y += hi * 0.3 * smooth(0.45, 1, y) + sh * 0.3 * (1 - smooth(0, 0.55, y));
+		y += wh * 0.18 * y + bl * 0.18 * (1 - y);
+		y += lS * 0.25 * (1 - smooth(0, 0.5, y)) + lM * 0.25 * Math.exp(-((y - 0.5) ** 2) / 0.05) + lH * 0.25 * smooth(0.5, 1, y);
+		y = y * (1 - faded * 0.25) + faded * 0.12;
+		y = curve(cm, clamp(y, 0, 1));
+		const wsh = 1 - smooth(0, 0.5, y), wmid = Math.exp(-((y - 0.5) ** 2) / 0.05), whi = smooth(0.5, 1, y);
+		const chan = [cr, cg, cb];
+		for (let c = 0; c < 3; c++) {
+			const yc = y + 0.12 * (wS[c] * wsh + wM[c] * wmid + wHh[c] * whi) + 0.08 * (tS[c] * wsh + tH[c] * whi);
+			tables[c].push(Math.round(clamp(curve(chan[c], clamp(yc, 0, 1)), 0, 1) * 1000) / 1000);
+		}
+	}
+	const temp = g('temperature') / 100, tint = g('tint') / 100;
+	const sat = (g('saturation', 100) / 100) * (g('creativeSat', 100) / 100) * (1 + g('vibrance') / 200);
+	return { tables, temp, tint, sat, vignette: { amount: g('vignette'), mid: g('vigMidpoint', 50), round: g('vigRoundness'), feather: g('vigFeather', 50) } };
+}
+
+const vignetteBg = (amount: number, mid: number, round: number, feather: number, scale = 1) => {
+	const a = clamp(Math.abs(amount) * scale, 0, 1);
+	if (a < 0.005) return null;
+	const inner = clamp(mid - feather * 0.45, 0, 99);
+	const outer = clamp(mid + feather * 0.55 + 20, inner + 1, 160);
+	const color = amount < 0 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`;
+	return `radial-gradient(${round > 0 ? 'circle' : 'ellipse'} at 50% 50%, transparent ${inner}%, ${color} ${outer}%)`;
+};
+
+// ------------------------------------------------------------------ effect stack
+interface FxCtx { W: number; H: number; lt: number; frame: number; fps: number; clip: Clip; uid: string; seqTime: number }
+const Fill: React.FC<{ style?: React.CSSProperties; children?: React.ReactNode }> = ({ style, children }) => <div style={{ position: 'absolute', inset: 0, ...style }}>{children}</div>;
+
+/** Wraps `child` in one effect. Unknown or audio effects pass through. */
+function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNode {
+	if (!e.enabled) return child;
+	const { W, H, lt } = x;
+	const P = <T,>(k: string) => param<T>(e, k, lt, W, H);
+	const id = `fx-${x.uid}-${e.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+	switch (e.type) {
+		case 'gaussian_blur': {
+			const b = P<number>('blurriness') / 2;
+			if (b < 0.05) return child;
+			const dim = P<string>('dimensions');
+			if (dim === 'Horizontal and Vertical') return <Fill style={{ filter: `blur(${b.toFixed(2)}px)` }}>{child}</Fill>;
+			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={dim === 'Horizontal' ? `${b} 0` : `0 ${b}`} /></filter></svg>{child}</Fill>;
+		}
+		case 'directional_blur': {
+			const len = P<number>('length') / 2, a = (P<number>('direction') * Math.PI) / 180;
+			if (len < 0.05) return child;
+			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={`${Math.abs(Math.sin(a)) * len} ${Math.abs(Math.cos(a)) * len}`} /></filter></svg>{child}</Fill>;
+		}
+		case 'sharpen': {
+			const s = (P<number>('amount') / 100) * 0.6;
+			if (s < 0.005) return child;
+			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} colorInterpolationFilters="sRGB"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix={`0 ${-s} 0 ${-s} ${1 + 4 * s} ${-s} 0 ${-s} 0`} /></filter></svg>{child}</Fill>;
+		}
+		case 'brightness_contrast':
+			return <Fill style={{ filter: `brightness(${1 + P<number>('brightness') / 100}) contrast(${1 + P<number>('contrast') / 100})` }}>{child}</Fill>;
+		case 'hue_saturation':
+			return <Fill style={{ filter: `hue-rotate(${P<number>('hue')}deg) saturate(${P<number>('saturation') / 100}) brightness(${1 + P<number>('lightness') / 100})` }}>{child}</Fill>;
+		case 'black_white':
+			return <Fill style={{ filter: `grayscale(${P<number>('amount') / 100})` }}>{child}</Fill>;
+		case 'invert':
+			return <Fill style={{ filter: `invert(${1 - P<number>('blend') / 100})` }}>{child}</Fill>;
+		case 'lumetri': {
+			const L = lumetriTables((k) => P(k));
+			const { tables, temp, tint, sat } = L;
+			const rr = 1 + 0.14 * temp, bb = 1 - 0.14 * temp, gg = 1 - 0.1 * tint;
+			const vg = vignetteBg(L.vignette.amount, L.vignette.mid, L.vignette.round, L.vignette.feather, 0.2);
+			return (
+				<Fill style={{ filter: `url(#${id})` }}>
+					<svg width={0} height={0} style={{ position: 'absolute' }}>
+						<filter id={id} colorInterpolationFilters="sRGB">
+							<feComponentTransfer>
+								<feFuncR type="table" tableValues={tables[0].join(' ')} />
+								<feFuncG type="table" tableValues={tables[1].join(' ')} />
+								<feFuncB type="table" tableValues={tables[2].join(' ')} />
+							</feComponentTransfer>
+							<feColorMatrix type="matrix" values={`${rr} 0 0 0 0  0 ${gg} 0 0 0  0 0 ${bb} 0 0  0 0 0 1 0`} />
+							<feColorMatrix type="saturate" values={String(clamp(sat, 0, 4))} />
+						</filter>
+					</svg>
+					{child}
+					{vg ? <Fill style={{ background: vg, pointerEvents: 'none' }} /> : null}
+				</Fill>
+			);
+		}
+		case 'tint': {
+			const b = P<string>('black'), w = P<string>('white'), amt = P<number>('amount') / 100;
+			const h = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+			return (
+				<Fill style={{ filter: `url(#${id})` }}>
+					<svg width={0} height={0} style={{ position: 'absolute' }}>
+						<filter id={id} colorInterpolationFilters="sRGB">
+							<feColorMatrix in="SourceGraphic" type="matrix" values="0.299 0.587 0.114 0 0 0.299 0.587 0.114 0 0 0.299 0.587 0.114 0 0 0 0 0 1 0" result="g" />
+							<feComponentTransfer in="g" result="t">
+								<feFuncR type="table" tableValues={`${h(b, 0)} ${h(w, 0)}`} /><feFuncG type="table" tableValues={`${h(b, 1)} ${h(w, 1)}`} /><feFuncB type="table" tableValues={`${h(b, 2)} ${h(w, 2)}`} />
+							</feComponentTransfer>
+							<feComposite in="t" in2="SourceGraphic" operator="arithmetic" k1="0" k2={amt} k3={1 - amt} k4="0" />
+						</filter>
+					</svg>
+					{child}
+				</Fill>
+			);
+		}
+		case 'posterize': {
+			const n = Math.round(clamp(P<number>('levels'), 2, 32));
+			const tv = Array.from({ length: n }, (_, i) => (i / (n - 1)).toFixed(3)).join(' ');
+			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncR type="discrete" tableValues={tv} /><feFuncG type="discrete" tableValues={tv} /><feFuncB type="discrete" tableValues={tv} /></feComponentTransfer></filter></svg>{child}</Fill>;
+		}
+		case 'find_edges':
+		case 'emboss': {
+			const blend = P<number>('blend') / 100;
+			const r = e.type === 'emboss' ? P<number>('relief') : 1;
+			const kernel = e.type === 'emboss' ? `${-r} ${-r} 0 ${-r} 1 ${r} 0 ${r} ${r}` : '-1 -1 -1 -1 8 -1 -1 -1 -1';
+			const inv = e.type === 'find_edges' && P<boolean>('invert');
+			return (
+				<Fill style={{ filter: `url(#${id})${e.type === 'find_edges' && !inv ? ' invert(1)' : ''}` }}>
+					<svg width={0} height={0} style={{ position: 'absolute' }}>
+						<filter id={id} colorInterpolationFilters="sRGB"><feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix={kernel} bias={e.type === 'emboss' ? 0.5 : 0} result="k" /><feComposite in="k" in2="SourceGraphic" operator="arithmetic" k1="0" k2={1 - blend} k3={blend} k4="0" /></filter>
+					</svg>
+					{child}
+				</Fill>
+			);
+		}
+		case 'glow': {
+			const rad = P<number>('radius') / 2, it = P<number>('intensity') / 100;
+			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} x="-20%" y="-20%" width="140%" height="140%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={rad} result="b" /><feComponentTransfer in="b" result="bb"><feFuncR type="linear" slope={it} /><feFuncG type="linear" slope={it} /><feFuncB type="linear" slope={it} /></feComponentTransfer><feBlend in="SourceGraphic" in2="bb" mode="screen" /></filter></svg>{child}</Fill>;
+		}
+		case 'drop_shadow': {
+			const a = (P<number>('direction') * Math.PI) / 180, d = P<number>('distance'), op = P<number>('opacity') / 100, c = P<string>('color');
+			const rgb = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) || 0);
+			return <Fill style={{ filter: `drop-shadow(${(Math.sin(a) * d).toFixed(1)}px ${(-Math.cos(a) * d).toFixed(1)}px ${(P<number>('softness') / 2).toFixed(1)}px rgba(${rgb.join(',')},${op}))` }}>{child}</Fill>;
+		}
+		case 'basic_3d':
+			return <Fill style={{ transform: `perspective(${W * 1.5}px) translateZ(${-P<number>('distance') * 8}px) rotateY(${P<number>('swivel')}deg) rotateX(${P<number>('tilt')}deg)` }}>{child}</Fill>;
+		case 'transform': {
+			const [ax, ay] = P<number[]>('anchor'), [px, py] = P<number[]>('position'), s = P<number>('scale') / 100;
+			return <Fill style={{ transformOrigin: `${ax}px ${ay}px`, transform: `translate(${px - ax}px, ${py - ay}px) rotate(${P<number>('rotation')}deg) skewX(${P<number>('skew')}deg) scale(${s})`, opacity: P<number>('opacity') / 100 }}>{child}</Fill>;
+		}
+		case 'crop': {
+			const l = P<number>('left'), t = P<number>('top'), r = P<number>('right'), b = P<number>('bottom');
+			if (l + t + r + b < 0.01) return child;
+			return <Fill style={{ clipPath: `inset(${t}% ${r}% ${b}% ${l}%)` }}>{child}</Fill>;
+		}
+		case 'horizontal_flip':
+			return <Fill style={{ transform: 'scaleX(-1)' }}>{child}</Fill>;
+		case 'vertical_flip':
+			return <Fill style={{ transform: 'scaleY(-1)' }}>{child}</Fill>;
+		case 'color_key': {
+			const blue = P<string>('keyColor') === 'Blue';
+			const k = 2 + (P<number>('threshold') / 100) * 10, s = P<number>('spill') / 100, soft = 1 + (100 - P<number>('softness')) / 10;
+			const m = blue
+				? `1 0 0 0 0  0 1 0 0 0  ${s / 2} ${s / 2} ${1 - s} 0 0  ${k / 2} ${k / 2} ${-k} 0 1`
+				: `1 0 0 0 0  ${s / 2} ${1 - s} ${s / 2} 0 0  0 0 1 0 0  ${k / 2} ${-k} ${k / 2} 0 1`;
+			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={m} /><feComponentTransfer><feFuncA type="linear" slope={soft} intercept={-(soft - 1) / 2} /></feComponentTransfer></filter></svg>{child}</Fill>;
+		}
+		case 'linear_wipe': {
+			const c = P<number>('completion');
+			if (c <= 0.01) return child;
+			const f = (P<number>('feather') / Math.max(W, H)) * 100;
+			const g = `linear-gradient(${P<number>('angle') + 180}deg, transparent ${c}%, #000 ${Math.min(100, c + f)}%)`;
+			return <Fill style={{ WebkitMaskImage: g, maskImage: g }}>{child}</Fill>;
+		}
+		case 'mask': {
+			const [rx, ry, rw, rh] = P<number[]>('rect');
+			const ex = P<number>('expansion'), fe = P<number>('feather'), op = P<number>('opacity') / 100, inv = P<boolean>('inverted');
+			const x0 = rx * W - ex, y0 = ry * H - ex, w0 = Math.max(1, rw * W + 2 * ex), h0 = Math.max(1, rh * H + 2 * ex);
+			const shape = P<string>('shape') === 'Rectangle' ? `<rect x='${x0}' y='${y0}' width='${w0}' height='${h0}' fill='${inv ? 'black' : 'white'}' filter='url(%23f)'/>` : `<ellipse cx='${x0 + w0 / 2}' cy='${y0 + h0 / 2}' rx='${w0 / 2}' ry='${h0 / 2}' fill='${inv ? 'black' : 'white'}' filter='url(%23f)'/>`;
+			const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}'><defs><filter id='f' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='${fe / 2}'/></filter><mask id='m'><rect width='100%' height='100%' fill='${inv ? 'white' : 'black'}'/>${shape}</mask></defs><rect width='100%' height='100%' fill='rgba(255,255,255,${op})' mask='url(%23m)'/></svg>`;
+			const url = `url("data:image/svg+xml;utf8,${svg.replace(/"/g, "'").replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`;
+			return <Fill style={{ WebkitMaskImage: url, maskImage: url, WebkitMaskSize: '100% 100%', maskSize: '100% 100%', maskMode: 'luminance' as never }}>{child}</Fill>;
+		}
+		case 'vignette': {
+			const bg = vignetteBg(P<number>('amount') * -1, P<number>('midpoint'), P<number>('roundness'), P<number>('feather'), 0.01);
+			return <Fill>{child}{bg ? <Fill style={{ background: bg }} /> : null}</Fill>;
+		}
+		case 'noise': {
+			const a = P<number>('amount') / 100;
+			if (a < 0.005) return child;
+			const color = P<boolean>('color');
+			return (
+				<Fill>
+					{child}
+					<svg width={W} height={H} style={{ position: 'absolute', inset: 0, opacity: a * 0.6, mixBlendMode: 'overlay' }}>
+						<filter id={id}><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed={x.frame % 97} />{color ? null : <feColorMatrix type="saturate" values="0" />}</filter>
+						<rect width="100%" height="100%" filter={`url(#${id})`} />
+					</svg>
+				</Fill>
+			);
+		}
+		case 'gradient': {
+			const s = P<string>('startColor'), en = P<string>('endColor'), ang = P<number>('angle');
+			const bg = P<string>('shape') === 'Radial Ramp' ? `radial-gradient(circle, ${s}, ${en})` : `linear-gradient(${ang}deg, ${s}, ${en})`;
+			return <Fill>{child}<Fill style={{ background: bg, opacity: 1 - P<number>('blend') / 100 }} /></Fill>;
+		}
+		case 'color_matte_fill':
+			return <Fill>{child}<Fill style={{ background: P<string>('color'), opacity: P<number>('opacity') / 100 }} /></Fill>;
+		case 'timecode':
+		case 'clip_name': {
+			const size = (P<number>('size') / 100) * H;
+			const t = e.type === 'timecode' ? (P<string>('source') === 'Clip' ? x.clip.srcIn + lt * x.clip.speed : x.seqTime) : 0;
+			const tc = (s: number) => { const f = Math.floor(s * x.fps + 1e-6); const ff = f % x.fps, ss = Math.floor(f / x.fps); return `${String(Math.floor(ss / 3600)).padStart(2, '0')}:${String(Math.floor(ss / 60) % 60).padStart(2, '0')}:${String(ss % 60).padStart(2, '0')}:${String(ff).padStart(2, '0')}`; };
+			return (
+				<Fill>
+					{child}
+					<div style={{ position: 'absolute', left: `${P<number>('x')}%`, top: `${P<number>('y')}%`, transform: 'translate(-50%,-50%)', font: `600 ${size}px 'JetBrains Mono', monospace`, color: '#fff', background: 'rgba(0,0,0,0.7)', padding: `${size * 0.1}px ${size * 0.3}px`, whiteSpace: 'nowrap' }}>
+						{e.type === 'timecode' ? tc(t) : x.clip.name}
+					</div>
+				</Fill>
+			);
+		}
+		default:
+			return child;
+	}
+}
+
+// ------------------------------------------------------------------ zoom (camera) and mood: adjustment-layer effects carried over from v1
+type R4 = { x: number; y: number; w: number; h: number };
+const FULL: R4 = { x: 0, y: 0, w: 100, h: 100 };
+const lerpR = (a: R4, b: R4, t: number): R4 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
+const snapEase = (t: number) => { // bezier(0.2, 0, 0, 1), solved numerically
+	let lo = 0, hi = 1;
+	for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; const x = 3 * (1 - m) * (1 - m) * m * 0.2 + m * m * m; if (x < t) lo = m; else hi = m; }
+	const m = (lo + hi) / 2;
+	return 3 * (1 - m) * m * m + m * m * m;
+};
+const inOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const toR4 = (a: number[] | undefined, d: R4): R4 => (a && a.length === 4 ? { x: a[0] * 100, y: a[1] * 100, w: a[2] * 100, h: a[3] * 100 } : d);
+
+function zoomView(e: Effect, f: number, durF: number, W: number, H: number, lt: number) {
+	const to = toR4(param<number[]>(e, 'to', lt, W, H), { x: 30, y: 30, w: 40, h: 40 });
+	const from = toR4(param<number[]>(e, 'from', lt, W, H), FULL);
+	const inF = Math.max(1, Math.round(param<number>(e, 'inFrames', lt, W, H)));
+	const outF = Math.max(0, Math.round(param<number>(e, 'outFrames', lt, W, H)));
+	const tilt = param<number>(e, 'tilt', lt, W, H);
+	const holdEnd = Math.max(inF, durF - outF);
+	if (f < inF) { const p = snapEase(clamp(f / inF, 0, 1)); return { view: lerpR(from, to, p), tilt: tilt * p }; }
+	if (f < holdEnd || outF === 0) return { view: to, tilt };
+	const p = inOutCubic(clamp((f - holdEnd) / Math.max(1, outF), 0, 1));
+	return { view: lerpR(to, FULL, p), tilt: tilt * (1 - p) };
+}
+
+function cameraFrom(e: Effect, f: number, durF: number, W: number, H: number, fps: number) {
+	const { view, tilt } = zoomView(e, f, durF, W, H, f / fps);
+	const prev = zoomView(e, f - 1, durF, W, H, (f - 1) / fps).view;
+	const s = Math.max(1, Math.min(100 / view.w, 100 / view.h));
+	const halfW = W / (2 * s), halfH = H / (2 * s);
+	const cx = clamp(((view.x + view.w / 2) / 100) * W, halfW, W - halfW), cy = clamp(((view.y + view.h / 2) / 100) * H, halfH, H - halfH);
+	const pcx = ((prev.x + prev.w / 2) / 100) * W, pcy = ((prev.y + prev.h / 2) / 100) * H;
+	const speed = Math.hypot(cx - pcx, cy - pcy) * s + Math.abs(view.w - prev.w) * 0.01 * W;
+	return { transform: `translate(${W / 2 - s * cx}px, ${H / 2 - s * cy}px) scale(${s})`, tilt: tilt !== 0 ? `perspective(${W * 1.4}px) rotateY(${tilt}deg)` : 'none', blur: Math.min(6, speed * 0.02), scale: s };
+}
+
+/** The wrapper an adjustment track puts around everything below it. Identity when no adjustment clip is active, so the tree never changes shape. */
+const AdjustmentWrap: React.FC<{ track: Track; children: React.ReactNode }> = ({ track, children }) => {
+	const frame = useCurrentFrame();
+	const { fps, width: W, height: H } = useVideoConfig();
+	const { items } = useSeq();
+	const t = frame / fps;
+	const c = track.hidden ? undefined : track.clips.find((k) => k.enabled && isAdjustment(k, items) && t >= k.start - EPS && t < k.start + k.duration - EPS);
+	if (!c) return <Fill>{children}<Fill /></Fill>;
+	const lt = t - c.start;
+	const f = frame - fr(c.start, fps);
+	const durF = fr(c.duration, fps);
+	const zoom = c.effects.find((e) => e.type === 'zoom' && e.enabled);
+	const mood = c.effects.find((e) => e.type === 'mood' && e.enabled);
+	const cam = zoom ? cameraFrom(zoom, f, durF, W, H, fps) : null;
+	const m = mood ? moodEffects([{ kind: String(param(mood, 'kind', lt, W, H)) as Mood['kind'], at: 0, duration: c.duration, intensity: param<number>(mood, 'intensity', lt, W, H), meta: { origin: 'ai', locked: false } }], f, fps, W, c.id) : null;
+	let inner: React.ReactNode = children;
+	const fx: FxCtx = { W, H, lt, frame, fps, clip: c, uid: c.id, seqTime: t };
+	for (const e of c.effects) if (!['zoom', 'mood', 'motion', 'opacity'].includes(e.type)) inner = applyEffect(e, inner, fx);
+	const op = param<number>(fixedEffect(c, 'opacity'), 'opacity', lt, W, H);
+	if (op <= 0.5) inner = children;
+	return (
+		<Fill style={{ transform: m?.transform, filter: m?.filter || undefined }}>
+			<Fill style={{ transform: cam?.tilt, transformOrigin: '50% 50%' }}>
+				<Fill style={{ transform: cam?.transform, transformOrigin: '0 0', filter: cam && cam.blur > 0.4 ? `blur(${cam.blur.toFixed(2)}px)` : undefined }}>
+					<CameraScaleContext.Provider value={cam?.scale ?? 1}>{inner}</CameraScaleContext.Provider>
+				</Fill>
+			</Fill>
+			<Fill>{m?.overlays}</Fill>
+		</Fill>
+	);
+};
+
+export const isAdjustment = (c: Clip, items: Map<string, Item>) => !!c.itemId && items.get(c.itemId)?.kind === 'adjustment';
+
+// ------------------------------------------------------------------ clip content
+const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number }> = ({ item, clip, pre }) => {
+	const { fps, width: W, height: H } = useVideoConfig();
+	const src = useAsset(item.path ?? '');
+	const fit = clip.fit;
+	const box: React.CSSProperties = { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', objectFit: fit === 'fill' ? 'cover' : fit === 'stretch' ? 'fill' : 'contain' };
+	if (fit === 'none' && item.width && item.height) Object.assign(box, { left: (W - item.width) / 2, top: (H - item.height) / 2, width: item.width, height: item.height, objectFit: 'fill' });
+	if (item.kind === 'image') return <Img src={src} style={box} />;
+	if (item.kind === 'video') {
+		const startSrc = Math.max(0, clip.srcIn - pre * clip.speed);
+		return <OffthreadVideo src={src} muted trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />;
+	}
+	return null;
+};
+
+const ComponentClip: React.FC<{ clip: Clip; lt: number }> = ({ clip, lt }) => {
+	const { fps, width: W, height: H } = useVideoConfig();
+	const c = clip.component!;
+	const def = REGISTRY[c.component];
+	if (!def) return <div style={{ position: 'absolute', left: `${c.box.x}%`, top: `${c.box.y}%`, width: `${c.box.w}%`, height: `${c.box.h}%`, border: '4px dashed #ff2d55', color: '#ff2d55', font: '600 20px Inter' }}>{c.component}: unknown component</div>;
+	const parsed = def.props.safeParse(c.props);
+	if (!parsed.success) return <div style={{ position: 'absolute', left: `${c.box.x}%`, top: `${c.box.y}%`, width: `${c.box.w}%`, height: `${c.box.h}%`, border: '4px dashed #ff2d55', color: '#ff2d55', font: '600 18px Inter', background: 'rgba(0,0,0,.6)' }}>{c.component}: {parsed.error.issues[0]?.message}</div>;
+	const exitF = c.exit?.durationFrames ?? 0;
+	const layer: Layer = {
+		id: clip.id, component: c.component, props: c.props, box: { ...c.box, rotation: c.box.rotation ?? 0 }, space: c.space, z: 10,
+		enter: { at: 0, preset: c.enter.preset as Layer['enter']['preset'], direction: c.enter.direction as Layer['enter']['direction'], durationFrames: c.enter.durationFrames },
+		exit: c.exit ? { at: Math.max(0.05, clip.duration - exitF / fps), preset: c.exit.preset as NonNullable<Layer['exit']>['preset'], durationFrames: exitF } : undefined,
+		meta: { origin: clip.meta.origin, locked: false },
+	};
+	const frame = Math.round(lt * fps);
+	const m = layerMotion(layer, frame, fps, W, H);
+	if (!m.visible) return null;
+	const mk = c.motion;
+	const mp = mk ? easeBy(clamp(lt / clip.duration, 0, 1), (mk.ease ?? 'inout-expo') as never) : 0;
+	const mx = mk ? ((mk.dx ?? 0) * mp * W) / 100 : 0, my = mk ? ((mk.dy ?? 0) * mp * H) / 100 : 0;
+	const ms = mk ? 1 + ((mk.scale ?? 1) - 1) * mp : 1, mr = mk ? (mk.rotate ?? 0) * mp : 0, mo = mk ? 1 + ((mk.opacity ?? 1) - 1) * mp : 1;
+	const blur = m.blurX > 0.5 || m.blurY > 0.5;
+	const fid = `mb-${clip.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+	const Comp = def.Component;
+	return (
+		<div style={{ position: 'absolute', left: `${c.box.x}%`, top: `${c.box.y}%`, width: `${c.box.w}%`, height: `${c.box.h}%`, opacity: m.opacity * mo, transform: `translate(${m.tx + mx}px, ${m.ty + my}px) rotate(${(c.box.rotation ?? 0) + m.rotate + mr}deg) scale(${m.scale * ms})`, filter: blur ? `url(#${fid})` : undefined }}>
+			{blur ? <svg width={0} height={0} style={{ position: 'absolute' }}><filter id={fid} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation={`${m.blurX} ${m.blurY}`} /></filter></svg> : null}
+			<Comp props={parsed.data} layer={layer} motion={m} frame={frame} time={clip.start + lt} elapsed={lt} length={clip.duration} />
+		</div>
+	);
+};
+
+export const textCss = (s: Partial<GraphicLayer extends infer G ? G extends { style: infer S } ? S : never : never>): React.CSSProperties => ({
+	fontFamily: `'${s.font ?? 'Inter'}', Inter, sans-serif`, fontSize: s.size ?? 96, fontWeight: s.weight ?? 700, fontStyle: s.italic ? 'italic' : 'normal', color: s.color ?? '#fff',
+	textAlign: s.align ?? 'center', letterSpacing: `${(s.tracking ?? 0) / 1000}em`, lineHeight: s.leading ?? 1.15, textTransform: s.caps ? 'uppercase' : 'none', textDecoration: s.underline ? 'underline' : 'none',
+	WebkitTextStroke: s.stroke && s.stroke.width > 0 ? `${s.stroke.width}px ${s.stroke.color}` : undefined, paintOrder: 'stroke fill',
+	textShadow: s.shadow ? `${s.shadow.x}px ${s.shadow.y}px ${s.shadow.blur}px ${s.shadow.color}` : undefined,
+	background: s.background?.color, padding: s.background ? s.background.padding : undefined, borderRadius: s.background?.radius, whiteSpace: 'pre-wrap',
+});
+
+export const GraphicContent: React.FC<{ layers: GraphicLayer[] }> = ({ layers }) => (
+	<>
+		{layers.filter((l) => !l.hidden).map((l) => {
+			if (l.type === 'text') {
+				const tx = l.style.align === 'left' ? '0' : l.style.align === 'right' ? '-100%' : '-50%';
+				return <div key={l.id} data-layer={l.id} style={{ position: 'absolute', left: l.x, top: l.y, transform: `translate(${tx}, -50%)`, width: l.width, ...textCss(l.style) }}>{l.text}</div>;
+			}
+			return <div key={l.id} data-layer={l.id} style={{ position: 'absolute', left: l.x, top: l.y, width: l.w, height: l.h, background: l.fill, opacity: l.opacity, borderRadius: l.type === 'ellipse' ? '50%' : l.radius, border: l.stroke && l.stroke.width > 0 ? `${l.stroke.width}px solid ${l.stroke.color}` : undefined, boxSizing: 'border-box' }} />;
+		})}
+	</>
+);
+
+/** One clip inside its Remotion Sequence (local frame 0 = the clip start minus its transition pre-roll). */
+const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }> = ({ clip, w, depth }) => {
+	const frame = useCurrentFrame();
+	const { fps, width: W, height: H } = useVideoConfig();
+	const { items, project } = useSeq();
+	const lt = frame / fps - w.pre; // seconds from the clip start
+	const ltc = clamp(lt, 0, clip.duration);
+	const item = clip.itemId ? items.get(clip.itemId) : undefined;
+	let content: React.ReactNode = null;
+	if (clip.component) content = <ComponentClip clip={clip} lt={ltc} />;
+	else if (clip.graphic) content = <GraphicContent layers={clip.graphic.layers} />;
+	else if (item) {
+		if (item.kind === 'video' || item.kind === 'image') content = <MediaContent item={item} clip={clip} pre={w.pre} />;
+		else if (item.kind === 'color') content = <Fill style={{ background: item.color ?? '#000' }} />;
+		else if (item.kind === 'black') content = <Fill style={{ background: '#000' }} />;
+		else if (item.kind === 'sequence' && item.sequenceId && depth < 4) {
+			const nested = project.sequences.find((s) => s.id === item.sequenceId);
+			if (nested) content = <RSequence from={-fr(clip.srcIn - w.pre, fps)} layout="absolute-fill"><VideoStack seq={nested} depth={depth + 1} /></RSequence>;
+		}
+	}
+	const fx: FxCtx = { W, H, lt: ltc, frame, fps, clip, uid: `${depth}-${clip.id}`, seqTime: clip.start + lt };
+	let node: React.ReactNode = <Fill>{content}</Fill>;
+	for (const e of clip.effects) if (e.type !== 'motion' && e.type !== 'opacity') node = applyEffect(e, node, fx);
+	const mo = fixedEffect(clip, 'motion');
+	if (mo && mo.enabled) {
+		const [px, py] = param<number[]>(mo, 'position', ltc, W, H), [ax, ay] = param<number[]>(mo, 'anchor', ltc, W, H);
+		const s = param<number>(mo, 'scale', ltc, W, H) / 100, sw = param<boolean>(mo, 'uniform', ltc, W, H) ? s : param<number>(mo, 'scaleWidth', ltc, W, H) / 100;
+		const rot = param<number>(mo, 'rotation', ltc, W, H);
+		if (Math.abs(px - ax) > 0.01 || Math.abs(py - ay) > 0.01 || Math.abs(s - 1) > 1e-4 || Math.abs(sw - 1) > 1e-4 || Math.abs(rot) > 1e-3)
+			node = <Fill style={{ transformOrigin: `${ax}px ${ay}px`, transform: `translate(${px - ax}px, ${py - ay}px) rotate(${rot}deg) scale(${sw}, ${s})` }}>{node}</Fill>;
+	}
+	const op = fixedEffect(clip, 'opacity');
+	const opacity = op && op.enabled ? param<number>(op, 'opacity', ltc, W, H) / 100 : 1;
+	const blend = op && op.enabled ? String(param(op, 'blend', ltc, W, H)) : 'normal';
+	const ts = transitionAt(clip, w, lt, W, H);
+	const { opacity: tOp, mixBlendMode: tBlend, ...tRest } = ts?.style ?? {};
+	return (
+		<Fill style={{ ...tRest, opacity: opacity * ((tOp as number | undefined) ?? 1), mixBlendMode: (tBlend ?? (blend !== 'normal' ? blend : undefined)) as React.CSSProperties['mixBlendMode'] }}>
+			{node}
+			{ts?.overlay ? <Fill style={{ background: ts.overlay, opacity: ts.overlayOpacity }} /> : null}
+		</Fill>
+	);
+};
+
+// ------------------------------------------------------------------ the stack
+export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, depth = 0 }) => {
+	const { fps } = useVideoConfig();
+	const { items } = useSeq();
+	let stack: React.ReactNode[] = [];
+	seq.videoTracks.forEach((track, ti) => {
+		const hasAdj = track.clips.some((c) => isAdjustment(c, items));
+		if (hasAdj) stack = [<AdjustmentWrap key={`adj-${track.id}`} track={track}>{stack}</AdjustmentWrap>];
+		if (track.hidden) return;
+		for (const c of track.clips) {
+			if (!c.enabled || isAdjustment(c, items)) continue;
+			const w = transitionWindows(track, c);
+			const from = fr(c.start - w.pre, fps);
+			const dur = Math.max(1, fr(c.start + c.duration + w.post, fps) - from);
+			stack.push(
+				<RSequence key={`${ti}-${c.id}`} from={from} durationInFrames={dur} layout="absolute-fill" name={c.name || c.id}>
+					<ClipView clip={c} track={track} w={w} depth={depth} />
+				</RSequence>,
+			);
+		}
+	});
+	return <Fill>{stack}</Fill>;
+};
+
+// ------------------------------------------------------------------ audio (preview)
+export const dbToGain = (db: number) => Math.pow(10, db / 20);
+
+/** Linear gain of an audio clip at local time lt: level keyframes + clip gain + track volume, times crossfades. */
+export function audioGainAt(track: Track, c: Clip, w: Windows, lt: number): number {
+	const vol = fixedEffect(c, 'volume');
+	if (vol?.params.bypass === true) return dbToGain(track.volume);
+	const level = vol && vol.enabled ? valueAt(vol.params.level, clamp(lt, 0, c.duration), 0 as number) : 0;
+	const gain = vol ? Number(vol.params.gain ?? 0) : 0;
+	let g = dbToGain(level + gain + track.volume);
+	const fade = (t: Transition | undefined, p: number, inc: boolean) => {
+		const q = inc ? p : 1 - p;
+		if (!t) return 1;
+		if (t.type === 'constant_gain') return q;
+		if (t.type === 'exponential_fade') return q * q;
+		return Math.sin((q * Math.PI) / 2);
+	};
+	if (w.headWin && c.tIn && lt >= w.headWin[0] && lt < w.headWin[1]) g *= fade(c.tIn, (lt - w.headWin[0]) / (w.headWin[1] - w.headWin[0]), true);
+	else if (w.tailWin && lt >= w.tailWin[0] && lt < w.tailWin[1]) g *= fade(w.next?.tIn ?? c.tOut, (lt - w.tailWin[0]) / (w.tailWin[1] - w.tailWin[0]), false);
+	return g;
+}
+
+const AudioClip: React.FC<{ clip: Clip; track: Track; item: Item; w: Windows; audible: boolean }> = ({ clip, track, item, w, audible }) => {
+	const { fps } = useVideoConfig();
+	const src = useAsset(item.path ?? '');
+	const startSrc = Math.max(0, clip.srcIn - w.pre * clip.speed);
+	return <Audio src={src} trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} pauseWhenBuffering={false} volume={(f) => (audible ? Math.min(1, audioGainAt(track, clip, w, f / fps - w.pre)) : 0)} />;
+};
+
+export const AudioTracks: React.FC<{ seq: Sequence; muteAll?: boolean }> = ({ seq, muteAll }) => {
+	const { fps } = useVideoConfig();
+	const { items } = useSeq();
+	const anySolo = seq.audioTracks.some((t) => t.solo);
+	return (
+		<>
+			{seq.audioTracks.flatMap((track) => {
+				const audible = !muteAll && !track.muted && (!anySolo || track.solo);
+				return track.clips.filter((c) => c.enabled && c.itemId).map((c) => {
+					const item = items.get(c.itemId!);
+					if (!item || !item.path || !(item.kind === 'audio' || item.kind === 'video')) return null;
+					const w = transitionWindows(track, c);
+					const from = fr(c.start - w.pre, fps);
+					return (
+						<RSequence key={`a-${track.id}-${c.id}`} from={from} durationInFrames={Math.max(1, fr(c.start + c.duration + w.post, fps) - from)} layout="none">
+							<AudioClip clip={c} track={track} item={item} w={w} audible={audible} />
+						</RSequence>
+					);
+				});
+			})}
+		</>
+	);
+};
+
+// ------------------------------------------------------------------ captions
+export const CaptionLayer: React.FC<{ track: CaptionTrack }> = ({ track }) => {
+	const frame = useCurrentFrame();
+	const { fps, height: H } = useVideoConfig();
+	const t = frame / fps;
+	const seg = track.segments.find((g) => t >= g.start && t < g.end);
+	if (!seg || !track.enabled) return null;
+	const s = track.style;
+	const pos: React.CSSProperties = s.position === 'top' ? { top: `${s.offset}%` } : s.position === 'middle' ? { top: '50%', transform: 'translateY(-50%)' } : { bottom: `${s.offset}%` };
+	return (
+		<div style={{ position: 'absolute', left: '6%', right: '6%', display: 'flex', justifyContent: s.align === 'left' ? 'flex-start' : s.align === 'right' ? 'flex-end' : 'center', ...pos }}>
+			<div style={{ ...textCss({ ...s, size: s.size || H * 0.055 }), background: s.background?.color ?? 'rgba(0,0,0,0.75)', padding: s.background?.padding ?? `${H * 0.006}px ${H * 0.014}px`, borderRadius: s.background?.radius ?? 6, maxWidth: '100%' }}>{seg.text}</div>
+		</div>
+	);
+};
+
+// ------------------------------------------------------------------ the composition
+export interface SequenceVideoProps extends Record<string, unknown> {
+	project: Project;
+	sequenceId?: string;
+	assetBase: string;
+	/** preview only: skip the audio elements (exports mix audio with ffmpeg) */
+	noAudio?: boolean;
+	muteAll?: boolean;
+	/** export with captions as a sidecar file instead of burned in */
+	hideCaptions?: boolean;
+}
+
+export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceId, assetBase, noAudio, muteAll, hideCaptions }) => {
+	const ready = useFontsReady();
+	const seq = project.sequences.find((s) => s.id === sequenceId) ?? activeSequence(project);
+	const items = new Map(project.items.map((i) => [i.id, i]));
+	return (
+		<Ctx.Provider value={{ project, items, depth: 0 }}>
+			<StudioProvider look={seq.look} assetBase={assetBase}>
+				<AbsoluteFill style={{ backgroundColor: '#000', overflow: 'hidden' }}>
+					{ready ? <VideoStack seq={seq} /> : null}
+					{ready && !hideCaptions ? seq.captionTracks.map((ct) => <CaptionLayer key={ct.id} track={ct} />) : null}
+					{noAudio ? null : <AudioTracks seq={seq} muteAll={muteAll} />}
+				</AbsoluteFill>
+			</StudioProvider>
+		</Ctx.Provider>
+	);
+};
+
+/** The Source Monitor: one item on its own, from 0, with its audio. */
+export const SourceVideo: React.FC<{ item: Item; assetBase: string; muted?: boolean }> = ({ item, assetBase, muted }) => {
+	const src = assetBase + (item.path ?? '').split('/').map(encodeURIComponent).join('/');
+	return (
+		<AbsoluteFill style={{ background: '#000' }}>
+			{item.kind === 'video' ? <OffthreadVideo src={src} muted={muted} style={{ width: '100%', height: '100%', objectFit: 'contain' }} pauseWhenBuffering={false} /> : null}
+			{item.kind === 'image' ? <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : null}
+			{item.kind === 'audio' ? <><Audio src={src} muted={muted} pauseWhenBuffering={false} /><AbsoluteFill style={{ background: '#101820' }} /></> : null}
+			{item.kind === 'color' ? <AbsoluteFill style={{ background: item.color }} /> : null}
+		</AbsoluteFill>
+	);
+};

@@ -47,7 +47,7 @@ export const sanitizeName = (raw: string): string => {
 
 const probeCache = new Map<string, Omit<MediaItem, 'name' | 'path' | 'thumb' | 'modified' | 'size'>>();
 
-function probe(file: string, kind: MediaKind) {
+export function probe(file: string, kind: MediaKind) {
 	const st = statSync(file);
 	const key = `${file}|${st.size}|${st.mtimeMs}`;
 	const hit = probeCache.get(key);
