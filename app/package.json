@@ -18,6 +18,7 @@
     "@remotion/player": "4.0.541",
     "@xzdarcy/react-timeline-editor": "1.0.0",
     "@xzdarcy/timeline-engine": "1.0.0",
+    "dockview-react": "^8.11.1",
     "fast-json-patch": "3.1.1",
     "lucide-react": "^1.70.0",
     "react": "19.3.1",

@@ -1,0 +1,266 @@
+/**
+ * Editor state for the Premiere-style editor. The server owns the project; every change is an op sent to /api/v2/ops
+ * (the same command layer the AI uses). While dragging, the editor runs the same pure ops locally for instant feedback
+ * (`ghost`), and commits on release.
+ */
+import { create } from 'zustand';
+import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
+import { applySeqOps, type SeqNote, type SeqOp } from '../../shared/seqops';
+import { api, subscribe, type MediaItem, type ProjectInfo, type Word } from '../api';
+
+export type Tool = 'select' | 'track-fwd' | 'track-back' | 'ripple' | 'roll' | 'rate' | 'razor' | 'slip' | 'slide' | 'pen' | 'hand' | 'zoom' | 'type' | 'rect' | 'ellipse';
+export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'media';
+export type Dialog = null | 'new-project' | 'open-project' | 'new-sequence' | 'sequence-settings' | 'speed' | 'shortcuts' | 'about' | 'marker' | 'gain' | 'fit-clip' | 'new-item' | 'add-tracks' | 'new-bin';
+export interface HistoryEntry { rev: number; note: string; by: 'user' | 'ai'; at: number }
+export interface Clipboard { clips: { trackIndex: number; kind: 'video' | 'audio'; clip: Clip }[]; t0: number }
+export interface FitClip { srcIn: number; srcOut: number; seqIn: number; seqOut: number; itemId: string; mode: 'insert' | 'overwrite' }
+
+const API = async <T,>(path: string, body: unknown): Promise<T> => {
+	const r = await fetch(path, { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+	const data = await r.json().catch(() => null);
+	if (!r.ok) throw new Error((data as { error?: string } | null)?.error ?? `${path}: ${r.status}`);
+	return data as T;
+};
+export const get2 = async <T,>(path: string): Promise<T> => {
+	const r = await fetch(path, { headers: { 'X-Studio': '1' } });
+	if (!r.ok) throw new Error(`${path}: ${r.status}`);
+	return (await r.json()) as T;
+};
+
+interface State {
+	projects: ProjectInfo[];
+	dir: string | null;
+	assetBase: string;
+	project: Project | null;
+	ghost: Project | null; // live preview while dragging
+	rev: number;
+	canUndo: boolean;
+	canRedo: boolean;
+	words: Word[];
+	history: HistoryEntry[];
+	status: string;
+	log: string;
+	// playback
+	time: number;
+	playing: boolean;
+	rate: number;
+	// selection
+	selection: string[]; // clip ids
+	selectedTransition: { clipId: string; side: 'in' | 'out' } | null;
+	itemSelection: string[];
+	selectedMarker: string | null;
+	edits: { clipId: string; edge: 'in' | 'out' }[]; // selected edit points (trim)
+	// source monitor
+	sourceItem: string | null;
+	sourceTime: number;
+	sourcePlaying: boolean;
+	sourceRecent: string[];
+	// timeline UI
+	tool: Tool;
+	snap: boolean;
+	linkedSelection: boolean;
+	zoom: number; // px per second
+	scrollX: number;
+	targets: string[]; // targeted track ids
+	patchV: string | null; // source patching
+	patchA: string | null;
+	patchOffV: boolean;
+	patchOffA: boolean;
+	focus: PanelId;
+	clipboard: Clipboard | null;
+	dialog: Dialog;
+	fitClip: FitClip | null;
+	exportOpen: boolean;
+	exporting: { done: number; total: number; output?: string | null; failed?: string } | null;
+	mode: 'edit' | 'color';
+	workspace: string;
+	safeMargins: boolean;
+	uploads: { id: number; name: string; pct: number; error?: string }[];
+	trimMode: boolean;
+	// actions
+	set: (p: Partial<State>) => void;
+	init: () => Promise<void>;
+	open: (dir: string) => Promise<void>;
+	run: (ops: SeqOp[], note?: string, author?: 'user' | 'ai') => Promise<SeqNote[]>;
+	preview: (ops: SeqOp[] | null) => void;
+	undo: () => Promise<void>;
+	redo: () => Promise<void>;
+	importFiles: (files: File[], binId?: string | null) => Promise<string[]>;
+	seek: (t: number) => void;
+	playPause: (want?: boolean) => void;
+	seekSource: (t: number) => void;
+	playPauseSource: (want?: boolean) => void;
+	openSource: (itemId: string) => void;
+	select: (ids: string[], additive?: boolean, alone?: boolean) => void;
+}
+
+const pref = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`cls.${k}`); return v === null ? d : (JSON.parse(v) as T); } catch { return d; } };
+export const savePref = (k: string, v: unknown) => { try { localStorage.setItem(`cls.${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
+
+export const useEd = create<State>((set, get) => ({
+	projects: [], dir: null, assetBase: '', project: null, ghost: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], status: '', log: '',
+	time: 0, playing: false, rate: 1,
+	selection: [], selectedTransition: null, itemSelection: [], selectedMarker: null, edits: [],
+	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRecent: [],
+	tool: 'select', snap: pref('snap', true), linkedSelection: pref('linked', true), zoom: 40, scrollX: 0,
+	targets: [], patchV: 'V1', patchA: 'A1', patchOffV: false, patchOffA: false,
+	focus: 'timeline', clipboard: null, dialog: null, fitClip: null, exportOpen: false, exporting: null,
+	mode: 'edit', workspace: pref('workspace', 'Editing'), safeMargins: false, uploads: [], trimMode: false,
+
+	set: (p) => set(p),
+	seek: () => {}, playPause: () => {}, seekSource: () => {}, playPauseSource: () => {},
+
+	init: async () => {
+		set({ projects: await api.projects() });
+		subscribe((e) => {
+			if (e.type === 'log') set((s) => ({ log: (s.log + e.text).slice(-6000) }));
+			if (e.type === 'export') {
+				if (e.state === 'start') set({ exporting: { done: 0, total: 1 } });
+				if (e.state === 'progress') set({ exporting: { done: e.done, total: e.total } });
+				if (e.state === 'done') set({ exporting: { done: 1, total: 1, output: e.output }, status: `Exported ${e.output}` });
+				if (e.state === 'failed') set((s) => ({ exporting: { ...(s.exporting ?? { done: 0, total: 1 }), failed: 'Export failed (see the log)' } }));
+			}
+			if (e.type === 'doc2' && e.dir === get().dir && e.rev > get().rev) {
+				// someone else (the AI, a script) changed it: show it live
+				const p = e.project as Project;
+				set((s) => ({ project: p, rev: e.rev, canUndo: true, history: [...s.history, { rev: e.rev, note: e.note, by: e.by, at: Date.now() }].slice(-200), status: e.by === 'ai' ? `AI: ${e.note}` : s.status, selection: s.selection.filter((id) => allTracks(activeSequence(p)).some((t) => t.clips.some((c) => c.id === id))) }));
+			}
+		});
+		const q = new URLSearchParams(location.search).get('project');
+		if (q) await get().open(q);
+	},
+
+	open: async (dir) => {
+		const o = await API<{ dir: string; project: Project; rev: number; assetBase: string; words: Word[]; canUndo: number; canRedo: number }>('/api/v2/open', { dir });
+		const s = activeSequence(o.project);
+		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, selection: [], itemSelection: [], time: 0, history: [], ghost: null, status: `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
+		const url = new URL(location.href);
+		url.searchParams.set('project', dir);
+		history.replaceState(null, '', url);
+		// files sitting in media/ that the project doesn't know yet (pipeline footage, earlier uploads) become items
+		void API<{ added: number; project: Project; rev: number }>('/api/v2/import', { dir: o.dir }).then((r) => { if (r.added) set({ project: r.project, rev: r.rev }); }).catch(() => undefined);
+	},
+
+	run: async (ops, note, author = 'user') => {
+		const { dir } = get();
+		if (!dir || !ops.length) return [];
+		try {
+			const r = await API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number }>('/api/v2/ops', { dir, ops, note, author });
+			const bad = r.notes.filter((n) => !n.ok);
+			const good = r.notes.filter((n) => n.ok);
+			set((s) => ({
+				project: r.project, ghost: null, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0,
+				status: bad.length ? `Couldn't: ${bad[0].message}` : good.map((n) => n.message).join(' · ') || s.status,
+				history: r.applied ? [...s.history, { rev: r.rev, note: note ?? good.map((n) => n.message).join('; '), by: author, at: Date.now() }].slice(-200) : s.history,
+			}));
+			return r.notes;
+		} catch (e) {
+			set({ ghost: null, status: `Error: ${e instanceof Error ? e.message : e}` });
+			return [];
+		}
+	},
+
+	preview: (ops) => {
+		const { project } = get();
+		if (!project || !ops) { set({ ghost: null }); return; }
+		const r = applySeqOps(project, ops);
+		set({ ghost: r.notes.every((n) => n.ok) ? r.project : r.notes.some((n) => n.ok) ? r.project : null });
+	},
+
+	undo: async () => {
+		const { dir } = get();
+		if (!dir) return;
+		const r = await API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/undo', { dir });
+		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? `Undo ${s.history[s.history.length - 1]?.note ?? ''}` : 'Nothing to undo', history: r.ok ? s.history.slice(0, -1) : s.history }));
+	},
+	redo: async () => {
+		const { dir } = get();
+		if (!dir) return;
+		const r = await API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/redo', { dir });
+		set({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? 'Redo' : 'Nothing to redo' });
+	},
+
+	importFiles: async (files, binId = null) => {
+		const { dir } = get();
+		if (!dir || !files.length) return [];
+		const done: MediaItem[] = [];
+		for (const f of files) {
+			const id = Date.now() + Math.random();
+			set((s) => ({ uploads: [...s.uploads, { id, name: f.name, pct: 0 }] }));
+			try {
+				done.push(await api.uploadMedia(dir, f, (pct) => set((s) => ({ uploads: s.uploads.map((u) => (u.id === id ? { ...u, pct } : u)) }))));
+				set((s) => ({ uploads: s.uploads.filter((u) => u.id !== id) }));
+			} catch (e) {
+				set((s) => ({ uploads: s.uploads.map((u) => (u.id === id ? { ...u, error: e instanceof Error ? e.message : String(e) } : u)) }));
+			}
+		}
+		if (!done.length) return [];
+		const r = await API<{ added: number; project: Project; rev: number; ids: string[] }>('/api/v2/import', { dir, paths: done.map((d) => d.path), binId });
+		set((s) => ({ project: r.project, rev: r.rev, status: `Imported ${r.added} file${r.added === 1 ? '' : 's'}`, history: [...s.history, { rev: r.rev, note: `import ${r.added} files`, by: 'user', at: Date.now() }] }));
+		return r.ids;
+	},
+
+	openSource: (itemId) => set((s) => ({ sourceItem: itemId, sourceTime: s.project?.items.find((i) => i.id === itemId)?.inPoint ?? 0, sourceRecent: [itemId, ...s.sourceRecent.filter((x) => x !== itemId)].slice(0, 12), focus: 'source' })),
+
+	select: (ids, additive, alone) =>
+		set((s) => {
+			const seq = s.project ? activeSequence(s.project) : null;
+			let all = ids;
+			if (seq && !alone && s.linkedSelection) all = expandLinked(seq, ids);
+			const next = additive ? (all.every((i) => s.selection.includes(i)) ? s.selection.filter((i) => !all.includes(i)) : [...new Set([...s.selection, ...all])]) : all;
+			return { selection: next, selectedTransition: null, edits: [], selectedMarker: null };
+		}),
+}));
+
+/** Ids plus their linked partners and group members. */
+export function expandLinked(seq: Sequence, ids: string[]): string[] {
+	const out = new Set(ids);
+	const clips = allTracks(seq).flatMap((t) => t.clips);
+	for (const id of ids) {
+		const c = clips.find((k) => k.id === id);
+		if (!c) continue;
+		for (const k of clips) if ((c.linkId && k.linkId === c.linkId) || (c.groupId && k.groupId === c.groupId)) out.add(k.id);
+	}
+	return [...out];
+}
+
+// ------------------------------------------------------------------ small shared helpers
+export const useProject = () => useEd((s) => s.ghost ?? s.project);
+export const useSeq = (): Sequence | null => useEd((s) => { const p = s.ghost ?? s.project; return p ? activeSequence(p) : null; });
+export const seqNow = (): Sequence | null => { const s = useEd.getState(); const p = s.project; return p ? activeSequence(p) : null; };
+export const itemById = (p: Project | null, id?: string | null): Item | undefined => (p && id ? p.items.find((i) => i.id === id) : undefined);
+export const findClip = (seq: Sequence, id: string): { track: Track; clip: Clip } | null => {
+	for (const t of allTracks(seq)) for (const c of t.clips) if (c.id === id) return { track: t, clip: c };
+	return null;
+};
+export const tc = (t: number, fps: number) => {
+	const f = Math.max(0, Math.round(t * fps));
+	const ff = f % fps, s = Math.floor(f / fps);
+	return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}:${String(ff).padStart(2, '0')}`;
+};
+export const parseTc = (txt: string, fps: number): number | null => {
+	const s = txt.trim();
+	if (/^[+-]\d+$/.test(s)) return null;
+	const parts = s.split(/[:;.]/).map(Number);
+	if (parts.some((n) => !Number.isFinite(n))) return null;
+	while (parts.length < 4) parts.unshift(0);
+	const [h, m, sec, f] = parts.slice(-4);
+	return h * 3600 + m * 60 + sec + f / fps;
+};
+export const LABELS: Record<string, string> = {
+	violet: '#a48ad6', iris: '#7d8fe0', caribbean: '#2fc0a4', lavender: '#c79be2', cerulean: '#2fa2e6', forest: '#4f9e44', rose: '#e47d9c', mango: '#eaa43e',
+	purple: '#a24fd8', blue: '#4766e6', teal: '#2b9e9e', magenta: '#e24db6', tan: '#c8a67c', green: '#5cc241', brown: '#9c6d3e', yellow: '#e4d33d',
+};
+export const clipColor = (c: Clip, p: Project | null, kind: 'video' | 'audio'): string => {
+	if (c.label) return LABELS[c.label];
+	if (kind === 'audio') return LABELS.forest;
+	if (c.component || c.graphic) return LABELS.rose;
+	const it = itemById(p, c.itemId);
+	if (!it) return LABELS.iris;
+	if (it.label) return LABELS[it.label];
+	if (it.kind === 'adjustment') return LABELS.violet;
+	if (it.kind === 'image') return LABELS.lavender;
+	if (it.kind === 'sequence') return LABELS.forest;
+	if (it.kind === 'color' || it.kind === 'black') return LABELS.tan;
+	return LABELS.iris;
+};
