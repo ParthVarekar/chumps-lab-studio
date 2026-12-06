@@ -108,7 +108,7 @@ The AI never writes code: it writes a typed **Edit Decision Document** that you 
 | `engine/` | Remotion compositions, components, element renderer, render pipeline |
 | `app/` | Editor (React) + server: command layer, assistant, element designer |
 | `sidecar/` | Python: ingest, transcription, OCR, planning, compiler, TTS |
-| `docs/` | Blueprint and progress notes |
+| `docs/` | Blueprint, progress notes, and the [Premiere reference](docs/premiere/) the editor is being remade to match |
 
 ## Quick start
 

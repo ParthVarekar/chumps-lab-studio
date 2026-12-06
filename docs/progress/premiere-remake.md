@@ -1,0 +1,11 @@
+# Premiere remake: progress log
+
+New direction (7 Dec 2026): remake the browser editor to work like Adobe Premiere, with the same panels, workspaces, tools, menus, keys and editing model, while keeping the AI command layer, the element designer and the assistant. The reference spec is in [docs/premiere/](../premiere/).
+
+## 1. Research: the Premiere reference (7 Dec 2026)
+
+- Read Adobe's Premiere desktop help, for **version 27.0 (Nov 2026)**, plus third-party shortcut references for the tool and playback keys that Adobe lists elsewhere.
+- Wrote [docs/premiere/](../premiere/) in our own words with links to the sources: interface and workspaces, every panel, tools and editing (patching, targeting, insert/overwrite, three- and four-point edits, all trim types, Trim mode, speed, nesting, markers, multicam, text-based editing), effects/keyframes/transitions/masks/blend modes, color (Lumetri sections, scopes, the new Color Mode), audio (gain, volume, mixers, Essential Sound, ducking), graphics and captions, projects and export, the full menu bar and every default shortcut.
+- Things that changed recently and matter for the clone: the Lumetri Color **panel** was retired in 27.0 and Lumetri is now edited in **Properties**; grading moved to **Color Mode** (Edit | Color tabs in the header, Clip Grid instead of the timeline, Adjust/Style/LUT operations at clip, group and sequence level); the Effects panel was reorganised in 26.0 with modern Film Impact effects and old ones under Legacy; text and shape layers are edited in Properties.
+- Gap analysis and plan: [07-gap-analysis-and-plan.md](../premiere/07-gap-analysis-and-plan.md). The main finding is that our EDD is built from beats while Premiere is built from tracks, so phase 1 is a track-based **EDD v2** (project → sequences → V/A tracks → clips with source In, speed, an effect stack, keyframes and transitions), with an automatic v1 → v2 migration and a new `SequenceView` renderer. After that come the dockview shell with workspaces and menus, then the core editing panels (Project, Source, Program, Timeline v2, Tools, Trim mode), then effects, audio, color, graphics/captions, and export.
+- Also listed: where our current keys differ from Premiere's (Clear In/Out, Duplicate, Enable, Lock, `/`, `[` `]`), to fix in the shell phase.
