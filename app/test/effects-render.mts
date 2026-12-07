@@ -106,6 +106,10 @@ for (const e of EFFECTS.filter((x) => x.kind === 'video' && !x.fixed && !x.adjus
 		});
 		continue;
 	}
+	if (e.type === 'time_remapping') {
+		cases.push({ group: 'effect', name: e.name, t: 3, differ: true, project: () => { const b = baseV2(); const id = activeSequence(b).videoTracks[0].clips[0].id; return v2([{ op: 'add_effect', ids: [id], type: 'time_remapping', params: { speed: 250 } }], b); } });
+		continue;
+	}
 	cases.push({ group: 'effect', name: e.name, t: 3, differ: true, project: () => { const b = baseV2(); const id = activeSequence(b).videoTracks[0].clips[0].id; return v2([{ op: 'add_effect', ids: [id], type: e.type, params: (VIS[e.type] ?? {}) as never }], b); } });
 }
 // Repeat Edge Pixels regression: Repeat Edge on must visibly differ from Repeat Edge off on a bright solid matte
@@ -168,6 +172,15 @@ cases.push({
 			{ op: 'set_keyframes', id: cId, effect: 'mask', param: 'rect', keyframes: [{ t: 0, v: [0.1, 0.1, 0.3, 0.3] }, { t: 6, v: [0.5, 0.4, 0.35, 0.35] }] },
 		], b);
 	},
+});
+cases.push({
+	group: 'fixed', name: 'Speed: Reverse playback', t: 3, differ: true,
+	project: () => { const b = baseV2(); return v2([{ op: 'set_clip', id: activeSequence(b).videoTracks[0].clips[0].id, reverse: true }], b); },
+});
+cases.push({
+	group: 'fixed', name: 'Speed: Frame Blending slow-mo', t: 3.0333, differ: true,
+	base: { key: 'slow-sample', make: () => { const b = baseV2(); const c = activeSequence(b).videoTracks[0].clips[0]; c.srcIn = 3.7; return v2([{ op: 'set_clip', id: c.id, speed: 0.5, timeInterp: 'frame_sampling' }], b); } },
+	project: () => { const b = baseV2(); const c = activeSequence(b).videoTracks[0].clips[0]; c.srcIn = 3.7; return v2([{ op: 'set_clip', id: c.id, speed: 0.5, timeInterp: 'frame_blending' }], b); },
 });
 // adjustment-layer effects on an adjustment layer
 cases.push({ group: 'effect', name: 'Lumetri on adjustment layer', t: 3, differ: true, project: () => { const b = baseV2(); const s = activeSequence(b); return v2([{ op: 'add_item', item: { id: 'adj', name: 'Adjustment Layer', kind: 'adjustment' } }, { op: 'add_clip', track: s.videoTracks[1].id, at: 0, duration: 6, itemId: 'adj', effects: [{ type: 'lumetri', params: { saturation: 0, contrast: 40 } }] }], b); } });

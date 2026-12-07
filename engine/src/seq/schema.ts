@@ -96,6 +96,9 @@ export const ClipMeta = z.object({
 	audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag of an audio clip'),
 });
 
+export const TimeInterp = z.enum(['frame_sampling', 'frame_blending', 'optical_flow']);
+export type TimeInterp = z.infer<typeof TimeInterp>;
+
 export const Clip = z.object({
 	id: z.string(),
 	name: z.string().default(''),
@@ -104,6 +107,8 @@ export const Clip = z.object({
 	srcIn: z.number().min(0).default(0).describe('source seconds shown at the clip start'),
 	speed: z.number().min(0.01).max(100).default(1),
 	reverse: z.boolean().optional(),
+	maintainPitch: z.boolean().optional(),
+	timeInterp: TimeInterp.optional(),
 	itemId: z.string().optional().describe('project item (media, color matte, adjustment layer, nested sequence)'),
 	component: ComponentContent.optional(),
 	graphic: z.object({ layers: z.array(GraphicLayer) }).optional(),
@@ -233,5 +238,8 @@ export const clipById = (s: Sequence, id: string): Clip | undefined => {
 	for (const t of allTracks(s)) for (const c of t.clips) if (c.id === id) return c;
 	return undefined;
 };
-/** Source seconds shown at sequence time t (clamped to the clip). */
-export const sourceTime = (c: Clip, t: number) => c.srcIn + Math.max(0, Math.min(c.duration, t - c.start)) * c.speed;
+/** Source seconds shown at sequence time t (clamped to the clip; honours reverse playback). */
+export const sourceTime = (c: Clip, t: number) => {
+	const lt = Math.max(0, Math.min(c.duration, t - c.start));
+	return c.reverse ? c.srcIn + (c.duration - lt) * c.speed : c.srcIn + lt * c.speed;
+};

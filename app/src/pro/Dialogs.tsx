@@ -221,6 +221,8 @@ const SpeedDialog: React.FC = () => {
 	const [durText, setDurText] = useState<string>(() => tc(first?.duration ?? 1, fps));
 	const [linked, setLinked] = useState(true);
 	const [reverse, setReverse] = useState(Boolean(first?.reverse));
+	const [maintainPitch, setMaintainPitch] = useState(first?.maintainPitch !== false);
+	const [timeInterp, setTimeInterp] = useState<'frame_sampling' | 'frame_blending' | 'optical_flow'>(first?.timeInterp ?? 'frame_sampling');
 	const [ripple, setRipple] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -256,7 +258,7 @@ const SpeedDialog: React.FC = () => {
 		for (const { clip } of clips) {
 			const shouldRipple = ripple && (!clip.linkId || !rippledLinks.has(clip.linkId));
 			if (clip.linkId) rippledLinks.add(clip.linkId);
-			ops.push({ op: 'set_clip', id: clip.id, speed, ripple: shouldRipple, reverse, alone: true });
+			ops.push({ op: 'set_clip', id: clip.id, speed, ripple: shouldRipple, reverse, maintainPitch, timeInterp, alone: true });
 			if (!linked && parsedDur !== null) {
 				const newDur = (clip.duration * clip.speed) / speed;
 				const delta = parsedDur - newDur;
@@ -300,9 +302,21 @@ const SpeedDialog: React.FC = () => {
 					Reverse Speed
 				</label>
 				<label className="dlg-check">
+					<input type="checkbox" checked={maintainPitch} onChange={(e) => setMaintainPitch(e.target.checked)} />
+					Maintain Audio Pitch
+				</label>
+				<label className="dlg-check">
 					<input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />
 					Ripple Edit, Shifting Trailing Clips
 				</label>
+				<div className="dlg-grid" style={{ marginTop: 4 }}>
+					<span className="dlg-lbl">Time Interpolation</span>
+					<select value={timeInterp} onChange={(e) => setTimeInterp(e.target.value as typeof timeInterp)}>
+						<option value="frame_sampling">Frame Sampling</option>
+						<option value="frame_blending">Frame Blending</option>
+						<option value="optical_flow">Optical Flow</option>
+					</select>
+				</div>
 				{error ? <div className="dlg-error">{error}</div> : null}
 			</div>
 		</Modal>

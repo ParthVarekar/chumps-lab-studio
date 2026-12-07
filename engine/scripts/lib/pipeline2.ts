@@ -128,7 +128,19 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 			const startAt = c.start - pre;
 			if (startAt >= total) continue;
 			inputs.push('-i', file);
-			const chain = [`atrim=start=${srcStart.toFixed(4)}:end=${srcEnd.toFixed(4)}`, 'asetpts=PTS-STARTPTS', 'aresample=48000', 'aformat=channel_layouts=stereo', ...atempo(c.speed)];
+			const speedFilters = Math.abs(c.speed - 1) <= 1e-3
+				? []
+				: c.maintainPitch === false
+					? [`asetrate=48000*${c.speed.toFixed(5)}`, 'aresample=48000']
+					: atempo(c.speed);
+			const chain = [
+				`atrim=start=${srcStart.toFixed(4)}:end=${srcEnd.toFixed(4)}`,
+				'asetpts=PTS-STARTPTS',
+				...(c.reverse ? ['areverse'] : []),
+				'aresample=48000',
+				'aformat=channel_layouts=stereo',
+				...speedFilters,
+			];
 			for (const e of c.effects) if (EFFECT_BY_TYPE[e.type]?.exportOnly) chain.push(...audioFilter(e, c.duration / 2));
 			chain.push(`volume='${envExpr(envelope(track, c, pre, post), pre)}':eval=frame`);
 			const pan = c.effects.find((e) => e.type === 'panner');
@@ -174,9 +186,50 @@ export async function exportSequence(o: ExportOptions) {
 	mkdirSync(cacheDir, { recursive: true });
 
 	const { serveUrl, engineHash } = await getBundle(true);
+	// Pre-render cached Optical Flow clips for slow-motion video clips requesting timeInterp === 'optical_flow'.
+	let renderProject = project;
+	const optFlowClips = seq.videoTracks.flatMap((t) => t.clips).filter((c) => c.enabled && c.timeInterp === 'optical_flow' && c.speed < 0.99 && c.itemId);
+	if (optFlowClips.length) {
+		renderProject = structuredClone(project);
+		const rSeq = renderProject.sequences.find((s) => s.id === seq.id)!;
+		const optDir = join(projectDir, 'cache', 'optflow');
+		mkdirSync(optDir, { recursive: true });
+		for (const tr of rSeq.videoTracks) {
+			for (const c of tr.clips) {
+				if (!c.enabled || c.timeInterp !== 'optical_flow' || c.speed >= 0.99 || !c.itemId) continue;
+				const it = renderProject.items.find((i) => i.id === c.itemId);
+				if (!it || it.kind !== 'video' || !it.path) continue;
+				const srcFile = join(projectDir, it.path);
+				if (!existsSync(srcFile)) continue;
+				const srcSpan = c.duration * c.speed;
+				const oKey = sha256(stableStringify({ fp: fileFingerprint(srcFile), srcIn: c.srcIn, srcSpan, speed: c.speed, reverse: !!c.reverse, fps: seq.fps })).slice(0, 16);
+				const relOut = `cache/optflow/of-${oKey}.mp4`;
+				const absOut = join(projectDir, relOut);
+				if (!existsSync(absOut)) {
+					log(`optical flow: ${c.name || c.id} (${(c.speed * 100).toFixed(0)}%)…`);
+					const vf = [`setpts=(1/${c.speed.toFixed(5)})*PTS`, ...(c.reverse ? ['reverse'] : []), `minterpolate=fps=${seq.fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`].join(',');
+					try {
+						ffmpeg(['-ss', c.srcIn.toFixed(4), '-t', (srcSpan + 0.1).toFixed(4), '-i', srcFile, '-an', '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', absOut]);
+					} catch {
+						log(`optical flow fallback to frame blending for ${c.name || c.id}`);
+						continue;
+					}
+				}
+				const newId = `of_${oKey}`;
+				if (!renderProject.items.some((i) => i.id === newId)) {
+					renderProject.items.push({ ...it, id: newId, path: relOut, duration: c.duration + 0.2, fps: seq.fps, hasAudio: false });
+				}
+				c.itemId = newId;
+				c.srcIn = 0;
+				c.speed = 1;
+				c.reverse = false;
+				c.timeInterp = 'frame_sampling';
+			}
+		}
+	}
 	const media = await startMediaServer(projectDir);
 	const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
-	const inputProps = { project, sequenceId: seq.id, assetBase: media.url, noAudio: true, hideCaptions: captions !== 'burn' };
+	const inputProps = { project: renderProject, sequenceId: seq.id, assetBase: media.url, noAudio: true, hideCaptions: captions !== 'burn' };
 	const chunks: string[] = [];
 	const step = CHUNK_SECONDS * fps;
 	const nChunks = Math.ceil((fb - fa) / step);

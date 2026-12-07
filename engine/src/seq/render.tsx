@@ -6,7 +6,7 @@
  * The tree has the same shape on every frame (only styles change), so video elements are never remounted mid-playback.
  */
 import React, { createContext, useContext } from 'react';
-import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { REGISTRY } from '../components/registry';
 import { CameraScaleContext, StudioProvider, useAsset, useFontsReady } from '../context';
 import type { Layer, Mood } from '../edd/schema';
@@ -582,7 +582,36 @@ export function cameraViewAt(seq: Sequence, items: Map<string, Item>, t: number)
 export const isAdjustment = (c: Clip, items: Map<string, Item>) => !!c.itemId && items.get(c.itemId)?.kind === 'adjustment';
 
 // ------------------------------------------------------------------ clip content
+/** Compute exact source time (seconds) for a video clip frame, handling Reverse Speed and Time Remapping curves. */
+function remappedSourceSec(clip: Clip, lt: number, fps: number): { srcSec: number; instSpeed: number } {
+	const tr = clip.effects.find((e) => e.type === 'time_remapping' && e.enabled);
+	if (!tr) {
+		const effLt = clip.reverse ? clip.duration - lt : lt;
+		return { srcSec: clip.srcIn + effLt * clip.speed, instSpeed: clip.speed };
+	}
+	// Integrate speed(u) / 100 across [0, lt] (trapezoidal at sequence fps) so speed ramps stay frame-accurate.
+	const dt = 1 / Math.max(1, fps);
+	const speedAt = (u: number) => Math.max(0.01, (Number(valueAt(tr.params.speed, clamp(u, 0, clip.duration), 100)) / 100) * clip.speed);
+	const integrate = (endSec: number) => {
+		const clamped = clamp(endSec, 0, clip.duration);
+		const steps = Math.max(0, Math.floor(clamped * fps));
+		let acc = 0;
+		for (let i = 0; i < steps; i++) {
+			const s0 = speedAt(i * dt);
+			const s1 = speedAt((i + 1) * dt);
+			acc += 0.5 * (s0 + s1) * dt;
+		}
+		const rem = clamped - steps * dt;
+		if (rem > 1e-6) acc += 0.5 * (speedAt(steps * dt) + speedAt(clamped)) * rem;
+		return acc;
+	};
+	const total = clip.reverse ? integrate(clip.duration) : 0;
+	const offset = integrate(lt);
+	return { srcSec: clip.srcIn + (clip.reverse ? Math.max(0, total - offset) : offset), instSpeed: speedAt(lt) };
+}
+
 const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number }> = ({ item, clip, pre }) => {
+	const frame = useCurrentFrame();
 	const { fps, width: W, height: H } = useVideoConfig();
 	const src = useAsset(item.path ?? '');
 	const fit = clip.fit;
@@ -590,8 +619,32 @@ const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number }> = ({ item,
 	if (fit === 'none' && item.width && item.height) Object.assign(box, { left: (W - item.width) / 2, top: (H - item.height) / 2, width: item.width, height: item.height, objectFit: 'fill' });
 	if (item.kind === 'image') return <Img src={src} style={box} />;
 	if (item.kind === 'video') {
-		const startSrc = Math.max(0, clip.srcIn - pre * clip.speed);
-		return <OffthreadVideo src={src} muted trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />;
+		const hasRemap = clip.effects.some((e) => e.type === 'time_remapping' && e.enabled);
+		const blend = (clip.timeInterp === 'frame_blending' || clip.timeInterp === 'optical_flow') && (clip.speed < 0.99 || hasRemap);
+		if (!clip.reverse && !hasRemap && !blend) {
+			const startSrc = Math.max(0, clip.srcIn - pre * clip.speed);
+			return <OffthreadVideo src={src} muted trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />;
+		}
+		const lt = frame / fps - pre;
+		const { srcSec, instSpeed } = remappedSourceSec(clip, lt, fps);
+		const maxSec = item.duration ? Math.max(0, item.duration - 1 / fps) : 1e6;
+		const clampedSec = clamp(srcSec, 0, maxSec);
+		const exactF = clampedSec * fps;
+		if (blend && instSpeed < 0.99) {
+			const f0 = Math.max(0, Math.floor(exactF));
+			const maxF = item.duration ? Math.max(0, Math.floor(maxSec * fps)) : f0 + 1;
+			const f1 = Math.min(maxF, f0 + 1);
+			const alpha = clamp(exactF - f0, 0, 1);
+			return (
+				<>
+					<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={f0} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
+					{alpha > 0.02 && f1 !== f0 ? (
+						<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={f1} playbackRate={1} style={{ ...box, opacity: alpha }} pauseWhenBuffering={false} /></Freeze>
+					) : null}
+				</>
+			);
+		}
+		return <Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={Math.max(0, Math.round(exactF))} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>;
 	}
 	return null;
 };

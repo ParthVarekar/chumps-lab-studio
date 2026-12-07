@@ -38,7 +38,7 @@ export const SeqOp = z.discriminatedUnion('op', [
 	z.object({ op: z.literal('close_gap'), ...seqRef, track: Id, at: Sec }),
 	z.object({ op: z.literal('lift'), ...seqRef, from: Sec, to: Sec, tracks: z.array(Id).optional() }),
 	z.object({ op: z.literal('extract'), ...seqRef, from: Sec, to: Sec, tracks: z.array(Id).optional() }),
-	z.object({ op: z.literal('set_clip'), ...seqRef, id: Id, name: z.string().optional(), enabled: z.boolean().optional(), label: LabelColor.nullable().optional(), fit: z.enum(['fit', 'fill', 'stretch', 'none']).optional(), speed: z.number().positive().optional(), reverse: z.boolean().optional(), ripple: z.boolean().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), props: z.record(z.string(), z.unknown()).optional().describe('component props (merged)'), box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number(), rotation: z.number() }).partial().optional(), audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).nullable().optional().describe('Essential Sound tag'), alone: z.boolean().optional() }),
+	z.object({ op: z.literal('set_clip'), ...seqRef, id: Id, name: z.string().optional(), enabled: z.boolean().optional(), label: LabelColor.nullable().optional(), fit: z.enum(['fit', 'fill', 'stretch', 'none']).optional(), speed: z.number().positive().optional(), reverse: z.boolean().optional(), maintainPitch: z.boolean().optional(), timeInterp: z.enum(['frame_sampling', 'frame_blending', 'optical_flow']).optional(), ripple: z.boolean().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), props: z.record(z.string(), z.unknown()).optional().describe('component props (merged)'), box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number(), rotation: z.number() }).partial().optional(), audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).nullable().optional().describe('Essential Sound tag'), alone: z.boolean().optional() }),
 	z.object({ op: z.literal('frame_hold'), ...seqRef, id: Id, at: Sec, mode: z.enum(['add', 'segment']).default('add') }),
 	z.object({ op: z.literal('link'), ...seqRef, ids: z.array(Id).min(2) }),
 	z.object({ op: z.literal('unlink'), ...seqRef, ids: z.array(Id).min(1) }),
@@ -515,6 +515,8 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 				if (op.label !== undefined) { if (op.label === null) delete clip.label; else clip.label = op.label; }
 				if (op.fit && isMain) clip.fit = op.fit;
 				if (op.reverse !== undefined) clip.reverse = op.reverse;
+				if (op.maintainPitch !== undefined) clip.maintainPitch = op.maintainPitch;
+				if (op.timeInterp !== undefined) clip.timeInterp = op.timeInterp;
 				if (op.graphic && isMain) clip.graphic = op.graphic;
 				if (op.props && isMain && clip.component) clip.component.props = { ...clip.component.props, ...op.props };
 				if (op.box && isMain && clip.component) clip.component.box = { ...clip.component.box, ...op.box };

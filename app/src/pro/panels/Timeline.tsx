@@ -469,7 +469,7 @@ const ClipView: React.FC<{ clip: Clip; row: Row; project: Project; seq: Sequence
 	const color = clipColor(c, project, row.kind);
 	const fxAdded = c.effects.some((e) => !EFFECT_BY_TYPE[e.type]?.fixed) || c.effects.some((e) => EFFECT_BY_TYPE[e.type]?.fixed && Object.keys(e.params).some((k) => k !== 'gain'));
 	const linked = c.linkId ? (row.kind === 'video' ? ' [V]' : ' [A]') : '';
-	const speed = Math.abs(c.speed - 1) > 1e-3 ? ` [${Math.round(c.speed * 1000) / 10}%]` : '';
+	const speed = Math.abs(c.speed - 1) > 1e-3 || c.reverse ? ` [${c.reverse ? '-' : ''}${Math.round(c.speed * 1000) / 10}%]` : '';
 	const name = c.name || it?.name || c.id;
 	const strip = useStrip(dir, row.kind === 'video' && prefs.thumbs && row.h >= 34 && it?.kind === 'video' ? it.path : undefined);
 	const band = prefs.keyframes && row.h >= 58 ? bandOf(c, row.kind) : null;
