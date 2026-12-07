@@ -1,9 +1,9 @@
-"""Semantic planning (blueprint §5.2 stage 3) with Nemotron 3 Ultra.
+"""Semantic planning (blueprint §5.2 stage 3) through the configured model gateway.
 
 Pass 1 — beat sheet: split the narration into beats of one idea each.
 Pass 2 — visual plan: per beat, which words get which visual device.
 
-Both passes answer through one forced tool call (Ultra's free endpoint has no response_format).
+Each pass answers through a forced tool call.
 Anchors are word indices and OCR element ids; the compiler turns them into times and rectangles.
 """
 
@@ -13,9 +13,9 @@ import json
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
-from cls_sidecar.gateway import PLANNER_FREE, OpenRouterGateway
+from cls_sidecar.gateway import PLANNER_FREE, GatewayError, OpenRouterGateway
 from cls_sidecar.ocr import elements_between
 
 # ----------------------------------------------------------------------------- schemas
@@ -136,32 +136,49 @@ def _ocr_block(ocr: dict, start: float, end: float, limit: int = 30) -> str:
     rows = []
     for e in elements_between(ocr, start, end, limit):
         r = e["rect"]
-        rows.append(f"  {e['id']} [{e['from']:.1f}-{e['to']:.1f}s] at ({r['x']:.0f},{r['y']:.0f}) size {r['w']:.0f}x{r['h']:.0f}%: {e['text'][:60]!r}")
+        location = "window chrome" if r["y"] < 7 else "content"
+        rows.append(f"  {e['id']} [{e['from']:.1f}-{e['to']:.1f}s] ({location}): {e['text'][:60]!r}")
     return "\n".join(rows) or "  (no readable text)"
 
 
-def _ultra_tool(gw: OpenRouterGateway, messages: list[dict], name: str, model_cls: type[BaseModel], description: str,
-                reasoning_budget: int, max_tokens: int) -> tuple[BaseModel, dict]:
-    """One forced tool call to Ultra with a hard reasoning budget.
-
-    Even at effort "low", Ultra once spent 19,878 of 20,000 output tokens reasoning and never produced the
-    plan (C++ test). So reasoning gets an explicit token budget, and if the answer still runs out without a
-    tool call, one retry runs with reasoning off.
-    """
-    from cls_sidecar.gateway import GatewayError
+def _planner_tool(gw: OpenRouterGateway, messages: list[dict], name: str, model_cls: type[BaseModel], description: str,
+                  reasoning_budget: int, max_tokens: int, local_tokens: int) -> tuple[BaseModel, dict]:
+    """Use concise tool arguments and reasoning off locally. Cloud retains its explicit reasoning budget."""
     from cls_sidecar.openrouter_check import strict_schema
 
-    schema = strict_schema(model_cls)
+    local = gw.local_model is not None
+    schema = strict_schema(model_cls, require_optional=not local)
+    reasoning = {"enabled": False} if local else {"max_tokens": reasoning_budget}
+    budget = min(max_tokens, local_tokens) if local else max_tokens
+    temperature = 0.25 if local else 0.6
+
+    def ask(prompt: list[dict], effort: dict, tokens: int) -> tuple[BaseModel, dict]:
+        args, raw = gw.call_tool_json(PLANNER_FREE, prompt, name=name, schema=schema, description=description,
+                                      reasoning=effort, max_tokens=tokens, temperature=temperature)
+        return model_cls.model_validate(args), raw
+
     try:
-        args, raw = gw.call_tool_json(PLANNER_FREE, messages, name=name, schema=schema, description=description,
-                                      reasoning={"max_tokens": reasoning_budget}, max_tokens=max_tokens, temperature=0.6)
-    except GatewayError as exc:
-        msg = str(exc).lower()
-        if "no tool call" not in msg and "truncated" not in msg and "invalid json" not in msg:
+        return ask(messages, reasoning, budget)
+    except (GatewayError, ValidationError) as exc:
+        if isinstance(exc, ValidationError):
+            recoverable = local
+        else:
+            recoverable = any(marker in str(exc).lower() for marker in ("no tool call", "truncated", "invalid json"))
+        if not recoverable:
             raise
-        args, raw = gw.call_tool_json(PLANNER_FREE, messages, name=name, schema=schema, description=description,
-                                      reasoning={"enabled": False}, max_tokens=max_tokens, temperature=0.6)
-    return model_cls.model_validate(args), raw
+        if local:
+            task = messages[-1]["content"] + "\nReturn the complete plan by calling the requested tool. Omit unused fields."
+            return ask([*messages[:-1], {"role": "user", "content": task}], {"effort": "low"}, min(max_tokens, budget * 2))
+        return ask(messages, {"enabled": False}, max_tokens)
+
+
+def _messages(words: list[dict], task: str) -> list[dict]:
+    return [
+        {"role": "system", "content": _system_prompt()},
+        {"role": "user", "content": "Narration words (`index word @start_seconds`):\n" + _words_block(words)},
+        {"role": "assistant", "content": "I have the numbered narration. I will use these word indices."},
+        {"role": "user", "content": task},
+    ]
 
 
 def _normalize_beats(sheet: BeatSheet, n_words: int) -> BeatSheet:
@@ -187,40 +204,35 @@ def _normalize_beats(sheet: BeatSheet, n_words: int) -> BeatSheet:
 def plan_beats(gw: OpenRouterGateway, words: list[dict]) -> tuple[BeatSheet, dict]:
     if not words:
         raise ValueError("cannot plan beats for empty transcript")
-    messages = [
-        {"role": "system", "content": _system_prompt()},
-        {"role": "user", "content": (
-            "Narration, one word per line as `index word @start_seconds`:\n" + _words_block(words) +
-            "\n\nSplit it into beats of one idea each (typically 5-15 s). Beat 0 starts at word 0. "
-            "Give each beat's first word index, intent, pacing and tone.")},
-    ]
-    parsed, raw = _ultra_tool(gw, messages, "submit_beat_sheet", BeatSheet, "Submit the beat sheet.", reasoning_budget=6000, max_tokens=16000)
+    messages = _messages(words, "Split the narration into beats of one idea each (typically 5-15 s). Beat 0 starts at word 0. "
+                         "Give each beat's first word index, intent, pacing and tone.")
+    parsed, raw = _planner_tool(gw, messages, "submit_beat_sheet", BeatSheet, "Submit the beat sheet.",
+                                reasoning_budget=6000, max_tokens=16000, local_tokens=max(1600, len(words) * 6))
     return _normalize_beats(parsed, len(words)), raw
 
 
 def plan_visuals(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: dict) -> tuple[VisualPlan, dict]:
     sheet = _normalize_beats(sheet, len(words))
     parts = []
+    target_total = 0
     for i, b in enumerate(sheet.beats):
         last = max(b.first_word, (sheet.beats[i + 1].first_word - 1) if i + 1 < len(sheet.beats) else len(words) - 1)
         start, end = words[b.first_word]["start"], words[last]["start"] + 0.5
         text = " ".join(w["text"] for w in words[b.first_word:last + 1])
         target = beat_target(end - start, b.pacing)
+        target_total += target
         parts.append(
             f"BEAT {i}: words {b.first_word}-{last} ({start:.1f}-{end:.1f}s), pacing {b.pacing}, tone {b.tone}\n"
             f"  plan AT LEAST {target} visuals for this beat (moods don't count)\n"
             f"  intent: {b.intent}\n  narration: {text}\n  names seen on screen: {_names_on_screen(ocr, start, end)}\n"
             f"  on-screen UI text elements visible during this beat:\n{_ocr_block(ocr, start, end)}"
         )
-    messages = [
-        {"role": "system", "content": _system_prompt()},
-        {"role": "user", "content": (
-            "Narration words (`index word @start_seconds`):\n" + _words_block(words) + "\n\n" + "\n\n".join(parts) +
-            "\n\nPlan the visuals for every beat. Hit each beat's pacing target. Use ocr_target only with an id "
-            "listed for that beat. For word_illustration give the brand/software name (it is matched to a logo "
-            "library). Give every visual a one-sentence reason naming its word.")},
-    ]
-    parsed, raw = _ultra_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the visual plan.", reasoning_budget=8000, max_tokens=32000)
+    messages = _messages(words, "\n\n".join(parts) +
+                         "\n\nPlan all beats using the pacing targets. Use ocr_target only with an id listed for that beat. "
+                         "For word_illustration give the brand/software name. Use a short reason naming the word. "
+                         "Omit unused fields.")
+    parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the visual plan.",
+                                reasoning_budget=8000, max_tokens=32000, local_tokens=max(1800, target_total * 120))
     return parsed, raw
 
 
@@ -258,22 +270,19 @@ def plan_topup(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: 
             f"  names seen on screen: {_names_on_screen(ocr, s['start'], s['end'])}\n"
             f"  on-screen UI text elements:\n{_ocr_block(ocr, s['start'], s['end'])}"
         )
-    messages = [
-        {"role": "system", "content": _system_prompt()},
-        {"role": "user", "content": (
-            "After layout, these beats have fewer visuals than their pacing needs. Plan ONLY the additional visuals "
-            "(do not repeat existing ones; anchor them to different words than the planned ones; prefer word "
-            "illustrations of real software/brands and zooms/labels on UI that is on screen at that word).\n\n"
-            + "\n\n".join(parts))},
-    ]
-    parsed, raw = _ultra_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the additional visuals.", reasoning_budget=8000, max_tokens=32000)
+    messages = _messages(words, "After layout, these beats have fewer visuals than their pacing needs. Plan only the additional visuals. "
+                         "Choose different word indices from the existing visuals. Prefer real software logos and UI targets visible at the word. "
+                         "Use brief reasons and omit unused fields.\n\n" + "\n\n".join(parts))
+    missing = sum(s["need"] - s["have"] for s in shortfalls)
+    parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the additional visuals.",
+                                reasoning_budget=8000, max_tokens=32000, local_tokens=max(1200, missing * 120))
     return parsed, raw
 
 
 def usage_of(raw: dict) -> dict:
     u = raw.get("usage") or {}
     return {
-        "prompt_tokens": u.get("prompt_tokens"), "completion_tokens": u.get("completion_tokens"),
+        "model": raw.get("model"), "prompt_tokens": u.get("prompt_tokens"), "completion_tokens": u.get("completion_tokens"),
         "reasoning_tokens": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"),
     }
 

@@ -130,12 +130,13 @@ async function ollamaJson(messages: ChatMessage[], o: ChatOptions): Promise<stri
 // ~31 tok/s decode and 100-170 tok/s prefill at 64K context, vision (mmproj), JSON schema → grammar, reasoning effort per request (off/low/high).
 // It holds ~7 GB of the 8 GB GPU, so Bonsai is never started next to it. The studio uses its server when it is running; otherwise it starts it with
 // the user's own start.ps1 and config. Unlimited and private, so it goes first; the free cloud tier (50 requests/day) is the fallback.
-const QWEN_URL = process.env.CLS_QWEN_URL || 'http://127.0.0.1:8081';
+const QWEN_URL = (process.env.CLS_QWEN_URL || 'http://127.0.0.1:8081').replace(/\/+$/, '').replace(/\/v1$/, '');
 const QWEN_START = process.env.CLS_QWEN_START || 'D:/llama/qwen4/scripts/start.ps1';
 // No overrides by default: the server runs exactly as the user configured it (D:\llama\qwen4\config\config.json).
 const QWEN_START_ARGS = (process.env.CLS_QWEN_START_ARGS || '').split(/\s+/).filter(Boolean);
 export const QWEN_NAME = 'Qwen4-35B-A3B';
-let qwenModelId = process.env.CLS_QWEN_MODEL || 'qwen4-35b-a3b';
+const configuredQwenModel = process.env.CLS_QWEN_MODEL;
+let qwenModelId = configuredQwenModel || 'qwen4-35b-a3b';
 let qwenStarting: Promise<boolean> | null = null;
 let qwenBrokenUntil = 0;
 /** auto (default): local Qwen first, then the free cloud tier. qwen: local Qwen only. cloud: the old order (cloud first, local as fallback). */
@@ -145,7 +146,9 @@ const qwenUp = async () => {
 		const r = await fetch(`${QWEN_URL}/v1/models`, { signal: AbortSignal.timeout(1500) });
 		if (!r.ok) return false;
 		const j = (await r.json()) as { data?: { id: string }[] };
-		if (j.data?.[0]?.id) qwenModelId = j.data[0].id;
+		const advertisedModel = j.data?.[0]?.id;
+		if (!advertisedModel) return false;
+		qwenModelId = configuredQwenModel || advertisedModel;
 		return true;
 	} catch { return false; }
 };

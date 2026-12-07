@@ -61,8 +61,8 @@ class SheetReview(BaseModel):
     summary: str
 
 
-def strict_schema(model: type[BaseModel]) -> dict:
-    """Pydantic schema made 'strict-compatible': inline refs, no extra props, every prop required."""
+def strict_schema(model: type[BaseModel], *, require_optional: bool = True) -> dict:
+    """Inline references and close objects. Cloud strict mode also requires nullable fields to be present."""
     schema = model.model_json_schema()
     defs = schema.pop("$defs", {})
 
@@ -73,7 +73,8 @@ def strict_schema(model: type[BaseModel]) -> dict:
             node = {k: fix(v) for k, v in node.items() if k != "title"}
             if node.get("type") == "object":
                 node["additionalProperties"] = False
-                node["required"] = list(node.get("properties", {}))
+                if require_optional:
+                    node["required"] = list(node.get("properties", {}))
             return node
         if isinstance(node, list):
             return [fix(n) for n in node]

@@ -45,7 +45,8 @@ class GatewayError(RuntimeError):
 
 # Local Qwen4-35B-A3B (llama.cpp, D:\llama\qwen4): OpenAI-compatible, unlimited and private. CLS_AI=auto (default) uses it first when its server
 # answers, falling back to OpenRouter; CLS_AI=qwen uses only it; CLS_AI=cloud skips it. CPU-only mode (CLS_FORCE_CPU=1) never uses it.
-QWEN_URL = os.environ.get("CLS_QWEN_URL", "http://127.0.0.1:8081").rstrip("/")
+QWEN_URL = (os.environ.get("CLS_QWEN_URL") or "http://127.0.0.1:8081").rstrip("/").removesuffix("/v1")
+QWEN_MODEL = os.environ.get("CLS_QWEN_MODEL")
 AI_MODE = os.environ.get("CLS_AI", "auto").lower()
 
 
@@ -56,7 +57,9 @@ def local_model_id(timeout_s: float = 1.5) -> str | None:
     try:
         r = httpx.get(f"{QWEN_URL}/v1/models", timeout=timeout_s)
         data = r.json().get("data") or []
-        return data[0]["id"] if r.status_code == 200 and data else None
+        if r.status_code == 200 and data:
+            return QWEN_MODEL or data[0]["id"]
+        return None
     except Exception:
         return None
 

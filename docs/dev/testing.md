@@ -83,6 +83,19 @@ editing checks.
 
 `cd sidecar && uv run pytest`: compiler rules, regression fixes, model-gateway fallback. All offline.
 
+For a real local planner run, use a copy of `showcase` at `D:\ChumpsLabStudio\projects\_qa-plan`. From `sidecar/`,
+use the existing environment and require Qwen for the entire run.
+
+```powershell
+$env:CLS_AI = 'qwen'
+$env:PYTHONPATH = 'src'
+& 'D:/ChumpsLabStudio/envs/sidecar/Scripts/python.exe' -m cls_sidecar.prototype D:/ChumpsLabStudio/projects/_qa-plan --replan --no-vl
+```
+
+`prototype_report.json` includes the model, timing and token counts by request, plus the compiled layout and render
+statistics. The QA copy holds the model plans and the MP4. `test_local_qwen.py` exercises local routing and forced
+tool schemas with a mocked transport and can be run without the model.
+
 ## Test media
 
 - `D:\ChumpsLabStudio\qa-media\` holds generated test clips (4K60, 9:16, 23.976, VFR, ProRes, a 30-minute file, an

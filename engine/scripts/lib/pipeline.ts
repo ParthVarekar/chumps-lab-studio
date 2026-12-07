@@ -7,11 +7,13 @@ import { bundle } from '@remotion/bundler';
 import { openBrowser, renderMedia, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Edd, type Beat } from '../../src/edd/schema';
 import { beatFrameRange } from '../../src/edd/timing';
 import { fileFingerprint, hashTree, sha256, stableStringify } from './hash';
+import { concurrencyFor, isForceCpu } from './hw';
 import { startMediaServer } from './media-server';
 
 const ENGINE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -93,7 +95,10 @@ export const renderEdd = async (opts: RenderOptions): Promise<RenderReport> => {
 	const scale = opts.scale ?? 1;
 	const width = Math.round(edd.format.width * scale);
 	const height = Math.round(edd.format.height * scale);
-	const concurrency = opts.concurrency ?? 6;
+	const freeRam = os.freemem();
+	const availableConcurrency = concurrencyFor(os.cpus().length, freeRam / 1024 ** 3, isForceCpu(), width, height);
+	const concurrency = Math.min(opts.concurrency ?? 6, availableConcurrency);
+	const frameCacheBytes = Math.min(512 * 1024 ** 2, Math.floor(freeRam / 8));
 	const hw = opts.hw ?? false;
 	const encoderTag = hw ? `nvenc-${opts.videoBitrate ?? '16M'}` : `x264-${opts.x264Preset ?? 'veryfast'}-crf${opts.crf ?? 18}`;
 	const cacheDir = opts.cacheDir ?? join(projectDir, 'cache', 'beats');
@@ -143,6 +148,8 @@ export const renderEdd = async (opts: RenderOptions): Promise<RenderReport> => {
 				muted: true,
 				scale,
 				concurrency,
+				offthreadVideoThreads: Math.min(2, concurrency),
+				offthreadVideoCacheSizeInBytes: frameCacheBytes,
 				imageFormat: 'jpeg',
 				jpegQuality: opts.jpegQuality ?? 90,
 				pixelFormat: 'yuv420p',

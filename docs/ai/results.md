@@ -60,3 +60,57 @@ answers reported Qwen4-35B-A3B (local).
 
 The title's dry run used overwrite on V7, which already held a header. The Phase 1 score checked the requested
 title and command validity. Preserving intersecting clips is an additional outcome check for the intent loop.
+
+### Planner baseline
+
+The 144-second `_qa-plan` copy had 196 transcript words and 1,508 OCR entries. Qwen completed the forced beat tool
+in 53.6 seconds and the visual tool in 298.5 seconds. The visual plan contained 39 entries across 7 beats. All 20
+OCR references were visible at their anchor words using the compiler's OCR sampling tolerance. A pacing top-up took
+140.3 seconds. The compiled edit had 35 layers, 12 camera moves, and 19 reported geometry or pacing issues.
+
+The original run stopped after 577.8 seconds when the legacy renderer failed to retrieve footage frame 56. FFmpeg
+decoded the requested source timestamp from the QA media. The renderer's cache and concurrency under memory pressure
+were the next checks. [Remotion frame cache troubleshooting](https://www.remotion.dev/docs/troubleshooting/no-frame-found-at-position)
+
+With the RAM-based concurrency cap and explicit frame cache, that beat rendered **557/557 frames in 52.2 seconds**
+using two render workers while Qwen stayed loaded. A separate filtered effects check matched the v1 and v2 drawn
+zoom frames on the QA media. All 27 placement checks passed.
+
+### Tuned planner requests
+
+| On local Qwen | Original | Tuned |
+|---|---:|---:|
+| Required beat and visual tools combined | 352.1 s | 196.8 s |
+| Model time including pacing top-ups | 492.4 s | 502.0 s |
+| Beats | 7 | 18 |
+| Layers after compilation and merge | 35 | 34 |
+| Camera moves | 12 | 9 |
+| Geometry and pacing issues | 19 | 9 |
+| Pacing events per minute | 19.6 | 16.2 |
+| Gaps over 5 seconds | 16.3% | 31.4% |
+
+The tuned visual pass generated 22 entries. Eight of its 12 OCR references were visible at the anchor word. The
+compiler checked visibility and layout when placing them, and two top-up rounds added proposals for sparse beats.
+The second top-up needed a retry, which used the time saved by the faster required calls. The compiled tuned edit
+had fewer overlaps and no label crowding, with longer gaps between visual events.
+
+The tuned combined run encountered the legacy decode failure again under memory pressure. Rendering its saved edit
+in a standalone process completed all **4,320 frames in 652.9 seconds** while Qwen remained loaded. FFprobe confirmed
+144 seconds of H.264 video at 1920×1080 and 30 fps, plus 144 seconds of AAC audio. The prototype now runs ASR, OCR,
+and planning in a worker that exits before Chrome starts, releasing their native memory between stages.
+
+A fresh `--replan --no-vl` run through the isolated worker planned and rendered an eight-second excerpt in 131.6
+seconds. Qwen answered the beat sheet, visual plan, and one pacing top-up. The render contains all 240 frames and
+deterministic geometry reported no issues on the excerpt. The full 144-second verification used the saved Qwen plan.
+
+### Live Studio assistant
+
+The restarted Studio on port 4173 opened `_qa-codex-ai` in Chrome. The AI panel displayed **Qwen4-35B-A3B (local)**
+and offered an Apply preview for a marker at 3 seconds. The reply took 5.1 seconds. Discard cleared the preview.
+
+### Export with the model loaded
+
+The editor exported 1.8–3.8 seconds of `_qa-codex-ai` with camera, header and caption overlays. The uncached export
+rendered all 60 frames at 1920×1080, 30 fps. NVENC and ANGLE completed in 13.2 seconds. FFprobe confirmed H.264 video
+and AAC audio, each exactly 2 seconds. The GPU had 1,130 MiB free before export, and Qwen answered its model endpoint
+both before and afterwards.

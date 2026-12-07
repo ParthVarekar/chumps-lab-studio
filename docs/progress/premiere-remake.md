@@ -206,3 +206,13 @@ The user's report: play/pause was laggy and audio "repeated" when pausing and pl
   - Shipped **21 combos** (**10 P0 + 11 P1**) in a new **Combos (Motion + Sound)** group at the top of Quick Effects, **14 solo tiles**, and **35 new 40×26 SVG thumbnails** (including corner speaker badges on combos).
 - **Verification:** `npx tsc --noEmit` (0 errors), `seq.test.mts` **31/31**, `effects-render.mts "creator|combo"` **35/35 renders + 28/28 placement & 1-frame sound-timing checks (`err = 0.0 ms`)**, `playback.mts` **11/11** (`drift 9…12 ms`), `e2e-pro.mts` **25/25**, plus live browser placement/ComponentEditor/1-step-undo verification on `_qa-combos`.
 
+## 13. Local planner and render memory (8 Dec 2026)
+
+- Qwen completed the forced beat and visual tools on the 144-second QA copy. Compact tool arguments and a reusable
+  transcript prefix reduced the combined required calls from 352.1 to 196.8 seconds. Extra pacing work brought total
+  model time to 502.0 seconds. The compiled edit had 9 reported layout and pacing issues, down from 19.
+- The legacy render now sizes concurrency from available RAM and sets an explicit frame cache. The planner worker
+  exits before Chrome starts. The full saved Qwen edit rendered 4,320 frames, and a fresh eight-second Qwen replan
+  completed planning, rendering, and QA through the isolated runner. [Planner measurements](../ai/results.md#tuned-planner-requests)
+- App typecheck, all 19 QA-only sequence checks, the filtered zoom render, and 12 mocked gateway checks passed.
+
