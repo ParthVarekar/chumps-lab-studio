@@ -38,6 +38,9 @@ interface State {
 	canRedo: boolean;
 	words: Word[];
 	history: HistoryEntry[];
+	/** Every state of this session in order (undone ones stay until a new edit replaces them); historyIndex = the current one (-1 = as opened). */
+	historyAll: HistoryEntry[];
+	historyIndex: number;
 	status: string;
 	log: string;
 	// playback
@@ -94,11 +97,15 @@ interface State {
 	select: (ids: string[], additive?: boolean, alone?: boolean) => void;
 }
 
+/** Requests of ours to the server still waiting for their reply (their live-update echoes are not "external" changes). */
+let inflight = 0;
+const track = async <T,>(p: Promise<T>): Promise<T> => { inflight++; try { return await p; } finally { inflight--; } };
+
 const pref = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`cls.${k}`); return v === null ? d : (JSON.parse(v) as T); } catch { return d; } };
 export const savePref = (k: string, v: unknown) => { try { localStorage.setItem(`cls.${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
 export const useEd = create<State>((set, get) => ({
-	projects: [], dir: null, assetBase: '', project: null, ghost: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], status: '', log: '',
+	projects: [], dir: null, assetBase: '', project: null, ghost: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
 	time: 0, playing: false, rate: 1,
 	selection: [], selectedTransition: null, itemSelection: [], selectedMarker: null, edits: [],
 	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRecent: [],
@@ -121,9 +128,11 @@ export const useEd = create<State>((set, get) => ({
 				if (e.state === 'failed') set((s) => ({ exporting: { ...(s.exporting ?? { done: 0, total: 1 }), failed: 'Export failed (see the log)' } }));
 			}
 			if (e.type === 'doc2' && e.dir === get().dir && e.rev > get().rev) {
-				// someone else (the AI, a script) changed it: show it live
 				const p = e.project as Project;
-				set((s) => ({ project: p, rev: e.rev, canUndo: true, history: [...s.history, { rev: e.rev, note: e.note, by: e.by, at: Date.now() }].slice(-200), status: e.by === 'ai' ? `AI: ${e.note}` : s.status, selection: s.selection.filter((id) => allTracks(activeSequence(p)).some((t) => t.clips.some((c) => c.id === id))) }));
+				// Our own edits arrive here too, sometimes before their HTTP reply: those (and undo/redo) only refresh the
+				// project; a change from someone else (the AI, a script) also goes into the history list.
+				const external = inflight === 0 && e.note !== 'undo' && e.note !== 'redo';
+				set((s) => ({ project: p, rev: e.rev, canUndo: true, history: external ? [...s.history, { rev: e.rev, note: e.note, by: e.by, at: Date.now() }].slice(-200) : s.history, ...(external ? pushAll(s, { rev: e.rev, note: e.note, by: e.by, at: Date.now() }) : {}), status: external && e.by === 'ai' ? `AI: ${e.note}` : s.status, selection: s.selection.filter((id) => allTracks(activeSequence(p)).some((t) => t.clips.some((c) => c.id === id))) }));
 			}
 		});
 		const q = new URLSearchParams(location.search).get('project');
@@ -133,7 +142,7 @@ export const useEd = create<State>((set, get) => ({
 	open: async (dir) => {
 		const o = await API<{ dir: string; project: Project; rev: number; assetBase: string; words: Word[]; canUndo: number; canRedo: number }>('/api/v2/open', { dir });
 		const s = activeSequence(o.project);
-		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, selection: [], itemSelection: [], time: 0, history: [], ghost: null, status: `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
+		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, selection: [], itemSelection: [], time: 0, history: [], historyAll: [], historyIndex: -1, ghost: null, status: `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
 		const url = new URL(location.href);
 		url.searchParams.set('project', dir);
 		history.replaceState(null, '', url);
@@ -145,13 +154,14 @@ export const useEd = create<State>((set, get) => ({
 		const { dir } = get();
 		if (!dir || !ops.length) return [];
 		try {
-			const r = await API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number }>('/api/v2/ops', { dir, ops, note, author });
+			const r = await track(API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number }>('/api/v2/ops', { dir, ops, note, author }));
 			const bad = r.notes.filter((n) => !n.ok);
 			const good = r.notes.filter((n) => n.ok);
 			set((s) => ({
 				project: r.project, ghost: null, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0,
 				status: bad.length ? `Couldn't: ${bad[0].message}` : good.map((n) => n.message).join(' · ') || s.status,
 				history: r.applied ? [...s.history, { rev: r.rev, note: note ?? good.map((n) => n.message).join('; '), by: author, at: Date.now() }].slice(-200) : s.history,
+				...(r.applied ? pushAll(s, { rev: r.rev, note: note ?? good.map((n) => n.message).join('; '), by: author, at: Date.now() }) : {}),
 			}));
 			return r.notes;
 		} catch (e) {
@@ -170,14 +180,14 @@ export const useEd = create<State>((set, get) => ({
 	undo: async () => {
 		const { dir } = get();
 		if (!dir) return;
-		const r = await API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/undo', { dir });
-		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? `Undo ${s.history[s.history.length - 1]?.note ?? ''}` : 'Nothing to undo', history: r.ok ? s.history.slice(0, -1) : s.history }));
+		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/undo', { dir }));
+		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? `Undo ${s.history[s.history.length - 1]?.note ?? ''}`.trim() : 'Nothing to undo', history: r.ok ? s.history.slice(0, -1) : s.history, historyIndex: r.ok ? Math.max(-1, s.historyIndex - 1) : s.historyIndex }));
 	},
 	redo: async () => {
 		const { dir } = get();
 		if (!dir) return;
-		const r = await API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/redo', { dir });
-		set({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? 'Redo' : 'Nothing to redo' });
+		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/redo', { dir }));
+		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? 'Redo' : 'Nothing to redo', historyIndex: r.ok ? Math.min(s.historyAll.length - 1, s.historyIndex + 1) : s.historyIndex }));
 	},
 
 	importFiles: async (files, binId = null) => {
@@ -195,8 +205,8 @@ export const useEd = create<State>((set, get) => ({
 			}
 		}
 		if (!done.length) return [];
-		const r = await API<{ added: number; project: Project; rev: number; ids: string[] }>('/api/v2/import', { dir, paths: done.map((d) => d.path), binId });
-		set((s) => ({ project: r.project, rev: r.rev, status: `Imported ${r.added} file${r.added === 1 ? '' : 's'}`, history: [...s.history, { rev: r.rev, note: `import ${r.added} files`, by: 'user', at: Date.now() }] }));
+		const r = await track(API<{ added: number; project: Project; rev: number; ids: string[] }>('/api/v2/import', { dir, paths: done.map((d) => d.path), binId }));
+		set((s) => ({ project: r.project, rev: r.rev, status: `Imported ${r.added} file${r.added === 1 ? '' : 's'}`, history: [...s.history, { rev: r.rev, note: `import ${r.added} files`, by: 'user', at: Date.now() }], ...pushAll(s, { rev: r.rev, note: `import ${r.added} files`, by: 'user', at: Date.now() }) }));
 		return r.ids;
 	},
 
@@ -211,6 +221,9 @@ export const useEd = create<State>((set, get) => ({
 			return { selection: next, selectedTransition: null, edits: [], selectedMarker: null };
 		}),
 }));
+
+/** A new edit: drop any undone states after the cursor, append, move the cursor to it. */
+const pushAll = (s: { historyAll: HistoryEntry[]; historyIndex: number }, e: HistoryEntry) => { const all = [...s.historyAll.slice(0, s.historyIndex + 1), e].slice(-300); return { historyAll: all, historyIndex: all.length - 1 }; };
 
 /** Ids plus their linked partners and group members. */
 export function expandLinked(seq: Sequence, ids: string[]): string[] {

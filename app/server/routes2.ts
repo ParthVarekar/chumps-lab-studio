@@ -177,6 +177,13 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { url: existsSync(path.join(dir, out)) ? out : null, n };
 		},
 
+		'POST /api/v2/assistant': async (b) => {
+			const dir = safeDir(b.dir);
+			const d = openDoc2(dir);
+			const { assistant2 } = await import('./assistant2');
+			return assistant2({ dir, project: d.project, message: String(b.message ?? ''), time: Number(b.time ?? 0), selection: Array.isArray(b.selection) ? b.selection : [], history: Array.isArray(b.history) ? b.history : [] });
+		},
+
 		'POST /api/v2/replan': async (b) => {
 			const dir = safeDir(b.dir);
 			const r = await deps.replan(dir);

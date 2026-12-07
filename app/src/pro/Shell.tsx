@@ -1,0 +1,400 @@
+/**
+ * The application window: menu bar, header (Home, Edit | Color, workspaces, Quick Export), the docked panels (dockview)
+ * arranged in Premiere's workspaces, and the status bar. Without a project it shows the Home screen.
+ */
+import React, { useEffect, useRef, useState } from 'react';
+import { DockviewReact, type DockviewApi, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react';
+import 'dockview-react/dist/styles/dockview.css';
+import './pro.css';
+import './panels.css';
+import { api } from '../api';
+import { COMMANDS, extraKeys, PANELS, useKeyboard, type Command } from './commands';
+import { Dialogs } from './Dialogs';
+import { ExportMode, exportBody, PRESETS } from './ExportMode';
+import { Icon } from './icons';
+import { AudioMeters, AudioTrackMixer, EssentialSound } from './panels/AudioPanels';
+import { EffectControls, PropertiesPanel } from './panels/EffectControls';
+import { AssistantPanel, GraphicsTemplates } from './panels/Graphics';
+import { HistoryPanel, InfoPanel, MarkersPanel } from './panels/InfoPanels';
+import { EffectsPanel, ToolsPanel } from './panels/Library';
+import { ProgramMonitor, SourceMonitor } from './panels/Monitors';
+import { ProjectPanel } from './panels/ProjectPanel';
+import { TextPanel } from './panels/TextPanel';
+import { TimelinePanel } from './panels/Timeline';
+import { savePref, useEd, useProject, useSeq, type PanelId } from './store';
+import { ContextMenuHost, openMenu, type MenuItem } from './ui';
+
+// ------------------------------------------------------------------ panels
+const ScopesPanel: React.FC = () => <div className="panel-empty">Lumetri Scopes are coming: grade with Lumetri Color in Effect Controls for now.</div>;
+const MediaBrowser: React.FC = () => <div className="panel-empty">Import files with File &gt; Import (Ctrl+I), the Import button in the Project panel, or by dropping them on the Project panel or the Timeline.</div>;
+
+const PANEL_COMPONENTS: Record<PanelId, React.FC> = {
+	project: ProjectPanel, source: SourceMonitor, program: ProgramMonitor, timeline: TimelinePanel, tools: ToolsPanel, effects: EffectsPanel,
+	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, meters: AudioMeters,
+	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, media: MediaBrowser,
+};
+const TITLE: Record<string, string> = Object.fromEntries(PANELS.map((p) => [p.id, p.title]));
+TITLE.media = 'Media Browser';
+
+let hovered: PanelId | null = null;
+const PanelFrame: React.FC<IDockviewPanelProps<{ id: PanelId }>> = ({ params }) => {
+	const id = params.id;
+	const focus = useEd((s) => s.focus);
+	const Comp = PANEL_COMPONENTS[id];
+	return (
+		<div className={`panel-frame${focus === id ? ' focused' : ''}`} data-panel={id} onPointerDownCapture={() => { if (useEd.getState().focus !== id) useEd.setState({ focus: id }); }} onMouseEnter={() => { hovered = id; }}>
+			{Comp ? <Comp /> : null}
+		</div>
+	);
+};
+const components = { panel: PanelFrame as React.FC<IDockviewPanelProps> };
+
+// ------------------------------------------------------------------ workspaces
+type Pos = { referencePanel: string; direction: 'left' | 'right' | 'above' | 'below' | 'within' } | { direction: 'left' | 'right' | 'above' | 'below' };
+function add(dv: DockviewApi, id: PanelId, position?: Pos, size?: { w?: number; h?: number }, inactive = false) {
+	if (dv.getPanel(id)) return dv.getPanel(id)!;
+	return dv.addPanel({ id, component: 'panel', title: TITLE[id], params: { id }, position: position as never, initialWidth: size?.w, initialHeight: size?.h, inactive });
+}
+export const WORKSPACES: { name: string; key?: string; build: (dv: DockviewApi, W: number, H: number) => void }[] = [
+	{ name: 'Editing', key: 'Alt+Shift+6', build: (dv, W, H) => {
+		add(dv, 'source');
+		add(dv, 'effectControls', { referencePanel: 'source', direction: 'within' }, undefined, true);
+		add(dv, 'text', { referencePanel: 'source', direction: 'within' }, undefined, true);
+		add(dv, 'program', { referencePanel: 'source', direction: 'right' });
+		add(dv, 'project', { direction: 'below' }, { h: H * 0.48 });
+		for (const p of ['effects', 'info', 'markers', 'history', 'graphics'] as PanelId[]) add(dv, p, { referencePanel: 'project', direction: 'within' }, undefined, true);
+		dv.getPanel('project')?.api.setActive();
+		add(dv, 'tools', { referencePanel: 'project', direction: 'right' }, { w: 40 });
+		add(dv, 'timeline', { referencePanel: 'tools', direction: 'right' }, { w: W * 0.62 });
+		add(dv, 'meters', { referencePanel: 'timeline', direction: 'right' }, { w: 56 });
+		add(dv, 'assistant', { referencePanel: 'program', direction: 'right' }, { w: W * 0.2 });
+		add(dv, 'properties', { referencePanel: 'assistant', direction: 'within' }, undefined, true);
+		dv.getPanel('source')?.api.setActive();
+	} },
+	{ name: 'Assembly', key: 'Alt+Shift+2', build: (dv, W, H) => {
+		add(dv, 'project');
+		add(dv, 'source', { referencePanel: 'project', direction: 'right' }, { w: W * 0.32 });
+		add(dv, 'program', { referencePanel: 'source', direction: 'right' }, { w: W * 0.32 });
+		add(dv, 'timeline', { referencePanel: 'source', direction: 'below' }, { h: H * 0.45 });
+		add(dv, 'tools', { referencePanel: 'timeline', direction: 'left' }, { w: 40 });
+		add(dv, 'meters', { referencePanel: 'timeline', direction: 'right' }, { w: 56 });
+	} },
+	{ name: 'Effects', key: 'Alt+Shift+7', build: (dv, W, H) => {
+		add(dv, 'effectControls');
+		add(dv, 'program', { referencePanel: 'effectControls', direction: 'right' }, { w: W * 0.45 });
+		add(dv, 'effects', { referencePanel: 'program', direction: 'right' }, { w: W * 0.22 });
+		add(dv, 'properties', { referencePanel: 'effects', direction: 'within' }, undefined, true);
+		add(dv, 'project', { direction: 'below' }, { h: H * 0.42 });
+		add(dv, 'tools', { referencePanel: 'project', direction: 'right' }, { w: 40 });
+		add(dv, 'timeline', { referencePanel: 'tools', direction: 'right' }, { w: W * 0.66 });
+		add(dv, 'meters', { referencePanel: 'timeline', direction: 'right' }, { w: 56 });
+		dv.getPanel('effects')?.api.setActive();
+	} },
+	{ name: 'Audio', key: 'Alt+Shift+3', build: (dv, W, H) => {
+		add(dv, 'mixer');
+		add(dv, 'program', { referencePanel: 'mixer', direction: 'right' }, { w: W * 0.4 });
+		add(dv, 'essentialSound', { referencePanel: 'program', direction: 'right' }, { w: W * 0.24 });
+		add(dv, 'effects', { referencePanel: 'essentialSound', direction: 'within' }, undefined, true);
+		add(dv, 'project', { direction: 'below' }, { h: H * 0.45 });
+		add(dv, 'tools', { referencePanel: 'project', direction: 'right' }, { w: 40 });
+		add(dv, 'timeline', { referencePanel: 'tools', direction: 'right' }, { w: W * 0.66 });
+		add(dv, 'meters', { referencePanel: 'timeline', direction: 'right' }, { w: 56 });
+		dv.getPanel('essentialSound')?.api.setActive();
+	} },
+	{ name: 'Color', key: 'Alt+Shift+5', build: (dv, W, H) => {
+		add(dv, 'program');
+		add(dv, 'effectControls', { referencePanel: 'program', direction: 'right' }, { w: W * 0.3 });
+		add(dv, 'properties', { referencePanel: 'effectControls', direction: 'within' }, undefined, true);
+		add(dv, 'scopes', { referencePanel: 'program', direction: 'left' }, { w: W * 0.24 });
+		add(dv, 'timeline', { direction: 'below' }, { h: H * 0.34 });
+		add(dv, 'project', { referencePanel: 'timeline', direction: 'left' }, { w: W * 0.24 });
+		dv.getPanel('effectControls')?.api.setActive();
+	} },
+	{ name: 'Captions and Graphics', key: 'Alt+Shift+4', build: (dv, W, H) => {
+		add(dv, 'text');
+		add(dv, 'program', { referencePanel: 'text', direction: 'right' }, { w: W * 0.48 });
+		add(dv, 'properties', { referencePanel: 'program', direction: 'right' }, { w: W * 0.24 });
+		add(dv, 'graphics', { referencePanel: 'properties', direction: 'within' }, undefined, true);
+		add(dv, 'timeline', { direction: 'below' }, { h: H * 0.38 });
+		add(dv, 'tools', { referencePanel: 'timeline', direction: 'left' }, { w: 40 });
+		add(dv, 'project', { referencePanel: 'tools', direction: 'left' }, { w: W * 0.22 });
+		dv.getPanel('properties')?.api.setActive();
+	} },
+	{ name: 'Essentials', key: 'Alt+Shift+8', build: (dv, W, H) => {
+		add(dv, 'program');
+		add(dv, 'properties', { referencePanel: 'program', direction: 'right' }, { w: W * 0.26 });
+		add(dv, 'effects', { referencePanel: 'properties', direction: 'within' }, undefined, true);
+		add(dv, 'assistant', { referencePanel: 'properties', direction: 'within' }, undefined, true);
+		add(dv, 'project', { direction: 'below' }, { h: H * 0.42 });
+		add(dv, 'tools', { referencePanel: 'project', direction: 'right' }, { w: 40 });
+		add(dv, 'timeline', { referencePanel: 'tools', direction: 'right' }, { w: W * 0.66 });
+		add(dv, 'meters', { referencePanel: 'timeline', direction: 'right' }, { w: 56 });
+		dv.getPanel('properties')?.api.setActive();
+	} },
+	{ name: 'AI', key: 'Alt+Shift+9', build: (dv, W, H) => {
+		add(dv, 'program');
+		add(dv, 'assistant', { referencePanel: 'program', direction: 'right' }, { w: W * 0.3 });
+		add(dv, 'graphics', { referencePanel: 'assistant', direction: 'within' }, undefined, true);
+		add(dv, 'timeline', { direction: 'below' }, { h: H * 0.4 });
+		add(dv, 'project', { referencePanel: 'timeline', direction: 'left' }, { w: W * 0.22 });
+		dv.getPanel('assistant')?.api.setActive();
+	} },
+];
+const customNames = (): string[] => { try { return JSON.parse(localStorage.getItem('cls.wsCustom') ?? '[]'); } catch { return []; } };
+
+let dock: DockviewApi | null = null;
+function buildWorkspace(name: string, fresh = false) {
+	if (!dock) return;
+	const el = document.querySelector('.dock-host') as HTMLElement | null;
+	const W = el?.clientWidth ?? 1400, H = el?.clientHeight ?? 800;
+	const saved = !fresh ? localStorage.getItem(`cls.ws.${name}`) : null;
+	dock.clear();
+	if (saved) { try { dock.fromJSON(JSON.parse(saved)); return; } catch { /* fall back to the default layout */ } }
+	const def = WORKSPACES.find((w) => w.name === name) ?? WORKSPACES[0];
+	def.build(dock, W, H);
+}
+export function switchWorkspace(name: string) {
+	const cur = useEd.getState().workspace;
+	if (dock && cur) localStorage.setItem(`cls.ws.${cur}`, JSON.stringify(dock.toJSON())); // changes stick to a workspace, like Premiere
+	useEd.setState({ workspace: name, mode: name === 'Color' ? 'color' : 'edit' });
+	savePref('workspace', name);
+	buildWorkspace(name);
+}
+function resetWorkspace() { const n = useEd.getState().workspace; localStorage.removeItem(`cls.ws.${n}`); buildWorkspace(n, true); }
+function saveAsWorkspace() {
+	const name = prompt('Workspace name')?.trim();
+	if (!name || !dock) return;
+	localStorage.setItem(`cls.ws.${name}`, JSON.stringify(dock.toJSON()));
+	const list = customNames();
+	if (!list.includes(name)) localStorage.setItem('cls.wsCustom', JSON.stringify([...list, name]));
+	useEd.setState({ workspace: name });
+	savePref('workspace', name);
+}
+export function showPanel(id: PanelId) {
+	if (!dock) return;
+	const p = dock.getPanel(id);
+	if (p) { p.api.setActive(); useEd.setState({ focus: id }); return; }
+	const anchor = dock.getPanel('project') ?? dock.getPanel('program') ?? dock.panels[0];
+	add(dock, id, anchor ? { referencePanel: anchor.id, direction: 'within' } : undefined);
+	useEd.setState({ focus: id });
+}
+function togglePanel(id: PanelId) { const p = dock?.getPanel(id); if (p) dock!.removePanel(p); else showPanel(id); }
+function toggleMax(id: PanelId | null) {
+	if (!dock) return;
+	if (dock.hasMaximizedGroup()) { dock.exitMaximizedGroup(); return; }
+	const p = id ? dock.getPanel(id) : null;
+	if (p) dock.maximizeGroup(p);
+}
+
+// keys that need the dock
+for (const w of WORKSPACES) if (w.key) extraKeys.set(w.key, () => switchWorkspace(w.name));
+extraKeys.set('Alt+Shift+1', () => switchWorkspace('Editing'));
+extraKeys.set('Alt+Shift+0', resetWorkspace);
+extraKeys.set('`', () => toggleMax(hovered ?? useEd.getState().focus));
+extraKeys.set('Shift+`', () => toggleMax(useEd.getState().focus));
+for (const p of PANELS) if (p.key) extraKeys.set(p.key, () => showPanel(p.id));
+
+// ------------------------------------------------------------------ menu bar
+const MENUS = ['File', 'Edit', 'Clip', 'Sequence', 'Markers', 'Graphics and Titles', 'View', 'Window', 'Help'];
+function menuItems(top: string): MenuItem[] {
+	const toItem = (c: Command): MenuItem => ({ label: c.label, keys: c.keys?.[0], run: () => void c.run(), disabled: c.enabled ? !c.enabled() : false, checked: c.checked?.() });
+	if (top === 'Window') {
+		const ws = useEd.getState().workspace;
+		return [
+			{ label: 'Workspaces', sub: [
+				...WORKSPACES.map((w) => ({ label: w.name, keys: w.key, checked: ws === w.name, run: () => switchWorkspace(w.name) })),
+				...customNames().map((n) => ({ label: n, checked: ws === n, run: () => switchWorkspace(n) })),
+				{ sep: true },
+				{ label: 'Reset to Saved Layout', keys: 'Alt+Shift+0', run: resetWorkspace },
+				{ label: 'Save as New Workspace…', run: saveAsWorkspace },
+			] },
+			{ label: 'Maximize Frame', keys: 'Shift+`', run: () => toggleMax(useEd.getState().focus) },
+			{ sep: true },
+			...[...PANELS].sort((a, b) => a.title.localeCompare(b.title)).map((p) => ({ label: p.title, keys: p.key, checked: !!dock?.getPanel(p.id), run: () => togglePanel(p.id) })),
+		];
+	}
+	const own = COMMANDS.filter((c) => c.menu && !c.hidden && c.menu.split('/')[0] === top);
+	const out: MenuItem[] = [];
+	const subs = new Map<string, MenuItem>();
+	for (const c of own) {
+		const parts = c.menu!.split('/');
+		if (c.sep && out.length) out.push({ sep: true });
+		if (parts.length === 1) out.push(toItem(c));
+		else {
+			let sub = subs.get(parts[1]);
+			if (!sub) { sub = { label: parts[1], sub: [] }; subs.set(parts[1], sub); out.push(sub); }
+			sub.sub!.push(toItem(c));
+		}
+	}
+	return out;
+}
+
+const MenuBar: React.FC = () => {
+	const [open, setOpen] = useState<string | null>(null);
+	useEffect(() => { if (!open) return; const close = () => setOpen(null); const t = setTimeout(() => window.addEventListener('pointerdown', close), 0); return () => { clearTimeout(t); window.removeEventListener('pointerdown', close); }; }, [open]);
+	return (
+		<div className="menubar">
+			<span className="mb-logo" title="Chumps Lab Studio">CL</span>
+			{MENUS.map((m) => (
+				<span key={m} className={`mb-item${open === m ? ' open' : ''}`}
+					onPointerDown={(e) => { e.stopPropagation(); if (open === m) { setOpen(null); return; } setOpen(m); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openMenu({ clientX: r.left, clientY: r.bottom }, menuItems(m)); }}
+					onPointerEnter={(e) => { if (open && open !== m) { setOpen(m); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openMenu({ clientX: r.left, clientY: r.bottom }, menuItems(m)); } }}>
+					{m}
+				</span>
+			))}
+		</div>
+	);
+};
+
+// ------------------------------------------------------------------ header
+const Header: React.FC = () => {
+	const project = useProject();
+	const seq = useSeq();
+	const ws = useEd((s) => s.workspace);
+	const mode = useEd((s) => s.mode);
+	const [quick, setQuick] = useState(false);
+	return (
+		<div className="header">
+			<button className="hd-home" title="Home" onClick={() => useEd.setState({ dialog: 'open-project' })}><Icon name="home" /></button>
+			<div className="hd-modes">
+				<span className={`hd-mode${mode === 'edit' ? ' on' : ''}`} onClick={() => switchWorkspace(ws === 'Color' ? 'Editing' : ws)}>Edit</span>
+				<span className={`hd-mode${mode === 'color' ? ' on' : ''}`} onClick={() => switchWorkspace('Color')}>Color</span>
+			</div>
+			<div className="hd-title">{project ? <>{project.name}<span className="dim"> · {seq?.name}</span></> : 'Chumps Lab Studio'}</div>
+			<div className="hd-ws">
+				{WORKSPACES.filter((w) => w.name !== 'Color').map((w) => <span key={w.name} className={`hd-wtab${ws === w.name ? ' on' : ''}`} onClick={() => switchWorkspace(w.name)} title={w.key}>{w.name}</span>)}
+				<span className="hd-wtab more" onClick={(e) => openMenu(e, menuItems('Window')[0].sub!)}>»</span>
+			</div>
+			<button className="hd-btn" title="Quick Export" disabled={!project} onClick={() => setQuick(!quick)}><Icon name="export" /> Quick Export</button>
+			<button className="hd-btn primary" title="Export Media (Ctrl+M)" disabled={!project} onClick={() => useEd.setState({ exportOpen: true })}>Export</button>
+			{quick ? <QuickExport onClose={() => setQuick(false)} /> : null}
+		</div>
+	);
+};
+
+const QuickExport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+	const seq = useSeq();
+	const dir = useEd((s) => s.dir);
+	const [name, setName] = useState(seq?.name ?? 'export');
+	const [preset, setPreset] = useState('match-high');
+	if (!seq || !dir) return null;
+	return (
+		<div className="quick-export" onPointerDown={(e) => e.stopPropagation()}>
+			<div className="qe-title">Quick Export</div>
+			<label>File name<input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
+			<label>Preset<select value={preset} onChange={(e) => setPreset(e.target.value)}>{PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+			<div className="qe-row"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => {
+				useEd.setState({ exporting: { done: 0, total: 1 }, status: 'Exporting…' });
+				void fetch('/api/v2/export', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(exportBody(dir, seq.id, { name, presetId: preset, range: 'entire', captions: 'burn', loudness: seq.loudness, height: seq.height })) }).then((r) => r.json()).then((r) => useEd.setState({ status: r.code === 0 ? `Exported ${r.output}` : `Export failed: ${r.message ?? r.error}` }));
+				onClose();
+			}}>Export</button></div>
+		</div>
+	);
+};
+
+// ------------------------------------------------------------------ Home screen (no project, or Home button)
+const SEQ_PRESETS = [
+	{ name: 'HD 1080p 30 fps', w: 1920, h: 1080, fps: 30 }, { name: 'HD 1080p 60 fps', w: 1920, h: 1080, fps: 60 }, { name: '4K UHD 30 fps', w: 3840, h: 2160, fps: 30 },
+	{ name: 'Vertical 1080×1920 30 fps (Shorts, Reels)', w: 1080, h: 1920, fps: 30 }, { name: 'Square 1080×1080 30 fps', w: 1080, h: 1080, fps: 30 }, { name: 'HD 720p 30 fps', w: 1280, h: 720, fps: 30 },
+];
+const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
+	const projects = useEd((s) => s.projects);
+	const [name, setName] = useState('');
+	const [preset, setPreset] = useState(0);
+	const [busy, setBusy] = useState(false);
+	const [err, setErr] = useState<string | null>(null);
+	const files = useRef<HTMLInputElement>(null);
+	const create = async () => {
+		if (!name.trim()) return;
+		setBusy(true); setErr(null);
+		try {
+			const p = SEQ_PRESETS[preset];
+			const { dir } = await api.newProject({ name: name.trim(), width: p.w, height: p.h, fps: p.fps });
+			useEd.setState({ projects: await api.projects(), dialog: null });
+			await useEd.getState().open(dir);
+			const f = files.current?.files;
+			if (f?.length) {
+				const ids = await useEd.getState().importFiles(Array.from(f));
+				let at = 0;
+				for (const id of ids) { const n = await useEd.getState().run([{ op: 'place', itemId: id, at, mode: 'overwrite' }], 'Add footage'); const it = useEd.getState().project?.items.find((i) => i.id === id); at += it?.duration ?? 5; void n; }
+			}
+		} catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+		setBusy(false);
+	};
+	return (
+		<div className={`home${overlay ? ' overlay' : ''}`}>
+			<div className="home-side">
+				<div className="home-brand">Chumps Lab <b>Studio</b></div>
+				<div className="home-new">
+					<div className="home-h">New project</div>
+					<input placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void create(); e.stopPropagation(); }} />
+					<select value={preset} onChange={(e) => setPreset(Number(e.target.value))}>{SEQ_PRESETS.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}</select>
+					<label className="home-files">Footage (optional)<input ref={files} type="file" multiple accept="video/*,audio/*,image/*" /></label>
+					<button className="btn primary" disabled={busy || !name.trim()} onClick={() => void create()}>{busy ? 'Creating…' : 'Create'}</button>
+					{err ? <div className="err">{err}</div> : null}
+				</div>
+				{overlay ? <button className="btn" onClick={() => useEd.setState({ dialog: null })}>Back to the edit</button> : null}
+			</div>
+			<div className="home-main">
+				<div className="home-h">Recent projects</div>
+				<div className="home-list">
+					{projects.filter((p) => !p.name.startsWith('_')).map((p) => (
+						<div key={p.dir} className="home-proj" onClick={() => { useEd.setState({ dialog: null }); void useEd.getState().open(p.dir); }}>
+							<Icon name="sequence" size={22} />
+							<div><div className="hp-name">{p.name}</div><div className="dim">{new Date(p.modified).toLocaleString()}</div></div>
+						</div>
+					))}
+				</div>
+				<div className="dim home-tip">Opening a project made with the old editor converts it to tracks the first time (the original edd.json is kept).</div>
+			</div>
+		</div>
+	);
+};
+
+// ------------------------------------------------------------------ the app
+const StatusBar: React.FC = () => {
+	const status = useEd((s) => s.status);
+	const exporting = useEd((s) => s.exporting);
+	const uploads = useEd((s) => s.uploads);
+	const tool = useEd((s) => s.tool);
+	return (
+		<div className="statusbar">
+			<span className="sb-status">{status}</span>
+			<span className="grow" />
+			{uploads.length ? <span>Uploading {uploads.length} file{uploads.length > 1 ? 's' : ''}…</span> : null}
+			{exporting && !exporting.output && !exporting.failed && exporting.total > 0 && exporting.done < exporting.total ? <span className="sb-export">Export {Math.round((exporting.done / exporting.total) * 100)}%<i style={{ width: `${(exporting.done / exporting.total) * 100}%` }} /></span> : null}
+			<span className="dim">Tool: {tool}</span>
+			<span className="dim" title="Keyboard shortcuts">F1 shortcuts</span>
+		</div>
+	);
+};
+
+export const Shell: React.FC = () => {
+	const project = useEd((s) => s.project);
+	const dialog = useEd((s) => s.dialog);
+	const init = useEd((s) => s.init);
+	useKeyboard();
+	useEffect(() => { void init(); }, [init]);
+	// Opening a clip in the Source Monitor brings that panel forward, like Premiere.
+	useEffect(() => useEd.subscribe((s, prev) => { if (s.sourceItem && s.sourceItem !== prev.sourceItem) showPanel('source'); }), []);
+	const onReady = (e: DockviewReadyEvent) => {
+		dock = e.api;
+		buildWorkspace(useEd.getState().workspace);
+		e.api.onDidLayoutChange(() => { const ws = useEd.getState().workspace; if (dock && ws) localStorage.setItem(`cls.ws.${ws}`, JSON.stringify(dock.toJSON())); });
+		e.api.onDidActivePanelChange((ev) => { const id = (ev as { panel?: { id: string } })?.panel?.id; if (id) useEd.setState({ focus: id as PanelId }); });
+	};
+	return (
+		<div className="pro-app">
+			<MenuBar />
+			<Header />
+			<div className="dock-host">
+				{project ? <DockviewReact className="cls-dock" theme={{ name: 'premiere', className: 'dockview-theme-dark cls-dock-theme', gap: 3 }} components={components} onReady={onReady} /> : <Home />}
+				{project && (dialog === 'open-project' || dialog === 'new-project') ? <Home overlay /> : null}
+			</div>
+			<StatusBar />
+			<ExportMode />
+			<Dialogs />
+			<ContextMenuHost />
+		</div>
+	);
+};

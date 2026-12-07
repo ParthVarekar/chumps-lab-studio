@@ -10,6 +10,7 @@ const S = () => useEd.getState();
 const fpsOf = (s: Sequence) => s.fps;
 const snapF = (t: number, fps: number) => Math.round(t * fps) / fps;
 const say = (status: string) => useEd.setState({ status });
+const defTrans = (kind: 'video' | 'audio') => { try { return localStorage.getItem(`cls.defTrans.${kind}`) ?? (kind === 'video' ? 'cross_dissolve' : 'constant_power'); } catch { return kind === 'video' ? 'cross_dissolve' : 'constant_power'; } };
 
 /** Tracks the command acts on: targeted ones, or all unlocked ones when nothing is targeted. */
 export function targetTracks(seq: Sequence): Track[] {
@@ -320,7 +321,7 @@ export async function applyDefaultTransition(kind: 'video' | 'audio' | 'both') {
 	const seq = seqNow();
 	if (!seq) return;
 	const ops: SeqOp[] = [];
-	const add = (tr: Track, c: Clip, side: 'in' | 'out') => ops.push({ op: 'set_transition', id: c.id, side, type: tr.kind === 'video' ? 'cross_dissolve' : 'constant_power', duration: 1 });
+	const add = (tr: Track, c: Clip, side: 'in' | 'out') => ops.push({ op: 'set_transition', id: c.id, side, type: defTrans(tr.kind), duration: 1 });
 	if (kind === 'both' && st.selection.length) {
 		// Shift+D: both ends of every selected clip
 		for (const id of st.selection) { const f = findClip(seq, id); if (!f) continue; add(f.track, f.clip, 'in'); if (!f.track.clips.some((k) => Math.abs(k.start - (f.clip.start + f.clip.duration)) < 1e-4)) add(f.track, f.clip, 'out'); }

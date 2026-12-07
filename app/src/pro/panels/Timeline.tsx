@@ -66,13 +66,22 @@ export const TimelinePanel: React.FC = () => {
 	useEffect(() => { const el = lanes.current; if (!el) return; const ro = new ResizeObserver(() => setWidth(el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, [!!seq]);
 	useEffect(() => { savePref('tlprefs', prefs); }, [prefs]);
 	const layout = useMemo(() => (seq ? layoutRows(seq) : null), [seq]);
+	const centred = useRef<string | null>(null);
+	useEffect(() => {
+		const el = scroller.current;
+		if (!el || !layout || !seq || centred.current === seq.id) return;
+		centred.current = seq.id;
+		el.scrollTop = Math.max(0, layout.divider + RULER_H - el.clientHeight / 2);
+	}, [layout, seq?.id]);
 
 	if (!project || !seq || !layout) return <div className="panel-empty">Open a project to see its sequence.</div>;
 	const fps = seq.fps;
 	const dur = seqDuration(seq);
 	const xOf = (t: number) => t * zoom - scrollX;
 	const tOf = (x: number) => Math.max(0, (x + scrollX) / zoom);
-	const local = (e: { clientX: number; clientY: number }) => { const r = lanes.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top - RULER_H + (scroller.current?.scrollTop ?? 0) }; };
+	// lanes' box already moves with the vertical scroll, so this is content y (0 = top of the first track)
+	const local = (e: { clientX: number; clientY: number }) => { const r = lanes.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top - RULER_H }; };
+	const onRuler = (e: { clientY: number }) => !!scroller.current && e.clientY - scroller.current.getBoundingClientRect().top < RULER_H;
 	const rowAt = (y: number) => layout.rows.findIndex((r) => y >= r.y && y < r.y + r.h);
 	const frame = (t: number) => Math.round(t * fps) / fps;
 
@@ -113,7 +122,7 @@ export const TimelinePanel: React.FC = () => {
 		if (e.button !== 0) return;
 		const p = local(e);
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-		if (p.y < (scroller.current?.scrollTop ?? 0)) { // the ruler
+		if (onRuler(e)) { // the ruler
 			drag.current = { kind: 'scrub' };
 			useEd.getState().seek(frame(tOf(p.x)));
 			return;
@@ -247,7 +256,7 @@ export const TimelinePanel: React.FC = () => {
 
 	const [cursor, setCursor] = useState('default');
 	const hover = (p: { x: number; y: number }, e: React.PointerEvent) => {
-		if (p.y < (scroller.current?.scrollTop ?? 0)) { setCursor('text'); return; }
+		if (onRuler(e)) { setCursor('text'); return; }
 		const hit = clipAt(p.x, p.y);
 		const T = tool;
 		let c = 'default';

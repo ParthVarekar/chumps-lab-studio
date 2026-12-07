@@ -1,7 +1,5 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import '@xzdarcy/react-timeline-editor/dist/react-timeline-editor.css';
-import './styles.css';
 
 // The UI is served over local HTTP, so the engine's staticFile('fonts/…') resolves to /fonts/… (Vite copies
 // engine/public into dist). The UI's own font is registered here.
@@ -12,7 +10,18 @@ for (const [weight, file] of [['400', 'inter-latin-600-normal.woff2'], ['600', '
 	void face.load();
 }
 
-const { App } = await import('./App');
-const { useStudio } = await import('./store');
-(window as unknown as { __studio: typeof useStudio }).__studio = useStudio; // handle for tests and for scripts that drive the editor in the browser
-createRoot(document.getElementById('root')!).render(<App />);
+const root = createRoot(document.getElementById('root')!);
+if (new URLSearchParams(location.search).has('v1')) {
+	// The previous editor (beat-based EDD), kept reachable at ?v1 while the Premiere-style editor settles in.
+	await import('@xzdarcy/react-timeline-editor/dist/react-timeline-editor.css');
+	await import('./styles.css');
+	const { App } = await import('./App');
+	const { useStudio } = await import('./store');
+	(window as unknown as { __studio: typeof useStudio }).__studio = useStudio;
+	root.render(<App />);
+} else {
+	const { Shell } = await import('./pro/Shell');
+	const { useEd } = await import('./pro/store');
+	(window as unknown as { __ed: typeof useEd }).__ed = useEd; // handle for tests and scripts that drive the editor in the browser
+	root.render(<Shell />);
+}

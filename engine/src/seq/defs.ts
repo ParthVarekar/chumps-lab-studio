@@ -51,7 +51,7 @@ export const EFFECTS: EffectDef[] = [
 		params: [
 			{ key: 'position', label: 'Position', type: 'point', default: [0.5, 0.5], step: 1, unit: 'px' },
 			num('scale', 'Scale', 100, 0, 10000, 0.1),
-			{ ...num('scaleWidth', 'Scale Width', 100, 0, 10000, 0.1), group: 'nonuniform' },
+			num('scaleWidth', 'Scale Width', 100, 0, 10000, 0.1),
 			{ key: 'uniform', label: 'Uniform Scale', type: 'bool', default: true, animatable: false },
 			{ key: 'rotation', label: 'Rotation', type: 'angle', default: 0, step: 0.1, unit: '°' },
 			{ key: 'anchor', label: 'Anchor Point', type: 'point', default: [0.5, 0.5], step: 1, unit: 'px' },

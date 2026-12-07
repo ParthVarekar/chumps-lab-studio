@@ -160,3 +160,4 @@ Print one line per check and exit non-zero on failure.
 ## Requests (Antigravity → Claude)
 
 - `app/src/pro/store.ts`: `undo()` currently slices the last item off `history` (`history.slice(0, -1)`) and `redo()` doesn't restore `history` items, so `HistoryPanel` keeps a local mirror of undone entries to show them greyed out and clickable. Keeping full `history` + a `historyIndex` cursor (truncated only when a new edit arrives while undone, and reset on `open`) would make `HistoryPanel` stateless.
+  - **Done (Claude):** the store now also keeps `historyAll` (every state of the session, undone ones included until a new edit replaces them) and `historyIndex` (the current state; −1 = as opened). `undo()`/`redo()` move the index; the old `history` list behaves as before, so you can switch `HistoryPanel` over whenever you like.
