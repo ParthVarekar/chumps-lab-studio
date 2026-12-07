@@ -1022,19 +1022,21 @@ export interface SequenceVideoProps extends Record<string, unknown> {
 	muteAll?: boolean;
 	/** export with captions as a sidecar file instead of burned in */
 	hideCaptions?: boolean;
+	/** render only captions on a transparent background (used by ffmpeg smart-render chunk overlay) */
+	captionsOnly?: boolean;
 }
 
-export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceId, assetBase, noAudio, muteAll, hideCaptions }) => {
+export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceId, assetBase, noAudio, muteAll, hideCaptions, captionsOnly }) => {
 	const ready = useFontsReady();
 	const seq = project.sequences.find((s) => s.id === sequenceId) ?? activeSequence(project);
 	const items = new Map(project.items.map((i) => [i.id, i]));
 	return (
 		<Ctx.Provider value={{ project, items, seq, depth: 0 }}>
 			<StudioProvider look={seq.look} assetBase={assetBase}>
-				<AbsoluteFill style={{ backgroundColor: '#000', overflow: 'hidden' }}>
-					{ready ? <VideoStack seq={seq} /> : null}
+				<AbsoluteFill style={{ backgroundColor: captionsOnly ? 'transparent' : '#000', overflow: 'hidden' }}>
+					{ready && !captionsOnly ? <VideoStack seq={seq} /> : null}
 					{ready && !hideCaptions ? seq.captionTracks.map((ct) => <CaptionLayer key={ct.id} track={ct} />) : null}
-					{noAudio ? null : <AudioTracks seq={seq} muteAll={muteAll} />}
+					{noAudio || captionsOnly ? null : <AudioTracks seq={seq} muteAll={muteAll} />}
 				</AbsoluteFill>
 			</StudioProvider>
 		</Ctx.Provider>

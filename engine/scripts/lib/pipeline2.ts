@@ -4,7 +4,7 @@
  *   audio  → mixed by ffmpeg from the audio tracks (gain, volume keyframes, crossfades, pan, speed, audio effects)
  *   master → loudness normalised to the sequence's target (two passes, then a soft limiter), muxed
  */
-import { openBrowser, renderMedia, selectComposition } from '@remotion/renderer';
+import { openBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -41,6 +41,79 @@ const ffmpeg = (args: string[]) => {
 	if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr ?? '').slice(-2000)}`);
 	return r;
 };
+
+interface SmartPlan {
+	srcFile: string;
+	srcStart: number;
+	fit: 'fit' | 'fill' | 'none';
+	exactSize: boolean;
+	captions: { startLocal: number; endLocal: number; midGlobal: number }[];
+}
+
+/** Check if chunk [tStart, tEnd) is plain V1 video (+ optional static burned captions) eligible for direct ffmpeg smart-rendering. */
+function smartRenderPlan(project: Project, seq: Sequence, projectDir: string, tStart: number, tEnd: number, burnCaptions: boolean, outW: number, outH: number): SmartPlan | null {
+	const v1 = seq.videoTracks[0];
+	if (!v1 || v1.hidden) return null;
+	// Any visible overlay/adjustment track clip overlapping this chunk requires full browser composition.
+	for (let ti = 1; ti < seq.videoTracks.length; ti++) {
+		const tr = seq.videoTracks[ti];
+		if (tr.hidden) continue;
+		if (tr.clips.some((c) => c.enabled && c.start < tEnd + 0.002 && c.start + c.duration > tStart - 0.002)) return null;
+	}
+	const hit = v1.clips.filter((c) => c.enabled && c.start < tEnd - 0.001 && c.start + c.duration > tStart + 0.001);
+	if (hit.length !== 1) return null;
+	const c = hit[0];
+	if (c.start > tStart + 0.001 || c.start + c.duration < tEnd - 0.001) return null;
+	if (c.reverse || Math.abs(c.speed - 1) > 1e-4 || c.graphic || c.component || !c.itemId) return null;
+	const it = project.items.find((i) => i.id === c.itemId);
+	if (!it || it.kind !== 'video' || !it.path) return null;
+	const srcFile = join(projectDir, it.path);
+	if (!existsSync(srcFile)) return null;
+	const w = transitionWindows(v1, c);
+	const l0 = tStart - c.start, l1 = tEnd - c.start;
+	if (w.headWin && w.headWin[0] < l1 && w.headWin[1] > l0) return null;
+	if (w.tailWin && w.tailWin[0] < l1 && w.tailWin[1] > l0) return null;
+	for (const e of c.effects) {
+		if (!e.enabled) continue;
+		if (e.type !== 'motion' && e.type !== 'opacity') return null;
+		for (const pv of Object.values(e.params)) if (isAnimated(pv)) return null;
+		if (e.type === 'motion') {
+			const pos = (e.params.position as number[] | undefined) ?? [seq.width / 2, seq.height / 2];
+			const anc = (e.params.anchor as number[] | undefined) ?? [seq.width / 2, seq.height / 2];
+			const sc = Number(e.params.scale ?? 100);
+			const rot = Number(e.params.rotation ?? 0);
+			if (Math.abs(pos[0] - seq.width / 2) > 0.5 || Math.abs(pos[1] - seq.height / 2) > 0.5) return null;
+			if (Math.abs(anc[0] - seq.width / 2) > 0.5 || Math.abs(anc[1] - seq.height / 2) > 0.5) return null;
+			if (Math.abs(sc - 100) > 0.05 || Math.abs(rot) > 0.05) return null;
+		} else if (e.type === 'opacity') {
+			const op = Number(e.params.opacity ?? 100);
+			const bl = String(e.params.blend ?? 'normal');
+			if (Math.abs(op - 100) > 0.05 || bl !== 'normal') return null;
+		}
+	}
+	if (c.fit === 'stretch') return null;
+	if (c.fit === 'none' && (it.width !== seq.width || it.height !== seq.height)) return null;
+	const captions: SmartPlan['captions'] = [];
+	if (burnCaptions) {
+		for (const ct of seq.captionTracks) {
+			if (!ct.enabled) continue;
+			for (const g of ct.segments) {
+				if (g.end <= tStart + 1e-4 || g.start >= tEnd - 1e-4) continue;
+				const sLoc = Math.max(0, g.start - tStart);
+				const eLoc = Math.min(tEnd - tStart, g.end - tStart);
+				captions.push({ startLocal: sLoc, endLocal: eLoc, midGlobal: (Math.max(tStart, g.start) + Math.min(tEnd, g.end)) / 2 });
+			}
+		}
+	}
+	if (captions.length > 6) return null;
+	return {
+		srcFile,
+		srcStart: c.srcIn + (tStart - c.start),
+		fit: c.fit,
+		exactSize: it.width === outW && it.height === outH,
+		captions,
+	};
+}
 const fmtSrt = (s: number) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
 
 /** Linear gain envelope of a clip as (local seconds, gain) points: level keyframes, gain, track volume and crossfades. */
@@ -308,10 +381,71 @@ export async function exportSequence(o: ExportOptions) {
 					return;
 				}
 				const tr = performance.now();
+				const smart = smartRenderPlan(renderProject, seq, projectDir, a / fps, b / fps, captions === 'burn', W, H);
+				if (smart) {
+					const capPngs: string[] = [];
+					try {
+						const capProps = { ...inputProps, captionsOnly: true };
+						for (let ci = 0; ci < smart.captions.length; ci++) {
+							const png = `${file}.cap${ci}.png`;
+							await renderStill({
+								composition, serveUrl, frame: Math.round(smart.captions[ci].midGlobal * fps),
+								output: png, inputProps: capProps, imageFormat: 'png', scale,
+								puppeteerInstance: browser, chromiumOptions: { gl: glMode }, logLevel: 'error',
+							});
+							capPngs.push(png);
+						}
+						const preSeek = Math.max(0, smart.srcStart - 2);
+						const fineSeek = Math.max(0, smart.srcStart - preSeek);
+						const trimPrefix = fineSeek > 0.0005 ? `trim=start=${fineSeek.toFixed(4)},setpts=PTS-STARTPTS,` : 'setpts=PTS-STARTPTS,';
+						const baseVf = smart.exactSize
+							? `${trimPrefix}fps=${fps},setsar=1`
+							: smart.fit === 'fill'
+								? `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},fps=${fps},setsar=1`
+								: `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1`;
+						const ffArgs: string[] = [
+							...(preSeek > 0 ? ['-ss', preSeek.toFixed(4)] : []),
+							'-i', smart.srcFile,
+							...capPngs.flatMap((p) => ['-i', p]),
+						];
+						if (capPngs.length) {
+							const fParts: string[] = [`[0:v]${baseVf}[v0]`];
+							for (let ci = 0; ci < capPngs.length; ci++) {
+								const sL = smart.captions[ci].startLocal.toFixed(4);
+								const eL = smart.captions[ci].endLocal.toFixed(4);
+								fParts.push(`[v${ci}][${ci + 1}:v]overlay=0:0:enable='between(t,${sL},${eL})'[v${ci + 1}]`);
+							}
+							ffArgs.push('-filter_complex', fParts.join(';'), '-map', `[v${capPngs.length}]`);
+						} else {
+							ffArgs.push('-vf', baseVf, '-map', '0:v');
+						}
+						const encArgs = useHwEncode && activeEncoder === 'h264_nvenc'
+							? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', String(crf), '-b:v', bitrateForHw(), '-maxrate', bitrateForHw()]
+							: useHwEncode && activeEncoder === 'h264_qsv'
+								? ['-c:v', 'h264_qsv', '-global_quality', String(crf)]
+								: useHwEncode && activeEncoder === 'h264_amf'
+									? ['-c:v', 'h264_amf', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf)]
+									: ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf)];
+						ffArgs.push('-an', ...encArgs, '-pix_fmt', 'yuv420p', '-r', String(fps), '-frames:v', String(chunkLen), '-video_track_timescale', '90000', `${file}.part.mp4`);
+						ffmpeg(ffArgs);
+						renameSync(`${file}.part.mp4`, file);
+						chunks.push(file);
+						rendered += chunkLen;
+						completedFrames += chunkLen;
+						log(`progress: ${completedFrames}/${totalFrames}`);
+						log(`chunk ${i + 1}/${nChunks} smart-rendered (${(chunkLen / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${useHwEncode ? activeEncoder : 'libx264'})`);
+						return;
+					} catch (smartErr) {
+						log(`chunk ${i + 1}/${nChunks} smart-render fallback (${smartErr instanceof Error ? smartErr.message.slice(0, 80) : smartErr})`);
+						rmSync(`${file}.part.mp4`, { force: true });
+					} finally {
+						for (const p of capPngs) rmSync(p, { force: true });
+					}
+				}
 				let lastEmit = 0;
 				await renderMedia({
 					composition, serveUrl, codec: 'h264', outputLocation: `${file}.part.mp4`, inputProps, muted: true, scale, frameRange: [a, b - 1],
-					concurrency, imageFormat: 'jpeg', jpegQuality: 92, pixelFormat: 'yuv420p',
+					concurrency, offthreadVideoThreads: Math.max(2, concurrency), imageFormat: 'jpeg', jpegQuality: 92, pixelFormat: 'yuv420p',
 					hardwareAcceleration: useHwEncode ? 'required' : 'disable',
 					...(useHwEncode ? { videoBitrate: bitrateForHw() } : { crf, x264Preset: preset }),
 					chromiumOptions: { gl: glMode }, puppeteerInstance: browser, logLevel: 'error',
