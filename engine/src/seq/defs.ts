@@ -69,8 +69,8 @@ export const EFFECTS: EffectDef[] = [
 	{ type: 'panner', name: 'Panner', kind: 'audio', category: 'Fixed', fixed: true, description: 'Left/right balance.', params: [num('balance', 'Balance', 0, -100, 100, 1)] },
 
 	// ---------------------------------------------------------------- video effects (Premiere 26 categories)
-	{ type: 'gaussian_blur', name: 'Gaussian Blur', kind: 'video', category: 'Blur & Sharpen', description: 'Blurs the image.', params: [num('blurriness', 'Blurriness', 10, 0, 500, 0.1), sel('dimensions', 'Blur Dimensions', ['Horizontal and Vertical', 'Horizontal', 'Vertical'])] },
-	{ type: 'directional_blur', name: 'Directional Blur', kind: 'video', category: 'Blur & Sharpen', description: 'Blurs along one direction, like motion.', params: [{ key: 'direction', label: 'Direction', type: 'angle', default: 0, unit: '°' }, num('length', 'Blur Length', 10, 0, 500, 0.1)] },
+	{ type: 'gaussian_blur', name: 'Gaussian Blur', kind: 'video', category: 'Blur & Sharpen', description: 'Blurs the image.', params: [num('blurriness', 'Blurriness', 10, 0, 500, 0.1), sel('dimensions', 'Blur Dimensions', ['Horizontal and Vertical', 'Horizontal', 'Vertical']), { key: 'repeatEdge', label: 'Repeat Edge Pixels', type: 'bool', default: true, animatable: false }] },
+	{ type: 'directional_blur', name: 'Directional Blur', kind: 'video', category: 'Blur & Sharpen', description: 'Blurs along one direction, like motion.', params: [{ key: 'direction', label: 'Direction', type: 'angle', default: 0, unit: '°' }, num('length', 'Blur Length', 10, 0, 500, 0.1), { key: 'repeatEdge', label: 'Repeat Edge Pixels', type: 'bool', default: true, animatable: false }] },
 	{ type: 'sharpen', name: 'Sharpen', kind: 'video', category: 'Blur & Sharpen', description: 'Sharpens edges.', params: [num('amount', 'Sharpen Amount', 25, 0, 100)] },
 	{ type: 'brightness_contrast', name: 'Brightness & Contrast', kind: 'video', category: 'Color Correction', description: 'Simple brightness and contrast.', params: [num('brightness', 'Brightness', 0, -100, 100), num('contrast', 'Contrast', 0, -100, 100)] },
 	{

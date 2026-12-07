@@ -247,13 +247,44 @@ function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNo
 			const b = P<number>('blurriness') / 2;
 			if (b < 0.05) return child;
 			const dim = P<string>('dimensions');
-			if (dim === 'Horizontal and Vertical') return <Fill style={{ filter: `blur(${b.toFixed(2)}px)` }}>{child}</Fill>;
-			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={dim === 'Horizontal' ? `${b} 0` : `0 ${b}`} /></filter></svg>{child}</Fill>;
+			const rep = P<boolean>('repeatEdge');
+			const std = dim === 'Horizontal' ? `${b} 0` : dim === 'Vertical' ? `0 ${b}` : `${b} ${b}`;
+			if (!rep && dim === 'Horizontal and Vertical') return <Fill style={{ filter: `blur(${b.toFixed(2)}px)` }}>{child}</Fill>;
+			return (
+				<Fill style={{ filter: `url(#${id})` }}>
+					<svg width={0} height={0} style={{ position: 'absolute' }}>
+						{/* Chromium ignores feGaussianBlur edgeMode="duplicate" on HTML filters; un-premultiplying via
+						    feComponentTransfer normalizes out-of-bounds zero-alpha weight, then clips back to SourceAlpha. */}
+						<filter id={id} x={rep ? '0%' : '-20%'} y={rep ? '0%' : '-20%'} width={rep ? '100%' : '140%'} height={rep ? '100%' : '140%'} colorInterpolationFilters="sRGB">
+							<feGaussianBlur in="SourceGraphic" stdDeviation={std} result="b" />
+							{rep ? <>
+								<feComponentTransfer in="b" result="solid"><feFuncA type="linear" slope="0" intercept="1" /></feComponentTransfer>
+								<feComposite in="solid" in2="SourceAlpha" operator="in" />
+							</> : null}
+						</filter>
+					</svg>
+					{child}
+				</Fill>
+			);
 		}
 		case 'directional_blur': {
-			const len = P<number>('length') / 2, a = (P<number>('direction') * Math.PI) / 180;
+			const len = P<number>('length') / 2, deg = P<number>('direction'), a = (deg * Math.PI) / 180;
 			if (len < 0.05) return child;
-			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={`${Math.abs(Math.sin(a)) * len} ${Math.abs(Math.cos(a)) * len}`} /></filter></svg>{child}</Fill>;
+			const rep = P<boolean>('repeatEdge');
+			return (
+				<Fill style={{ filter: `url(#${id})` }}>
+					<svg width={0} height={0} style={{ position: 'absolute' }}>
+						<filter id={id} x={rep ? '0%' : '-20%'} y={rep ? '0%' : '-20%'} width={rep ? '100%' : '140%'} height={rep ? '100%' : '140%'} colorInterpolationFilters="sRGB">
+							<feGaussianBlur in="SourceGraphic" stdDeviation={`${Math.abs(Math.sin(a)) * len} ${Math.abs(Math.cos(a)) * len}`} result="b" />
+							{rep ? <>
+								<feComponentTransfer in="b" result="solid"><feFuncA type="linear" slope="0" intercept="1" /></feComponentTransfer>
+								<feComposite in="solid" in2="SourceAlpha" operator="in" />
+							</> : null}
+						</filter>
+					</svg>
+					{child}
+				</Fill>
+			);
 		}
 		case 'sharpen': {
 			const s = (P<number>('amount') / 100) * 0.6;

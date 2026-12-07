@@ -94,6 +94,22 @@ for (const e of EFFECTS.filter((x) => x.kind === 'video' && !x.fixed && !x.adjus
 	if (e.type === 'drop_shadow') { cases.push({ group: 'effect', name: e.name, t: 3, differ: true, base: { key: 'scaled', make: scaled }, project: () => { const b = scaled(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: e.type, params: VIS[e.type] as never }], b); } }); continue; }
 	cases.push({ group: 'effect', name: e.name, t: 3, differ: true, project: () => { const b = baseV2(); const id = activeSequence(b).videoTracks[0].clips[0].id; return v2([{ op: 'add_effect', ids: [id], type: e.type, params: (VIS[e.type] ?? {}) as never }], b); } });
 }
+// Repeat Edge Pixels regression: Repeat Edge on must visibly differ from Repeat Edge off on a bright solid matte
+const whiteBase = () => {
+	const p = emptyProject('fx-white', W, H, FPS);
+	p.items.push({ id: 'wh', name: 'White', kind: 'color', color: '#ffffff', binId: null, duration: LEN, width: W, height: H, fps: FPS, hasAudio: false, hasVideo: true, inPoint: null, outPoint: null, markers: [], created: 0 });
+	return v2([{ op: 'place', itemId: 'wh', at: 0, duration: LEN, audio: null }], p);
+};
+cases.push({
+	group: 'effect', name: 'Gaussian Blur (Repeat Edge vs off)', t: 3, differ: true,
+	base: { key: 'blur-norep', make: () => { const b = whiteBase(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'gaussian_blur', params: { blurriness: 80, repeatEdge: false } }], b); } },
+	project: () => { const b = whiteBase(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'gaussian_blur', params: { blurriness: 80, repeatEdge: true } }], b); },
+});
+cases.push({
+	group: 'effect', name: 'Directional Blur (Repeat Edge vs off)', t: 3, differ: true,
+	base: { key: 'dblur-norep', make: () => { const b = whiteBase(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'directional_blur', params: { length: 100, direction: 90, repeatEdge: false } }], b); } },
+	project: () => { const b = whiteBase(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'directional_blur', params: { length: 100, direction: 90, repeatEdge: true } }], b); },
+});
 // adjustment-layer effects on an adjustment layer
 cases.push({ group: 'effect', name: 'Lumetri on adjustment layer', t: 3, differ: true, project: () => { const b = baseV2(); const s = activeSequence(b); return v2([{ op: 'add_item', item: { id: 'adj', name: 'Adjustment Layer', kind: 'adjustment' } }, { op: 'add_clip', track: s.videoTracks[1].id, at: 0, duration: 6, itemId: 'adj', effects: [{ type: 'lumetri', params: { saturation: 0, contrast: 40 } }] }], b); } });
 // fixed effects and keyframes
