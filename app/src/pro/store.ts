@@ -104,6 +104,7 @@ interface State {
 	mode: 'edit' | 'color';
 	workspace: string;
 	safeMargins: boolean;
+	playbackRes: 1 | 0.5 | 0.25;
 	uploads: { id: number; name: string; pct: number; error?: string }[];
 	trimMode: boolean;
 	/** A quick effect waiting for a box / point / arrow on the Program Monitor. */
@@ -140,7 +141,7 @@ export const useEd = create<State>((set, get) => ({
 	tool: 'select', snap: pref('snap', true), linkedSelection: pref('linked', true), zoom: 40, scrollX: 0,
 	targets: [], patchV: 'V1', patchA: 'A1', patchOffV: false, patchOffA: false,
 	focus: 'timeline', clipboard: null, dialog: null, fitClip: null, exportOpen: false, exporting: null,
-	mode: 'edit', workspace: pref('workspace', 'Editing'), safeMargins: false, uploads: [], trimMode: false, quickPick: null,
+	mode: 'edit', workspace: pref('workspace', 'Editing'), safeMargins: false, playbackRes: pref<1 | 0.5 | 0.25>('playRes', 1), uploads: [], trimMode: false, quickPick: null,
 
 	set: (p) => set(p),
 	seek: () => {}, playPause: () => {}, seekSource: () => {}, playPauseSource: () => {},

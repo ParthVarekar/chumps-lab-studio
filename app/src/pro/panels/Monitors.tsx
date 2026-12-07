@@ -12,7 +12,7 @@ import { seqDuration, type SeqOp } from '../../../shared/seqops';
 import * as A from '../actions';
 import { useLiveAudioPreview } from '../audioPreview';
 import { Icon } from '../icons';
-import { findClip, itemById, parseTc, seqNow, tc, useEd, useProject, useSeq } from '../store';
+import { findClip, itemById, parseTc, savePref, seqNow, tc, useEd, useProject, useSeq } from '../store';
 import { finishPick } from '../quick';
 import { dropQuick } from './Library';
 
@@ -65,6 +65,65 @@ const Btn: React.FC<{ icon: string; title: string; onClick: () => void; on?: boo
 
 const MARKER_COLORS: Record<string, string> = { green: '#4caf50', red: '#e53935', purple: '#8e24aa', orange: '#fb8c00', yellow: '#fdd835', white: '#eeeeee', blue: '#1e88e5', cyan: '#00acc1' };
 
+/** Detect when any <video> inside a monitor stage is buffering/seeking for > 180 ms so we show a subtle indicator instead of a confusing black frame. */
+function useBuffering(stageRef: React.RefObject<HTMLDivElement | null>): boolean {
+	const [buffering, setBuffering] = useState(false);
+	useEffect(() => {
+		const root = stageRef.current;
+		if (!root) return;
+		const pending = new Set<EventTarget>();
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const schedule = () => {
+			if (timer || pending.size === 0) return;
+			timer = setTimeout(() => { timer = null; if (pending.size > 0) setBuffering(true); }, 180);
+		};
+		const clearIfDone = () => {
+			if (pending.size === 0) {
+				if (timer) { clearTimeout(timer); timer = null; }
+				setBuffering(false);
+			}
+		};
+		const onWait = (e: Event) => {
+			if (!(e.target instanceof HTMLVideoElement)) return;
+			pending.add(e.target);
+			schedule();
+		};
+		const onReady = (e: Event) => {
+			if (!(e.target instanceof HTMLVideoElement)) return;
+			pending.delete(e.target);
+			clearIfDone();
+		};
+		for (const ev of ['waiting', 'stalled', 'seeking', 'loadstart']) root.addEventListener(ev, onWait, true);
+		for (const ev of ['canplay', 'canplaythrough', 'playing', 'seeked', 'loadeddata', 'emptied', 'error']) root.addEventListener(ev, onReady, true);
+		return () => {
+			if (timer) clearTimeout(timer);
+			for (const ev of ['waiting', 'stalled', 'seeking', 'loadstart']) root.removeEventListener(ev, onWait, true);
+			for (const ev of ['canplay', 'canplaythrough', 'playing', 'seeked', 'loadeddata', 'emptied', 'error']) root.removeEventListener(ev, onReady, true);
+		};
+	}, [stageRef]);
+	return buffering;
+}
+
+const ResSelect: React.FC = () => {
+	const res = useEd((s) => s.playbackRes);
+	return (
+		<select
+			className="mon-res"
+			value={String(res)}
+			onChange={(e) => {
+				const v = Number(e.target.value) as 1 | 0.5 | 0.25;
+				useEd.setState({ playbackRes: v, status: `Playback resolution: ${v === 1 ? 'Full' : v === 0.5 ? '1/2' : '1/4'}` });
+				savePref('playRes', v);
+			}}
+			title="Select Playback Resolution (lower for smoother playback on 4K or heavy effects)"
+		>
+			<option value="1">Full</option>
+			<option value="0.5">1/2</option>
+			<option value="0.25">1/4</option>
+		</select>
+	);
+};
+
 // ------------------------------------------------------------------ Program Monitor
 export const ProgramMonitor: React.FC = () => {
 	const project = useProject();
@@ -75,10 +134,13 @@ export const ProgramMonitor: React.FC = () => {
 	const playing = useEd((s) => s.playing);
 	const trimMode = useEd((s) => s.trimMode);
 	const safe = useEd((s) => s.safeMargins);
+	const playbackRes = useEd((s) => s.playbackRes);
 	const set = useEd((s) => s.set);
 	const [zoom, setZoom] = useState<number | 'fit'>('fit');
 	const box = useRef<HTMLDivElement>(null);
+	const stageRef = useRef<HTMLDivElement>(null);
 	const player = useRef<PlayerRef>(null);
+	const buffering = useBuffering(stageRef);
 	const ratio = seq ? seq.width / seq.height : 16 / 9;
 	const size = useFit(box, ratio, zoom);
 	const fps = seq?.fps ?? 30;
@@ -114,25 +176,34 @@ export const ProgramMonitor: React.FC = () => {
 			<div className="mon-head"><span className="mon-title">{seq.name}</span>{trimMode ? <span className="mon-badge">Trim mode</span> : null}</div>
 			{trimMode ? <TrimView seq={seq} /> : (
 				<div className="mon-stage-wrap" ref={box}>
-					<div className="mon-stage" style={{ width: size.w, height: size.h }}>
-						<Player
-							ref={player}
-							component={SequenceVideo}
-							inputProps={inputProps}
-							durationInFrames={frames}
-							initialFrame={Math.min(frames - 1, Math.max(0, Math.round(useEd.getState().time * fps)))}
-							fps={fps}
-							compositionWidth={seq.width}
-							compositionHeight={seq.height}
-							playbackRate={Math.max(-4, Math.min(4, rate || 1))}
-							style={{ width: size.w, height: size.h, background: '#000' }}
-							acknowledgeRemotionLicense
-							clickToPlay={false}
-							doubleClickToFullscreen={false}
-							spaceKeyToPlayOrPause={false}
-							numberOfSharedAudioTags={48}
-						/>
+					<div className="mon-stage" ref={stageRef} style={{ width: size.w, height: size.h }}>
+						<div className="mon-player-wrap" style={{ width: size.w, height: size.h, overflow: 'hidden' }}>
+							<Player
+								ref={player}
+								component={SequenceVideo}
+								inputProps={inputProps}
+								durationInFrames={frames}
+								initialFrame={Math.min(frames - 1, Math.max(0, Math.round(useEd.getState().time * fps)))}
+								fps={fps}
+								compositionWidth={seq.width}
+								compositionHeight={seq.height}
+								playbackRate={Math.max(-4, Math.min(4, rate || 1))}
+								style={{
+									width: Math.max(80, Math.round(size.w * playbackRes)),
+									height: Math.max(45, Math.round(size.h * playbackRes)),
+									background: '#000',
+									...(playbackRes < 1 ? { transform: `scale(${1 / playbackRes})`, transformOrigin: '0 0', willChange: 'transform' } : {}),
+									...(playbackRes <= 0.25 ? { imageRendering: 'pixelated' as const } : {}),
+								}}
+								acknowledgeRemotionLicense
+								clickToPlay={false}
+								doubleClickToFullscreen={false}
+								spaceKeyToPlayOrPause={false}
+								numberOfSharedAudioTags={48}
+							/>
+						</div>
 						<ProgramOverlay seq={seq} w={size.w} h={size.h} />
+						{buffering ? <div className="mon-buffering"><span className="mon-spin" /> Buffering…</div> : null}
 						{safe ? <div className="safe-margins"><div className="safe-action" /><div className="safe-title" /></div> : null}
 					</div>
 				</div>
@@ -142,6 +213,7 @@ export const ProgramMonitor: React.FC = () => {
 				<select className="mon-zoom" value={String(zoom)} onChange={(e) => setZoom(e.target.value === 'fit' ? 'fit' : Number(e.target.value))} title="Select Zoom Level">
 					{['fit', '0.25', '0.5', '0.75', '1', '1.5', '2'].map((z) => <option key={z} value={z}>{z === 'fit' ? 'Fit' : `${Number(z) * 100}%`}</option>)}
 				</select>
+				<ResSelect />
 				<span className="grow" />
 				<span className="tc dim" title="Duration (In to Out, or the whole sequence)">{tc(seq.inPoint !== null || seq.outPoint !== null ? (seq.outPoint ?? dur) - (seq.inPoint ?? 0) : dur, fps)}</span>
 			</div>
@@ -371,9 +443,12 @@ export const SourceMonitor: React.FC = () => {
 	const assetBase = useEd((s) => s.assetBase);
 	const time = useEd((s) => s.sourceTime);
 	const playing = useEd((s) => s.sourcePlaying);
+	const playbackRes = useEd((s) => s.playbackRes);
 	const set = useEd((s) => s.set);
 	const box = useRef<HTMLDivElement>(null);
+	const stageRef = useRef<HTMLDivElement>(null);
 	const player = useRef<PlayerRef>(null);
+	const buffering = useBuffering(stageRef);
 	const it = itemById(project, id);
 	const seq = project ? activeSequence(project) : null;
 	const fps = Math.round(it?.fps ?? seq?.fps ?? 30) || 30;
@@ -412,13 +487,36 @@ export const SourceMonitor: React.FC = () => {
 				<button className="mbtn" title="Close" onClick={() => set({ sourceItem: null, sourceRecent: recent.filter((r) => r !== it.id) })}><Icon name="close" /></button>
 			</div>
 			<div className="mon-stage-wrap" ref={box} draggable onDragStart={startDrag()}>
-				<div className="mon-stage" style={{ width: size.w, height: size.h }}>
-					<Player ref={player} component={SourceVideo} inputProps={{ item: it, assetBase }} durationInFrames={frames} fps={fps} compositionWidth={it.width ?? seq?.width ?? 1920} compositionHeight={it.height ?? seq?.height ?? 1080} style={{ width: size.w, height: size.h, background: '#000' }} acknowledgeRemotionLicense clickToPlay={false} doubleClickToFullscreen={false} spaceKeyToPlayOrPause={false} />
+				<div className="mon-stage" ref={stageRef} style={{ width: size.w, height: size.h }}>
+					<div className="mon-player-wrap" style={{ width: size.w, height: size.h, overflow: 'hidden' }}>
+						<Player
+							ref={player}
+							component={SourceVideo}
+							inputProps={{ item: it, assetBase }}
+							durationInFrames={frames}
+							fps={fps}
+							compositionWidth={it.width ?? seq?.width ?? 1920}
+							compositionHeight={it.height ?? seq?.height ?? 1080}
+							style={{
+								width: Math.max(80, Math.round(size.w * playbackRes)),
+								height: Math.max(45, Math.round(size.h * playbackRes)),
+								background: '#000',
+								...(playbackRes < 1 ? { transform: `scale(${1 / playbackRes})`, transformOrigin: '0 0', willChange: 'transform' } : {}),
+								...(playbackRes <= 0.25 ? { imageRendering: 'pixelated' as const } : {}),
+							}}
+							acknowledgeRemotionLicense
+							clickToPlay={false}
+							doubleClickToFullscreen={false}
+							spaceKeyToPlayOrPause={false}
+						/>
+					</div>
 					{it.kind === 'audio' ? <SourceWave path={it.path!} dur={dur} t={time} /> : null}
+					{buffering ? <div className="mon-buffering"><span className="mon-spin" /> Buffering…</div> : null}
 				</div>
 			</div>
 			<div className="mon-bar">
 				<TimeBox t={time} fps={fps} onSet={onSeek} cls="tc-blue" />
+				<ResSelect />
 				<span className="grow" />
 				<span className="drag-only" draggable onDragStart={startDrag('video')} title="Drag Video Only">▭</span>
 				<span className="drag-only" draggable onDragStart={startDrag('audio')} title="Drag Audio Only">♫</span>

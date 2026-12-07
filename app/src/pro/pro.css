@@ -110,7 +110,10 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .safe-action { inset: 5%; }
 .safe-title { inset: 10%; }
 .mon-bar { display: flex; align-items: center; gap: 8px; padding: 3px 8px 0; }
-.mon-zoom { font-size: 11px; }
+.mon-zoom, .mon-res { font-size: 11px; }
+.mon-buffering { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; background: rgba(16, 16, 18, 0.82); color: #e4e4e7; font-size: 11px; border: 1px solid rgba(255, 255, 255, 0.14); pointer-events: none; z-index: 6; }
+.mon-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); border-top-color: var(--blue2); animation: mon-spin 0.7s linear infinite; }
+@keyframes mon-spin { to { transform: rotate(360deg); } }
 .tc { font: 600 12px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.02em; cursor: text; }
 .tc.dim { color: var(--dim); font-weight: 400; }
 .tc-blue { color: var(--blue2); }

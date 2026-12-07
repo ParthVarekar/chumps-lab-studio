@@ -172,6 +172,9 @@ export const COMMANDS: Command[] = [
 
 	// ---- View
 	{ id: 'view.safe', label: 'Show Safe Margins', menu: 'View', run: () => useEd.setState((s) => ({ safeMargins: !s.safeMargins })), checked: () => S().safeMargins },
+	{ id: 'view.resFull', label: 'Full', menu: 'View/Playback Resolution', run: () => { useEd.setState({ playbackRes: 1, status: 'Playback resolution: Full' }); savePref('playRes', 1); }, checked: () => S().playbackRes === 1 },
+	{ id: 'view.resHalf', label: '1/2', menu: 'View/Playback Resolution', run: () => { useEd.setState({ playbackRes: 0.5, status: 'Playback resolution: 1/2' }); savePref('playRes', 0.5); }, checked: () => S().playbackRes === 0.5 },
+	{ id: 'view.resQuarter', label: '1/4', menu: 'View/Playback Resolution', run: () => { useEd.setState({ playbackRes: 0.25, status: 'Playback resolution: 1/4' }); savePref('playRes', 0.25); }, checked: () => S().playbackRes === 0.25 },
 
 	// ---- Tools
 	{ id: 'tool.v', label: 'Selection Tool', keys: ['V'], hidden: true, run: tool('select') },
