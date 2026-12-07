@@ -19,7 +19,15 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 |---|---|---|
 | `CLS_STUDIO_ROOT` | `D:\ChumpsLabStudio` | Root of projects, caches, logs, environments and models (Node and Python). |
 | `CLS_WEB_PORT` | `4173` | Port of the editor. |
-| `CLS_OPENROUTER_API_KEY` | from `.env` | Key for the free cloud models. Put it in the git-ignored `.env` at the repo root. Never logged. The Python sidecar reads `OPENROUTER_API_KEY`. |
+| `CLS_AI` | `auto` | `auto` tries local Qwen first and allows cloud fallback. `qwen` uses Qwen exclusively in both services. `cloud` starts with OpenRouter. |
+| `CLS_QWEN_URL` | `http://127.0.0.1:8081` | Qwen's llama.cpp endpoint. The origin and OpenAI-compatible `/v1` base are both accepted. |
+| `CLS_QWEN_START` | `D:/llama/qwen4/scripts/start.ps1` | PowerShell script the Node router can use when Qwen is down. The sidecar connects to the running server. |
+| `CLS_QWEN_START_ARGS` | empty | Optional arguments for a separate deployment. Leave empty for the user-managed Qwen installation. |
+| `CLS_QWEN_MODEL` | advertised by `/v1/models` | Override the model alias sent to the local endpoint. |
+| `CLS_ASSISTANT_EFFORT`, `CLS_ASSISTANT_STRICT` | `off`, `1` | Local assistant reasoning (`off`, `low`, `high`) and schema grammar. |
+| `CLS_ASSISTANT_FRAME`, `CLS_ASSISTANT_FRAME_W` | `auto`, `768` | Frame policy (`auto`, `always`, `never`) and frame width in pixels. |
+| `CLS_ELEMENT_EFFORT`, `CLS_ELEMENT_STRICT` | `off,low,low`, `1` | Local element reasoning by attempt and schema grammar. A compact retry for an unfinished answer uses reasoning off. |
+| `CLS_OPENROUTER_API_KEY` | from `.env` | Credential for cloud routes. The sidecar also recognises `OPENROUTER_API_KEY`. Local-only mode skips credential lookup. |
 | `CLS_MODEL`, `CLS_FAST_MODEL`, `CLS_BIG_MODEL` | Inkling 2 Small (free) | Cloud models for the assistant and planner. |
 | `CLS_ELEMENT_MODEL` | dots-3-note-preview (free) | The element designer's model (chosen by `app/test/model-bench.mts`). |
 | `CLS_LOCAL_MODEL` | | Overrides the local model choice. |
@@ -38,7 +46,7 @@ panel and on the Export screen) and picks paths by itself:
 | Render concurrency | from cores and free RAM | from cores and free RAM, capped |
 | Failure | retries once on the CPU path | clear message |
 | Transcription | GPU | CPU int8 |
-| AI assistant | cloud free tier, then local Bonsai if VRAM allows | cloud free tier only |
+| AI assistant | local Qwen when configured, with cloud fallback in `auto` | cloud route when `CLS_FORCE_CPU=1` |
 | Preview | browser GPU | lower **playback resolution** (1/2, 1/4) for smooth playback |
 
 Export has an **Encoder** setting (Auto / GPU / CPU). Measured timings for both modes are in

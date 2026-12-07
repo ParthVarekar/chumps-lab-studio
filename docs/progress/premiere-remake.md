@@ -216,3 +216,12 @@ The user's report: play/pause was laggy and audio "repeated" when pausing and pl
   completed planning, rendering, and QA through the isolated runner. [Planner measurements](../ai/results.md#tuned-planner-requests)
 - App typecheck, all 19 QA-only sequence checks, the filtered zoom render, and 12 mocked gateway checks passed.
 
+## 14. Live local Qwen verification (8 Dec 2026)
+
+- Restarted Studio on port 4173 with local-only routing. Chrome showed Qwen4-35B-A3B (local) and offered a marker
+  preview in 5.1 seconds. Discard cleared the preview on `_qa-codex-ai`.
+- An uncached two-second 1080p export completed through NVENC and ANGLE with Qwen resident. FFprobe confirmed all
+  60 video frames and matching audio duration.
+- The final Phase 1 benchmark passed 15/15, with a 5.0-second assistant median and a 12.5-second designer median.
+  [Local model setup](../ai/local-model.md) · [Measurements](../ai/results.md)
+

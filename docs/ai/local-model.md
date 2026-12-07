@@ -1,0 +1,40 @@
+# Running on a local model
+
+Chumps Lab Studio can run the assistant, element designer, and auto-edit planner on Qwen4-35B-A3B through
+llama.cpp. The configured Windows endpoint listens on `127.0.0.1:8081`. The Studio editor listens on port `4173`.
+
+## Start the editor in local-only mode
+
+Use the existing Qwen server. If it is down on this machine, launch `D:\llama\qwen4\scripts\start.ps1` with its
+default arguments. The Studio router uses the same script when it needs to start the service.
+
+```powershell
+$env:CLS_AI = 'qwen'
+cd app
+node ../node_modules/tsx/dist/cli.mjs server/main.ts
+```
+
+Open the AI workspace and check for **Qwen4-35B-A3B (local)** under an assistant reply. Local-only mode reports an
+unavailable endpoint directly and leaves the cloud quota unused. When connecting to a different configured server,
+set `CLS_QWEN_URL` and, if needed, `CLS_QWEN_MODEL` for the Studio and sidecar processes.
+
+## How the local paths run
+
+- The assistant uses a JSON grammar and a cached project summary. Automatic frame capture is reserved for visual
+  requests. The vision encoder in the current setup runs on the CPU.
+- The element designer checks the generated drawing and motion. It can retry with the validation failures and
+  normalizes numeric ternaries to the renderer's `if(condition, trueValue, falseValue)` form.
+- The planner uses forced tool calls over the numbered transcript and OCR timeline. Its local requests start with
+  reasoning off and omit unused fields. The compiler places the visual choices and reports pacing and layout.
+
+## Verify on a copy
+
+Copy `showcase` to a `_qa-*` project under `D:\ChumpsLabStudio\projects`. From `app/`, run the local benchmark
+against that copy and keep its output under the Studio cache on D:.
+
+```powershell
+node ../node_modules/tsx/dist/cli.mjs test/ai-bench.mts --project D:/ChumpsLabStudio/projects/_qa-ai-bench
+```
+
+See [tuning variables](../dev/operations.md#environment-variables), [test commands](../dev/testing.md#ai), and
+[measured results](results.md).

@@ -50,6 +50,8 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [workboard.md](workboard.md) | **Who is working on what right now** (agents, owned files, requests) |
 | [effects/antigravity-brief.md](effects/antigravity-brief.md) | Research and build the effects creators need: Chumps Lab's style first, combos of motion + camera + sound |
 | [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
+| [ai/local-model.md](ai/local-model.md) | Run the assistant, designer, and planner on local Qwen |
+| [ai/results.md](ai/results.md) | Benchmarks and QA measurements for the AI editing paths |
 
 ## History
 

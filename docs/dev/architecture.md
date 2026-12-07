@@ -144,16 +144,19 @@ to `engine/src` makes a new hash and rebuilds it.
 
 ## AI (`app/server/llm.ts`, `assistant2.ts`, `elements.ts`)
 
-- **Router:**
-  1. free OpenRouter models first (Inkling 2 Small; Nemotron 3.5 Super VL as backup when the free endpoint refuses
-     or the answer isn't valid JSON);
-  2. then the local **Bonsai 2 27B** through PrismML's llama.cpp build, started on demand on port 8089, when the GPU
-     can hold it.
-  Every request is logged (metadata only) to `logs/llm-requests.jsonl`.
-- **Assistant** (`assistant2.ts`): gets the sequence summary, playhead, selection, nearby transcript and the current
-  frame. It must answer with ops, which are validated and dry-run before the UI previews them.
-- **Element designer** (`elements.ts`, `engine/src/element/`): the model writes a checked **spec** for an animated
-  element (shapes, motion, settings), never code. The spec renders through the `Generated` component.
+- **Router** (`llm.ts`, sidecar `gateway.py`) tries local Qwen4-35B-A3B first in `auto` mode. `CLS_AI=qwen`
+  keeps both services on the local endpoint. OpenRouter remains available when the route permits it. The sidecar
+  records model, tokens, status, and latency in `logs/llm-requests.jsonl`.
+- **Assistant** (`assistant2.ts`) puts instructions, the stable sequence summary, and the changing request in
+  separate messages so llama.cpp can reuse its cached prefix. Visual requests can include a frame. Local answers
+  use an ops grammar and get a repair attempt before the UI previews the validated edits.
+- **Element designer** (`elements.ts`, `engine/src/element/`) gives the model a stable guide and worked examples,
+  then the context and brief. It normalizes common generated numeric expressions and checks the shape, formulas,
+  and rendered motion before returning a spec for the `Generated` component.
+- **Auto-edit planner** (sidecar `planner.py`) asks for a beat sheet and visual choices through forced tools. Qwen
+  sees the numbered narration, target IDs and their visible time ranges. The compiler computes geometry and timing.
+
+See [Running on a local model](../ai/local-model.md) for setup and [AI results](../ai/results.md) for measurements.
 
 ## Conventions
 
