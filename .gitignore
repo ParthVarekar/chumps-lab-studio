@@ -24,3 +24,7 @@ out/
 
 # README media is the exception to the no-media rule
 !docs/assets/*.mp4
+
+# task board: per-task locks and atomic-write temp files
+board/.locks/
+board/tasks/*.tmp

@@ -1,0 +1,75 @@
+{
+  "about": "Who works on this project and what to give each of them. Read by board.mjs (routing, validation) and by the agents themselves. The lead (Claude) uses this to delegate.",
+  "agents": {
+    "claude": {
+      "name": "Claude",
+      "platform": "Claude Code (desktop / CLI), Opus 5.5",
+      "role": "Lead: plans, decides, reviews",
+      "best_for": [
+        "turning a request into a plan: epics, tasks, dependencies, file claims",
+        "decisions with trade-offs (architecture, UX, what to build next)",
+        "writing self-contained briefs for the other agents",
+        "reviewing and verifying finished work (tests, renders, the live editor)",
+        "small, delicate fixes that need deep context"
+      ],
+      "avoid": ["bulk edits across many files", "mass research", "long test or render sweeps", "large builds that Codex can take"],
+      "cost": "high",
+      "color": "#d97757"
+    },
+    "codex": {
+      "name": "Codex",
+      "platform": "OpenAI Codex (CLI / IDE / cloud)",
+      "role": "Senior implementer: big, complex engineering",
+      "best_for": [
+        "large or complex features across many files",
+        "refactors and architecture changes",
+        "hard debugging",
+        "performance work and tricky algorithms",
+        "anything at the lead's level of difficulty that is mostly implementation"
+      ],
+      "avoid": ["mass research", "repetitive bulk work", "product decisions the user or lead should make"],
+      "cost": "medium",
+      "color": "#10a37f"
+    },
+    "antigravity": {
+      "name": "Antigravity",
+      "platform": "Google Antigravity, Gemini (extra-high)",
+      "role": "Volume: research and usage-heavy work",
+      "best_for": [
+        "mass research (web, videos, docs, codebases) with written findings",
+        "low-level or repetitive implementation from a clear spec",
+        "QA sweeps: run every test, try every feature, log issues",
+        "asset generation (sounds, thumbnails, test media)",
+        "documentation passes and bulk updates"
+      ],
+      "avoid": ["open-ended architecture decisions", "changes deep in another agent's area without a brief"],
+      "cost": "low (large allowance)",
+      "color": "#4285f4"
+    },
+    "user": {
+      "name": "The user",
+      "platform": "human",
+      "role": "Owner: decides, approves, tests by hand",
+      "best_for": ["approvals", "taste and direction", "things only a human can do (accounts, purchases, hardware)"],
+      "avoid": [],
+      "cost": "-",
+      "color": "#8a8f98"
+    }
+  },
+  "kinds": {
+    "plan": { "agent": "claude", "label": "Plan / decide" },
+    "review": { "agent": "claude", "label": "Review / verify" },
+    "build": { "agent": "codex", "label": "Build (complex)" },
+    "refactor": { "agent": "codex", "label": "Refactor" },
+    "debug": { "agent": "codex", "label": "Debug (hard)" },
+    "research": { "agent": "antigravity", "label": "Research" },
+    "bulk": { "agent": "antigravity", "label": "Bulk / low-level build" },
+    "qa": { "agent": "antigravity", "label": "QA sweep" },
+    "assets": { "agent": "antigravity", "label": "Assets" },
+    "docs": { "agent": "antigravity", "label": "Docs" },
+    "epic": { "agent": "claude", "label": "Epic" },
+    "human": { "agent": "user", "label": "For the user" }
+  },
+  "statuses": ["backlog", "ready", "in_progress", "review", "blocked", "done"],
+  "lease_hours": 6
+}

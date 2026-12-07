@@ -1,5 +1,8 @@
 # Work board: who is working on what
 
+> **Superseded (8 Dec 2026):** tasks, claims and hand-overs now live on the **task board** in `board/` (`node board/board.mjs guide --agent <you>`, live Kanban: `node board/board.mjs serve`). File ownership is now each task's `files` claim. This page is kept for history; don't update it.
+
+
 Several AI agents work in this same folder and commit to `main`. Before starting a task, read this board. When you
 start or finish one, update your row, then commit the board on its own.
 

@@ -225,3 +225,31 @@ The user's report: play/pause was laggy and audio "repeated" when pausing and pl
 - The final Phase 1 benchmark passed 15/15, with a 5.0-second assistant median and a 12.5-second designer median.
   [Local model setup](../ai/local-model.md) · [Measurements](../ai/results.md)
 
+## 11. A task board so the AI agents can work together (8 Dec 2026)
+
+- **Why:** three agents on three platforms (Claude, Codex, Antigravity) now work in this folder at once. The user
+  wants Claude to plan and **delegate**, not do everything:
+  - Codex gets the big, complex engineering;
+  - Antigravity gets mass research and usage-heavy work;
+  - Claude keeps decisions, briefs and reviews.
+- **`board/`:**
+  - one Markdown file per task (JSON front matter, brief, log), written only through `node board/board.mjs`
+    (no dependencies);
+  - a per-task lock (atomic `mkdir`) and exclusive-create ids, so simultaneous agents can't double-claim or clobber;
+  - leases (claims expire after 6 h of silence), dependencies, file claims with overlap warnings, and a review step
+    (`review` → the reviewer runs `done`);
+  - routing by task kind (`board/agents.json`);
+  - a Kanban web board (`node board/board.mjs serve`, http://127.0.0.1:4190): drag between columns, task drawer
+    with brief, log and notes, new tasks routed by kind, live refresh.
+- **Each platform's instruction file points its agent at the board and its role:** `CLAUDE.md` (lead, delegate),
+  `AGENTS.md` (Codex and everyone), `GEMINI.md` (Antigravity). Rules: `board/PROTOCOL.md`.
+- **Seeded with the real work:**
+  - the AI-system epic: phase 1 done, phase 2 in progress with Codex, phases 3–4 queued;
+  - the effects epic: Task H in review, its verification ready for Claude.
+- **Tested:**
+  - 6 simultaneous claims on one task → exactly one agent got it;
+  - 6 simultaneous creates → 6 unique ids;
+  - dependency, foreign-claim and review guards refuse correctly;
+  - file-overlap warnings work;
+  - in the web board: notes, status, new task (auto-routed), drag to a column.
+
