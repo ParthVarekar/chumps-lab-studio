@@ -95,9 +95,11 @@ zoom. Both of those are covered below.
 
 1. Full harness run after the second pass (results are logged to `D:/ChumpsLabStudio/cache/effects-check-full.log`).
    Fix anything it flags.
-2. Worth checking in the browser when the pane is wider: Cross Zoom at the sequence start, a Wipe at the sequence end,
-   Zoom + spotlight drawn on the monitor. The renders already pass; this would confirm the live Player shows them
-   the same way.
+2. ~~Live Player checks~~ done on `showcase` (then undone):
+   - Cross Zoom at the sequence start zooms in from black: 3.5× and fading at 0.15 s, 2.2× at 0.6 s, settled by 1.2 s.
+   - A Wipe on the last clip's tail clips the picture away: 20% at −0.8 s, 70% at −0.3 s.
+   - Zoom + spotlight drawn on the monitor at 0:05: Spotlight on V3, Zoom on the zoom track V5, grouped, under the
+     Header (V7) and Captions (V8).
 3. Optional: pass components a `frame` counted from the clip start in v1 too (or document the difference) so Glitch
    compares 1:1.
 
