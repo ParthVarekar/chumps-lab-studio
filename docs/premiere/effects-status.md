@@ -93,8 +93,8 @@ zoom. Both of those are covered below.
 
 ## Open items
 
-1. Full harness run after the second pass (results are logged to `D:/ChumpsLabStudio/cache/effects-check-full.log`).
-   Fix anything it flags.
+1. ~~Full harness run after the second pass~~ done: **129/129 renders and 7/7 placement checks pass**
+   (log: `D:/ChumpsLabStudio/cache/effects-check-full.log`).
 2. ~~Live Player checks~~ done on `showcase` (then undone):
    - Cross Zoom at the sequence start zooms in from black: 3.5× and fading at 0.15 s, 2.2× at 0.6 s, settled by 1.2 s.
    - A Wipe on the last clip's tail clips the picture away: 20% at −0.8 s, 70% at −0.3 s.

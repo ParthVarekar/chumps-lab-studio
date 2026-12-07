@@ -51,7 +51,7 @@ The old editor's sidebar effects had no place in the Premiere layout, so they ha
 - Verified in the browser on the showcase project (and undone afterwards): Flash at the playhead, a spotlight drawn on the monitor (landed on V3 under the zoom track), Zoom + highlight (two grouped clips, zoom above the highlight), the Python logo from search, the skull sticker, a whoosh sound on a free audio track tagged SFX.
 - Fixed on the way: a fast drag on the Program Monitor (box tools, Rectangle/Ellipse) could end before React re-rendered and be ignored.
 
-## 6. Effects that didn't work right: tested and fixing (7 Dec 2026, in progress)
+## 6. Effects that didn't work right: tested and fixed (7 Dec 2026)
 
 - New test: `app/test/effects-render.mts` renders every Quick Effects tile, standard effect, Motion/Opacity setting and
   transition (at cuts and one-sided) and compares the frames with the old editor and with a no-effect baseline. First
@@ -68,4 +68,5 @@ The old editor's sidebar effects had no place in the Premiere layout, so they ha
   - Quick effects never land on hidden tracks.
   - Drop Shadow turned out fine (the test drew a black shadow on black).
   - Track placement now has its own checks in the harness.
-
+- Final full run: 129/129 renders and 7/7 placement checks pass. Checked live in the editor too: Cross Zoom at the start,
+  a Wipe at the end, a drawn Zoom and a drawn Zoom + spotlight (all undone afterwards).
