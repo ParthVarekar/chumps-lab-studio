@@ -28,8 +28,33 @@ export const get2 = async <T,>(path: string): Promise<T> => {
 	return (await r.json()) as T;
 };
 
+export interface SystemHardware {
+	forceCpu: boolean;
+	platform: string;
+	cpuModel: string;
+	cores: number;
+	rawCores: number;
+	totalRamGb: number;
+	freeRamGb: number;
+	gpu: { name: string; vramTotalMb: number; vramFreeMb: number; driver: string } | null;
+	outputDrive: string;
+	freeDiskGb: number | null;
+	totalDiskGb: number | null;
+	ffmpegOk: boolean;
+	ffmpegVersion: string | null;
+	encoders: Record<'h264_nvenc' | 'h264_qsv' | 'h264_amf' | 'libx264', boolean>;
+	preferredEncoder: 'h264_nvenc' | 'h264_qsv' | 'h264_amf' | 'libx264';
+	chromeGl: 'angle' | 'swangle';
+	chromeGlDetail: string;
+	recommendedConcurrency: { hd: number; uhd4k: number };
+	asrMode: 'gpu' | 'cpu-int8';
+	localLlmAllowed: boolean;
+	summary: string;
+}
+
 interface State {
 	projects: ProjectInfo[];
+	system: SystemHardware | null;
 	dir: string | null;
 	assetBase: string;
 	project: Project | null;
@@ -108,7 +133,7 @@ const pref = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(
 export const savePref = (k: string, v: unknown) => { try { localStorage.setItem(`cls.${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
 export const useEd = create<State>((set, get) => ({
-	projects: [], dir: null, assetBase: '', project: null, ghost: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
+	projects: [], system: null, dir: null, assetBase: '', project: null, ghost: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
 	time: 0, playing: false, rate: 1,
 	selection: [], selectedTransition: null, itemSelection: [], selectedMarker: null, edits: [],
 	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRecent: [],
@@ -122,6 +147,7 @@ export const useEd = create<State>((set, get) => ({
 
 	init: async () => {
 		set({ projects: await api.projects() });
+		void get2<SystemHardware>('/api/v2/system').then((system) => set({ system })).catch(() => undefined);
 		subscribe((e) => {
 			if (e.type === 'log') set((s) => ({ log: (s.log + e.text).slice(-6000) }));
 			if (e.type === 'export') {

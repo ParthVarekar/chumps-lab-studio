@@ -852,12 +852,28 @@ const ShortcutsDialog: React.FC = () => {
 	);
 };
 
-// ------------------------------------------------------------------ 8. About
+// ------------------------------------------------------------------ 8. About & Hardware Info
 const AboutDialog: React.FC = () => {
 	const project = useProject() as Project | null;
+	const system = useEd((s) => s.system);
+	const [refreshing, setRefreshing] = useState(false);
+	const refreshHw = async () => {
+		setRefreshing(true);
+		try {
+			const r = await fetch('/api/v2/system?refresh=1', { headers: { 'X-Studio': '1' } });
+			if (r.ok) useEd.setState({ system: await r.json() });
+		} finally { setRefreshing(false); }
+	};
 	useDialogKeys(closeDialog, closeDialog);
+	const workingEncs = system ? Object.entries(system.encoders).filter(([, ok]) => ok).map(([k]) => k).join(', ') || 'none' : 'Probing…';
 	return (
-		<Modal title="About Chumps Lab Studio" onClose={closeDialog} width={400} footer={<button className="btn primary" type="button" onClick={closeDialog}>Close</button>}>
+		<Modal title="About & Hardware" onClose={closeDialog} width={480} footer={
+			<div className="dlg-foot-split">
+				<button className="btn" type="button" disabled={refreshing} onClick={() => void refreshHw()}>{refreshing ? 'Probing…' : 'Re-probe Hardware'}</button>
+				<span className="grow" />
+				<button className="btn primary" type="button" onClick={closeDialog}>Close</button>
+			</div>
+		}>
 			<div className="dlg-about">
 				<div className="dlg-about-head">
 					<div className="dlg-about-badge">Pr</div>
@@ -873,6 +889,21 @@ const AboutDialog: React.FC = () => {
 				<div className="dlg-note">
 					Project model: v{project?.version ?? 2} · Component library: {project?.componentLibrary ?? 'cls-motion@0.3.0'}
 				</div>
+				<div className="dlg-sep" />
+				<div className="dlg-lbl" style={{ fontWeight: 700, color: '#fff', marginBottom: 4 }}>System &amp; Hardware Acceleration</div>
+				{system ? (
+					<div className="dlg-grid">
+						<span className="dlg-lbl">Active Path</span><span className="dlg-val">{system.summary}</span>
+						<span className="dlg-lbl">GPU</span><span className="dlg-val">{system.gpu ? `${system.gpu.name} (${(system.gpu.vramTotalMb / 1024).toFixed(1)} GB VRAM, drv ${system.gpu.driver})` : system.forceCpu ? 'Disabled (CLS_FORCE_CPU=1)' : 'None detected (CPU mode)'}</span>
+						<span className="dlg-lbl">CPU / RAM</span><span className="dlg-val">{system.cpuModel} · {system.cores} cores · {system.freeRamGb} / {system.totalRamGb} GB RAM free</span>
+						<span className="dlg-lbl">Encoders</span><span className="dlg-val">{workingEncs} (auto: {system.preferredEncoder})</span>
+						<span className="dlg-lbl">Chrome GL</span><span className="dlg-val">{system.chromeGl} ({system.chromeGlDetail})</span>
+						<span className="dlg-lbl">Render Threads</span><span className="dlg-val">1080p: {system.recommendedConcurrency.hd} · 4K: {system.recommendedConcurrency.uhd4k}</span>
+						<span className="dlg-lbl">Transcription</span><span className="dlg-val">{system.asrMode === 'gpu' ? 'GPU (CUDA FP32)' : 'CPU (INT8 quantized)'}</span>
+						<span className="dlg-lbl">AI Assistant</span><span className="dlg-val">{system.localLlmAllowed ? 'Cloud free tier + local GPU fallback' : 'Cloud free tier (local LLM skipped on CPU)'}</span>
+						<span className="dlg-lbl">Output Drive</span><span className="dlg-val">{system.outputDrive} · {system.freeDiskGb !== null ? `${system.freeDiskGb} GB free` : 'unknown'}{system.ffmpegVersion ? ` · ffmpeg ${system.ffmpegVersion}` : ' · ffmpeg MISSING'}</span>
+					</div>
+				) : <div className="dim">Probing hardware…</div>}
 			</div>
 		</Modal>
 	);

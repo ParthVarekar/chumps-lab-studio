@@ -15,6 +15,7 @@ import path from 'node:path';
 import { compare } from 'fast-json-patch';
 import { z } from 'zod';
 import { Project } from '@cls/engine/src/seq/schema';
+import { probeHardware } from '@cls/engine/scripts/lib/hw';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { loadContext } from './context';
 import { kindOf, listMedia } from './media';
@@ -37,6 +38,8 @@ export function openDoc2(dir: string): Doc2 {
 
 export function routes2(deps: Deps): Record<string, Handler> {
 	const { safeDir, emit } = deps;
+	// Warm the hardware probe once at server startup so GET /api/v2/system and AI/export routes answer immediately.
+	void probeHardware().then((hw) => console.log(`[hw] ${hw.summary}`)).catch(() => undefined);
 	const commit = (d: Doc2, next: Project, author: 'user' | 'ai', note: string) => {
 		const patch = compare(d.project, next);
 		if (!patch.length) return;
@@ -82,6 +85,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		'POST /api/v2/undo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'undo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length }; },
 		'POST /api/v2/redo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'redo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length }; },
 		'GET /api/v2/schema': () => z.toJSONSchema(SeqOp, { target: 'draft-7', unrepresentable: 'any' }),
+		'GET /api/v2/system': (_b, url) => probeHardware({ refresh: url.searchParams.get('refresh') === '1' }),
 
 		// Files already in media/ (uploads, the pipeline's footage) that are not project items yet → items.
 		'POST /api/v2/import': (b) => {
