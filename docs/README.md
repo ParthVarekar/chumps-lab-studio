@@ -43,6 +43,12 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [premiere/qa-brief-antigravity.md](premiere/qa-brief-antigravity.md), [premiere/qa-log.md](premiere/qa-log.md) | The QA pass's brief and its issue-by-issue log |
 | [premiere/handoff-antigravity.md](premiere/handoff-antigravity.md) | Work split between Claude and Antigravity |
 
+## AI system
+
+| Doc | What's in it |
+|---|---|
+| [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
+
 ## History
 
 | Doc | What's in it |

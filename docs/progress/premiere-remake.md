@@ -167,3 +167,20 @@ The user's report: play/pause was laggy and audio "repeated" when pausing and pl
   - 0 audio jumps; 0 elements rebuilt on resume; audio within 8–19 ms of the picture;
   - every key case correct; Pause leaves nothing playing.
 
+## 10. The AI on the local Qwen4-35B-A3B, handed to Codex (8 Dec 2026)
+
+- The editor's AI now runs on the user's local **Qwen4-35B-A3B** (llama.cpp on :8081, their own config): local
+  first, then the free cloud tier (`CLS_AI`).
+- **Assistant:**
+  - strict op-schema grammar;
+  - the frame only for visual requests (vision runs on the CPU);
+  - a repair round for local answers;
+  - a message layout the hybrid model can cache (guide / project / request);
+  - re-warming after edits.
+  - Benchmark (`app/test/ai-bench.mts`): 9/10 at 16.2 s median → **10/10 at 4.3 s**.
+- **Element designer:** a strict spec grammar (not yet benchmarked). **Planner gateway:** local-first routing.
+- The user asked for the AI system to be made solid for weak models (an understand → plan → act → check → repair loop
+  with an id-based intent layer) and for an agent CLI (`cls`) so any AI can drive the studio. Both, plus the rest of
+  the Qwen work, are briefed for Codex in `docs/ai/codex-brief.md` (analysis of every AI flow, target design,
+  handover state, phases, definition of done).
+
