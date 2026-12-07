@@ -10,6 +10,7 @@ import { valueAt } from '@cls/engine/src/seq/keyframes';
 import { activeSequence, allTracks, type Clip, type Sequence } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../../shared/seqops';
 import * as A from '../actions';
+import { useLiveAudioPreview } from '../audioPreview';
 import { Icon } from '../icons';
 import { findClip, itemById, parseTc, seqNow, tc, useEd, useProject, useSeq } from '../store';
 import { finishPick } from '../quick';
@@ -103,7 +104,9 @@ export const ProgramMonitor: React.FC = () => {
 		return () => { p.removeEventListener('frameupdate', onFrame); p.removeEventListener('play', onPlay); p.removeEventListener('pause', onPause); };
 	}, [fps, set, !!seq, trimMode]);
 
-	const inputProps = useMemo(() => (project ? { project, assetBase } : null), [project, assetBase]);
+	// Live Web Audio playback engine renders all clip audio effects, panner, reverse, and pitch in real time.
+	useLiveAudioPreview(project, seq, assetBase, playing && !trimMode, time, rate, trimMode);
+	const inputProps = useMemo(() => (project ? { project, assetBase, noAudio: true } : null), [project, assetBase]);
 	if (!project || !seq || !inputProps) return <div className="panel-empty">No sequence</div>;
 	const onSeek = (t: number) => useEd.getState().seek(t);
 	return (

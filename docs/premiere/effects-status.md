@@ -100,8 +100,8 @@ zoom. Both of those are covered below.
    - A Wipe on the last clip's tail clips the picture away: 20% at −0.8 s, 70% at −0.3 s.
    - Zoom + spotlight drawn on the monitor at 0:05: Spotlight on V3, Zoom on the zoom track V5, grouped, under the
      Header (V7) and Captions (V8).
-3. Optional: pass components a `frame` counted from the clip start in v1 too (or document the difference) so Glitch
-   compares 1:1.
+3. ~~Optional: pass components a `frame` counted from the clip start in v1 too (or document the difference) so Glitch
+   compares 1:1.~~ **Decided (QA-017):** Keep v2's clip-local frame seeding for `Glitch` so moving or trimming a Glitch clip on the timeline preserves its exact animation (Premiere-style clip-local effect time) instead of shifting visuals whenever a clip is moved. The harness keeps `v1Loose: true` for Glitch and still verifies it visibly differs from the no-effect baseline.
 
 ## Rules for whoever continues
 

@@ -145,19 +145,19 @@ export const EFFECTS: EffectDef[] = [
 	},
 	{ type: 'mood', name: 'Mood', kind: 'video', category: 'Stylize', adjustment: true, description: 'An emotional beat: shake, colour shift and overlays (anger, sad, happy, shock, confusion, shake).', params: [sel('kind', 'Mood', ['anger', 'sad', 'happy', 'shock', 'confusion', 'shake']), num('intensity', 'Intensity', 0.6, 0, 1, 0.01)] },
 
-	// ---------------------------------------------------------------- audio effects (applied by the export mix)
-	{ type: 'parametric_eq', name: 'Parametric Equalizer', kind: 'audio', category: 'Filter and EQ', exportOnly: true, description: 'Boost or cut low, mid and high frequencies.', params: [num('low', 'Low (100 Hz)', 0, -24, 24, 0.1, 'dB'), num('mid', 'Mid (1 kHz)', 0, -24, 24, 0.1, 'dB'), num('high', 'High (8 kHz)', 0, -24, 24, 0.1, 'dB')] },
-	{ type: 'highpass', name: 'Highpass', kind: 'audio', category: 'Filter and EQ', exportOnly: true, description: 'Removes rumble below the cutoff.', params: [num('cutoff', 'Cutoff', 80, 20, 2000, 1, 'Hz')] },
-	{ type: 'lowpass', name: 'Lowpass', kind: 'audio', category: 'Filter and EQ', exportOnly: true, description: 'Removes hiss above the cutoff.', params: [num('cutoff', 'Cutoff', 12000, 500, 20000, 1, 'Hz')] },
-	{ type: 'denoise', name: 'DeNoise', kind: 'audio', category: 'Noise Reduction / Restoration', exportOnly: true, description: 'Reduces steady background noise.', params: [num('amount', 'Amount', 40, 0, 100)] },
-	{ type: 'dehum', name: 'DeHummer', kind: 'audio', category: 'Noise Reduction / Restoration', exportOnly: true, description: 'Removes 50/60 Hz electrical hum.', params: [sel('frequency', 'Frequency', ['50 Hz', '60 Hz'])] },
-	{ type: 'deesser', name: 'DeEsser', kind: 'audio', category: 'Noise Reduction / Restoration', exportOnly: true, description: 'Tames harsh S sounds.', params: [num('amount', 'Amount', 50, 0, 100)] },
-	{ type: 'compressor', name: 'Single-band Compressor', kind: 'audio', category: 'Amplitude and Compression', exportOnly: true, description: 'Evens out loud and quiet parts.', params: [num('threshold', 'Threshold', -20, -60, 0, 0.1, 'dB'), num('ratio', 'Ratio', 3, 1, 20, 0.1), num('attack', 'Attack', 5, 0.1, 200, 0.1, 'ms'), num('release', 'Release', 120, 1, 2000, 1, 'ms'), num('makeup', 'Output Gain', 0, -12, 24, 0.1, 'dB')] },
-	{ type: 'hard_limiter', name: 'Hard Limiter', kind: 'audio', category: 'Amplitude and Compression', exportOnly: true, description: 'Stops peaks going over a ceiling.', params: [num('ceiling', 'Maximum Amplitude', -1, -24, 0, 0.1, 'dB')] },
-	{ type: 'reverb', name: 'Studio Reverb', kind: 'audio', category: 'Reverb', exportOnly: true, description: 'Adds room sound.', params: [num('mix', 'Wet', 25, 0, 100, 1, '%'), num('decay', 'Decay', 40, 1, 100)] },
-	{ type: 'delay', name: 'Delay', kind: 'audio', category: 'Delay and Echo', exportOnly: true, description: 'Echo.', params: [num('time', 'Delay Time', 250, 1, 2000, 1, 'ms'), num('feedback', 'Feedback', 30, 0, 90, 1, '%'), num('mix', 'Mix', 30, 0, 100, 1, '%')] },
-	{ type: 'pitch_shift', name: 'Pitch Shifter', kind: 'audio', category: 'Time and Pitch', exportOnly: true, description: 'Changes pitch without changing speed.', params: [num('semitones', 'Semi-tones', 0, -12, 12, 1)] },
-	{ type: 'vocal_enhancer', name: 'Vocal Enhancer', kind: 'audio', category: 'Special', exportOnly: true, description: 'Brings voices forward.', params: [sel('mode', 'Mode', ['Low Tone', 'High Tone', 'Music'])] },
+	// ---------------------------------------------------------------- audio effects (live Web Audio preview + ffmpeg export mix)
+	{ type: 'parametric_eq', name: 'Parametric Equalizer', kind: 'audio', category: 'Filter and EQ', description: 'Boost or cut low, mid and high frequencies.', params: [num('low', 'Low (100 Hz)', 0, -24, 24, 0.1, 'dB'), num('mid', 'Mid (1 kHz)', 0, -24, 24, 0.1, 'dB'), num('high', 'High (8 kHz)', 0, -24, 24, 0.1, 'dB')] },
+	{ type: 'highpass', name: 'Highpass', kind: 'audio', category: 'Filter and EQ', description: 'Removes rumble below the cutoff.', params: [num('cutoff', 'Cutoff', 80, 20, 2000, 1, 'Hz')] },
+	{ type: 'lowpass', name: 'Lowpass', kind: 'audio', category: 'Filter and EQ', description: 'Removes hiss above the cutoff.', params: [num('cutoff', 'Cutoff', 12000, 500, 20000, 1, 'Hz')] },
+	{ type: 'denoise', name: 'DeNoise', kind: 'audio', category: 'Noise Reduction / Restoration', description: 'Reduces steady background noise.', params: [num('amount', 'Amount', 40, 0, 100)] },
+	{ type: 'dehum', name: 'DeHummer', kind: 'audio', category: 'Noise Reduction / Restoration', description: 'Removes 50/60 Hz electrical hum.', params: [sel('frequency', 'Frequency', ['50 Hz', '60 Hz'])] },
+	{ type: 'deesser', name: 'DeEsser', kind: 'audio', category: 'Noise Reduction / Restoration', description: 'Tames harsh S sounds.', params: [num('amount', 'Amount', 50, 0, 100)] },
+	{ type: 'compressor', name: 'Single-band Compressor', kind: 'audio', category: 'Amplitude and Compression', description: 'Evens out loud and quiet parts.', params: [num('threshold', 'Threshold', -20, -60, 0, 0.1, 'dB'), num('ratio', 'Ratio', 3, 1, 20, 0.1), num('attack', 'Attack', 5, 0.1, 200, 0.1, 'ms'), num('release', 'Release', 120, 1, 2000, 1, 'ms'), num('makeup', 'Output Gain', 0, -12, 24, 0.1, 'dB')] },
+	{ type: 'hard_limiter', name: 'Hard Limiter', kind: 'audio', category: 'Amplitude and Compression', description: 'Stops peaks going over a ceiling.', params: [num('ceiling', 'Maximum Amplitude', -1, -24, 0, 0.1, 'dB')] },
+	{ type: 'reverb', name: 'Studio Reverb', kind: 'audio', category: 'Reverb', description: 'Adds room sound.', params: [num('mix', 'Wet', 25, 0, 100, 1, '%'), num('decay', 'Decay', 40, 1, 100)] },
+	{ type: 'delay', name: 'Delay', kind: 'audio', category: 'Delay and Echo', description: 'Echo.', params: [num('time', 'Delay Time', 250, 1, 2000, 1, 'ms'), num('feedback', 'Feedback', 30, 0, 90, 1, '%'), num('mix', 'Mix', 30, 0, 100, 1, '%')] },
+	{ type: 'pitch_shift', name: 'Pitch Shifter', kind: 'audio', category: 'Time and Pitch', description: 'Changes pitch without changing speed.', params: [num('semitones', 'Semi-tones', 0, -12, 12, 1)] },
+	{ type: 'vocal_enhancer', name: 'Vocal Enhancer', kind: 'audio', category: 'Special', description: 'Brings voices forward.', params: [sel('mode', 'Mode', ['Low Tone', 'High Tone', 'Music'])] },
 ];
 
 export const EFFECT_BY_TYPE: Record<string, EffectDef> = Object.fromEntries(EFFECTS.map((e) => [e.type, e]));

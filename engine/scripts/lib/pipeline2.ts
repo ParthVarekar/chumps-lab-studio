@@ -144,7 +144,7 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 				'aformat=channel_layouts=stereo',
 				...speedFilters,
 			];
-			for (const e of c.effects) if (EFFECT_BY_TYPE[e.type]?.exportOnly) chain.push(...audioFilter(e, c.duration / 2));
+			for (const e of c.effects) if (EFFECT_BY_TYPE[e.type]?.kind === 'audio' && !EFFECT_BY_TYPE[e.type]?.fixed) chain.push(...audioFilter(e, c.duration / 2));
 			chain.push(`volume='${envExpr(envelope(track, c, pre, post), pre)}':eval=frame`);
 			const pan = c.effects.find((e) => e.type === 'panner');
 			const bal = pan && pan.enabled ? valueAt(pan.params.balance, c.duration / 2, 0 as number) / 100 : 0;
