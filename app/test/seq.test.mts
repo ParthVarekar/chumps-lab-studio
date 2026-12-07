@@ -183,4 +183,23 @@ ok('set_item relinks offline media path and metadata in one op', () => {
 	assert.equal(it.fps, 60);
 });
 
+ok('captions ripple with insert, ripple delete, and extract edits', () => {
+	let p = run(base(),
+		{ op: 'place', itemId: 'clipA', at: 0, srcIn: 0, srcOut: 10 },
+		{ op: 'set_captions', segments: [{ start: 1, end: 3, text: 'First' }, { start: 5, end: 8, text: 'Second' }] },
+	).project;
+	// Insert 2s at t=4: 'Second' shifts 5..8 -> 7..10
+	p = run(p, { op: 'place', itemId: 'clipB', at: 4, mode: 'insert', srcIn: 0, srcOut: 2 }).project;
+	let segs = activeSequence(p).captionTracks[0].segments;
+	near(segs[0].start, 1); near(segs[1].start, 7); near(segs[1].end, 10);
+	// Ripple delete the 2s inserted clip at t=4..6: 'Second' returns to 5..8
+	p = run(p, { op: 'delete', ids: [V(p)[1].id], ripple: true }).project;
+	segs = activeSequence(p).captionTracks[0].segments;
+	near(segs[1].start, 5); near(segs[1].end, 8);
+	// Extract [2, 4): trims 'First' to 1..2 and shifts 'Second' 5..8 -> 3..6
+	p = run(p, { op: 'extract', from: 2, to: 4 }).project;
+	segs = activeSequence(p).captionTracks[0].segments;
+	near(segs[0].start, 1); near(segs[0].end, 2); near(segs[1].start, 3); near(segs[1].end, 6);
+});
+
 console.log(`${passed} checks passed${process.exitCode ? ', some FAILED' : ''}`);

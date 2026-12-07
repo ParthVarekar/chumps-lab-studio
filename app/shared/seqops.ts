@@ -185,30 +185,69 @@ function clearRange(x: Ctx, t: Track, from: number, to: number, keep: Set<string
 	sortTrack(t);
 }
 
-/** Open a gap of `dur` at `at` on the given tracks (clips across `at` are split). */
+/** Open a gap of `dur` at `at` on the given tracks (clips across `at` are split) and ripple caption tracks. */
 function insertGap(x: Ctx, tracks: Track[], at: number, dur: number) {
 	for (const t of tracks) {
 		for (const c of [...t.clips]) if (c.start < at - EPS && endOf(c) > at + EPS) splitAt(x, t, c, at);
 		for (const c of t.clips) if (c.start >= at - EPS) c.start = sn(x, c.start + dur);
 	}
+	if (tracks.length && dur > EPS) rippleCaptionsInsert(x, at, dur);
+}
+
+/** Shift captions across an inserted gap of `dur` at `at`. */
+function rippleCaptionsInsert(x: Ctx, at: number, dur: number) {
+	for (const ct of x.s.captionTracks) {
+		const out: typeof ct.segments = [];
+		for (const g of ct.segments) {
+			if (g.end <= at + EPS) out.push(g);
+			else if (g.start >= at - EPS) out.push({ ...g, start: sn(x, g.start + dur), end: sn(x, g.end + dur) });
+			else {
+				if (at - g.start >= 1 / x.fps - EPS) out.push({ ...g, end: sn(x, at) });
+				if (g.end - at >= 1 / x.fps - EPS) out.push({ ...g, id: `${g.id}b`, start: sn(x, at + dur), end: sn(x, g.end + dur) });
+			}
+		}
+		ct.segments = out;
+	}
+}
+
+/** Trim/remove captions in [from, to) and pull later captions left by (to - from). */
+function rippleCaptionsExtract(x: Ctx, from: number, to: number) {
+	const dur = to - from;
+	if (dur < EPS) return;
+	for (const ct of x.s.captionTracks) {
+		const out: typeof ct.segments = [];
+		for (const g of ct.segments) {
+			if (g.end <= from + EPS) out.push(g);
+			else if (g.start >= to - EPS) out.push({ ...g, start: sn(x, Math.max(0, g.start - dur)), end: sn(x, Math.max(0, g.end - dur)) });
+			else if (g.start >= from - EPS && g.end <= to + EPS) continue;
+			else if (g.start < from - EPS && g.end > to + EPS) out.push({ ...g, end: sn(x, g.end - dur) });
+			else if (g.start < from - EPS) out.push({ ...g, end: sn(x, from) });
+			else out.push({ ...g, start: sn(x, from), end: sn(x, g.end - dur) });
+		}
+		ct.segments = out.filter((g) => g.end - g.start >= 1 / x.fps - EPS);
+	}
 }
 
 /** Shift everything starting at or after `after` by delta (negative closes a gap); limited so nothing overlaps. Returns the delta used. */
 function rippleShift(x: Ctx, tracks: Track[], after: number, delta: number, exclude: Set<string> = new Set()): number {
+	let anyLater = false;
 	if (delta < 0) {
 		let room = -delta;
 		for (const t of tracks) {
 			const later = t.clips.filter((c) => c.start >= after - EPS && !exclude.has(c.id));
 			if (!later.length) continue;
+			anyLater = true;
 			const first = Math.min(...later.map((c) => c.start));
 			const before = t.clips.filter((c) => c.start < after - EPS);
 			const edge = before.length ? Math.max(...before.map(endOf)) : 0;
 			room = Math.min(room, Math.max(0, first - edge), first);
 		}
-		delta = -room;
+		delta = anyLater ? -room : 0;
 	}
 	if (Math.abs(delta) < EPS) return 0;
 	for (const t of tracks) for (const c of t.clips) if (c.start >= after - EPS && !exclude.has(c.id)) c.start = sn(x, c.start + delta);
+	if (delta > 0) rippleCaptionsInsert(x, after, delta);
+	else rippleCaptionsExtract(x, Math.max(0, after + delta), after);
 	return delta;
 }
 
@@ -501,6 +540,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 				const rt = rippleTracks(s, tracks);
 				for (const t of rt) if (!tracks.includes(t)) { for (const c of [...t.clips]) if (c.start < from - EPS && endOf(c) > from + EPS) splitAt(x, t, c, from); clearRange(x, t, from, to); }
 				for (const t of rt) for (const c of t.clips) if (c.start >= to - EPS) c.start = sn(x, c.start - (to - from));
+				rippleCaptionsExtract(x, from, to);
 			}
 			return { message: `${op.op === 'lift' ? 'Lifted' : 'Extracted'} ${(to - from).toFixed(2)} s` };
 		}
