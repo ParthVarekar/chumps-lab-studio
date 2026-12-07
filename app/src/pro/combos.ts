@@ -207,7 +207,7 @@ export const COMBOS: Combo[] = [
 		],
 	},
 	{
-		id: 'strike-replace',
+		id: 'strike-replace-sfx',
 		label: 'Strike Old -> New',
 		hint: 'Red slash crosses out old term, new term pops in with swish + pop',
 		priority: 'P1',

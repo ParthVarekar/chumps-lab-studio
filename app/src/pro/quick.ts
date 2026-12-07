@@ -251,10 +251,10 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 		const combo = pick.combo;
 		if (combo.placement === 'region' && (region.w < 1.5 || region.h < 1.5)) { useEd.setState({ status: `Drag a box for ${combo.label}` }); return; }
 		const stageNeeded = combo.steps.some((s) => s.kind === 'zoom' || (s.kind === 'component' && (s.space ?? defaultSpaceFor(s.component)) === 'stage'));
-		const pt = combo.placement === 'point'
+		const pt = combo.placement === 'point' && small
 			? (stageNeeded ? toStage(p, seq, { x: raw.x0, y: raw.y0, w: 0, h: 0 }, t) : { x: raw.x0, y: raw.y0 })
 			: undefined;
-		const rgn = combo.placement === 'region'
+		const rgn = (combo.placement === 'region' || !small)
 			? (stageNeeded ? toStage(p, seq, region, t) : region)
 			: undefined;
 		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
@@ -268,7 +268,12 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 		else if (pick.kind === 'label') { const text = prompt('Label text', 'Label'); if (!text) { useEd.setState({ quickPick: null }); return; } ops = labelOps(p, seq, t, r, text); note = 'Label'; }
 	}
 	useEd.setState({ quickPick: null });
-	if (ops) { const notes = await st.run(ops, note); const id = notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop(); if (id) useEd.setState({ selection: [id] }); }
+	if (ops) {
+		const notes = await st.run(ops, note);
+		const vid = notes.find((n) => n.ok && n.id && (n.op as { op: string; track?: string }).op === 'add_clip' && !String((n.op as { track?: string }).track).startsWith('A'))?.id;
+		const id = vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
+		if (id) useEd.setState({ selection: [id] });
+	}
 }
 
 /** One click on a tile: moments and captions happen now; the rest arm a pick on the Program Monitor. */
@@ -406,7 +411,8 @@ export async function comboClick(combo: Combo) {
 		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
 		const { ops } = compileComboOps(p, seq, combo, { time: st.time }, (role) => sfxMap.get(role) ?? null);
 		const notes = await st.run(ops, combo.label);
-		const id = notes.find((n) => n.ok && n.id)?.id;
+		const vid = notes.find((n) => n.ok && n.id && (n.op as { op: string; track?: string }).op === 'add_clip' && !String((n.op as { track?: string }).track).startsWith('A'))?.id;
+		const id = vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
 		if (id) useEd.setState({ selection: [id] });
 		return;
 	}
@@ -433,6 +439,7 @@ export async function dropCombo(combo: Combo, at: number, point?: { x: number; y
 	const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
 	const { ops } = compileComboOps(p, seq, combo, { time: at, region, point: pt }, (role) => sfxMap.get(role) ?? null);
 	const notes = await st.run(ops, combo.label);
-	const id = notes.find((n) => n.ok && n.id)?.id;
+	const vid = notes.find((n) => n.ok && n.id && (n.op as { op: string; track?: string }).op === 'add_clip' && !String((n.op as { track?: string }).track).startsWith('A'))?.id;
+	const id = vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
 	if (id) useEd.setState({ selection: [id] });
 }
