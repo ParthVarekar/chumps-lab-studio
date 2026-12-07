@@ -83,6 +83,7 @@ interface State {
 	sourceItem: string | null;
 	sourceTime: number;
 	sourcePlaying: boolean;
+	sourceRate: number;
 	sourceRecent: string[];
 	// timeline UI
 	tool: Tool;
@@ -139,7 +140,7 @@ export const useEd = create<State>((set, get) => ({
 	projects: [], system: null, dir: null, assetBase: '', project: null, ghost: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
 	time: 0, playing: false, rate: 1,
 	selection: [], selectedTransition: null, itemSelection: [], selectedMarker: null, edits: [],
-	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRecent: [],
+	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRate: 1, sourceRecent: [],
 	tool: 'select', snap: pref('snap', true), linkedSelection: pref('linked', true), zoom: 40, scrollX: 0,
 	targets: [], patchV: 'V1', patchA: 'A1', patchOffV: false, patchOffA: false,
 	focus: 'timeline', clipboard: null, dialog: null, fitClip: null, exportOpen: false, exporting: null,

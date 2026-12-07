@@ -37,9 +37,18 @@ export const PANELS: { id: PanelId; title: string; key?: string }[] = [
 	{ id: 'meters', title: 'Audio Meters' }, { id: 'text', title: 'Text' }, { id: 'graphics', title: 'Graphics Templates' }, { id: 'scopes', title: 'Lumetri Scopes' }, { id: 'colorGrid', title: 'Color Clip Grid' }, { id: 'assistant', title: 'AI Assistant' },
 ];
 
-/** Shuttle (J K L): each press of J or L doubles the speed in that direction, K stops. */
+/** Shuttle (J K L): each press of J or L doubles the speed in that direction, K stops. Drives Source when focused. */
 function shuttle(dir: -1 | 0 | 1, slow = false) {
 	const st = S();
+	if (st.focus === 'source' && st.sourceItem) {
+		if (dir === 0) { st.playPauseSource(false); useEd.setState({ sourceRate: 1 }); return; }
+		const cur = st.sourcePlaying ? st.sourceRate : 0;
+		let rate = slow ? dir * 0.25 : cur * dir > 0 ? Math.min(8, Math.abs(cur) * 2) * dir : dir;
+		if (Math.abs(rate) > 4) rate = 4 * dir;
+		useEd.setState({ sourceRate: rate });
+		st.playPauseSource(true);
+		return;
+	}
 	if (dir === 0) { st.playPause(false); useEd.setState({ rate: 1 }); return; }
 	const cur = st.playing ? st.rate : 0;
 	let rate = slow ? dir * 0.25 : cur * dir > 0 ? Math.min(8, Math.abs(cur) * 2) * dir : dir;

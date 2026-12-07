@@ -452,6 +452,7 @@ export const SourceMonitor: React.FC = () => {
 	const assetBase = useEd((s) => s.assetBase);
 	const time = useEd((s) => s.sourceTime);
 	const playing = useEd((s) => s.sourcePlaying);
+	const sourceRate = useEd((s) => s.sourceRate);
 	const playbackRes = useEd((s) => s.playbackRes);
 	const set = useEd((s) => s.set);
 	const box = useRef<HTMLDivElement>(null);
@@ -506,6 +507,7 @@ export const SourceMonitor: React.FC = () => {
 							fps={fps}
 							compositionWidth={it.width ?? seq?.width ?? 1920}
 							compositionHeight={it.height ?? seq?.height ?? 1080}
+							playbackRate={Math.max(-4, Math.min(4, sourceRate || 1))}
 							style={{
 								width: Math.max(80, Math.round(size.w * playbackRes)),
 								height: Math.max(45, Math.round(size.h * playbackRes)),
