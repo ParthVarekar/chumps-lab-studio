@@ -5,6 +5,7 @@ import type { SeqOp } from '../../../shared/seqops';
 import { api, type SfxItem, type Sticker } from '../../api';
 import { TOOL_NAMES } from '../commands';
 import { Icon } from '../icons';
+import { QuickIcon } from '../quickIcons';
 import { findClip, seqNow, useEd, type Tool } from '../store';
 import { openMenu } from '../ui';
 import * as Q from '../quick';
@@ -171,7 +172,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 	const tiles = (list: Tile[]) => list.filter((t) => hit(`${t.label} ${t.hint}`));
 	const tileEl = (t: Tile) => (
 		<QuickTile key={t.id} label={t.label} hint={t.hint} armed={armed(t)} drag={{ kind: 'tile', id: t.id }} onClick={() => (armed(t) ? useEd.setState({ quickPick: null }) : void Q.tileClick(t))}>
-			<Icon name={t.placement === 'moment' ? 'sparkle' : t.placement === 'vector' ? 'pen' : t.placement === 'point' ? 'marker' : 'rect'} size={14} />
+			<QuickIcon id={t.id} />
 		</QuickTile>
 	);
 	const zoomTiles = Q.ZOOM_TILES.filter((z) => hit(`${z.label} ${z.hint}`));
@@ -210,7 +211,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 					<QuickGroup id="qe-zoom" title="Zoom & Focus" open={open} toggle={toggle} forceOpen={!!ql} count={zoomTiles.length + punch.length}>
 						{zoomTiles.map((z) => {
 							const on = !!pick && pick.kind !== 'tile' && (pick.kind === z.pick.kind && (pick.kind !== 'focus' || (z.pick.kind === 'focus' && pick.effect === z.pick.effect)));
-							return <QuickTile key={z.id} label={z.label} hint={z.hint} armed={on} onClick={() => useEd.setState(on ? { quickPick: null } : { quickPick: z.pick, status: z.id === 'label' ? 'Drag a box around the thing to label' : 'Drag a box on the Program Monitor' })}><Icon name="zoom" size={14} /></QuickTile>;
+							return <QuickTile key={z.id} label={z.label} hint={z.hint} armed={on} onClick={() => useEd.setState(on ? { quickPick: null } : { quickPick: z.pick, status: z.id === 'label' ? 'Drag a box around the thing to label' : 'Drag a box on the Program Monitor' })}><QuickIcon id={z.id} /></QuickTile>;
 						})}
 						{punch.map(tileEl)}
 					</QuickGroup>
@@ -218,11 +219,11 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 					<QuickGroup id="qe-text" title="Text & Graphics" open={open} toggle={toggle} forceOpen={!!ql} count={tiles(ADD_TILES).length}>{tiles(ADD_TILES).map(tileEl)}</QuickGroup>
 					<QuickGroup id="qe-moments" title="Transitions & Moments" open={open} toggle={toggle} forceOpen={!!ql} count={moments.length}>{moments.map(tileEl)}</QuickGroup>
 					<QuickGroup id="qe-moods" title="Moods" open={open} toggle={toggle} forceOpen={!!ql} count={moods.length}>
-						{moods.map((m) => <QuickTile key={m} label={m[0].toUpperCase() + m.slice(1)} hint="1.2 s at the playhead" drag={{ kind: 'mood', id: m }} onClick={() => { const { p, seq, t } = ctx(); void runNow(Q.moodOps(p, seq, m, t), `Mood ${m}`); }}><Icon name="sparkle" size={14} /></QuickTile>)}
+						{moods.map((m) => <QuickTile key={m} label={m[0].toUpperCase() + m.slice(1)} hint="1.2 s at the playhead" drag={{ kind: 'mood', id: m }} onClick={() => { const { p, seq, t } = ctx(); void runNow(Q.moodOps(p, seq, m, t), `Mood ${m}`); }}><QuickIcon id={m} /></QuickTile>)}
 					</QuickGroup>
 					<QuickGroup id="qe-caps" title="Captions" open={open} toggle={toggle} forceOpen={!!ql} count={caps.length}>
 						<div className="qe-chips">{([['all', 'Whole video'], ['here', 'From playhead'], ['next10', 'Next 10 s']] as const).map(([k, l]) => <span key={k} className={`qe-chip${range === k ? ' on' : ''}`} onClick={() => setRange(k)}>{l}</span>)}</div>
-						{caps.map((c) => <QuickTile key={c.id} label={c.label} hint={c.hint} onClick={() => { const { p, seq } = ctx(); void runNow(Q.captionOps(p, seq, c.props, range), `Captions: ${c.label}`); }}><Icon name="type" size={14} /></QuickTile>)}
+						{caps.map((c) => <QuickTile key={c.id} label={c.label} hint={c.hint} onClick={() => { const { p, seq } = ctx(); void runNow(Q.captionOps(p, seq, c.props, range), `Captions: ${c.label}`); }}><QuickIcon id={c.id} /></QuickTile>)}
 					</QuickGroup>
 					<QuickGroup id="qe-logos" title="Logos" open={open} toggle={toggle} forceOpen={!!ql && logos.length > 0} count={ql ? logos.length : 1}>
 						{!ql ? <div className="qe-note dim">Type in the search box above to find any of 3,000 logos (python, vscode, linux…). Click adds at the playhead; drag onto the Program Monitor to place.</div> : null}

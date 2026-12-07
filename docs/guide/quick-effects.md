@@ -4,6 +4,9 @@ The one-click effects of the original editor, kept in the Premiere-style editor 
 the top of the **Effects** panel. They're built for screen-recording tutorials: point at something on the picture
 and it's done.
 
+Each tile shows a thumbnail of what it does to the picture (a tiny screen with the effect drawn in its default colour),
+so a circle looks like a circle, a blur like a smudge over a line, a wipe like a bar sweeping across.
+
 ## Placing one
 
 | Tile kind | How you place it |

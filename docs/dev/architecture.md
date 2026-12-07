@@ -135,6 +135,7 @@ to `engine/src` makes a new hash and rebuilds it.
 | `Shell.tsx` | Menu bar, header, workspaces (dockview layouts saved in localStorage), Home screen, Quick Export, status bar. |
 | `actions.ts` | Editing commands that need several ops (three-/four-point edits, lift/extract, add edit, trims, nudges, paste, nest, default transitions…). |
 | `quick.ts` | Quick Effects: builds the ops for each tile and picks tracks (stage effects under the zoom, screen effects above, zooms in between). |
+| `quickIcons.tsx` | The Quick Effects tile thumbnails: one small SVG per effect showing what it does to the picture. |
 | `panels/` | One file per panel group. `ComponentEditor.tsx` builds the settings of any component from its props schema. |
 | `Dialogs.tsx`, `ExportMode.tsx` | Dialogs (new project/sequence, speed/duration, markers…) and Export mode. |
 | `audioPreview.ts`, `maskTrack.ts` | Live Web Audio effects in playback; mask tracking. |

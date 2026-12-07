@@ -453,3 +453,6 @@ textarea.cmp-text { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
 /* while drawing a zoom: the frame the camera will land on */
 .zoom-frame { position: absolute; border: 1px dashed rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35); pointer-events: none; }
 .zoom-frame span { position: absolute; right: 3px; bottom: 2px; font: 600 10px var(--font); color: #fff; background: rgba(0, 0, 0, 0.55); padding: 0 4px; border-radius: 3px; }
+/* Quick Effects thumbnails (quickIcons.tsx): a tiny screen showing what the effect does */
+.qe-tile svg.qi { color: inherit; margin: 0 0 4px; display: block; flex: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4)); }
+.qe-tile:hover svg.qi { transform: scale(1.06); transition: transform 0.12s ease-out; }
