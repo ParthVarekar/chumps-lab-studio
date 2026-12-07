@@ -146,8 +146,12 @@ export function routes2(deps: Deps): Record<string, Handler> {
 					const s = buf.toString();
 					out += s;
 					emit({ type: 'log', text: s });
-					const m = /chunk (\d+)\/(\d+)/.exec(s);
-					if (m) emit({ type: 'export', state: 'progress', done: Number(m[1]), total: Number(m[2]) });
+					const p = /progress:\s*(\d+)\/(\d+)/.exec(s);
+					if (p) emit({ type: 'export', state: 'progress', done: Number(p[1]), total: Number(p[2]) });
+					else {
+						const m = /chunk (\d+)\/(\d+)/.exec(s);
+						if (m) emit({ type: 'export', state: 'progress', done: Number(m[1]), total: Number(m[2]) });
+					}
 					const n = /notice:\s*(.+)/.exec(s);
 					if (n) emit({ type: 'export', state: 'notice', notice: n[1].trim() });
 				};

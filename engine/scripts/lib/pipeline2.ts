@@ -277,12 +277,15 @@ export async function exportSequence(o: ExportOptions) {
 	const chunks: string[] = [];
 	const step = CHUNK_SECONDS * fps;
 	const nChunks = Math.ceil((fb - fa) / step);
+	const totalFrames = Math.max(1, fb - fa);
 	let rendered = 0;
+	let completedFrames = 0;
 	let retriedSafeCpu = false;
 	try {
 		let composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
 		for (let i = 0; i < nChunks; i++) {
 			const a = fa + i * step, b = Math.min(fb, a + step);
+			const chunkLen = Math.max(1, b - a);
 			const ta = a / fps - 2, tb = b / fps + 2; // a margin for transitions and pre-rolls
 			const touching = (c: Clip) => c.start < tb && c.start + c.duration > ta;
 			const nestedIds = new Set<string>();
@@ -297,19 +300,35 @@ export async function exportSequence(o: ExportOptions) {
 			const renderChunk = async () => {
 				const encTag = useHwEncode ? `${activeEncoder}-${bitrateForHw()}` : `x264-crf${crf}-${preset}`;
 				const file = join(cacheDir, `${key}-${W}x${H}-${encTag}.mp4`);
-				if (o.useCache !== false && existsSync(file)) { chunks.push(file); log(`chunk ${i + 1}/${nChunks} cached`); return; }
+				if (o.useCache !== false && existsSync(file)) {
+					chunks.push(file);
+					completedFrames += chunkLen;
+					log(`progress: ${completedFrames}/${totalFrames}`);
+					log(`chunk ${i + 1}/${nChunks} cached`);
+					return;
+				}
 				const tr = performance.now();
+				let lastEmit = 0;
 				await renderMedia({
 					composition, serveUrl, codec: 'h264', outputLocation: `${file}.part.mp4`, inputProps, muted: true, scale, frameRange: [a, b - 1],
 					concurrency, imageFormat: 'jpeg', jpegQuality: 92, pixelFormat: 'yuv420p',
 					hardwareAcceleration: useHwEncode ? 'required' : 'disable',
 					...(useHwEncode ? { videoBitrate: bitrateForHw() } : { crf, x264Preset: preset }),
 					chromiumOptions: { gl: glMode }, puppeteerInstance: browser, logLevel: 'error',
+					onProgress: ({ progress }) => {
+						const now = performance.now();
+						if (now - lastEmit < 1200 && progress < 0.99) return;
+						lastEmit = now;
+						const done = Math.min(totalFrames, completedFrames + Math.round(progress * chunkLen));
+						log(`progress: ${done}/${totalFrames}`);
+					},
 				});
 				renameSync(`${file}.part.mp4`, file);
 				chunks.push(file);
-				rendered += b - a;
-				log(`chunk ${i + 1}/${nChunks} rendered (${((b - a) / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${useHwEncode ? activeEncoder : 'libx264'})`);
+				rendered += chunkLen;
+				completedFrames += chunkLen;
+				log(`progress: ${completedFrames}/${totalFrames}`);
+				log(`chunk ${i + 1}/${nChunks} rendered (${(chunkLen / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${useHwEncode ? activeEncoder : 'libx264'})`);
 			};
 			try {
 				await renderChunk();

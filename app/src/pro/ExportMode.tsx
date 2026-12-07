@@ -146,7 +146,7 @@ export const ExportMode: React.FC = () => {
 					{exporting && (running || exporting.output || exporting.failed || exporting.cancelled) ? (
 						<div className="ex-progress">
 							<div className="bar"><div style={{ width: `${Math.round((exporting.done / Math.max(1, exporting.total)) * 100)}%` }} /></div>
-							<span>{exporting.cancelled ? 'Cancelled' : exporting.failed ? exporting.failed : exporting.output ? 'Done' : `Rendering chunk ${exporting.done} of ${exporting.total}${fmtEta(exporting.startedAt, exporting.done, exporting.total)}…`}</span>
+							<span>{exporting.cancelled ? 'Cancelled' : exporting.failed ? exporting.failed : exporting.output ? 'Done' : `Rendering ${Math.round((exporting.done / Math.max(1, exporting.total)) * 100)}% (${exporting.done}/${exporting.total} frames)${fmtEta(exporting.startedAt, exporting.done, exporting.total)}…`}</span>
 						</div>
 					) : null}
 					{exporting?.notice ? <div className="ec-note-warn" style={{ margin: '8px 0 0' }}>{exporting.notice}</div> : null}
