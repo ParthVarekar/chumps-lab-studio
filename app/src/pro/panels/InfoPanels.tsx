@@ -2,11 +2,11 @@
  * OWNED BY ANTIGRAVITY (see docs/premiere/handoff-antigravity.md, task A).
  * History, Info and Markers panels.
  */
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Clip, Marker, Sequence, Track } from '@cls/engine/src/seq/schema';
 import '../panels.css';
 import { Icon } from '../icons';
-import { findClip, itemById, LABELS, tc, useEd, useProject, useSeq, type HistoryEntry } from '../store';
+import { findClip, itemById, LABELS, tc, useEd, useProject, useSeq } from '../store';
 import { openMenu } from '../ui';
 
 const MARKER_COLORS: Record<Marker['color'], string> = {
@@ -15,74 +15,11 @@ const MARKER_COLORS: Record<Marker['color'], string> = {
 };
 const MARKER_ORDER: Marker['color'][] = ['green', 'red', 'purple', 'orange', 'yellow', 'white', 'blue', 'cyan'];
 
-// ------------------------------------------------------------------ History tracker (keeps undone items visible & greyed)
-interface HistorySnapshot { dir: string | null; entries: HistoryEntry[]; cursor: number }
-
-let histSnap: HistorySnapshot = {
-	dir: useEd.getState().dir,
-	entries: [...useEd.getState().history],
-	cursor: useEd.getState().history.length - 1,
-};
-const histListeners = new Set<() => void>();
-const notifyHist = () => { for (const fn of histListeners) fn(); };
-
-let trackerWired = false;
-function ensureHistoryTracker() {
-	if (trackerWired) return;
-	trackerWired = true;
-	useEd.subscribe((s, prev) => {
-		if (s.dir !== prev.dir) {
-			histSnap = { dir: s.dir, entries: [...s.history], cursor: s.history.length - 1 };
-			notifyHist();
-			return;
-		}
-		if (s.history !== prev.history) {
-			if (s.history.length === 0 && !s.canUndo && !s.canRedo) {
-				histSnap = { dir: s.dir, entries: [], cursor: -1 };
-				notifyHist();
-				return;
-			}
-			if (s.history.length > prev.history.length) {
-				const added = s.history.slice(prev.history.length).filter((e) => e.note !== 'undo' && e.note !== 'redo');
-				if (added.length) {
-					const base = histSnap.entries.slice(0, histSnap.cursor + 1);
-					for (const item of added) {
-						if (!base.some((x) => x.rev === item.rev)) base.push(item);
-					}
-					histSnap = { dir: s.dir, entries: base.slice(-200), cursor: Math.min(base.length, 200) - 1 };
-					notifyHist();
-				}
-				return;
-			}
-			if (s.history.length < prev.history.length) {
-				const delta = prev.history.length - s.history.length;
-				histSnap = { ...histSnap, cursor: Math.max(-1, histSnap.cursor - delta) };
-				notifyHist();
-				return;
-			}
-		}
-		if (s.rev !== prev.rev && s.status === 'Redo' && histSnap.cursor < histSnap.entries.length - 1) {
-			histSnap = { ...histSnap, cursor: histSnap.cursor + 1 };
-			notifyHist();
-		}
-	});
-}
-
-function subscribeHist(cb: () => void) {
-	ensureHistoryTracker();
-	histListeners.add(cb);
-	return () => { histListeners.delete(cb); };
-}
-
-function getHistSnap() {
-	ensureHistoryTracker();
-	return histSnap;
-}
-
 // ------------------------------------------------------------------ 1. History Panel
 /** Lists every undoable action in this session, oldest at top; click or Left/Right steps undo/redo. */
 export const HistoryPanel: React.FC = () => {
-	const snap = useSyncExternalStore(subscribeHist, getHistSnap);
+	const entries = useEd((s) => s.historyAll);
+	const cursor = useEd((s) => s.historyIndex);
 	const canUndo = useEd((s) => s.canUndo);
 	const canRedo = useEd((s) => s.canRedo);
 	const busyRef = useRef(false);
@@ -90,22 +27,14 @@ export const HistoryPanel: React.FC = () => {
 
 	const stepTo = async (target: number) => {
 		if (busyRef.current) return;
-		const cur = histSnap.cursor;
+		const cur = useEd.getState().historyIndex;
 		if (target === cur) return;
 		busyRef.current = true;
 		try {
 			if (target < cur) {
 				for (let i = 0; i < cur - target; i++) await useEd.getState().undo();
 			} else {
-				const steps = target - cur;
-				for (let i = 0; i < steps; i++) {
-					await useEd.getState().redo();
-					// Ensure cursor advances even if redo happened outside store.ts status check
-					if (histSnap.cursor < cur + i + 1 && histSnap.cursor < histSnap.entries.length - 1) {
-						histSnap = { ...histSnap, cursor: histSnap.cursor + 1 };
-						notifyHist();
-					}
-				}
+				for (let i = 0; i < target - cur; i++) await useEd.getState().redo();
 			}
 		} finally {
 			busyRef.current = false;
@@ -113,44 +42,42 @@ export const HistoryPanel: React.FC = () => {
 	};
 
 	const clearHistory = () => {
-		histSnap = { dir: useEd.getState().dir, entries: [], cursor: -1 };
-		useEd.setState({ history: [] });
-		notifyHist();
+		useEd.setState({ history: [], historyAll: [], historyIndex: -1 });
 	};
 
 	const onKeyDown = (e: React.KeyboardEvent) => {
 		if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
 			e.preventDefault();
 			e.stopPropagation();
-			if (snap.cursor >= 0) void stepTo(snap.cursor - 1);
+			if (cursor >= 0) void stepTo(cursor - 1);
 		} else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
 			e.preventDefault();
 			e.stopPropagation();
-			if (snap.cursor < snap.entries.length - 1) void stepTo(snap.cursor + 1);
+			if (cursor < entries.length - 1) void stepTo(cursor + 1);
 		}
 	};
 
 	useEffect(() => {
 		const el = listRef.current?.querySelector('.hist-row.current');
 		el?.scrollIntoView({ block: 'nearest' });
-	}, [snap.cursor, snap.entries.length]);
+	}, [cursor, entries.length]);
 
 	return (
 		<div className="hist-panel" tabIndex={0} onPointerDown={() => useEd.setState({ focus: 'history' })} onKeyDown={onKeyDown}>
 			<div className="hist-head">
 				<span className="hist-title">History</span>
-				<button className="mbtn" title="History Panel Menu" onClick={(e) => openMenu(e, [{ label: 'Clear History', disabled: snap.entries.length === 0, run: clearHistory }])}>
+				<button className="mbtn" title="History Panel Menu" onClick={(e) => openMenu(e, [{ label: 'Clear History', disabled: entries.length === 0, run: clearHistory }])}>
 					<Icon name="list" size={14} />
 				</button>
 			</div>
 			<div className="hist-list" ref={listRef}>
-				<div className={`hist-row${snap.cursor === -1 ? ' current' : ''}`} onClick={() => void stepTo(-1)}>
+				<div className={`hist-row${cursor === -1 ? ' current' : ''}`} onClick={() => void stepTo(-1)}>
 					<span className="hist-icon"><Icon name="home" size={12} /></span>
 					<span className="hist-note">Open</span>
 				</div>
-				{snap.entries.map((entry, idx) => {
-					const isCurrent = idx === snap.cursor;
-					const isUndone = idx > snap.cursor;
+				{entries.map((entry, idx) => {
+					const isCurrent = idx === cursor;
+					const isUndone = idx > cursor;
 					return (
 						<div key={`${entry.rev}-${idx}`} className={`hist-row${isCurrent ? ' current' : ''}${isUndone ? ' undone' : ''}`}
 							title={`${entry.note} (${entry.by === 'ai' ? 'AI Assistant' : 'User'})`}
@@ -163,11 +90,11 @@ export const HistoryPanel: React.FC = () => {
 						</div>
 					);
 				})}
-				{snap.entries.length === 0 ? <div className="panel-empty">No edits recorded in this session yet.</div> : null}
+				{entries.length === 0 ? <div className="panel-empty">No edits recorded in this session yet.</div> : null}
 			</div>
 			<div className="hist-foot">
 				<span>{canUndo ? '← Undo ready' : 'At start'}</span>
-				<span>{canRedo || snap.cursor < snap.entries.length - 1 ? 'Redo ready →' : `${snap.entries.length} states`}</span>
+				<span>{canRedo || cursor < entries.length - 1 ? 'Redo ready →' : `${entries.length} states`}</span>
 			</div>
 		</div>
 	);
