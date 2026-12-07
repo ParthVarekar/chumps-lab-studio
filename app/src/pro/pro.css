@@ -32,7 +32,8 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .panel-empty { padding: 16px; color: var(--dim); text-align: center; line-height: 1.6; }
 
 /* ---------------------------------------------------------------- menu bar, header, status bar */
-.menubar { height: 26px; display: flex; align-items: center; background: #101010; padding: 0 6px; flex: none; }
+.menubar { height: 26px; display: flex; align-items: center; background: #101010; padding: 0 6px; flex: none; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.menubar::-webkit-scrollbar { display: none; }
 .mb-logo { font: 800 11px var(--font); color: #fff; background: linear-gradient(135deg, #2d8ceb, #7b5cff); border-radius: 4px; padding: 2px 4px; margin-right: 8px; }
 .mb-item { padding: 4px 9px; border-radius: 3px; cursor: default; color: var(--text); }
 .mb-item:hover, .mb-item.open { background: #2e2e2e; color: #fff; }
@@ -109,7 +110,7 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .safe-action, .safe-title { position: absolute; border: 1px solid rgba(255, 255, 255, 0.45); }
 .safe-action { inset: 5%; }
 .safe-title { inset: 10%; }
-.mon-bar { display: flex; align-items: center; gap: 8px; padding: 3px 8px 0; }
+.mon-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 3px 8px 0; }
 .mon-zoom, .mon-res { font-size: 11px; }
 .mon-buffering { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; background: rgba(16, 16, 18, 0.82); color: #e4e4e7; font-size: 11px; border: 1px solid rgba(255, 255, 255, 0.14); pointer-events: none; z-index: 6; }
 .mon-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); border-top-color: var(--blue2); animation: mon-spin 0.7s linear infinite; }
@@ -414,6 +415,17 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .qe-sound:hover { background: #2c2c2c; }
 .qe-sound i { font-style: normal; }
 .mon-overlay.picking { cursor: crosshair; background: rgba(45, 140, 235, 0.06); }
-.pick-hint { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(20, 20, 20, 0.85); color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 11px; white-space: nowrap; pointer-events: none; border: 1px solid var(--blue); }
+.pick-hint { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); max-width: calc(100% - 16px); background: rgba(20, 20, 20, 0.88); color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 11px; text-align: center; line-height: 1.35; pointer-events: none; border: 1px solid var(--blue); }
+
+@media (max-width: 1100px) {
+	.hd-ws .hd-wtab:not(.on):not(.more) { display: none; }
+}
+@media (max-width: 720px) {
+	.header { gap: 6px; padding: 0 6px; }
+	.hd-title { display: none; }
+	.hd-btn { padding: 4px 7px; font-size: 11px; }
+	.hd-mode { padding: 4px 10px; }
+	.quick-export { right: 8px; width: min(300px, calc(100vw - 16px)); }
+}
 .pick-vector { position: absolute; inset: 0; pointer-events: none; }
 .pick-vector line { stroke: var(--blue2); stroke-width: 2; stroke-dasharray: 5 3; }

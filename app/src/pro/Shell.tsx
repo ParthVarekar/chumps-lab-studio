@@ -378,6 +378,26 @@ export const Shell: React.FC = () => {
 	useEffect(() => { void init(); }, [init]);
 	// Opening a clip in the Source Monitor brings that panel forward, like Premiere.
 	useEffect(() => useEd.subscribe((s, prev) => { if (s.sourceItem && s.sourceItem !== prev.sourceItem) showPanel('source'); }), []);
+	// On narrow windows/stages, temporarily maximize Program Monitor while a Quick Effect awaits a draw, then restore.
+	useEffect(() => {
+		let autoMaxed = false;
+		return useEd.subscribe((s, prev) => {
+			if (s.quickPick && !prev.quickPick && dock) {
+				const stage = document.querySelector('[data-panel="program"] .mon-stage') as HTMLElement | null;
+				const prog = dock.getPanel('program');
+				if (prog) {
+					prog.api.setActive();
+					if (!dock.hasMaximizedGroup() && (!stage || stage.clientWidth < 360 || stage.clientHeight < 200)) {
+						dock.maximizeGroup(prog);
+						autoMaxed = true;
+					}
+				}
+			} else if (!s.quickPick && prev.quickPick && autoMaxed && dock) {
+				if (dock.hasMaximizedGroup()) dock.exitMaximizedGroup();
+				autoMaxed = false;
+			}
+		});
+	}, []);
 	const onReady = (e: DockviewReadyEvent) => {
 		dock = e.api;
 		buildWorkspace(useEd.getState().workspace);

@@ -27,7 +27,9 @@ function useFit(ref: React.RefObject<HTMLDivElement | null>, ratio: number, zoom
 			let w = W, h = W / ratio;
 			if (h > H) { h = H; w = H * ratio; }
 			if (zoom !== 'fit') { w = w * zoom; h = h * zoom; }
-			setSize({ w: Math.max(80, Math.floor(w)), h: Math.max(45, Math.floor(h)) });
+			const minW = Math.min(160, Math.max(80, Math.floor(W)));
+			const minH = Math.max(45, Math.floor(minW / ratio));
+			setSize({ w: Math.max(minW, Math.floor(w)), h: Math.max(minH, Math.floor(h)) });
 		});
 		ro.observe(el);
 		return () => ro.disconnect();
