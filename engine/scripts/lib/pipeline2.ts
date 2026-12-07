@@ -424,10 +424,10 @@ export async function exportSequence(o: ExportOptions) {
 						const fineSeek = Math.max(0, smart.srcStart - preSeek);
 						const trimPrefix = fineSeek > 0.0005 ? `trim=start=${fineSeek.toFixed(4)},setpts=PTS-STARTPTS,` : 'setpts=PTS-STARTPTS,';
 						const baseVf = smart.exactSize
-							? `${trimPrefix}fps=${fps},setsar=1`
+							? `${trimPrefix}scale=${W}:${H}:out_range=pc,fps=${fps},setsar=1,format=yuv420p`
 							: smart.fit === 'fill'
-								? `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},fps=${fps},setsar=1`
-								: `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1`;
+								? `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos:out_range=pc,crop=${W}:${H},fps=${fps},setsar=1,format=yuv420p`
+								: `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos:out_range=pc,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1,format=yuv420p`;
 						const ffArgs: string[] = [
 							...(preSeek > 0 ? ['-ss', preSeek.toFixed(4)] : []),
 							'-i', smart.srcFile,
@@ -445,13 +445,14 @@ export async function exportSequence(o: ExportOptions) {
 							ffArgs.push('-vf', baseVf, '-map', '0:v');
 						}
 						const encArgs = useHwEncode && activeEncoder === 'h264_nvenc'
-							? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', String(crf), '-b:v', bitrateForHw(), '-maxrate', bitrateForHw()]
+							? ['-c:v', 'h264_nvenc', '-profile:v', 'main', '-preset', 'p4', '-rc', 'vbr', '-cq', String(crf), '-b:v', bitrateForHw(), '-maxrate', bitrateForHw()]
 							: useHwEncode && activeEncoder === 'h264_qsv'
-								? ['-c:v', 'h264_qsv', '-global_quality', String(crf)]
+								? ['-c:v', 'h264_qsv', '-profile:v', 'main', '-global_quality', String(crf)]
 								: useHwEncode && activeEncoder === 'h264_amf'
-									? ['-c:v', 'h264_amf', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf)]
-									: ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf)];
-						ffArgs.push('-an', ...encArgs, '-pix_fmt', 'yuv420p', '-r', String(fps), '-frames:v', String(chunkLen), '-video_track_timescale', '90000', `${file}.part.mp4`);
+									? ['-c:v', 'h264_amf', '-profile:v', 'main', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf)]
+									: ['-c:v', 'libx264', '-profile:v', 'main', '-preset', preset, '-crf', String(crf)];
+						// Match Remotion chunks' exact profile/color_range/timescale so -c copy concat never flips pix_fmt mid-stream.
+						ffArgs.push('-an', ...encArgs, '-pix_fmt', 'yuv420p', '-color_range', 'pc', '-bsf:v', 'h264_metadata=video_full_range_flag=1', '-r', String(fps), '-frames:v', String(chunkLen), '-video_track_timescale', '90000', `${file}.part.mp4`);
 						ffmpeg(ffArgs);
 						renameSync(`${file}.part.mp4`, file);
 						chunks.push(file);

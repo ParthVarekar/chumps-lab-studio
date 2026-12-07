@@ -28,6 +28,7 @@ const SHOWCASE = 'D:/ChumpsLabStudio/projects/showcase';
 const QA_MEDIA = 'D:/ChumpsLabStudio/qa-media';
 const DIR = 'D:/ChumpsLabStudio/projects/_qa-showcase-10m';
 const MODE = process.argv[2] ?? 'setup';
+const USE_CACHE = process.argv.includes('--cache');
 const FORCE_CPU = isForceCpu();
 
 function psnr(a: string, b: string): number {
@@ -36,12 +37,18 @@ function psnr(a: string, b: string): number {
 	return !m ? 0 : m[1] === 'inf' ? 99 : Number(m[1]);
 }
 
-function extractFrame(mp4: string, frameIndex: number, outPng: string) {
+function extractFrame(mp4: string, frameIndex: number, fps: number, outPng: string) {
+	const t = frameIndex / fps;
+	const pre = Math.max(0, t - 2);
+	const fine = Math.max(0, t - pre);
 	const r = spawnSync('ffmpeg', [
-		'-hide_banner', '-loglevel', 'error', '-y', '-i', mp4,
-		'-vf', `select=eq(n\\,${frameIndex})`, '-vsync', '0', '-frames:v', '1', outPng,
+		'-hide_banner', '-loglevel', 'error', '-y',
+		...(pre > 0 ? ['-ss', pre.toFixed(4)] : []),
+		'-i', mp4,
+		...(fine > 0.0001 ? ['-ss', fine.toFixed(4)] : []),
+		'-frames:v', '1', outPng,
 	], { encoding: 'utf8' });
-	if (r.status !== 0 || !existsSync(outPng)) throw new Error(`extract frame ${frameIndex} failed: ${r.stderr}`);
+	if (r.status !== 0 || !existsSync(outPng)) throw new Error(`extract frame ${frameIndex} failed: ${r.error?.message ?? r.stderr}`);
 }
 
 function probeOut(mp4: string) {
@@ -293,7 +300,7 @@ async function runExport(seqName: string, outName: string, scale = 1, verifyFram
 		out,
 		scale,
 		encoder: 'auto',
-		useCache: false,
+		useCache: USE_CACHE,
 		captions: 'burn',
 		log: (s) => {
 			if (!s.startsWith('progress:')) console.log(`  ${s}`);
@@ -339,7 +346,7 @@ async function runExport(seqName: string, outName: string, scale = 1, verifyFram
 					composition: comp, serveUrl, frame: f, output: monPng, inputProps, imageFormat: 'png',
 					puppeteerInstance: browser, chromiumOptions: { gl: FORCE_CPU ? 'swangle' : 'angle' }, logLevel: 'error',
 				});
-				extractFrame(out, f, expPng);
+				extractFrame(out, f, seq.fps, expPng);
 				const val = psnr(monPng, expPng);
 				psnrs.push(val);
 				console.log(`  PSNR @ t=${t}s (f${f}): ${val.toFixed(2)} dB`);
