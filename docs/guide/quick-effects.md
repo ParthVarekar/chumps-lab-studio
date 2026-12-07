@@ -57,6 +57,37 @@ Like the original editor, quick effects keep two layers apart, using track order
 
 ## The tiles
 
+### Combos (Motion + Sound)
+
+One-click declarative recipes (`app/src/pro/combos.ts`) combining visual components, camera moves, moods, and synchronized sound effects (placed on a free audio track `A2+` tagged `sfx`, at dialogue-safe dB levels) inside one shared `groupId` and **one undo step**:
+
+- Drag a combo onto a clip/time, or click to arm the Program Monitor (`point`, `region`, or immediate `moment`).
+- After placing, the primary component (or zoom layer) is automatically selected so you can immediately tweak text, colours, or speed in **Effect Controls**. Press `Ctrl+Shift+G` if you want to ungroup and edit parts independently.
+
+| Combo | Priority | Placement | What it places (timing & sound) |
+|---|---|---|---|
+| Zoom + Whoosh | P0 | region | Snap zoom + `whoosh_short` (`-2f`) + landing `pop` (`+6f`) |
+| Zoom + Spotlight + SFX | P0 | region | Stage `Spotlight` under zoom + `whoosh` (`-3f`) + `bloom` (`+6f`) |
+| Zoom + Highlight + SFX | P0 | region | Stage `Highlight` under zoom + `whoosh_short` (`-2f`) + `knock` (`+6f`) |
+| 3D Perspective Zoom | P0 | region | Camera zoom with `-10°` perspective tilt + `whoosh` (`-3f`) + `whoosh_out` |
+| Slide Title + Whoosh | P0 | point | Directional motion-blur `SlideTitle` (`9f`) + `whoosh_short` (`-2f`) |
+| Tilted Label + Pop | P0 | point | Diagonal `-26°` outlined `TiltedLabel` on stage + `whoosh_short` + `pop` |
+| Title Slam + Thud | P0 | point | Slamming `Stamp` (`5f`) + `stamp_hit` + micro camera `shake` (`+4f`) |
+| Typewriter -> Push | P0 | region | `TypewriterTitle` with trimmed `typing` key clicks → camera push + `whoosh_short` |
+| Terminal Type & Chime | P0 | region | `Terminal` typing + trimmed `typing` loop + completion `chime` |
+| Meme Impact + Boom | P0 | moment | Full-frame `Flash` + camera `shake` mood + sub `boom` |
+| Cursor -> Click -> Toast | P1 | region | Stage `CursorGlide` → ripple + `mouse_click` → `ToastCard` + `blip` (`+4f`) |
+| Verdict Stamp + Slam | P1 | point | `"FAILED"` angled double-bordered `Stamp` + `stamp_hit` + `shake` |
+| Strike Old -> New | P1 | point | `StrikeReplace` slash (`whoosh_short`) followed by new term (`pop`) |
+| Evidence Card + Sweep | P1 | region | Off-white `DocHighlightCard` + `camera_shutter` + highlighter `bloom` |
+| Bracket + Knock | P1 | region | Stage `BracketCallout` draw-on + woody `knock` |
+| Diagram Flow + Chime | P1 | region | Two-node `DiagramFlow` (`pop` → `whoosh_short` arrow → `chime` arrival) |
+| Counter Roll + Chime | P1 | point | Rolling `CounterRoll` stat + 3 discrete `tock` ticks + `chime` |
+| Chapter + Riser Hit | P1 | moment | Rising `riser` (`-18f`) into full-frame `ChapterCard` + `impact` |
+| Before / After + Swish | P1 | moment | Full-frame `BeforeAfter` comparison divider sweep + `whoosh_out` |
+| Glitch + Stutter SFX | P1 | moment | `Glitch` RGB bars synced tightly to granular `glitch_stutter` |
+| Progress Bar + Chime | P1 | region | `ProgressBar` meter (`blip` start → `chime` completion) |
+
 ### Zoom & Focus
 
 | Tile | What it does |
@@ -76,6 +107,8 @@ Like the original editor, quick effects keep two layers apart, using track order
 | Blur, Blackout | Mode (blur, frost, blackout), amount, shape |
 | Arrow | Colour, thickness, bounce. Drawn from tail to tip; rotate it in Effect Controls. |
 | Click here | Colour, number of rings, show cursor |
+| Cursor glide | Start/end coords (%), click timing (s), colour, ripple rings, cursor halo |
+| Bracket tag | Text, edge side (`top`, `bottom`, `left`, `right`), colour, text colour, all caps |
 
 ### Text & Graphics
 
@@ -87,6 +120,17 @@ Like the original editor, quick effects keep two layers apart, using track order
 | Colour chip | Colour, label |
 | Code | Code, language, lines to highlight, when to highlight, reveal (all, lines, typewriter), title, panel |
 | Terminal | Prompt, command, output lines, typing speed, title |
+| Slide title | Text, slide direction, colour, directional motion blur, entrance frames, all caps, align |
+| Tilted label | Text, rotation angle (`-45°..45°`), text colour, outline colour, all caps |
+| Typewriter | Text, speed (`charsPerSecond`), text/cursor colour, cursor on/off, mono, backdrop |
+| Stamp | Verdict text, colour, rotation angle, slam frames, border on/off |
+| Strike replace | Old text, new text, strike/new/main colours, delay before slash |
+| Counter roll | From/to numbers, prefix, suffix, decimals, label, roll duration, accent/text colour, card on/off |
+| Toast alert | Kind (`info`, `success`, `warning`, `error`), title, subtitle, accent/background colour |
+| Diagram flow | From/arrow/to labels, from/to box colours, arrow/label colour |
+| Evidence card | Headline, quote, phrase to highlight, corner badge, highlight colour/delay, optional image `src` |
+| Progress bar | Label, start/end %, accent/background colour, % readout on/off |
+| Chapter card | Chapter number, title, subtitle, accent/background colour |
 
 ### Transitions & Moments
 
@@ -100,6 +144,7 @@ Like the original editor, quick effects keep two layers apart, using track order
 | Shake | A shake mood (intensity in Effect Controls) |
 | Vignette | Strength |
 | Letterbox | Bar size |
+| Before / after | Before/After labels, start/end split %, sweep duration, accent colour, dim before side |
 
 ### Moods, Captions, Logos, Stickers, Sounds
 
@@ -108,6 +153,8 @@ Like the original editor, quick effects keep two layers apart, using track order
   playhead. Settings: style, position, highlight colour, size, all caps, words per chunk.
 - **Logos:** search about 3,000 icons in the Effects panel's search box; click to add at the playhead.
 - **Stickers:** animated reaction stickers.
-- **Sounds:** audition, then add. They go on a free audio track, tagged SFX.
+- **Sounds:** audition, then add (206 CC0 SFX across 42 roles, including 11 procedural roles: `riser`, `bloom`,
+  `chime`, `knock`, `tock`, `blip`, `mouse_click`, `camera_shutter`, `glitch_stutter`, `stamp_hit`, `whoosh_out`).
+  They go on a free audio track, tagged SFX.
 
 Every component and every one of its settings is listed in [reference/components.md](../reference/components.md).

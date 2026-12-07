@@ -39,6 +39,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `track` | string | required |  |
 | `at` | number | required |  |
 | `duration` | number ≥ 0 | required |  |
+| `srcIn` | number | optional |  |
 | `mode` | `overwrite` \| `insert` | `"overwrite"` |  |
 | `name` | string | optional |  |
 | `itemId` | string | optional |  |
@@ -46,6 +47,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `component` | record<string, any> | optional |  |
 | `effects` | { type: string, params?: record<string, number \| string \| boolean \| number[] \| object> }[] | optional |  |
 | `group` | string | optional | group tag: clips created with the same tag select and move together |
+| `audioType` | `dialogue` \| `music` \| `sfx` \| `ambience` | optional | Essential Sound tag for audio clips |
 | `why` | string | optional |  |
 
 ### add_clips

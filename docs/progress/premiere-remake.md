@@ -194,3 +194,15 @@ The user's report: play/pause was laggy and audio "repeated" when pausing and pl
   attempt at 10.1 seconds median**. The original designer took 33.5 seconds median, including a 214.7-second ring
   case. [Benchmarks and comparisons](../ai/results.md)
 
+## 12. Effects Research, Procedural Foley & Quick Effect Combos (8 Dec 2026)
+
+- **Measured Reference Study (Antigravity, Task H):** Analyzed Chumps Lab's full 1080p videos (*Is Learning C++ Still Worth It in 2026* & *I Tried Linux… It Tried to Steal My Soul !?* with 48 kHz multi-band audio onset extraction) alongside recommended creators (**Fireship**, **colsto**, **bog**). Documented the complete recipe catalogue, measured audio-visual offsets (`-3 to -2f` whoosh lead, `+4f` slam landing, `-10 to -14 dB` SFX hierarchy), and 11 missing SFX roles in [docs/effects/research.md](../effects/research.md) (`5c3d538`).
+- **Procedural CC0 Foley (`sidecar/src/cls_sidecar/foley.py`, `c53b415`):** Synthesized 22 deterministic 48 kHz WAVs across all 11 missing SFX roles (`riser`, `bloom`, `chime`, `knock`, `tock`, `blip`, `mouse_click`, `camera_shutter`, `glitch_stutter`, `stamp_hit`, `whoosh_out`), updating `D:\ChumpsLabStudio\library\sfx\catalog.json` (206 total) and `LICENSES.md`.
+- **14 New Motion Components (`engine/src/components/CreatorTitles.tsx`, `CreatorGraphics.tsx`, `9ebb418`, `11a8a59`):**
+  - P0 Chumps Lab: `SlideTitle` (directional blur), `TiltedLabel` (`-26°` outlined), `TypewriterTitle`, `Stamp`, `StrikeReplace`.
+  - P1 Creators: `CounterRoll`, `CursorGlide`, `ToastCard`, `BracketCallout`, `DiagramFlow`, `DocHighlightCard` (with multi-line CSS highlight sweep), `ProgressBar`, `BeforeAfter`, `ChapterCard`.
+- **Declarative Quick Effect Combos & Thumbnails (`app/src/pro/combos.ts`, `quick.ts`, `panels/Library.tsx`, `quickIcons.tsx`, `d22cffd`, `0c1598b`, `d090fac`):**
+  - Added optional `audioType` / `srcIn` / fixed-effect merge to `add_clip` in `app/shared/seqops.ts` so video + camera + synced SFX place atomically under one shared `groupId` in one undo step (stage overlays strictly below zoom, screen titles/toasts above zoom, SFX on `A2+` tagged `sfx`).
+  - Shipped **21 combos** (**10 P0 + 11 P1**) in a new **Combos (Motion + Sound)** group at the top of Quick Effects, **14 solo tiles**, and **35 new 40×26 SVG thumbnails** (including corner speaker badges on combos).
+- **Verification:** `npx tsc --noEmit` (0 errors), `seq.test.mts` **31/31**, `effects-render.mts "creator|combo"` **35/35 renders + 28/28 placement & 1-frame sound-timing checks (`err = 0.0 ms`)**, `playback.mts` **11/11** (`drift 9…12 ms`), `e2e-pro.mts` **25/25**, plus live browser placement/ComponentEditor/1-step-undo verification on `_qa-combos`.
+

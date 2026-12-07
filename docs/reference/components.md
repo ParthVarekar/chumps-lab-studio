@@ -7,7 +7,7 @@ Animated building blocks drawn by React/Remotion (`engine/src/components/`, regi
 - **Space:** `stage` components sit on the footage and move with zooms (they go on a track below the zoom adjustment layer); `screen` components stay put on the screen (above it).
 - **Colour props** take a theme colour that follows the project look (`accent`, `accent2`, `text`, `ink`, `white`, `black`) or any CSS colour.
 
-[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated)
+[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated) · [SlideTitle](#slidetitle) · [TiltedLabel](#tiltedlabel) · [TypewriterTitle](#typewritertitle) · [Stamp](#stamp) · [StrikeReplace](#strikereplace) · [CounterRoll](#counterroll) · [CursorGlide](#cursorglide) · [ToastCard](#toastcard) · [BracketCallout](#bracketcallout) · [DiagramFlow](#diagramflow) · [DocHighlightCard](#dochighlightcard) · [ProgressBar](#progressbar) · [BeforeAfter](#beforeafter) · [ChapterCard](#chaptercard)
 
 ## Title
 
@@ -336,3 +336,190 @@ An animated element defined by a spec (speedometer, wifi pulse, plant…), with 
 |---|---|---|---|
 | `spec` | { name: string, description?: string, viewBox: [number 20–1000, number 20–1000], params?: { key: string, label: string, type: `number` \| `color` \| `toggle` \| `select` \| `text`, min?: number, max?: number, step?: number, default: number \| string \| boolean, options?: string[] }[], nodes: lazy[] } | required |  |
 | `params` | record<string, any> | `{}` |  |
+
+## SlideTitle
+
+Bold display section title that slides in with directional motion blur and crisp dark stroke. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `text` | string | `"Section Title"` |  |
+| `direction` | `left` \| `right` \| `up` \| `down` | `"left"` |  |
+| `color` | string | `"white"` |  |
+| `blurAmount` | number 0–40 | `24` | directional motion blur in px at 1080p |
+| `inFrames` | integer 4–24 | `9` |  |
+| `uppercase` | boolean | `false` |  |
+| `align` | `left` \| `center` \| `right` | `"center"` |  |
+
+## TiltedLabel
+
+Energetic rotated keyword label with thick outline ("Variables", "Operators"). Space: `stage`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `text` | string | `"Operators"` |  |
+| `angle` | number -45–45 | `-26` | rotation angle in degrees |
+| `color` | string | `"white"` |  |
+| `outlineColor` | string | `"black"` |  |
+| `uppercase` | boolean | `false` |  |
+
+## TypewriterTitle
+
+Typed-on title with blinking cursor (exact duration scales from text length / charsPerSecond). Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `text` | string | `"Wait for it..."` |  |
+| `charsPerSecond` | number 6–60 | `18` |  |
+| `color` | string | `"white"` |  |
+| `cursorColor` | string | `"accent"` |  |
+| `showCursor` | boolean | `true` |  |
+| `mono` | boolean | `false` |  |
+| `backdrop` | boolean | `false` |  |
+
+## Stamp
+
+Verdict stamp ("FAILED" / "WORKS") that slams onto screen at an angle with double border. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `text` | string | `"FAILED"` |  |
+| `color` | string | `"#FF453A"` |  |
+| `angle` | number -35–35 | `-14` |  |
+| `slamFrames` | integer 3–15 | `5` |  |
+| `bordered` | boolean | `true` |  |
+
+## StrikeReplace
+
+Strikes through oldText and pops newText cleanly below. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `oldText` | string | `"SLOW WAY"` |  |
+| `newText` | string | `"FAST WAY"` |  |
+| `strikeColor` | string | `"#FF453A"` |  |
+| `newColor` | string | `"accent"` |  |
+| `color` | string | `"white"` |  |
+| `delay` | number 0.1–2 | `0.45` | seconds before strikethrough sweeps |
+
+## CounterRoll
+
+Animated numerical stat counter rolling cleanly from start to end with prefix/suffix/label. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `from` | number | `0` |  |
+| `to` | number | `100` |  |
+| `prefix` | string | `""` |  |
+| `suffix` | string | `"%"` |  |
+| `decimals` | integer 0–3 | `0` |  |
+| `label` | string | `"PERFORMANCE"` |  |
+| `rollDuration` | number 0.2–4 | `1.1` |  |
+| `color` | string | `"accent"` |  |
+| `textColor` | string | `"white"` |  |
+| `card` | boolean | `true` |  |
+
+## CursorGlide
+
+Eased cursor gliding between coordinates on the picture, clicking with expanding ripple rings. Space: `stage`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `startX` | number 0–100 | `15` |  |
+| `startY` | number 0–100 | `78` |  |
+| `endX` | number 0–100 | `72` |  |
+| `endY` | number 0–100 | `32` |  |
+| `clickAt` | number 0.1–3 | `0.55` | seconds after entrance when cursor clicks |
+| `color` | string | `"accent"` |  |
+| `rings` | integer 1–4 | `2` |  |
+| `halo` | boolean | `true` | soft glowing halo around cursor |
+
+## ToastCard
+
+Slide-in notification toast card with status badge, title and subtitle. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `kind` | `info` \| `success` \| `warning` \| `error` | `"success"` |  |
+| `title` | string | `"Build succeeded"` |  |
+| `subtitle` | string | `"All checks passed in 0.4s"` |  |
+| `color` | string | `"#30D158"` |  |
+| `background` | string | `"#12161f"` |  |
+
+## BracketCallout
+
+Progressive bracket drawing along one edge with bold uppercase label. Space: `stage`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `text` | string | `"REAL STOLEN DATA"` |  |
+| `side` | `top` \| `bottom` \| `left` \| `right` | `"top"` |  |
+| `color` | string | `"accent2"` |  |
+| `textColor` | string | `"white"` |  |
+| `uppercase` | boolean | `true` |  |
+
+## DiagramFlow
+
+Two-node architecture diagram with animated labelled arrow connecting boxes. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `fromLabel` | string | `"CLIENT"` |  |
+| `arrowLabel` | string | `"PROMPTS"` |  |
+| `toLabel` | string | `"CLAUDE"` |  |
+| `fromColor` | string | `"accent2"` |  |
+| `toColor` | string | `"#FF6A13"` |  |
+| `color` | string | `"white"` |  |
+
+## DocHighlightCard
+
+Evidence quote or document card with corner badge and animated highlighter sweep. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `headline` | string | `"Evidence Document"` |  |
+| `quote` | string | `"These services run what we call a cluster to route requests at scale."` |  |
+| `highlightText` | string | `"what we call a cluster"` |  |
+| `badge` | string | `"SOURCE"` |  |
+| `highlightColor` | string | `"accent"` |  |
+| `highlightDelay` | number 0–2 | `0.45` |  |
+| `src` | string | `""` | optional screenshot path replacing quote |
+
+## ProgressBar
+
+Smooth animated percentage progress meter. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `label` | string | `"INSTALLING"` |  |
+| `fromPct` | number 0–100 | `0` |  |
+| `toPct` | number 0–100 | `100` |  |
+| `color` | string | `"accent"` |  |
+| `background` | string | `"#141821"` |  |
+| `showPercent` | boolean | `true` |  |
+
+## BeforeAfter
+
+Animated vertical comparison divider sweeping across before/after tags. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `beforeLabel` | string | `"BEFORE"` |  |
+| `afterLabel` | string | `"AFTER"` |  |
+| `startPct` | number 0–100 | `10` |  |
+| `endPct` | number 0–100 | `85` |  |
+| `sweepDuration` | number 0.2–4 | `1.2` |  |
+| `color` | string | `"accent"` |  |
+| `dimBefore` | number 0–0.8 | `0.35` |  |
+
+## ChapterCard
+
+Numbered section or chapter opener card. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `number` | string | `"01"` |  |
+| `title` | string | `"The Setup"` |  |
+| `subtitle` | string | `"Why standard tools fall short"` |  |
+| `color` | string | `"accent"` |  |
+| `background` | string | `"#0c0f16"` |  |
