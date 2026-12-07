@@ -70,49 +70,36 @@ zoom. Both of those are covered below.
 - **`add_track` can insert at a position** (`app/shared/seqops.ts`): optional `index` (0 = V1). Default track names
   stay in order. This is groundwork for the zoom placement fix below.
 
-## Open items (in order)
+## Fixed in the second pass (7 Dec 2026)
 
-1. **Quick zooms also zoom titles** (`app/src/pro/quick.ts`). `zoomOps` puts the zoom adjustment clip with
-   `pickTrack(..., 'screen')` = above every clip overlapping that time, so a zoom added under a title, header, caption
-   or other screen-space overlay zooms that overlay too. v1 only ever zoomed the footage and stage-space overlays
-   (highlights, spotlight, arrows, labels). On `showcase`, any quick zoom in the first 18 s zooms the "Why loops exist"
-   header on V7.
-   - Fix: a `zoomTrack(p, seq, at, len, minIndex?)` that looks at the clips overlapping `[at, at+len)` on V2 and up:
-     - lowest allowed index (`lo`) = one above the highest track holding footage, a video/image clip or a stage-space
-       component (`c.component?.space === 'stage'`);
-     - highest allowed index (`hi`) = the lowest track holding a screen-space component (`space !== 'stage'`) or a
-       graphic clip (`c.graphic`);
-     - ignore adjustment clips (zooms, moods) and hidden tracks.
-   - Use a free existing zoom track in `[lo, hi)` first (`isZoomTrack`), then any free track in `[lo, hi)`, otherwise
-     insert a new track at `hi` with `{ op: 'add_track', kind: 'video', index: hi }`, or append when `hi` is the top.
-   - Predict the new track's id the way seqops makes it (`V${length + 1}`, bumped while taken).
-   - `focusOps` (Zoom + spotlight/highlight) needs the zoom above its own effect clip. Plan it on a dry run: apply the
-     effect ops with `applySeqOps` (already used by the store), then call `zoomTrack` on the result with
-     `minIndex` = the effect's track index + 1.
-   - Stage placement in `pickTrack('stage')` has the mirror problem: when no track below the zoom track is free it
-     falls through to "above everything" (no longer follows the camera). Insert a track just below the zoom track
-     instead.
-   - Add harness cases: a title on V2 with a quick zoom over it (the title must not move, i.e. that region matches the
-     baseline), and Zoom + spotlight when V2 is already taken.
-2. **Drop Shadow shows nothing** (`engine/src/seq/render.tsx`, `applyEffect` case `drop_shadow`). Even on a clip
-   scaled to 60% with Motion, the frame is identical to the same clip without it (harness case `effect Drop Shadow`,
-   whose baseline is the scaled clip).
-   - Effects are applied before Motion (Premiere's order too), so a full-frame clip's shadow lands outside the frame.
-   - Note that `Fill` doesn't clip, so something else suppresses it. Render a still to find out.
-   - The effect's description promises it works on scaled-down clips. Likely fix: apply `drop_shadow` after the Motion
-     wrapper in `ClipView`, or give the Fill an explicit filter region.
-3. **Glitch noise uses a different frame base**: v1 passes components the beat-local `frame`, v2's `ComponentClip`
-   passes the clip-local frame, so Glitch's 2-frame noise steps differ. Cosmetic (it still glitches). Either accept it
-   (compare Glitch only against the baseline) or pass `frame` from the clip start consistently and document it.
-4. **Harness sampling for Flash**: v1 shows Flash only from its start to 5 frames before its end, so sample moment
-   tiles at `T0 - len/3` instead of `T0 - len/6` (the current code) to compare inside v1's visible window.
-5. **Full harness run plus `seq.test.mts`**, then browser checks on `showcase`:
-   - a quick zoom under the header (header must stay put);
-   - Zoom + spotlight;
-   - Cross Zoom at the sequence start;
-   - a Wipe at the sequence end;
-   - Drop Shadow on a scaled clip.
-   Undo everything, log in `docs/progress/premiere-remake.md`, push.
+- **Quick zooms no longer zoom titles** (`app/src/pro/quick.ts`). New `zoomTrack()` puts a zoom in the band above the
+  footage and every stage overlay it overlaps (they follow the camera) and below every screen overlay it overlaps
+  (titles, captions, graphics: v1 never zoomed those). It reuses a free zoom track there first, then any free track
+  there, otherwise it inserts a track with `add_track {index}`.
+  - `pickTrack('stage')` now stays below the zoom track *and* below overlapping screen overlays, inserting a track there
+    when none is free (it used to fall through to "on top", where it stopped following the camera).
+  - `focusOps` plans its zoom on a dry run (`applySeqOps`) so the zoom always lands above its own spotlight/highlight.
+  - Quick effects never land on hidden tracks (they used to, and were then invisible).
+  - Harness group `placement` (7 checks, no rendering) covers all of this; render case `quick Zoom under a title`
+    matches the old editor exactly.
+  - Checked in the browser on `showcase`: a zoom drawn at 0:05 landed on the existing zoom track V5, under the Header
+    (V7) and Captions (V8); undone afterwards.
+- **Drop Shadow was fine**: the test used a black shadow on the black sequence background. With a white shadow the
+  harness sees it clearly (PSNR 17.7 vs the same scaled clip). The harness now uses the white shadow.
+- **Harness sampling**:
+  - Moment tiles are sampled a third of the way in, inside v1's visible window; Flash now matches v1 (48.8 dB).
+  - Glitch is compared only against the baseline: its noise steps on the clip-local frame, v1's on the beat frame.
+    Cosmetic; the glitch still plays.
+
+## Open items
+
+1. Full harness run after the second pass (results are logged to `D:/ChumpsLabStudio/cache/effects-check-full.log`).
+   Fix anything it flags.
+2. Worth checking in the browser when the pane is wider: Cross Zoom at the sequence start, a Wipe at the sequence end,
+   Zoom + spotlight drawn on the monitor. The renders already pass; this would confirm the live Player shows them
+   the same way.
+3. Optional: pass components a `frame` counted from the clip start in v1 too (or document the difference) so Glitch
+   compares 1:1.
 
 ## Rules for whoever continues
 

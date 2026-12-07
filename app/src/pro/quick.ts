@@ -14,7 +14,7 @@
 import { cameraViewAt } from '@cls/engine/src/seq/render';
 import type { Project, Sequence } from '@cls/engine/src/seq/schema';
 import { LAYER_DEFAULTS } from '../../shared/ops';
-import type { SeqOp } from '../../shared/seqops';
+import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../ui/tiles';
 import { useEd } from './store';
 
@@ -39,23 +39,66 @@ function isZoomTrack(p: Project, seq: Sequence, i: number) {
 	return seq.videoTracks[i].clips.some((c) => c.effects.some((e) => e.type === 'zoom' || e.type === 'mood') && p.items.find((it) => it.id === c.itemId)?.kind === 'adjustment');
 }
 
-/** A free video track for [at, at+len): `stage` = below the first zoom adjustment track (follows the camera); otherwise above everything. */
-export function pickTrack(p: Project, seq: Sequence, at: number, len: number, space: 'stage' | 'screen', extra = 0): { ops: SeqOp[]; track: string; index: number } {
+type Clip = Sequence['videoTracks'][number]['clips'][number];
+const isAdjClip = (p: Project, c: Clip) => p.items.find((it) => it.id === c.itemId)?.kind === 'adjustment';
+/** Titles, captions, stickers, graphics: drawn on the screen, never moved by a zoom (v1's "screen" space). */
+const isScreenClip = (c: Clip) => (c.component ? c.component.space !== 'stage' : !!c.graphic);
+type Placement = { ops: SeqOp[]; track: string; index: number };
+
+/** The id seqops gives the next new video track (`V<n>`, bumped while taken). */
+function nextTrackId(seq: Sequence) {
+	const taken = new Set([...seq.videoTracks, ...seq.audioTracks].map((t) => t.id));
+	let n = seq.videoTracks.length + 1;
+	while (taken.has(`V${n}`)) n++;
+	return `V${n}`;
+}
+/** A new video track at `index` (0 = V1), or on top. */
+function addTrackAt(seq: Sequence, index: number): Placement {
+	const top = index >= seq.videoTracks.length;
+	return { ops: [top ? { op: 'add_track', kind: 'video' } : { op: 'add_track', kind: 'video', index }], track: nextTrackId(seq), index: top ? seq.videoTracks.length : index };
+}
+
+/** A free, visible, unlocked video track for [at, at+len): `stage` = below the first zoom adjustment track and below the
+ *  screen overlays there (follows the camera; a track is inserted there when none is free); otherwise above every clip
+ *  overlapping that stretch. */
+export function pickTrack(p: Project, seq: Sequence, at: number, len: number, space: 'stage' | 'screen'): Placement {
 	const tracks = seq.videoTracks;
-	const free = (i: number) => !tracks[i].locked && !tracks[i].clips.some((c) => overlaps(c, at, at + len));
+	const free = (i: number) => !tracks[i].locked && !tracks[i].hidden && !tracks[i].clips.some((c) => overlaps(c, at, at + len));
 	if (space === 'stage') {
+		// below the zoom track, and below any screen overlay it overlaps, so a later zoom fits between the two
 		const z = tracks.findIndex((_, i) => i > 0 && isZoomTrack(p, seq, i));
-		const limit = z > 0 ? z : tracks.length;
+		let limit = z > 0 ? z : tracks.length;
+		tracks.forEach((t, i) => { if (i > 0 && !t.hidden && t.clips.some((c) => c.enabled && overlaps(c, at, at + len) && isScreenClip(c))) limit = Math.min(limit, i); });
 		for (let i = 1; i < limit; i++) if (free(i)) return { ops: [], track: tracks[i].id, index: i };
-		if (z < 0) return newTrack(seq, extra);
+		return addTrackAt(seq, limit);
 	}
-	// above every clip that overlaps this stretch
 	let top = 0;
 	tracks.forEach((t, i) => { if (t.clips.some((c) => overlaps(c, at, at + len))) top = i; });
 	for (let i = top + 1; i < tracks.length; i++) if (free(i)) return { ops: [], track: tracks[i].id, index: i };
-	return newTrack(seq, extra);
+	return addTrackAt(seq, tracks.length);
 }
-const newTrack = (seq: Sequence, extra: number) => ({ ops: [{ op: 'add_track', kind: 'video' } as SeqOp], track: `V${seq.videoTracks.length + 1 + extra}`, index: seq.videoTracks.length + extra });
+
+/** Where a camera move goes for [at, at+len): above the footage and every stage overlay it overlaps (they follow the
+ *  camera), below every screen overlay it overlaps (v1 never zoomed titles or captions), and at `minIndex` or higher.
+ *  A free zoom track in that band first, then any free track there, else a new track inserted at the band's top. */
+export function zoomTrack(p: Project, seq: Sequence, at: number, len: number, minIndex = 1): Placement {
+	const tracks = seq.videoTracks;
+	const free = (i: number) => !tracks[i].locked && !tracks[i].hidden && !tracks[i].clips.some((c) => overlaps(c, at, at + len));
+	let lo = Math.max(1, minIndex), hi = tracks.length;
+	tracks.forEach((t, i) => {
+		if (i === 0 || t.hidden) return;
+		for (const c of t.clips) {
+			if (!c.enabled || !overlaps(c, at, at + len) || isAdjClip(p, c)) continue;
+			if (isScreenClip(c)) hi = Math.min(hi, i);
+			else lo = Math.max(lo, i + 1);
+		}
+	});
+	if (lo < hi) {
+		for (let i = lo; i < hi; i++) if (free(i) && isZoomTrack(p, seq, i)) return { ops: [], track: tracks[i].id, index: i };
+		for (let i = lo; i < hi; i++) if (free(i)) return { ops: [], track: tracks[i].id, index: i };
+	}
+	return addTrackAt(seq, lo < hi ? hi : lo);
+}
 
 /** The project's adjustment-layer item (created in the same batch when missing). */
 function adjustmentItem(p: Project, seq: Sequence): { ops: SeqOp[]; id: string } {
@@ -104,16 +147,9 @@ export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[
 	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: t.label, component: componentContent(t.component!, t.props ?? {}, box, space), why: `${t.label} (quick effect)` }];
 }
 
-export function zoomOps(p: Project, seq: Sequence, at: number, len: number, to: Region, name = 'Zoom', inFrames = 6, outFrames = 10, group?: string, aboveIndex?: number): SeqOp[] {
+export function zoomOps(p: Project, seq: Sequence, at: number, len: number, to: Region, name = 'Zoom', inFrames = 6, outFrames = 10, group?: string, minIndex?: number): SeqOp[] {
 	const adj = adjustmentItem(p, seq);
-	let tr = pickTrack(p, seq, at, len, 'screen', 0);
-	if (aboveIndex !== undefined) {
-		// the zoom must sit above the effect it frames
-		const tracks = seq.videoTracks;
-		const free = (i: number) => !tracks[i].locked && !tracks[i].clips.some((c) => overlaps(c, at, at + len));
-		const i = tracks.findIndex((_, k) => k > aboveIndex && free(k));
-		tr = i >= 0 ? { ops: [], track: tracks[i].id, index: i } : newTrack(seq, aboveIndex >= tracks.length ? 1 : 0);
-	}
+	const tr = zoomTrack(p, seq, at, len, minIndex);
 	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name, itemId: adj.id, group, effects: [{ type: 'zoom', params: { to: [to.x / 100, to.y / 100, to.w / 100, to.h / 100], inFrames, outFrames } }], why: `${name} (quick effect)` }];
 }
 
@@ -130,7 +166,11 @@ export function focusOps(p: Project, seq: Sequence, effect: 'spotlight' | 'hl-bo
 	const g = `F${Date.now().toString(36)}`;
 	const eff = pickTrack(p, seq, at, len, 'stage');
 	const effOp: SeqOp = { op: 'add_clip', track: eff.track, at, duration: len, name: tile.label, group: g, component: componentContent(tile.component!, tile.props ?? {}, region, 'stage'), why: `focus: ${tile.label.toLowerCase()}` };
-	return [...eff.ops, effOp, ...zoomOps(p, seq, at, len, region, `Zoom + ${tile.label.toLowerCase()}`, 6, 10, g, eff.index)];
+	const first = [...eff.ops, effOp];
+	const dry = applySeqOps(p, first).project; // the zoom must sit above the effect it frames: plan it on the result
+	const s2 = dry.sequences.find((q) => q.id === seq.id) ?? seq;
+	const ei = s2.videoTracks.findIndex((t) => t.clips.some((c) => c.groupId === g));
+	return [...first, ...zoomOps(dry, s2, at, len, region, `Zoom + ${tile.label.toLowerCase()}`, 6, 10, g, ei + 1)];
 }
 
 export function labelOps(p: Project, seq: Sequence, at: number, target: Region, text: string): SeqOp[] {

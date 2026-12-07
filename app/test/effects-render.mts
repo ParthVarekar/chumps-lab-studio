@@ -50,7 +50,7 @@ const v2 = (ops: SeqOp[], base = baseV2()) => { const r = applySeqOps(base, ops)
 const v1 = (ops: Op[]) => { const r = applyOps(baseV1(), ops); const bad = r.notes.filter((n) => !n.ok); if (bad.length) throw new Error(`v1: ${bad.map((n) => n.message).join('; ')}`); return r.edd; };
 
 // ------------------------------------------------------------------ cases
-interface Case { group: string; name: string; t: number; project: () => Project; edd?: () => EddT; differ?: boolean; base?: { key: string; make: () => Project } }
+interface Case { group: string; name: string; t: number; project: () => Project; edd?: () => EddT; differ?: boolean; v1Loose?: boolean; base?: { key: string; make: () => Project } }
 /** Effects that draw seeded noise (glitch bars, shake, anger) seed it with the v1 layer/beat id; give the v2 clip the same id so frames compare 1:1. */
 const reseed = (p: Project, id: string) => { for (const t of activeSequence(p).videoTracks) for (const c of t.clips) if (c.itemId !== 'foot') { c.id = id; return p; } return p; };
 const SEED: Record<string, string> = { glitch: 'u1', shake: 'b1' };
@@ -58,10 +58,11 @@ const cases: Case[] = [];
 const T0 = 5;
 const REGION = { x: 30, y: 30, w: 30, h: 22 }, POINT = { x: 50, y: 50 }, VEC = { x0: 30, y0: 55, x1: 58, y1: 40 };
 const geom = (t: Tile) => (t.placement === 'region' ? { region: REGION } : t.placement === 'point' ? { point: POINT } : t.placement === 'vector' ? { vector: VEC } : {});
-const sampleT = (t: Tile) => (t.placement === 'moment' ? (t.len ? T0 - t.len / 6 : T0) : T0 + 1.0);
+// moment tiles: a third of the way in (v1 hid 'cut'-exit layers 5 frames before their end, so compare inside its window)
+const sampleT = (t: Tile) => (t.placement === 'moment' ? (t.len ? T0 - t.len / 3 + 1 / FPS : T0) : T0 + 1.0);
 for (const tile of [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES]) {
 	cases.push({
-		group: 'quick', name: `${tile.label}`, t: sampleT(tile),
+		group: 'quick', name: `${tile.label}`, t: sampleT(tile), v1Loose: tile.id === 'glitch', // glitch noise steps on the clip's frame (v1: the beat's)
 		project: () => { const b = baseV2(); const p = v2(Q.tileOps(b, activeSequence(b), tile, { time: T0, ...geom(tile) }), b); return SEED[tile.id] ? reseed(p, SEED[tile.id]) : p; },
 		edd: () => v1([placeOp(tile, { time: T0, ...geom(tile) })]),
 	});
@@ -85,7 +86,7 @@ for (const c of CAPTION_STYLES) {
 const VIS: Record<string, Record<string, unknown>> = {
 	brightness_contrast: { brightness: 45, contrast: 30 }, hue_saturation: { hue: 120, saturation: 180 }, lumetri: { exposure: 1, saturation: 160, look: 'Teal & Orange', vignette: -3 },
 	tint: { black: '#001133', white: '#ffcc66' }, crop: { left: 20, top: 10 }, linear_wipe: { completion: 50 }, transform: { scale: 60, rotation: 15 }, posterize: { levels: 3 },
-	basic_3d: { swivel: 35, tilt: 15 }, glow: { radius: 40, intensity: 150 }, drop_shadow: { distance: 60 }, gaussian_blur: { blurriness: 30 }, directional_blur: { length: 60 },
+	basic_3d: { swivel: 35, tilt: 15 }, glow: { radius: 40, intensity: 150 }, drop_shadow: { distance: 60, color: '#ffffff', opacity: 100 }, gaussian_blur: { blurriness: 30 }, directional_blur: { length: 60 },
 	sharpen: { amount: 100 }, noise: { amount: 70 }, gradient: { blend: 40 }, color_matte_fill: { opacity: 60 }, color_key: { threshold: 90 }, vignette: { amount: 80 },
 };
 const scaled = () => { const b = baseV2(); return v2([{ op: 'set_param', id: activeSequence(b).videoTracks[0].clips[0].id, effect: 'motion', param: 'scale', value: 60 }], b); };
@@ -122,6 +123,35 @@ for (const tr of TRANSITIONS.filter((x) => x.kind === 'video')) {
 	cases.push({ group: 'trans-tail', name: tr.name, t: LEN - 0.4, differ: true, project: () => { const b = baseV2(); return v2([{ op: 'set_transition', id: activeSequence(b).videoTracks[0].clips[0].id, side: 'out', type: tr.type, duration: 1 }], b); } });
 }
 
+// ------------------------------------------------------------------ track placement of quick effects (no rendering)
+// v1's layering: footage and stage overlays (highlights, spotlight, arrows) move with a zoom; screen overlays (titles,
+// captions) never do. In tracks: stage clips below the zoom adjustment clip, screen clips above it.
+const placementFails: string[] = [];
+{
+	type C = Project['sequences'][number]['videoTracks'][number]['clips'][number];
+	const tile = (id: string) => [...ADD_TILES, ...EFFECT_TILES].find((x) => x.id === id)!;
+	const idx = (p: Project, pred: (c: C) => boolean) => activeSequence(p).videoTracks.findIndex((t) => t.clips.some(pred));
+	const all = (p: Project, pred: (c: C) => boolean) => activeSequence(p).videoTracks.map((t, i) => (t.clips.some(pred) ? i : -1)).filter((i) => i >= 0);
+	const isZoom = (c: C) => c.effects.some((e) => e.type === 'zoom');
+	const comp = (name: string) => (c: C) => c.component?.component === name;
+	const check = (name: string, ok: boolean, detail: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} placement  ${name.padEnd(34)} ${detail}`); if (!ok) placementFails.push(`placement ${name}: ${detail}`); };
+	const add = (p: Project, ops: (p: Project) => SeqOp[]) => v2(ops(p), p);
+	const title = (p: Project) => Q.tileOps(p, activeSequence(p), tile('title'), { time: T0 - 1, point: POINT });
+	const spot = (p: Project) => Q.tileOps(p, activeSequence(p), tile('spotlight'), { time: T0, region: REGION });
+	const zoom = (p: Project) => Q.zoomOps(p, activeSequence(p), T0, 2.5, REGION);
+	{ const p = add(add(baseV2(), title), zoom); const z = idx(p, isZoom), t = idx(p, comp('Title')); check('zoom under an existing title', z > 0 && z < t, `zoom V${z + 1}, title V${t + 1}`); }
+	{ const p = add(add(add(baseV2(), title), spot), zoom); const z = idx(p, isZoom), t = idx(p, comp('Title')), s = idx(p, comp('Spotlight')); check('zoom between spotlight and title', s > 0 && s < z && z < t, `spotlight V${s + 1}, zoom V${z + 1}, title V${t + 1}`); }
+	{ const p = add(add(baseV2(), title), (q) => Q.focusOps(q, activeSequence(q), 'spotlight', T0, REGION)); const z = idx(p, isZoom), t = idx(p, comp('Title')), s = idx(p, comp('Spotlight')); check('zoom + spotlight with a title', s > 0 && s < z && z < t, `spotlight V${s + 1}, zoom V${z + 1}, title V${t + 1}`); }
+	{ const p = add(add(baseV2(), zoom), spot); const z = idx(p, isZoom), s = idx(p, comp('Spotlight')); check('spotlight added after a zoom', s > 0 && s < z, `spotlight V${s + 1}, zoom V${z + 1}`); }
+	{ const p = add(add(add(baseV2(), zoom), spot), spot); const z = idx(p, isZoom), ss = all(p, comp('Spotlight')); check('two spotlights under one zoom', ss.length === 2 && ss.every((i) => i > 0 && i < z), `spotlights V${ss.map((i) => i + 1).join(', V')}, zoom V${z + 1}`); }
+	{ const b = v2([{ op: 'add_track', kind: 'video' }], baseV2()); activeSequence(b).videoTracks[1].hidden = true; const p = add(b, title); const t = idx(p, comp('Title')); check('never onto a hidden track', t > 1, `title V${t + 1} (V2 hidden)`); }
+	{ const p = add(add(baseV2(), zoom), (q) => Q.zoomOps(q, activeSequence(q), T0 + 4, 2, REGION)); const zs = all(p, isZoom); check('later zoom reuses the zoom track', zs.length === 1, `zoom tracks V${zs.map((i) => i + 1).join(', V')}`); }
+}
+{
+	const titleTile = ADD_TILES.find((x) => x.id === 'title')!;
+	cases.push({ group: 'quick', name: 'Zoom under a title', t: T0 + 1, project: () => { const b = baseV2(); const t = v2(Q.tileOps(b, activeSequence(b), titleTile, { time: T0 - 1, point: POINT }), b); return v2(Q.zoomOps(t, activeSequence(t), T0, 2.5, REGION), t); }, edd: () => v1([placeOp(titleTile, { time: T0 - 1, point: POINT }), { op: 'add_zoom', at: T0, until: T0 + 2.5, to: REGION }]) });
+}
+
 // ------------------------------------------------------------------ render + compare
 const psnr = (a: string, b: string) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' }); const m = /average:([\d.]+|inf)/.exec(r.stderr ?? ''); return m ? (m[1] === 'inf' ? 99 : Number(m[1])) : 0; };
 const { serveUrl } = await getBundle(true);
@@ -148,7 +178,7 @@ for (const c of cases) {
 		const vsBase = psnr(fv2, baseCache.get(bkey)!);
 		let vsV1: number | undefined;
 		if (c.edd) { const fv1 = path.join(OUT, `${slug}-v1.png`); await still('EddBeat', { edd: c.edd(), assetBase: media.url, beatIndex: 0 }, frame, fv1); vsV1 = psnr(fv2, fv1); }
-		const problem = vsBase > 42 ? 'NO VISIBLE EFFECT' : vsV1 !== undefined && vsV1 < 26 ? 'DIFFERS FROM OLD EDITOR' : undefined;
+		const problem = vsBase > 42 ? 'NO VISIBLE EFFECT' : vsV1 !== undefined && !c.v1Loose && vsV1 < 26 ? 'DIFFERS FROM OLD EDITOR' : undefined;
 		rows.push({ c, vsBase, vsV1, problem, file: fv2 });
 		console.log(`${problem ? 'FAIL' : 'ok  '} ${c.group.padEnd(10)} ${c.name.padEnd(34)} vs base ${vsBase.toFixed(1).padStart(5)}${vsV1 !== undefined ? `  vs v1 ${vsV1.toFixed(1).padStart(5)}` : ''}${problem ? `  ${problem}` : ''}`);
 	} catch (e) {
@@ -161,4 +191,5 @@ await media.close();
 const bad = rows.filter((r) => r.problem);
 console.log(`\n${rows.length - bad.length}/${rows.length} pass`);
 for (const r of bad) console.log(`  ${r.c.group} ${r.c.name}: ${r.problem}`);
+for (const f of placementFails) console.log(`  ${f}`);
 process.exit(0);

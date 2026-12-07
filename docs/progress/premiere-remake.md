@@ -62,8 +62,10 @@ The old editor's sidebar effects had no place in the Premiere layout, so they ha
   - One-sided transitions (at the start or end of the sequence) did nothing for wipes, slides, irises, barn doors and
     split; Cross Zoom at the start sat on black for half its length.
   - Zoom punch and Shake now match the old editor's timing and strength.
-- **Still open:**
-  - Quick zooms also zoom titles that sit under them.
-  - Drop Shadow shows nothing.
-  - Glitch's noise timing differs a little from the old editor.
+- **Second pass:**
+  - Quick zooms no longer zoom titles and captions above them: zooms go between the stage overlays and the screen
+    overlays, reusing the zoom track, and highlights/spotlights stay under the zoom even when a title is already there.
+  - Quick effects never land on hidden tracks.
+  - Drop Shadow turned out fine (the test drew a black shadow on black).
+  - Track placement now has its own checks in the harness.
 
