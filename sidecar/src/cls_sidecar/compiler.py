@@ -6,6 +6,7 @@ decides *where* and *how*: boxes, slots, entrance presets, camera rectangles, ex
 
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import re
@@ -23,7 +24,7 @@ from cls_sidecar.sfxlib import Sfx
 
 SAFE_PCT = 5.5  # keep graphics this far from the frame edge (qa.SAFE is 5)
 LEAD = 0.5  # measured: visuals land ~0.5 s before their word
-COMPONENT_LIBRARY = "cls-motion@0.2.0"
+COMPONENT_LIBRARY = "cls-motion@0.3.0"
 ICONS_JSON = Path(__file__).resolve().parents[3] / "node_modules" / "@iconify-json" / "simple-icons" / "icons.json"
 
 # Slots for logos/photos (x, y, w, h in frame %). 16% × 28.44% is square at 16:9.
@@ -262,10 +263,14 @@ class Composer:
     def number_spoken(self, value: float, b0: float, b1: float) -> bool:
         """True if the number is in the beat's narration, as digits or as words (Parakeet spells numbers out)."""
         text = self.beat_text(b0, b1)
-        whole = int(abs(value))
-        candidates = {str(whole), f"{value:g}", _number_words(whole)} if whole < 1000 else {str(whole), f"{value:g}"}
-        flat = re.sub(r"[-,]", " ", text)
-        return any(c and re.search(rf"\b{re.escape(c)}\b", flat) for c in candidates)
+        if value >= 0 and float(value).is_integer():
+            whole = int(value)
+            candidates = {str(whole), f"{value:g}", _number_words(whole)} if whole < 1000 else {str(whole), f"{value:g}"}
+        else:
+            candidates = {f"{value:g}"}
+        flat = re.sub(r"(?<!\S)-(?=\d)", " ", text)
+        flat = re.sub(r"[,]", " ", text) if value < 0 else re.sub(r"[-,]", " ", text)
+        return any(c and re.search(rf"(?<!\w){re.escape(c)}(?!\w)", flat) for c in candidates)
 
     def seen_or_heard(self, snippet: str, at: float, b0: float, b1: float) -> bool:
         """≥ 60 % of the snippet's words appear on screen (±5 s) or in the narration."""
@@ -291,9 +296,13 @@ class Composer:
         return min(same, key=lambda e: abs(e["rect"]["y"] - el["rect"]["y"])) if same else None
 
     # -------------------------------------------------------------- helpers
+    def _word(self, i: int) -> dict:
+        if not self.words:
+            return {"text": "", "start": 0.0, "end": 0.0}
+        return self.words[max(0, min(i, len(self.words) - 1))]
+
     def t(self, i: int) -> float:
-        i = max(0, min(i, len(self.words) - 1))
-        return self.words[i]["start"]
+        return self._word(i)["start"]
 
     def _copy_asset(self, src: Path, rel_dir: str) -> str:
         """Copy a library file into the project (projects stay self-contained) and return its project-relative path."""
@@ -324,7 +333,7 @@ class Composer:
                  "Header": ("whoosh_short", 0.22, 0.0), "UILabel": ("select", 0.30, 0.05), "ColorChip": ("drop", 0.32, 0.05),
                  "Terminal": ("typing_fast", 0.26, 0.2), "CodeBlock": ("typing", 0.24, 0.2), "BarChart": ("ui_open", 0.3, 0.1),
                  "Gauge": ("sparkle", 0.3, 0.1), "NeuralNet": ("force", 0.22, 0.0)}
-    MOOD_SFX = {"anger": "impact", "shock": "boom", "sad": "thud", "happy": "sparkle", "confusion": "question"}
+    MOOD_SFX = {"anger": "impact", "shock": "boom", "sad": "thud", "happy": "sparkle", "confusion": "question", "shake": "impact"}
 
     def add_sfx(self, beats: list[dict]) -> None:
         """Sound for what's on screen, at the moment it appears: quick swipe on a zoom in, a softer whoosh on the zoom
@@ -333,7 +342,9 @@ class Composer:
             for z in b["camera"]:
                 zs = b["start"] + z["at"]
                 self._add_sfx("whoosh_short", zs, 0.34, f"{b['id']}in{z['at']}", "zoom in")
-                self._add_sfx("whoosh", zs + z["inFrames"] / 30 + z["hold"], 0.26, f"{b['id']}out{z['at']}", "zoom out")
+                z_out = zs + z["inFrames"] / 30 + z["hold"]
+                if z.get("outFrames", 10) > 0 and z_out < b["end"]:
+                    self._add_sfx("whoosh", z_out, 0.26, f"{b['id']}out{z['at']}", "zoom out")
             for l in b["layers"]:
                 if str(l.get("meta", {}).get("reason", "")).startswith("continues header"):
                     continue
@@ -357,7 +368,7 @@ class Composer:
             c.pop("_clip", None)
 
     def word_end(self, i: int) -> float:
-        return self.words[max(0, min(i, len(self.words) - 1))]["end"]
+        return self._word(i)["end"]
 
     def clause_end(self, i: int, cap: int = 14) -> float:
         """End of the spoken clause that word i is in: the next word ending in punctuation, or before a pause."""
@@ -413,41 +424,49 @@ class Composer:
 
     # -------------------------------------------------------------- compile
     def compile(self) -> Compiled:
-        beats_out = []
-        starts = [0.0] + [max(0.0, self.t(b.first_word) - 0.15) for b in self.sheet.beats[1:]]
-        for k in range(1, len(starts)):
-            starts[k] = max(starts[k], starts[k - 1] + 0.5)
-        ends = starts[1:] + [self.duration]
-        by_beat: dict[int, list[PlannedVisual]] = {}
-        for v in self.plan.visuals:
-            # A visual belongs to the beat its anchor word is in. The model's own `beat` number can't be trusted:
-            # a top-up answered with beat numbers one off from its word indices (raw-loop run: 16 visuals lost).
-            firsts = [b.first_word for b in self.sheet.beats]
-            anchor_beat = max(0, sum(1 for f in firsts if f <= v.anchor_word) - 1)
-            by_beat.setdefault(min(anchor_beat, len(self.sheet.beats) - 1), []).append(v)
+        from cls_sidecar.planner import PlannedBeat
+        try:
+            beats_in = list(self.sheet.beats) or [PlannedBeat(first_word=0, intent="overview", pacing="standard", tone="neutral")]
+            starts = [0.0] + [max(0.0, self.t(b.first_word) - 0.15) for b in beats_in[1:]]
+            for k in range(1, len(starts)):
+                starts[k] = max(starts[k], starts[k - 1] + 0.5)
+            # Drop trailing beats that would start at or past duration so every beat has end > start.
+            while len(starts) > 1 and starts[-1] >= self.duration - 0.1:
+                starts.pop()
+                beats_in.pop()
+            ends = starts[1:] + [max(starts[-1] + 0.1, self.duration)]
+            beats_out = []
+            by_beat: dict[int, list[PlannedVisual]] = {}
+            firsts = [b.first_word for b in beats_in]
+            for v in self.plan.visuals:
+                # A visual belongs to the beat its anchor word is in. The model's own `beat` number can't be trusted:
+                # a top-up answered with beat numbers one off from its word indices (raw-loop run: 16 visuals lost).
+                anchor_beat = max(0, sum(1 for f in firsts if f <= v.anchor_word) - 1)
+                by_beat.setdefault(min(anchor_beat, len(beats_in) - 1), []).append(v)
 
-        for bi, b in enumerate(self.sheet.beats):
-            b0, b1 = round(starts[bi], 3), round(ends[bi], 3)
-            beat = {"id": f"b{bi + 1}", "start": b0, "end": b1, "intent": b.intent, "pacing": b.pacing,
-                    "base": {"kind": "video", "src": "media/footage.mp4", "from": b0, "fit": "cover"},
-                    "camera": [], "layers": [], "moods": [],
-                    "meta": {"origin": "ai", "locked": False, "reason": f"tone: {b.tone}"}}
-            ordered = sorted(by_beat.get(bi, []), key=lambda v: v.anchor_word)
-            ids = {id(v): f"b{bi + 1}v{n + 1}" for n, v in enumerate(ordered)}
-            # Zooms first, so labels know where the camera will be looking (ids stay in word order).
-            for v in sorted(ordered, key=lambda v: (v.device != "zoom_hold", v.anchor_word)):
-                self.add_visual(beat, v, ids[id(v)], b0, b1)
-            beat["camera"].sort(key=lambda c: c["at"])
-            samples = [b0 + 0.5 + k for k in range(max(1, int(b1 - b0 - 0.5)))]
-            self.result.room[bi] = round(sum(
-                any(self.text_cover(box, t) <= MAX_TEXT_COVER and self.busyness(box, t) <= MAX_BUSY for box in CAPTION_SLOTS.values())
-                for t in samples) / len(samples), 2)
-            self.place_punches(beat, b0, b1)
-            beats_out.append(beat)
+            for bi, b in enumerate(beats_in):
+                b0, b1 = round(starts[bi], 3), round(ends[bi], 3)
+                beat = {"id": f"b{bi + 1}", "start": b0, "end": b1, "intent": b.intent, "pacing": b.pacing,
+                        "base": {"kind": "video", "src": "media/footage.mp4", "from": b0, "fit": "cover"},
+                        "camera": [], "layers": [], "moods": [],
+                        "meta": {"origin": "ai", "locked": False, "reason": f"tone: {b.tone}"}}
+                ordered = sorted(by_beat.get(bi, []), key=lambda v: v.anchor_word)
+                ids = {id(v): f"b{bi + 1}v{n + 1}" for n, v in enumerate(ordered)}
+                # Zooms first, so labels know where the camera will be looking (ids stay in word order).
+                for v in sorted(ordered, key=lambda v: (v.device != "zoom_hold", v.anchor_word)):
+                    self.add_visual(beat, v, ids[id(v)], b0, b1)
+                beat["camera"].sort(key=lambda c: c["at"])
+                samples = [b0 + 0.5 + k for k in range(max(1, int(b1 - b0 - 0.5)))]
+                self.result.room[bi] = round(sum(
+                    any(self.text_cover(box, t) <= MAX_TEXT_COVER and self.busyness(box, t) <= MAX_BUSY for box in CAPTION_SLOTS.values())
+                    for t in samples) / len(samples), 2)
+                self.place_punches(beat, b0, b1)
+                beats_out.append(beat)
 
-        self.carry_headers(beats_out)
-        self.add_sfx(beats_out)
-        self._cap.release()
+            self.carry_headers(beats_out)
+            self.add_sfx(beats_out)
+        finally:
+            self._cap.release()
         self.result.edd = {
             "version": 1, "componentLibrary": COMPONENT_LIBRARY,
             "format": {"width": 1920, "height": 1080, "fps": 30}, "look": "footage-first",
@@ -522,7 +541,7 @@ class Composer:
             s = b0 + c["at"]
             return s, s + c["inFrames"] / 30 + c["hold"] + c["outFrames"] / 30
         for lid, v, at, failed in self._punches:
-            word = (v.text or self.words[v.anchor_word]["text"]).strip()
+            word = (v.text or self._word(v.anchor_word)["text"]).strip()
             zat = max(b0, at + LEAD - 0.2)
             mv = self.motion.moving_at(zat + 0.2, pad=0.1)
             if mv:  # land after the scroll / switch settles
@@ -566,16 +585,15 @@ class Composer:
             if any(is_overlay(e) and e["rect"]["y"] < 8 and e["from"] < b["end"] and e["to"] > b["start"] for e in self.ocr["elements"]):
                 current = None
                 continue
-            own = [l for l in b["layers"] if l["component"] in ("Header", "Title")]
+            own = sorted((l for l in b["layers"] if l["component"] in ("Header", "Title")), key=lambda l: l["enter"]["at"])
             if own:
-                headers = [l for l in own if l["component"] == "Header"]
-                current = headers[-1] if headers else None
+                current = own[-1] if own[-1]["component"] == "Header" else None
                 current_t = b["start"] + current["enter"]["at"] if current else 0.0
                 continue
             if current and b["start"] - current_t > 15.0:
                 current = None  # a step rarely lasts longer; a header left up for a minute reads as stale
             if current:
-                base = {k: v for k, v in current.items() if k != "exit"}
+                base = {k: copy.deepcopy(v) for k, v in current.items() if k != "exit"}
                 b["layers"].append({**base, "id": f"{current['id']}-{b['id']}",
                                     "enter": {**current["enter"], "at": 0, "preset": "cut", "durationFrames": 0},
                                     "meta": {**current["meta"], "reason": f"continues header '{current['props']['text']}'"}})
@@ -604,12 +622,24 @@ class Composer:
         d = v.device
         # The planner and the top-up both ask for the obvious thing ("HUNDRED" twice, an "i <= 5" label twice, two
         # zooms on the same code): keep the first. Same device and same words within 2.5 s is one visual.
-        said = re.sub(r"[^a-z0-9]+", " ", (v.text or v.brand or (self.words[v.anchor_word]["text"] if d == "kinetic_caption" else "")).lower()).strip()
-        if said and d != "zoom_hold" and any(pd == d and ps == said and abs(pt - at) < 2.5 for pd, ps, pt in self._seen):
-            self.result.dropped.append({"id": lid, "device": d, "why": f"duplicate of an earlier {d} ({said!r}) a moment ago"})
+        def _is_dup(dev: str, text_for_dup: str) -> bool:
+            s_norm = re.sub(r"[^a-z0-9]+", " ", text_for_dup.lower()).strip()
+            if not s_norm or dev == "zoom_hold":
+                return False
+            if any(pd == dev and ps == s_norm and abs(pt - at) < 2.5 for pd, ps, pt in self._seen):
+                self.result.dropped.append({"id": lid, "device": dev, "why": f"duplicate of an earlier {dev} ({s_norm!r}) a moment ago"})
+                return True
+            return False
+
+        def _mark_seen(dev: str, text_for_dup: str) -> None:
+            s_norm = re.sub(r"[^a-z0-9]+", " ", text_for_dup.lower()).strip()
+            if s_norm and dev != "zoom_hold":
+                self._seen.append((dev, s_norm, at))
+
+        anchor_txt = self._word(v.anchor_word)["text"]
+        said_raw = v.text or v.brand or (anchor_txt if d == "kinetic_caption" else "")
+        if _is_dup(d, said_raw):
             return
-        if said and d != "zoom_hold":
-            self._seen.append((d, said, at))
         if d == "word_illustration":
             slug = self.icons.match(v.brand or "") if v.brand else None
             if slug == "c" and self._cpp and "cplusplus" in self.icons.icons:
@@ -618,12 +648,15 @@ class Composer:
                 self.result.dropped.append({"id": lid, "device": d, "why": f"the {slug} logo was just shown"})
                 return
             if not slug:
-                self.result.asset_misses.append({"id": lid, "brand": v.brand, "word": self.words[v.anchor_word]["text"]})
+                self.result.asset_misses.append({"id": lid, "brand": v.brand, "word": anchor_txt})
                 if v.brand:  # fall back to the word as type, so the beat still gets its visual
                     d, v = "kinetic_caption", v.model_copy(update={"text": v.brand})
+                    if _is_dup(d, v.text or ""):
+                        return
                 else:
                     return
             else:
+                _mark_seen(d, v.brand or slug)
                 src = self.icons.write_svg(slug, self.project / "media" / "icons")
                 self.result.asset_hits.append({"id": lid, "brand": v.brand, "icon": slug, "licence": "CC0-1.0 (Simple Icons)"})
                 slot = self.pick_slot(LOGO_SLOTS, at, at + 2.2, ["center", "right", "left", "top-right", "top-left"])
@@ -638,20 +671,30 @@ class Composer:
                 self._logos.append((slug, at))
                 return
         if d in ("kinetic_caption", "title", "ui_label"):
-            said = (v.text or "").strip() or self.words[v.anchor_word]["text"]
+            said = (v.text or "").strip() or anchor_txt
             dup = self.shown_big(said, at + LEAD)
             if dup:
                 self.result.dropped.append({"id": lid, "device": d, "why": f"footage already shows {dup['text'][:30]!r} in big text"})
                 return
         if d == "kinetic_caption":
+            kw_text = (v.text or "").strip() or anchor_txt.strip()
+            if not kw_text:
+                self.result.dropped.append({"id": lid, "device": d, "why": "empty kinetic caption"})
+                return
             slot = self.clear_slot(CAPTION_SLOTS, CAPTION_PREFER, at, at + 1.2)
             if slot is None:
                 self._punches.append((lid, v, at, "every caption spot covers on-screen text"))  # decided after the beat's zooms
                 return
+            _mark_seen(d, kw_text)
             preset, direction = self.entrance([("pop", "center"), ("scale-in", "center"), ("slide-blur", "left")])
-            layer("KineticWord", {"text": (v.text or self.words[v.anchor_word]["text"]).strip(), "uppercase": True, "variant": "word"},
+            layer("KineticWord", {"text": kw_text, "uppercase": True, "variant": "word"},
                   CAPTION_SLOTS[slot], preset, direction, 7, self.span(at, self.word_end(v.anchor_word) + 0.2, 0.9, 1.6), z=15, exit_preset="scale-out")
         elif d == "title":
+            t_text = (v.text or "").strip() or anchor_txt.strip()
+            if not t_text:
+                self.result.dropped.append({"id": lid, "device": d, "why": "empty title"})
+                return
+            _mark_seen(d, t_text)
             direction = "left" if len([e for e in self.recent_entrances if e[0] == "slide-blur"]) % 2 == 0 else "right"
             self.entrance([("slide-blur", direction)])
             # A title marks structure, so it is never dropped: it goes where it covers the least text, and
@@ -663,7 +706,7 @@ class Composer:
                 if self._last_header and self._last_header[0] is l:
                     self._last_header = None
             slot = self.clear_slot(TITLE_SLOTS, ["middle", "upper", "lower", "compact"], at, at + 1.6) or "compact"
-            layer("Title", {"text": (v.text or "").strip() or self.words[v.anchor_word]["text"], "uppercase": True},
+            layer("Title", {"text": t_text, "uppercase": True},
                   TITLE_SLOTS[slot], "slide-blur", direction, 9, self.span(at, self.clause_end(v.anchor_word) + 0.2, 1.4, 2.8), z=20, exit_preset="slide")
         elif d == "section_header":
             # The footage already shows the creator's own step header → don't stack a second one.
@@ -673,16 +716,20 @@ class Composer:
             text = (v.text or "").strip()
             narration = " ".join(w["text"].lower() for w in self.words if b0 <= w["start"] < b1)
             if not re.search(r"\b(first|second|third|fourth|fifth|step (one|two|three|four|five|\d))\b", narration):
-                text = re.sub(r"^\s*\d+[.)]\s*", "", text)  # numbering only when the narration numbers the step
-            if self._last_header:  # a new step header replaces the previous one (three stacked at 64-67 s in the raw-loop run)
-                pl, pb0 = self._last_header
-                if pb0 + pl["enter"]["at"] < at:
-                    pl["exit"] = {"at": round(at - pb0 - 0.05, 3), "preset": "fade", "durationFrames": 5}
+                text = re.sub(r"^\s*\d+[.)]\s*", "", text).strip()  # numbering only when the narration numbers the step
+            if not text:
+                self.result.dropped.append({"id": lid, "device": d, "why": "empty section header"})
+                return
             # A title in the same beat within 2 s already says it (C++ raw run: "Loops Fix This" header under a
             # "Loops fix this" title; "For Loop Basics" under "The for Loop").
             if any(l["component"] == "Title" and abs(b0 + l["enter"]["at"] - at) < 2.0 for l in beat["layers"]):
                 self.result.dropped.append({"id": lid, "device": d, "why": "a title in the same moment already says it"})
                 return
+            if self._last_header:  # a new step header replaces the previous one (three stacked at 64-67 s in the raw-loop run)
+                pl, pb0 = self._last_header
+                if pb0 + pl["enter"]["at"] < at:
+                    pl["exit"] = {"at": round(max(0.0, at - pb0 - 0.05), 3), "preset": "fade", "durationFrames": 5}
+            _mark_seen(d, text)
             # Below the window chrome: in a screen recording the top ~8 % is tabs, address bar and menus.
             preset, direction = self.entrance([("slide", "left"), ("slide-blur", "left"), ("fade", "center")])
             layer("Header", {"text": text, "variant": "header", "align": "left", "color": "accent"},
@@ -691,17 +738,20 @@ class Composer:
         elif d == "color_chip":
             color = v.color if v.color and re.fullmatch(r"#[0-9a-fA-F]{6}", v.color) else "#0A84FF"
             # Label with the spoken colour word, never a hex code (run 3 showed "#0066CC").
-            label = v.text if v.text and not re.fullmatch(r"#?[0-9a-fA-F]{3,8}", v.text.strip()) else self.words[v.anchor_word]["text"].strip(".,!?")
+            label = v.text if v.text and not re.fullmatch(r"#?[0-9a-fA-F]{3,8}", v.text.strip()) else anchor_txt.strip(".,!?")
+            label = label.strip() or color
+            _mark_seen(d, label)
             props = {"color": color, "label": label[:14]}
             layer("ColorChip", props,
                   (85, 8, 9, 16), *self.entrance([("pop", "center"), ("drop", "up")]), 7, self.span(at, self.word_end(v.anchor_word) + 0.9, 1.4, 2.4), z=20)
         elif d == "meme":
             around = " ".join(w["text"] for w in self.words if at - 2.5 <= w["start"] <= at + 3.0)
-            m = self.memes.match(" ".join(filter(None, [v.text, v.reason])), around, self._used_memes)
+            m = self.memes.match(v.text or "", f"{v.reason or ''} {around}", self._used_memes)
             if not m:
-                self.result.memes_missed.append({"id": lid, "meme": v.text, "word": self.words[v.anchor_word]["text"]})
+                self.result.memes_missed.append({"id": lid, "meme": v.text, "word": anchor_txt})
                 self.result.dropped.append({"id": lid, "device": d, "why": f"no licensed meme matches {v.text!r} (add one to library/memes/mine)"})
                 return
+            _mark_seen(d, m["id"])
             self._used_memes.add(m["id"])
             src = self._copy_asset(self.memes.asset(m["file"]), "media/memes")
             slot = self.pick_slot(LOGO_SLOTS, at, at + 2.0, ["center", "right", "left", "top-right", "top-left"])
@@ -709,7 +759,7 @@ class Composer:
             big = (round(x + w / 2 - w * 0.65, 2), round(y + h / 2 - h * 0.65, 2), round(w * 1.3, 2), round(h * 1.3, 2))
             big = (min(max(big[0], SAFE_PCT), 100 - SAFE_PCT - big[2]), min(max(big[1], SAFE_PCT), 100 - SAFE_PCT - big[3]), big[2], big[3])
             preset, direction = self.entrance([("pop", SLOT_DIRECTION[slot]), ("scale-in", "center"), ("drop", "up")])
-            layer("MemeSticker", {"src": src, "credit": m["credit"]}, big, preset, direction, 8,
+            layer("MemeSticker", {"src": src, "credit": m.get("credit", "")}, big, preset, direction, 8,
                   self.span(at, self.word_end(v.anchor_word) + 1.0, 1.6, 2.4), z=30, exit_preset="scale-out")
             snd = self.memes.catalog["sounds"].get(m.get("sound", ""))
             if snd:
@@ -722,6 +772,7 @@ class Composer:
             if not snippet or not self.seen_or_heard(snippet, at, b0, b1):
                 self.result.dropped.append({"id": lid, "device": d, "why": "command/code is neither on screen nor in the narration"})
                 return
+            _mark_seen(d, snippet)
             if d == "terminal":
                 cmd = snippet.splitlines()[0][:70]
                 layer("Terminal", {"prompt": "$", "command": cmd, "output": [], "title": "Terminal"},
@@ -736,22 +787,28 @@ class Composer:
             if not re.search(r"\b(neural|network|networks|model|models|layer|layers|ai|deep learning|machine learning|llm|gpt)\b", narration):
                 self.result.dropped.append({"id": lid, "device": d, "why": "narration isn't about neural networks/models"})
                 return
+            _mark_seen(d, said_raw)
             layer("NeuralNet", {"layers": [4, 6, 6, 3], "pulses": 2}, (20, 14, 60, 72), "fade", "center", 6, 3.5, z=22)
         elif d in ("stat_chart", "gauge"):
             stats = [s for s in (v.stats or []) if self.number_spoken(s.value, b0, b1)]
             if (d == "stat_chart" and len(stats) < 2) or (d == "gauge" and not stats):
                 self.result.dropped.append({"id": lid, "device": d, "why": "numbers not spoken in the narration (never invent data)"})
                 return
+            _mark_seen(d, said_raw)
             if d == "stat_chart":
                 bars = [{"label": s.label[:18], "value": s.value} for s in stats[:8]]
                 layer("BarChart", {"bars": bars, "decimals": 0 if all(float(b["value"]).is_integer() for b in bars) else 1},
                       (18, 16, 64, 68), "slide", "up", 8, 3.5, z=22)
             else:
                 s = stats[0]
-                mx = v.max_value if v.max_value and v.max_value > s.value else (100.0 if s.value <= 100 else s.value * 1.25)
-                layer("Gauge", {"value": s.value, "max": mx, "label": s.label[:24]}, (36, 14, 28, 72), "pop", "center", 8, 3.0, z=22)
+                mx = v.max_value if (v.max_value is not None and v.max_value > max(0.0, s.value)) else (100.0 if s.value <= 100 else s.value * 1.25)
+                props = {"value": s.value, "max": mx, "label": s.label[:24]}
+                if s.value < 0:
+                    props["min"] = s.value
+                layer("Gauge", props, (36, 14, 28, 72), "pop", "center", 8, 3.0, z=22)
         elif d == "mood" and v.mood:
-            beat["moods"].append({"kind": v.mood, "at": local, "duration": round(min(1.6, b1 - at - 0.05), 3), "intensity": 0.6, "meta": meta})
+            _mark_seen(d, v.mood)
+            beat["moods"].append({"kind": v.mood, "at": local, "duration": round(max(0.05, min(1.6, b1 - at - 0.05)), 3), "intensity": 0.6, "meta": meta})
         elif d in ("zoom_hold", "ui_label"):
             el = self.target_at(v.ocr_target, at + LEAD)
             if not el:

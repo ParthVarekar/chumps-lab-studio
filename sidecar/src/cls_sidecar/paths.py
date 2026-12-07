@@ -33,7 +33,10 @@ def configure_cache_env() -> None:
 
 def ensure_free_space(path: Path = STUDIO_ROOT, min_free: int = MIN_FREE_BYTES) -> int:
     """Raise if the drive holding `path` has less than `min_free` bytes free; return bytes free."""
-    free = shutil.disk_usage(path).free
+    target = path
+    while not target.exists() and target.parent != target:
+        target = target.parent
+    free = shutil.disk_usage(target).free
     if free < min_free:
         raise RuntimeError(
             f"Only {free / 1024**3:.1f} GB free on the drive holding {path}; "

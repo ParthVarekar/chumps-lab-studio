@@ -27,47 +27,56 @@ MAJOR = 0.10        # peak changed-share of a cut / window switch (vs a scroll o
 
 def analyse(video: Path) -> list[list[float]]:
     cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    prev, rows = None, []
-    for f in range(0, n, STEP):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
-        ok, frame = cap.read()
-        if not ok:
-            break
-        g = cv2.cvtColor(cv2.resize(frame, (320, 180)), cv2.COLOR_BGR2GRAY)
-        if prev is not None:
-            chg = float((np.abs(g.astype(np.int16) - prev.astype(np.int16)) > 25).mean())
-            (dx, dy), resp = cv2.phaseCorrelate(prev.astype(np.float32), g.astype(np.float32))
-            rows.append([round(f / fps, 2), round(chg, 3), round(float(np.hypot(dx, dy)), 1), round(float(resp), 2)])
-        prev = g
-    cap.release()
-    return rows
+    if not cap.isOpened():
+        cap.release()
+        raise RuntimeError(f"cannot open video: {video}")
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30
+        n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        prev, rows = None, []
+        for f in range(0, n, STEP):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, f)
+            ok, frame = cap.read()
+            if not ok:
+                break
+            g = cv2.cvtColor(cv2.resize(frame, (320, 180)), cv2.COLOR_BGR2GRAY)
+            if prev is not None:
+                chg = float((np.abs(g.astype(np.int16) - prev.astype(np.int16)) > 25).mean())
+                (dx, dy), resp = cv2.phaseCorrelate(prev.astype(np.float32), g.astype(np.float32))
+                rows.append([round(f / fps, 2), round(chg, 3), round(float(np.hypot(dx, dy)), 1), round(float(resp), 2)])
+            prev = g
+        return rows
+    finally:
+        cap.release()
 
 
 def segments(rows: list[list[float]]) -> list[list[float]]:
     """[[start, end, peak_changed_share], …]; a sample's change happened in the 0.1 s before its timestamp."""
-    dt = STEP / 30
+    dt = round(rows[1][0] - rows[0][0], 3) if len(rows) >= 2 and rows[1][0] > rows[0][0] else (STEP / 30)
     out: list[list[float]] = []
     for t, chg, shift, resp in rows:
         if chg > CHANGED or (shift >= SHIFT and resp > 0.1):
-            if out and t - dt - out[-1][1] <= MERGE_GAP:
+            start_t = max(0.0, round(t - dt, 2))
+            if out and start_t - out[-1][1] <= MERGE_GAP:
                 out[-1][1] = t
                 out[-1][2] = max(out[-1][2], chg)
             else:
-                out.append([round(t - dt, 2), t, chg])
+                out.append([start_t, t, chg])
     return out
 
 
 class Motion:
     def __init__(self, project: Path):
         cache = project / "analysis" / "motion.json"
+        video = project / "media" / "footage.mp4"
         if cache.exists():
             rows = json.loads(cache.read_text(encoding="utf-8"))
-        else:
-            rows = analyse(project / "media" / "footage.mp4")
-            cache.parent.mkdir(exist_ok=True)
+        elif video.exists():
+            rows = analyse(video)
+            cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(json.dumps(rows), encoding="utf-8")
+        else:
+            rows = []
         self.segs = segments(rows)
 
     def moving_at(self, t: float, pad: float = 0.0) -> tuple[float, float] | None:

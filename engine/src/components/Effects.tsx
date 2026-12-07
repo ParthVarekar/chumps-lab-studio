@@ -137,8 +137,8 @@ export const ClickRipple: React.FC<ComponentProps<z.infer<typeof ClickRippleProp
 export const StepBadgeProps = z.object({ n: z.number().int().min(0).max(99).default(1), color: z.string().default('accent') });
 export const StepBadge: React.FC<ComponentProps<z.infer<typeof StepBadgeProps>>> = ({ props, layer }) => {
 	const { look } = useStudio();
-	const { width: W } = useVideoConfig();
-	const size = (Math.min(layer.box.w, layer.box.h * 1.78) / 100) * W;
+	const { width: W, height: H } = useVideoConfig();
+	const size = Math.min((layer.box.w / 100) * W, (layer.box.h / 100) * H);
 	return (
 		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
 			<div style={{ width: size, height: size, borderRadius: '50%', background: tone(look, props.color), border: `${size * 0.07}px solid ${look.strokeColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: size * 0.56, color: look.strokeColor, lineHeight: 1, boxShadow: look.shadow }}>{props.n}</div>
@@ -192,7 +192,7 @@ export const Reveal: React.FC<ComponentProps<z.infer<typeof RevealProps>>> = ({ 
 	const uncover = ease(clamp01(u * 2 - 1));
 	const col = tone(look, props.color);
 	if (props.style === 'iris') {
-		const r = u < 0.5 ? 78 * (1 - cover) : 78 * uncover; // radius of the hole, % of the diagonal
+		const r = u < 0.5 ? 102 * (1 - cover) : 102 * uncover; // radius of the hole, % of farthest-corner distance
 		return <AbsoluteFill style={{ background: col, WebkitMaskImage: `radial-gradient(circle at 50% 50%, transparent ${r}%, #000 ${r + 0.4}%)`, maskImage: `radial-gradient(circle at 50% 50%, transparent ${r}%, #000 ${r + 0.4}%)` }} />;
 	}
 	if (props.style === 'clock') {
@@ -218,7 +218,7 @@ export const Reveal: React.FC<ComponentProps<z.infer<typeof RevealProps>>> = ({ 
 	const streak = interpolate(u, [0, 1], [-60, 160]);
 	return (
 		<AbsoluteFill style={{ backdropFilter: `blur(${blur}px)`, WebkitBackdropFilter: `blur(${blur}px)`, overflow: 'hidden' }}>
-			<div style={{ position: 'absolute', top: 0, bottom: 0, width: '40%', left: `${streak}%`, background: `linear-gradient(90deg, transparent, ${col === 'black' ? 'rgba(255,255,255,0.35)' : col}, transparent)`, opacity: Math.sin(Math.PI * u), transform: 'skewX(-18deg)' }} />
+			<div style={{ position: 'absolute', top: 0, bottom: 0, width: '40%', left: `${streak}%`, background: `linear-gradient(90deg, transparent, ${props.color === 'black' || col === '#000000' ? 'rgba(255,255,255,0.35)' : col}, transparent)`, opacity: Math.sin(Math.PI * u), transform: 'skewX(-18deg)' }} />
 		</AbsoluteFill>
 	);
 };
@@ -303,11 +303,15 @@ const chunks = (words: CW[], maxWords: number): CW[][] => {
 };
 export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> = ({ props, time }) => {
 	const { look } = useStudio();
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig();
 	const groups = useMemo(() => chunks(props.words, props.style === 'pop' ? props.maxWords : Math.max(props.maxWords, 6)), [props.words, props.maxWords, props.style]);
-	const group = groups.find((g) => time >= g[0].start - 0.05 && time < g[g.length - 1].end + 0.25);
+	const group = groups.find((g, gi) => {
+		const nextStart = gi + 1 < groups.length ? groups[gi + 1][0].start - 0.05 : Infinity;
+		const end = Math.min(g[g.length - 1].end + 0.25, nextStart);
+		return time >= g[0].start - 0.05 && time < end;
+	});
 	if (!group) return null;
-	const px = props.size * H;
+	const px = props.size * Math.min(H, W * (9 / 16));
 	const hl = tone(look, props.color);
 	const family = props.style === 'pop' ? look.fontDisplay : look.fontBody;
 	const cur = group.findIndex((w, i) => time >= w.start && (i === group.length - 1 || time < group[i + 1].start));
@@ -319,9 +323,10 @@ export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> =
 					const active = i === cur;
 					const spoken = props.style === 'karaoke' ? i <= cur : active;
 					const pop = props.style === 'pop' && active ? 1 + 0.12 * Math.max(0, 1 - (time - w.start) * 9) : 1;
+					const activeScale = props.style === 'pop' && active ? 1.12 : 1;
 					const t = props.uppercase ? w.text.toUpperCase() : w.text;
 					return (
-						<span key={i} style={{ fontFamily: family, fontWeight: 900, fontSize: px * (props.style === 'pop' && active ? 1.12 : 1), color: spoken ? hl : look.text, WebkitTextStroke: `${px * look.textStroke * 0.9}px ${look.strokeColor}`, paintOrder: 'stroke', transform: `scale(${pop})`, lineHeight: 1.1, textShadow: `0 ${px * 0.06}px ${px * 0.18}px rgba(0,0,0,0.5)` }}>{t}</span>
+						<span key={i} style={{ fontFamily: family, fontWeight: props.style === 'pop' ? 400 : 800, fontSize: px, color: spoken ? hl : look.text, WebkitTextStroke: `${px * look.textStroke * 0.9}px ${look.strokeColor}`, paintOrder: 'stroke', transform: `scale(${pop * activeScale})`, lineHeight: 1.1, textShadow: `0 ${px * 0.06}px ${px * 0.18}px rgba(0,0,0,0.5)` }}>{t}</span>
 					);
 				})}
 			</div>

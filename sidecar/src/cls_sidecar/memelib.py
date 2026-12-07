@@ -20,11 +20,15 @@ import json
 import re
 import subprocess
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 
-ROOT = Path("D:/ChumpsLabStudio/library/memes")
+from cls_sidecar.paths import LIBRARY_DIR
+
+ROOT = LIBRARY_DIR / "memes"
 UA = {"User-Agent": "ChumpsLabStudio/0.1 (personal video editor; asset library)"}
 NOTO = "https://fonts.gstatic.com/s/e/notoemoji/latest/{cp}/512.webp"
 
@@ -82,6 +86,10 @@ def _get(url: str, binary: bool = False, retries: int = 5):
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
                 data = r.read()
                 return data if binary else data.decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            time.sleep(5 * (k + 1))
         except Exception:  # noqa: BLE001 - 429s from Wikimedia: back off
             time.sleep(5 * (k + 1))
     return None
@@ -121,6 +129,26 @@ def _to_wav(src: Path, dst: Path, max_len: float = 3.0) -> bool:
     return r.returncode == 0 and dst.exists() and dst.stat().st_size > 2000
 
 
+def _extract_first_audio(zip_path: Path, dest_dir: Path) -> Path | None:
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            names = [n for n in z.namelist() if n.lower().endswith((".ogg", ".wav", ".mp3")) and "__MACOSX" not in n]
+            dest_root = dest_dir.resolve()
+            for name in names:
+                p = PurePosixPath(name)
+                if p.is_absolute() or ".." in p.parts or not p.name:
+                    continue
+                target = (dest_root / p.name).resolve()
+                if not target.is_relative_to(dest_root):
+                    continue
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(z.read(name))
+                return target
+    except zipfile.BadZipFile:
+        return None
+    return None
+
+
 def fetch() -> dict:
     (ROOT / "stickers").mkdir(parents=True, exist_ok=True)
     (ROOT / "sounds").mkdir(parents=True, exist_ok=True)
@@ -141,14 +169,11 @@ def fetch() -> dict:
                 continue
             src = raw / (key + Path(urllib.parse.urlparse(url).path).suffix)
             src.write_bytes(data)
-            if src.suffix == ".zip":  # take the first audio file of the pack
-                import zipfile
-                with zipfile.ZipFile(src) as z:
-                    names = [n for n in z.namelist() if n.lower().endswith((".ogg", ".wav", ".mp3")) and "__MACOSX" not in n]
-                    if not names:
-                        continue
-                    z.extract(names[0], raw / key)
-                    src = raw / key / names[0]
+            if src.suffix.lower() == ".zip":  # take the first audio file of the pack
+                extracted = _extract_first_audio(src, raw / key)
+                if not extracted:
+                    continue
+                src = extracted
             if not _to_wav(src, out):
                 print(f"  sound {key}: conversion failed")
                 continue
@@ -173,8 +198,8 @@ def fetch() -> dict:
     catalog = {"memes": memes, "sounds": sounds}
     (ROOT / "catalog.json").write_text(json.dumps(catalog, indent=1, ensure_ascii=False), encoding="utf-8")
     credits = ["# Meme library credits", "", "Credit lines required by the CC BY licences (the library also uses CC0 items that need none).", ""]
-    credits += sorted({f"- {m['credit']}" for m in memes if m["licence"].startswith("CC-BY")} |
-                      {f"- {s['credit']}" for s in sounds.values() if s["licence"].startswith("CC-BY")})
+    credits += sorted({f"- {m['credit']}" for m in memes if m.get("licence", "").startswith("CC-BY") and m.get("credit")} |
+                      {f"- {s['credit']}" for s in sounds.values() if s.get("licence", "").startswith("CC-BY") and s.get("credit")})
     (ROOT / "CREDITS.md").write_text("\n".join(credits) + "\n", encoding="utf-8")
     return catalog
 
@@ -194,7 +219,7 @@ class MemeLib:
         heard = set(re.findall(r"[a-z0-9]{3,}", context.lower()))
         best, score = None, 0.0
         for m in self.catalog["memes"]:
-            tags = set(m["tags"]) | {m["id"].replace("-", " ")}
+            tags = set(m.get("tags", [])) | set(m["id"].split("-"))
             s = 3 * len(want & tags) + len(heard & tags) - (2 if used and m["id"] in used else 0)
             if s > score:
                 best, score = m, s

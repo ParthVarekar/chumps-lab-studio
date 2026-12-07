@@ -68,7 +68,7 @@ const raw: { id: string; tags: string[]; spec: unknown }[] = [
 			nodes: [
 				{ type: 'text', text: '{{$label}}', attrs: { x: 8, y: 26, fontSize: 24, fontFamily: 'body', fontWeight: 800, fill: 'text' } },
 				{ type: 'rect', attrs: { x: 8, y: 40, width: 244, height: 30, rx: 15, fill: 'black', opacity: 0.55, stroke: 'ink', strokeWidth: 3 } },
-				{ type: 'rect', attrs: { x: 12, y: 44, width: 0, height: 22, rx: 11, fill: 'accent' }, anim: [{ prop: 'attr:width', kind: 'ramp', from: 8, to: '=8+236*value/100', duration: '=fill_time', ease: 'out' }] },
+				{ type: 'rect', attrs: { x: 12, y: 44, width: 0, height: 22, rx: 11, fill: 'accent' }, anim: [{ prop: 'attr:width', kind: 'ramp', from: 8, to: '=8+228*value/100', duration: '=fill_time', ease: 'out' }] },
 				{ type: 'text', text: '{{round(value*min(1,t/fill_time))}}%', attrs: { x: 252, y: 26, fontSize: 24, fontFamily: 'display', fill: 'text', textAnchor: 'end' } },
 			],
 		},
@@ -109,8 +109,8 @@ const raw: { id: string; tags: string[]; spec: unknown }[] = [
 			nodes: [
 				{ type: 'rect', attrs: { x: 14, y: 22, width: 192, height: 76, rx: 16, fill: 'black', opacity: 0.55, stroke: 'text', strokeWidth: 7 } },
 				{ type: 'rect', attrs: { x: 210, y: 46, width: 16, height: 28, rx: 5, fill: 'text', stroke: 'ink', strokeWidth: 3 } },
-				{ type: 'rect', show: '=level>20', attrs: { x: 24, y: 32, width: 10, height: 56, rx: 9, fill: 'accent' }, anim: [{ prop: 'attr:width', kind: 'ramp', from: 10, to: '=10+172*level/100', duration: '=fill_time', ease: 'out' }] },
-				{ type: 'rect', show: '=level<=20', attrs: { x: 24, y: 32, width: 10, height: 56, rx: 9, fill: 'accent2' }, anim: [{ prop: 'attr:width', kind: 'ramp', from: 10, to: '=10+172*level/100', duration: '=fill_time', ease: 'out' }] },
+				{ type: 'rect', show: '=level>20', attrs: { x: 24, y: 32, width: 10, height: 56, rx: 9, fill: 'accent' }, anim: [{ prop: 'attr:width', kind: 'ramp', from: 10, to: '=10+162*level/100', duration: '=fill_time', ease: 'out' }] },
+				{ type: 'rect', show: '=level<=20', attrs: { x: 24, y: 32, width: 10, height: 56, rx: 9, fill: 'accent2' }, anim: [{ prop: 'attr:width', kind: 'ramp', from: 10, to: '=10+162*level/100', duration: '=fill_time', ease: 'out' }] },
 				{ type: 'polygon', show: '=charging', attrs: { points: '112,30 90,66 108,66 100,92 130,52 111,52', fill: 'text', stroke: 'ink', strokeWidth: 3, strokeLinejoin: 'round' }, anim: [{ prop: 'opacity', kind: 'sin', from: 0.55, to: 1, period: 1.2 }] },
 			],
 		},
@@ -142,7 +142,7 @@ const raw: { id: string; tags: string[]; spec: unknown }[] = [
 					{ type: 'circle', attrs: { cx: 100, cy: 32, r: 8, fill: 'accent', stroke: 'ink', strokeWidth: 4 } },
 				] },
 				{ type: 'circle', show: '=count>0', origin: [148, 54], attrs: { cx: 148, cy: 54, r: 24, fill: 'accent2', stroke: 'ink', strokeWidth: 5 }, anim: [{ prop: 'scale', kind: 'ramp', from: 0, to: 1, duration: 0.5, delay: 0.25, ease: 'spring' }] },
-				{ type: 'text', show: '=count>0', text: '{{count}}', attrs: { x: 148, y: 64, fontSize: 28, fontFamily: 'display', fill: 'white', textAnchor: 'middle' } },
+				{ type: 'text', show: '=count>0', origin: [148, 54], text: '{{count}}', attrs: { x: 148, y: 64, fontSize: 28, fontFamily: 'display', fill: 'white', textAnchor: 'middle' }, anim: [{ prop: 'scale', kind: 'ramp', from: 0, to: 1, duration: 0.5, delay: 0.25, ease: 'spring' }] },
 			],
 		},
 	},

@@ -23,7 +23,7 @@ export const BarChart: React.FC<ComponentProps<z.infer<typeof BarChartProps>>> =
 	const { look } = useStudio();
 	const { fps, height: H } = useVideoConfig();
 	const f = frame - toFrame(layer.enter.at, fps) - layer.enter.durationFrames;
-	const max = Math.max(...props.bars.map((b) => b.value), 1e-9);
+	const max = Math.max(...props.bars.map((b) => Math.abs(b.value)), 1e-9);
 	const fontSize = 0.026 * H;
 	const horizontal = props.orientation === 'horizontal';
 	return (
@@ -31,7 +31,7 @@ export const BarChart: React.FC<ComponentProps<z.infer<typeof BarChartProps>>> =
 			<div style={{ display: 'flex', flexDirection: horizontal ? 'column' : 'row', justifyContent: 'space-around', alignItems: horizontal ? 'stretch' : 'flex-end', width: '100%', height: '100%', gap: 0.01 * H }}>
 				{props.bars.map((b, i) => {
 					const p = interpolate(f - i * 4, [0, 18], [0, 1], { easing: Easing.bezier(0.2, 0, 0, 1), extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-					const frac = (b.value / max) * p;
+					const frac = Math.max(0, (b.value / max) * p);
 					const hot = props.highlight === b.label;
 					const color = hot ? look.accent : 'rgba(231,230,227,0.55)';
 					const value = `${fmtNum(b.value * p, props.decimals)}${props.unit}`;
@@ -73,7 +73,8 @@ export const Gauge: React.FC<ComponentProps<z.infer<typeof GaugeProps>>> = ({ pr
 	const { fps } = useVideoConfig();
 	const f = frame - toFrame(layer.enter.at, fps) - Math.floor(layer.enter.durationFrames / 2);
 	const p = spring({ frame: f, fps, config: { damping: 9, stiffness: 70, mass: 0.9 } });
-	const frac = Math.max(0, Math.min(1.04, ((props.value - props.min) / (props.max - props.min)) * p));
+	const span = props.max - props.min;
+	const frac = span > 0 ? Math.max(0, Math.min(1.04, ((props.value - props.min) / span) * p)) : 0;
 	const START = -210, SWEEP = 240; // degrees, 0 = 3 o'clock
 	const ang = (START + SWEEP * frac) * (Math.PI / 180);
 	const cx = 50, cy = 54, r = 38;
@@ -82,7 +83,7 @@ export const Gauge: React.FC<ComponentProps<z.infer<typeof GaugeProps>>> = ({ pr
 		const p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
 		return `M ${p0[0]} ${p0[1]} A ${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p1[0]} ${p1[1]}`;
 	};
-	const toRad = (v: number) => (START + SWEEP * ((v - props.min) / (props.max - props.min))) * (Math.PI / 180);
+	const toRad = (v: number) => (START + SWEEP * (span > 0 ? Math.max(0, Math.min(1, (v - props.min) / span)) : 0)) * (Math.PI / 180);
 	const a0 = START * (Math.PI / 180);
 	const aEnd = (START + SWEEP) * (Math.PI / 180);
 	const red = props.redlineFrom !== undefined ? toRad(props.redlineFrom) : aEnd;

@@ -15,6 +15,9 @@ export const ATTRS = [
 	'fill', 'stroke', 'strokeWidth', 'strokeLinecap', 'strokeLinejoin', 'strokeDasharray', 'strokeDashoffset', 'opacity', 'fillOpacity', 'strokeOpacity',
 	'fontSize', 'fontWeight', 'fontFamily', 'textAnchor', 'dominantBaseline', 'letterSpacing', 'glow', 'transform',
 ] as const;
+export const ATTRS_SET: ReadonlySet<string> = new Set(ATTRS);
+export const UNSAFE_VALUE_RE = /javascript:|url\(|<|>|&#/i;
+export const SAFE_COLOR_RE = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s/]+\)|hsla?\([0-9.,%\s/a-z]+\)|[a-zA-Z]+)$/i;
 export const THEME_TOKENS = ['accent', 'accent2', 'text', 'ink', 'muted', 'white', 'black', 'none'] as const;
 
 const Val = z.union([z.number(), z.string()]); // number, "=expression", "$param", or a literal string
@@ -142,6 +145,15 @@ export const coerceAttr = (k: string, v: number | string): number | string => (N
 const isExpr = (v: unknown): v is string => typeof v === 'string' && v.startsWith('=');
 const isParamRef = (v: unknown): v is string => typeof v === 'string' && /^\$[a-zA-Z_][a-zA-Z0-9_]*$/.test(v);
 
+function evalRepeatCount(c: number | string, env: Record<string, number>): number {
+	const cc = coerceNum(c);
+	if (typeof cc === 'number') return cc;
+	if (cc.startsWith('=')) return evalExpr(cc.slice(1), env);
+	if (/^\$[a-zA-Z_][a-zA-Z0-9_]*$/.test(cc)) return Number(env[cc.slice(1)] ?? 1);
+	const n = Number(cc.trim());
+	return Number.isFinite(n) ? n : 1;
+}
+
 /** Count of nodes after `repeat` expansion with default params; caps runaway specs. */
 export function expandedCount(spec: ElementSpec): number {
 	const env0 = numericEnv(spec, {}, { i: 0, n: 1, t: 0 });
@@ -150,13 +162,12 @@ export function expandedCount(spec: ElementSpec): number {
 			let times = 1;
 			if (n.repeat) {
 				try {
-					const c = n.repeat.count;
-					times = Math.floor(typeof c === 'number' ? c : isExpr(c) ? evalExpr(c.slice(1), env0) : isParamRef(c) ? Number(env0[(c as string).slice(1)] ?? 1) : 1);
+					times = Math.floor(evalRepeatCount(n.repeat.count, env0));
 				} catch { times = 1; }
 			}
 			const objs = (n.objects ?? []).reduce((k, o) => {
 				let m = 1;
-				if (o.repeat) { try { const c = o.repeat.count; m = Math.floor(typeof c === 'number' ? c : isExpr(c) ? evalExpr(c.slice(1), env0) : isParamRef(c) ? Number(env0[(c as string).slice(1)] ?? 1) : 1); } catch { m = 1; } }
+				if (o.repeat) { try { m = Math.floor(evalRepeatCount(o.repeat.count, env0)); } catch { m = 1; } }
 				return k + Math.min(60, Math.max(0, m));
 			}, 0);
 			return sum + Math.min(80, Math.max(0, times)) * (1 + objs + (n.children ? count(n.children) : 0));
@@ -217,7 +228,7 @@ export function checkSpec(spec: ElementSpec): SpecIssue[] {
 			if (n.appear) { animated++; for (const k of ['at', 'duration', 'until'] as const) if (n.appear[k] !== undefined) checkVal(coerceNum(n.appear[k] as number | string), `${w}.appear.${k}`); }
 			if (n.type === 'scene3d') {
 				if (!n.objects?.length) issues.push({ level: 'error', where: w, message: 'a scene3d needs an "objects" list (box, cylinder, sphere, …)' });
-				const usesT = (v: unknown) => typeof v === 'string' && /(^|[^a-zA-Z_])t([^a-zA-Z_0-9]|$)/.test(v.replace(/^=/, ''));
+				const usesT = (v: unknown) => typeof v === 'string' && /(^|[^a-zA-Z0-9_])t([^a-zA-Z0-9_]|$)/.test(v.replace(/^=/, ''));
 				for (const k of ['yaw', 'pitch', 'zoom'] as const) { const v = n.camera?.[k]; if (v !== undefined) { checkVal(coerceNum(v), `${w}.camera.${k}`); if (usesT(v)) animated++; } }
 				(n.objects ?? []).forEach((o, oi) => {
 					const ow = `${w}.objects[${oi}]${o.shape}`;
@@ -225,12 +236,21 @@ export function checkSpec(spec: ElementSpec): SpecIssue[] {
 					for (const k of ['at', 'to', 'rotate'] as const) (o[k] ?? []).forEach((v, vi) => one(v, `${k}[${vi}]`));
 					if (Array.isArray(o.size)) o.size.forEach((v, vi) => one(v, `size[${vi}]`)); else one(o.size, 'size');
 					for (const k of ['opacity', 'fontSize', 'width', 'show'] as const) one(o[k], k);
-					if (o.repeat) one(o.repeat.count, 'repeat');
+					if (o.repeat) {
+						one(o.repeat.count, 'repeat');
+						let oTimes = 1;
+						try { oTimes = evalRepeatCount(o.repeat.count, env); } catch { oTimes = 1; }
+						if (oTimes > 60) issues.push({ level: 'error', where: `${ow}.repeat`, message: `repeat count ${oTimes} is over the limit of 60` });
+					}
 					if (o.appear) { animated++; for (const k of ['at', 'duration', 'until'] as const) one(o.appear[k], `appear.${k}`); }
 					if (o.color !== undefined) { if (/javascript:|url\(|<|>|&#/i.test(o.color)) issues.push({ level: 'error', where: `${ow}.color`, message: 'unsafe value' }); else if (isParamRef(o.color) && !keys.has(o.color.slice(1))) issues.push({ level: 'error', where: `${ow}.color`, message: `unknown parameter ${o.color}` }); }
 					if (o.shape === 'label') {
 						textCount++;
 						if (!o.text) issues.push({ level: 'error', where: ow, message: 'a label needs "text"' });
+						const bareRef = /^\$+([A-Za-z_]\w*)$/.exec((o.text ?? '').trim());
+						const stripped = (o.text ?? '').replace(/\{\{.+?\}\}/g, '');
+						if (bareRef) { if (!keys.has(bareRef[1])) issues.push({ level: 'error', where: `${ow}.text`, message: `unknown parameter ${bareRef[1]}` }); }
+						else if (stripped.includes('$')) issues.push({ level: 'error', where: `${ow}.text`, message: 'a "$" in text must be written as {{$paramKey}} for a text parameter' });
 						for (const m of (o.text ?? '').matchAll(/\{\{(.+?)\}\}/g)) { const ex = m[1].trim(); if (ex.startsWith('$')) { if (!keys.has(ex.slice(1))) issues.push({ level: 'error', where: `${ow}.text`, message: `unknown parameter ${ex}` }); } else checkVal(`=${ex}`, `${ow}.text`); }
 					}
 					if (o.shape === 'line' && !o.to) issues.push({ level: 'error', where: ow, message: 'a line needs "to": [x, y, z]' });
@@ -241,13 +261,18 @@ export function checkSpec(spec: ElementSpec): SpecIssue[] {
 			if (n.show !== undefined) checkVal(coerceNum(n.show), `${w}.show`);
 			if (n.repeat) {
 				checkVal(coerceNum(n.repeat.count), `${w}.repeat`);
-				const c = n.repeat.count;
 				let times = 1;
-				try { times = typeof c === 'number' ? c : isExpr(c) ? evalExpr(c.slice(1), env) : isParamRef(c) ? Number(env[(c as string).slice(1)] ?? 1) : 1; } catch { times = 1; }
+				try { times = evalRepeatCount(n.repeat.count, env); } catch { times = 1; }
 				if (times > 80) issues.push({ level: 'error', where: `${w}.repeat`, message: `repeat count ${times} is over the limit of 80` });
 			}
 			for (const a of n.anim ?? []) {
 				animated++;
+				if (a.prop.startsWith('attr:')) {
+					const attrName = a.prop.slice(5);
+					if (!ATTRS_SET.has(attrName) || attrName === 'transform' || attrName === 'd' || attrName === 'points') {
+						issues.push({ level: 'error', where: `${w}.anim.${a.prop}`, message: `animated attribute "${attrName}" is not allowed` });
+					}
+				}
 				for (const k of ['from', 'to', 'period', 'duration', 'delay', 'phase', 'rate'] as const) checkVal(coerceNum(a[k] as number | string), `${w}.anim.${a.prop}.${k}`);
 				if ((a.kind === 'sin' || a.kind === 'loop' || a.kind === 'pulse') && a.period === undefined) issues.push({ level: 'error', where: `${w}.anim.${a.prop}`, message: `${a.kind} needs a period` });
 				if ((a.kind === 'ramp' || a.kind === 'once') && a.duration === undefined) issues.push({ level: 'error', where: `${w}.anim.${a.prop}`, message: `${a.kind} needs a duration` });

@@ -12,6 +12,8 @@ export interface MoodEffects {
 
 /** Envelope: quick attack, hold, release — so moods never pop on/off abruptly. */
 const envelope = (f: number, dur: number) => {
+	if (dur <= 0) return 0;
+	if (dur === 1) return f === 0 ? 1 : 0;
 	const attack = Math.min(4, dur / 3);
 	const release = Math.min(8, dur / 3);
 	return interpolate(f, [0, attack, dur - release, dur], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
@@ -32,7 +34,7 @@ export const moodEffects = (moods: Mood[], frame: number, fps: number, W: number
 	moods.forEach((m, i) => {
 		const f = frame - toFrame(m.at, fps);
 		const dur = toFrame(m.duration, fps);
-		if (f < 0 || f > dur) return;
+		if (dur <= 0 || f < 0 || f > dur) return;
 		const k = envelope(f, dur) * m.intensity;
 		const key = `${seed}-${i}`;
 		switch (m.kind) {
@@ -49,6 +51,7 @@ export const moodEffects = (moods: Mood[], frame: number, fps: number, W: number
 				tx += (random(`${key}-sx-${f}`) - 0.5) * 2 * amp;
 				ty += (random(`${key}-sy-${f}`) - 0.5) * 2 * amp;
 				rot += (random(`${key}-sr-${f}`) - 0.5) * 1.2 * k;
+				scale *= 1 + 0.04 * k;
 				break;
 			}
 			case 'sad':
@@ -62,19 +65,20 @@ export const moodEffects = (moods: Mood[], frame: number, fps: number, W: number
 				break;
 			case 'shock': {
 				const flash = interpolate(f, [0, 1, 3], [1, 1, 0], { extrapolateRight: 'clamp' });
-				overlays.push(<AbsoluteFill key={key} style={{ backgroundColor: `rgba(255,255,255,${flash * k})` }} />);
+				overlays.push(<AbsoluteFill key={key} style={{ backgroundColor: `rgba(255,255,255,${flash * m.intensity})` }} />);
 				scale *= 1 + 0.1 * k * interpolate(f, [0, 6], [1, 0.6], { extrapolateRight: 'clamp' });
 				break;
 			}
 			case 'confusion':
 				rot += Math.sin((f / fps) * Math.PI * 2 * 1.2) * 1.5 * k;
+				scale *= 1 + 0.03 * k;
 				break;
 		}
 	});
 
 	return {
 		filter: filters.length ? filters.join(' ') : 'none',
-		transform: `translate(${tx}px, ${ty}px) scale(${scale}) rotate(${rot}deg)`,
+		transform: tx || ty || scale !== 1 || rot ? `translate(${tx}px, ${ty}px) scale(${scale}) rotate(${rot}deg)` : 'none',
 		overlays,
 	};
 };

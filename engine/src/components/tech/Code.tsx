@@ -30,9 +30,9 @@ const COLORS = { kw: '#FF7B72', str: '#A5D6FF', num: '#79C0FF', com: '#6E7681', 
  * the panel. A JetBrains Mono glyph is ~0.6 em wide; the panel's padding and title take ~22 % of height.
  */
 export const monoFontSize = (box: { w: number; h: number }, W: number, H: number, lines: number, cols: number, cap: number) => {
-	const innerW = (box.w / 100) * W - 0.05 * H;
-	const innerH = (box.h / 100) * H * 0.78;
-	return Math.min(cap * H, innerH / Math.max(4, lines) / 1.45, innerW / Math.max(10, cols) / 0.6);
+	const innerW = Math.max(40, (box.w / 100) * W - 0.05 * Math.min(W, H));
+	const innerH = Math.max(24, (box.h / 100) * H * 0.78);
+	return Math.max(8, Math.min(cap * H, innerH / Math.max(4, lines) / 1.45, innerW / Math.max(10, cols) / 0.6));
 };
 
 // ------------------------------------------------------------------ CodeBlock
@@ -95,7 +95,7 @@ export const Terminal: React.FC<ComponentProps<z.infer<typeof TerminalProps>>> =
 	const { fps, width: W, height: H } = useVideoConfig();
 	const f = frame - toFrame(layer.enter.at, fps) - layer.enter.durationFrames;
 	const typeFrames = (props.command.length / props.charsPerSecond) * fps;
-	const chars = Math.floor(interpolate(f, [0, typeFrames], [0, props.command.length], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }));
+	const chars = typeFrames > 0 ? Math.floor(interpolate(f, [0, typeFrames], [0, props.command.length], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })) : 0;
 	const outStart = typeFrames + 0.3 * fps;
 	const cols = Math.max(props.prompt.length + props.command.length + 2, ...props.output.map((l) => l.length));
 	const fontSize = monoFontSize(layer.box, W, H, props.output.length + 3, cols, 0.045);

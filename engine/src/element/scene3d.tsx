@@ -88,15 +88,18 @@ function mesh(shape: Obj3D['shape'], w: number, h: number, d: number): Mesh {
 }
 
 // ------------------------------------------------------------------ colour
-function rgbOf(css: string): [number, number, number] {
+function rgbaOf(css: string): { rgb: [number, number, number]; a: number } {
 	const s = css.trim().toLowerCase();
 	let m = /^#([0-9a-f]{3})$/.exec(s);
-	if (m) return [0, 1, 2].map((k) => parseInt(m![1][k] + m![1][k], 16)) as [number, number, number];
+	if (m) return { rgb: [0, 1, 2].map((k) => parseInt(m![1][k] + m![1][k], 16)) as [number, number, number], a: 1 };
 	m = /^#([0-9a-f]{6})/.exec(s);
-	if (m) return [0, 2, 4].map((k) => parseInt(m![1].slice(k, k + 2), 16)) as [number, number, number];
-	m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/.exec(s);
-	if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
-	return s === 'white' ? [255, 255, 255] : s === 'black' ? [0, 0, 0] : [200, 200, 200];
+	if (m) return { rgb: [0, 2, 4].map((k) => parseInt(m![1].slice(k, k + 2), 16)) as [number, number, number], a: 1 };
+	m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?/.exec(s);
+	if (m) {
+		const a = m[4] !== undefined ? Math.max(0, Math.min(1, Number(m[4]))) : 1;
+		return { rgb: [Number(m[1]), Number(m[2]), Number(m[3])], a: Number.isFinite(a) ? a : 1 };
+	}
+	return { rgb: s === 'white' ? [255, 255, 255] : s === 'black' ? [0, 0, 0] : [200, 200, 200], a: 1 };
 }
 const shade = (c: [number, number, number], k: number) => `rgb(${c.map((v) => Math.round(Math.min(255, v * k))).join(',')})`;
 
@@ -157,7 +160,7 @@ const FIT_TIMES = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24];
  * camera), so the outline is measured as seen through the camera at several moments and the frame holds all of them.
  */
 function fit(node: NodeSpec, env: Env, tools: SceneTools, W: number, H: number): Fit {
-	const key = JSON.stringify([W, H, Object.entries(env).filter(([k]) => k !== 't' && k !== 'i' && k !== 'n')]);
+	const key = JSON.stringify([W, H, Object.entries(env).filter(([k]) => k !== 't')]);
 	let cache = fits.get(node);
 	if (!cache) fits.set(node, (cache = new Map()));
 	const hit = cache.get(key);
@@ -176,7 +179,12 @@ function fit(node: NodeSpec, env: Env, tools: SceneTools, W: number, H: number):
 	let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
 	for (const sm of samples) for (const q of sm.pts) { const v = rotX(rotY(sub(q, c), sm.yaw), sm.pitch); x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
 	if (!Number.isFinite(x0)) { x0 = y0 = -1; x1 = y1 = 1; }
-	const res: Fit = { c, zoom: 0.86 * Math.min(W / Math.max(1, x1 - x0), H / Math.max(1, y1 - y0)), mx: (x0 + x1) / 2, my: (y0 + y1) / 2, r: Math.max(1, ...all.map((q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]))) };
+	let maxR = 1;
+	for (const q of all) {
+		const d = Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]);
+		if (d > maxR) maxR = d;
+	}
+	const res: Fit = { c, zoom: 0.86 * Math.min(W / Math.max(1, x1 - x0), H / Math.max(1, y1 - y0)), mx: (x0 + x1) / 2, my: (y0 + y1) / 2, r: maxR };
 	cache.set(key, res);
 	return res;
 }
@@ -209,7 +217,7 @@ export function renderScene3d(node: NodeSpec, env: Env, tools: SceneTools, key: 
 		if (o.shape === 'label') {
 			const [sx, sy] = scr(cam(pl.a));
 			const fs = tools.num(o.fontSize, pl.env, 16 * unit);
-			items.push({ depth: Infinity, el: <text key={`${key}l${n++}`} x={sx} y={sy} fontSize={fs} fontFamily={tools.font} fontWeight={800} textAnchor="middle" dominantBaseline="middle" fill={css} stroke={tools.ink} strokeWidth={fs * 0.16} paintOrder="stroke" strokeLinejoin="round" opacity={alpha}>{tools.text(o.text ?? '', pl.env)}</text> });
+			items.push({ depth: Infinity, el: <text key={`${key}l${n++}`} x={sx} y={sy} fontSize={fs} fontFamily={tools.font} fontWeight={400} textAnchor="middle" dominantBaseline="middle" fill={css} stroke={tools.ink} strokeWidth={fs * 0.16} paintOrder="stroke" strokeLinejoin="round" opacity={alpha}>{tools.text(o.text ?? '', pl.env)}</text> });
 			continue;
 		}
 		if (o.shape === 'line') {
@@ -221,7 +229,7 @@ export function renderScene3d(node: NodeSpec, env: Env, tools: SceneTools, key: 
 			items.push({ depth: (A[2] + B[2]) / 2 + r * 0.05, el: <g key={`${key}n${n++}`} opacity={alpha}><line x1={ax} y1={ay} x2={head ? bx - ((bx - ax) / len) * sw * 2.6 : bx} y2={head ? by - ((by - ay) / len) * sw * 2.6 : by} stroke={css} strokeWidth={sw} strokeLinecap="round" />{head ? <polygon points={head} fill={css} /> : null}</g> });
 			continue;
 		}
-		const rgb = rgbOf(css);
+		const { rgb, a: colA } = rgbaOf(css);
 		pl.faces.forEach((f, k) => {
 			// Outward normal: flip the winding when it points at the object's own centre (meshes above are convex).
 			let nrm = norm(cross(sub(f[1], f[0]), sub(f[2], f[0])));
@@ -234,7 +242,7 @@ export function renderScene3d(node: NodeSpec, env: Env, tools: SceneTools, key: 
 			const soft = pl.smooth[k];
 			items.push({
 				depth: o.shape === 'plane' ? -Infinity : cam(ctr)[2],
-				el: <polygon key={`${key}f${n++}`} points={pts} fill={fill} stroke={soft ? fill : tools.ink} strokeWidth={soft ? 0.7 * unit : 1.6 * unit} strokeLinejoin="round" opacity={alpha} />,
+				el: <polygon key={`${key}f${n++}`} points={pts} fill={fill} stroke={soft ? fill : tools.ink} strokeWidth={soft ? 0.7 * unit : 1.6 * unit} strokeLinejoin="round" opacity={alpha * colA} />,
 			});
 		});
 	}

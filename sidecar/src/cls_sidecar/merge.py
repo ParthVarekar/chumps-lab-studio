@@ -27,6 +27,8 @@ def _boxes_overlap(a: dict, b: dict) -> bool:
 
 
 def _beat_at(edd: dict, t: float) -> dict:
+    if t < edd["beats"][0]["start"]:
+        return edd["beats"][0]
     for b in edd["beats"]:
         if b["start"] <= t < b["end"]:
             return b
@@ -39,6 +41,7 @@ def preserve_user_edits(old: dict | None, new: dict) -> tuple[dict, dict]:
     if not old:
         return new, report
     merged = copy.deepcopy(new)
+    fps = merged.get("format", {}).get("fps", 30)
 
     for ob in old["beats"]:
         for layer in ob["layers"]:
@@ -46,28 +49,37 @@ def preserve_user_edits(old: dict | None, new: dict) -> tuple[dict, dict]:
                 continue
             s, e = _span(ob, layer)
             nb = _beat_at(merged, s)
-            # Drop AI items this kept layer collides with.
-            for b in merged["beats"]:
-                keep = []
-                for l in b["layers"]:
-                    ls, le = _span(b, l)
-                    clash = (not _keep(l) and l["space"] == layer["space"] and ls < e and s < le
-                             and (_boxes_overlap(l["box"], layer["box"]) or l["component"] == layer["component"]))
-                    if clash:
-                        report["dropped_ai"].append(l["id"])
-                    else:
-                        keep.append(l)
-                b["layers"] = keep
+            # Drop AI items this kept layer collides with (unless the kept layer itself is disabled).
+            if not layer.get("meta", {}).get("disabled"):
+                for b in merged["beats"]:
+                    keep = []
+                    for l in b["layers"]:
+                        ls, le = _span(b, l)
+                        clash = (not _keep(l) and l.get("space", "screen") == layer.get("space", "screen") and ls < e and s < le
+                                 and (_boxes_overlap(l["box"], layer["box"]) or l["component"] == layer["component"]))
+                        if clash:
+                            report["dropped_ai"].append(l["id"])
+                        else:
+                            keep.append(l)
+                    b["layers"] = keep
             moved = copy.deepcopy(layer)
-            moved["enter"]["at"] = round(s - nb["start"], 3)
+            b_dur = nb["end"] - nb["start"]
+            enter_at = round(max(0.0, min(max(0.0, b_dur - 0.05), s - nb["start"])), 3)
+            moved["enter"]["at"] = enter_at
             if "exit" in moved:
                 ex = ob["start"] + layer["exit"]["at"]
-                if ex < nb["end"] - 0.05:
+                if ex < nb["end"] - 0.05 and ex - nb["start"] > enter_at + 0.05:
                     moved["exit"]["at"] = round(ex - nb["start"], 3)
                 else:
                     del moved["exit"]
-            if any(l["id"] == moved["id"] for l in nb["layers"]):
-                moved["id"] = f"{moved['id']}-kept"
+            existing = {l["id"] for l in nb["layers"]}
+            if moved["id"] in existing:
+                cand = f"{moved['id']}-kept"
+                n = 2
+                while cand in existing:
+                    cand = f"{moved['id']}-kept-{n}"
+                    n += 1
+                moved["id"] = cand
             nb["layers"].append(moved)
             report["kept_layers"].append(moved["id"])
 
@@ -78,11 +90,41 @@ def preserve_user_edits(old: dict | None, new: dict) -> tuple[dict, dict]:
                 t = ob["start"] + item["at"]
                 nb = _beat_at(merged, t)
                 moved = copy.deepcopy(item)
-                moved["at"] = round(t - nb["start"], 3)
+                b_dur = nb["end"] - nb["start"]
+                moved["at"] = round(max(0.0, min(max(0.0, b_dur - 0.05), t - nb["start"])), 3)
                 if kind == "camera":
                     # A kept zoom replaces AI zooms that start within its hold.
-                    end = t + item["inFrames"] / 30 + item["hold"]
+                    end = t + item.get("inFrames", 6) / fps + item["hold"]
                     nb["camera"] = [c for c in nb["camera"] if _keep(c) or not (t - 0.5 < nb["start"] + c["at"] < end)]
                 nb[kind].append(moved)
                 report["kept_camera" if kind == "camera" else "kept_moods"] += 1
+
+    old_audio = old.get("audio") or {}
+    merged.setdefault("audio", {})
+    old_sfx = [s for s in old_audio.get("sfx", []) if _keep(s)]
+    if old_sfx:
+        cur_sfx = merged["audio"].setdefault("sfx", [])
+        used_sfx = {c["id"] for c in cur_sfx}
+        for s in old_sfx:
+            sc = copy.deepcopy(s)
+            if sc["id"] in used_sfx:
+                cand = f"{sc['id']}-kept"
+                n = 2
+                while cand in used_sfx:
+                    cand = f"{sc['id']}-kept-{n}"
+                    n += 1
+                sc["id"] = cand
+            used_sfx.add(sc["id"])
+            cur_sfx.append(sc)
+        cur_sfx.sort(key=lambda c: c["at"])
+    if old_audio.get("music") and not merged["audio"].get("music"):
+        merged["audio"]["music"] = copy.deepcopy(old_audio["music"])
+    if old.get("markers"):
+        cur_mk = merged.setdefault("markers", [])
+        seen_mk = {m["id"] for m in cur_mk}
+        for m in old["markers"]:
+            if m["id"] not in seen_mk:
+                cur_mk.append(copy.deepcopy(m))
+                seen_mk.add(m["id"])
+        cur_mk.sort(key=lambda m: m["at"])
     return merged, report

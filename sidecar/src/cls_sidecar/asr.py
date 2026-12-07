@@ -79,12 +79,15 @@ def tokens_to_words(tokens: list[str], times: list[float], offset: float, chunk_
         begins_word = tok.startswith((" ", "▁")) or not words
         piece = tok.replace("▁", " ")
         if begins_word:
-            words.append(Word(piece.strip(), offset + t, offset + t))
+            text = piece.strip()
+            if not text:
+                continue
+            words.append(Word(text, offset + t, offset + t))
         else:
             words[-1].text += piece
         # A word ends where the next token starts (or the chunk ends).
         nxt = times[i + 1] if i + 1 < len(times) else chunk_end - offset
-        words[-1].end = offset + nxt
+        words[-1].end = max(words[-1].start, offset + nxt)
     # Cap absurdly long "ends" that swallow a pause: words rarely exceed 1.2 s.
     for w in words:
         w.end = min(w.end, w.start + 1.2)
@@ -118,6 +121,12 @@ def load_model(use_gpu: bool = True, quantization: str | None = None):
 
 def transcribe(path: Path, use_gpu: bool = True, quantization: str | None = None) -> dict:
     audio = read_wav_mono16k(path)
+    if len(audio) == 0:
+        return {
+            "model": MODEL_NAME, "quantization": quantization or "fp32", "providers": [],
+            "audio_seconds": 0.0, "chunks": 0, "inference_seconds": 0.0,
+            "real_time_factor": 0.0, "text": "", "words": [],
+        }
     model, providers = load_model(use_gpu, quantization)
     cuts = find_cuts(audio)
     words: list[Word] = []
@@ -159,6 +168,7 @@ def main() -> None:
     result = transcribe(args.wav, use_gpu=not args.cpu, quantization="int8" if args.int8 else None)
     result["peak_commit_gb"] = peak_commit_gb()
     if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
     summary = {k: v for k, v in result.items() if k != "words"}
     print(json.dumps(summary, indent=1, ensure_ascii=False))

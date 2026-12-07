@@ -10,6 +10,8 @@ import { ElementSpec, checkSpec, expandedCount } from '../src/element/spec';
 import { StudioProvider } from '../src/context';
 import type { Layer } from '../src/edd/schema';
 import { REGISTRY } from '../src/components/registry';
+import { monoFontSize } from '../src/components/tech/Code';
+import { moodEffects } from '../src/motion/moods';
 
 // ---- expressions
 assert.ok(Math.abs(evalExpr('-120 + 72/100*240', {}) - 52.8) < 1e-9);
@@ -138,5 +140,67 @@ for (const k of ['Highlight', 'Spotlight', 'BlurRegion', 'Arrow', 'ClickRipple',
 	const bad = ElementSpec.parse({ name: 'x', viewBox: [200, 200], nodes: [{ type: 'scene3d', objects: [{ shape: 'line', at: [0, 0, 0] }, { shape: 'box', size: '=nope*2', appear: { at: 0 } }] }] });
 	const errs = checkSpec(bad).filter((i) => i.level === 'error').map((i) => i.message).join(' | ');
 	assert.ok(/needs "to"/.test(errs) && /unknown name "nope"/.test(errs), errs);
+}
+
+// Regression tests for element security, CRLF/arity, bare-formula repeat budgets, 3D stack overflow, and shared helpers.
+{
+	assert.equal(evalExpr('1 +\r\n 2', {}), 3, 'CRLF whitespace in expressions');
+	for (const badArity of ['if(0, 1)', 'sin()', 'clamp(5)', 'min()']) {
+		assert.throws(() => evalExpr(badArity, {}), undefined, `must reject arity: ${badArity}`);
+	}
+
+	const bareRepeat = ElementSpec.parse({
+		name: 'rep', viewBox: [100, 100],
+		nodes: [{
+			type: 'group', repeat: { count: '20+0' },
+			children: [{ type: 'group', repeat: { count: '20+0' }, children: [{ type: 'circle', repeat: { count: '5+5' }, attrs: { cx: 50, cy: 50, r: 5 }, anim: [{ prop: 'opacity', kind: 'sin', period: 1 }] }] }],
+		}],
+	});
+	assert.ok(expandedCount(bareRepeat) > 400, 'expandedCount evaluates bare-formula repeat counts');
+	assert.ok(checkSpec(bareRepeat).some((i) => i.level === 'error' && /too many shapes/.test(i.message)), 'nested bare-formula repeat exceeds budget');
+
+	const badAttrAnim = ElementSpec.parse({
+		name: 'aa', viewBox: [100, 100],
+		nodes: [{ type: 'circle', attrs: { cx: 50, cy: 50, r: 10 }, anim: [{ prop: 'attr:children', kind: 'ramp', duration: 1 }] }],
+	});
+	assert.ok(checkSpec(badAttrAnim).some((i) => i.level === 'error' && /not allowed/.test(i.message)), 'attr:children is rejected');
+
+	const showZero = ElementSpec.parse({
+		name: 'sz', viewBox: [100, 100],
+		nodes: [{ type: 'rect', show: '0', attrs: { x: 0, y: 0, width: 50, height: 50, fill: 'accent' }, anim: [{ prop: 'opacity', kind: 'sin', period: 1 }] }],
+	});
+	assert.ok(!html(showZero, {}, 1).includes('<rect'), 'show="0" hides the node');
+
+	const inject = ElementSpec.parse({
+		name: 'inj', viewBox: [100, 100],
+		params: [{ key: 'tone', label: 'Tone', type: 'color', default: 'accent' }],
+		nodes: [{ type: 'circle', attrs: { cx: 50, cy: 50, r: 10, fill: '$tone', glow: 5 }, anim: [{ prop: 'opacity', kind: 'sin', period: 1 }] }],
+	});
+	const injHtml = html(inject, { tone: 'url(http://evil)' }, 1);
+	assert.ok(!injHtml.includes('url('), 'unsafe param color cannot inject CSS url()');
+	const badColHtml = html(inject, { tone: 'red; opacity:0' }, 1);
+	assert.ok(!badColHtml.includes('drop-shadow'), 'non-color param cannot break out of drop-shadow filter');
+	const protoHtml = html(ElementSpec.parse({ name: 'pr', viewBox: [100, 100], nodes: [{ type: 'text', attrs: { x: 10, y: 20, fontSize: 16 }, text: '{{$constructor}}', anim: [{ prop: 'opacity', kind: 'sin', period: 1 }] }] }), {}, 1);
+	assert.ok(!protoHtml.includes('native code'), 'Object.prototype properties do not leak through $param');
+
+	const manySpheres = ElementSpec.parse({
+		name: 'sp', viewBox: [200, 200],
+		nodes: [{ type: 'scene3d', objects: [{ shape: 'sphere', size: 10, at: ['=i*12', 0, 0], repeat: { count: 25 }, appear: { at: 0 } }] }],
+	});
+	const sphereHtml = html(manySpheres, {}, 1);
+	assert.ok(sphereHtml.includes('<polygon'), '25 repeated spheres render without stack overflow');
+
+	const mutedPlane = ElementSpec.parse({
+		name: 'mp', viewBox: [200, 200],
+		nodes: [{ type: 'scene3d', objects: [{ shape: 'plane', size: 80, at: [0, 0, 0], color: 'muted', appear: { at: 0 } }] }],
+	});
+	assert.ok(/opacity="0\.55"/.test(html(mutedPlane, {}, 2)), 'muted rgba alpha is preserved in scene3d');
+
+	// Shared engine helpers
+	const tinyMood = moodEffects([{ kind: 'anger', at: 0, duration: 0.01, intensity: 0.6, meta: { origin: 'ai', locked: false } }], 0, 30, 1920, 'b1');
+	assert.equal(tinyMood.overlays.length, 0, 'sub-frame mood does not throw');
+	const shock0 = moodEffects([{ kind: 'shock', at: 0, duration: 1, intensity: 0.6, meta: { origin: 'ai', locked: false } }], 0, 30, 1920, 'b1');
+	assert.ok(renderToStaticMarkup(React.createElement('div', null, shock0.overlays)).includes('rgba(255,255,255,0.6)'), 'shock frame 0 flashes at full intensity');
+	assert.ok(monoFontSize({ w: 8, h: 20 }, 1080, 1920, 5, 20, 0.045) >= 8, 'monoFontSize never goes negative on narrow vertical boxes');
 }
 console.log(`element: all checks passed (${PRESETS.length} presets)`);

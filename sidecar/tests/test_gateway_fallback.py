@@ -20,16 +20,19 @@ OK = FakeResp(200, {"choices": [{"message": {"content": "{}"}}], "usage": {}})
 
 def make(responses):
     seen: list[str] = []
+    bodies: list[dict] = []
 
     class Client:
         def post(self, path, json):
             seen.append(json["model"])
+            bodies.append(dict(json))
             return responses(json["model"])
 
     gw = OpenRouterGateway.__new__(OpenRouterGateway)
     gw._client = Client()
     gw.max_retries = 3
     gw._log = lambda entry: None
+    gw._bodies = bodies
     return gw, seen
 
 
@@ -54,9 +57,9 @@ def test_a_picture_job_names_its_own_backup(monkeypatch):
     gw, seen = make(lambda model: REFUSED if model == PLANNER_FREE else OK)
     gw._post("/chat/completions", {"model": PLANNER_FREE, "messages": [], "fallback_model": gateway.SUPER_VL_FREE})
     assert seen == [PLANNER_FREE, gateway.SUPER_VL_FREE]
-    gw2, seen2 = make(lambda model: OK)
+    gw2, _seen2 = make(lambda model: OK)
     gw2._post("/chat/completions", {"model": PLANNER_FREE, "messages": [], "fallback_model": gateway.SUPER_VL_FREE})
-    assert "fallback_model" not in str(seen2), "the private hint never goes to OpenRouter"
+    assert "fallback_model" not in gw2._bodies[-1], "the private hint never goes to OpenRouter"
 
 
 def test_the_cooldown_is_a_minute():

@@ -25,7 +25,9 @@ from pathlib import Path
 
 import numpy as np
 
-KOKORO_DIR = Path("D:/ChumpsLabStudio/models/kokoro")
+from cls_sidecar.paths import MODELS_DIR
+
+KOKORO_DIR = MODELS_DIR / "kokoro"
 SR = 48000
 GAP = 0.35  # minimum silence between two lines when one overruns
 
@@ -52,12 +54,16 @@ def _speak(text: str, out: Path, voice: str, rate: float, engine: str = "kokoro"
     if engine == "kokoro":
         return _kokoro_speak(text, out, voice, rate)
     ps = (
+        "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; "
         "Add-Type -AssemblyName System.Speech; "
         "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        f"$s.SelectVoice('Microsoft {voice} Desktop'); $s.Rate = {int(rate)}; "
-        f"$s.SetOutputToWaveFile('{out}'); $s.Speak([Console]::In.ReadToEnd()); $s.Dispose()"
+        "$s.SelectVoice('Microsoft ' + $env:CLS_TTS_VOICE + ' Desktop'); "
+        f"$s.Rate = {max(-10, min(10, int(rate)))}; "
+        "$s.SetOutputToWaveFile($env:CLS_TTS_OUT); "
+        "$s.Speak([Console]::In.ReadToEnd()); $s.Dispose()"
     )
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps], input=text, text=True, encoding="utf-8", check=True)
+    env = {**os.environ, "CLS_TTS_VOICE": voice, "CLS_TTS_OUT": str(out)}
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], input=text, text=True, encoding="utf-8", env=env, check=True)
 
 
 def _load(path: Path) -> np.ndarray:
@@ -109,7 +115,8 @@ def main() -> None:
     args = ap.parse_args()
     placed = build(json.loads(args.script.read_text(encoding="utf-8")), args.out_dir, args.voice, args.rate, args.engine)
     late = [p for p in placed if p["late_by"] > 0.5]
-    print(f"{len(placed)} lines, {placed[-1]['end']:.1f} s; {len(late)} started more than 0.5 s late: {[p['text'][:30] for p in late]}")
+    end_s = placed[-1]["end"] if placed else 0.0
+    print(f"{len(placed)} lines, {end_s:.1f} s; {len(late)} started more than 0.5 s late: {[p['text'][:30] for p in late]}")
 
 
 if __name__ == "__main__":

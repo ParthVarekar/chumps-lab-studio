@@ -13,7 +13,9 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import time
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +55,10 @@ def _read_dotenv(path: Path) -> dict[str, str]:
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
-                out[k.strip()] = v.strip().strip('"').strip("'")
+                v = v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+                    v = v[1:-1]
+                out[k.strip()] = v
     return out
 
 
@@ -86,6 +91,15 @@ class OpenRouterGateway:
         self.max_retries = max_retries
         LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
 
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> OpenRouterGateway:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
     # ------------------------------------------------------------------ plumbing
     def _log(self, entry: dict) -> None:
         entry["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -100,12 +114,23 @@ class OpenRouterGateway:
         backup = body.pop("fallback_model", None) or FALLBACKS.get(wanted)
         if backup and wanted == PLANNER_FREE and _restricted_until.get(wanted, 0) > time.time():
             body["model"] = backup  # refused recently: don't knock again yet
-        for attempt in range(self.max_retries + 1):
+        attempt = 0
+        switched = False
+        while True:
             t0 = time.perf_counter()
-            resp = self._client.post(path, json=body)
+            try:
+                resp = self._client.post(path, json=body)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                latency = round(time.perf_counter() - t0, 2)
+                self._log({"path": path, "model": body.get("model"), "status": 0, "attempt": attempt, "latency_s": latency, "error": str(exc)[:200]})
+                if attempt < self.max_retries:
+                    time.sleep(min(2**attempt * 5 + random.uniform(0, 3), 120))
+                    attempt += 1
+                    continue
+                raise GatewayError(f"{path} network error: {exc}") from exc
             latency = round(time.perf_counter() - t0, 2)
             data = _json_or_text(resp)
-            usage = data.get("usage", {}) if isinstance(data, dict) else {}
+            usage = (data.get("usage") or {}) if isinstance(data, dict) else {}
             self._log({
                 "path": path, "model": body.get("model"), "status": resp.status_code,
                 "attempt": attempt, "latency_s": latency,
@@ -122,16 +147,17 @@ class OpenRouterGateway:
                     code = int(data["error"].get("code") or code)
                 except (TypeError, ValueError):
                     pass
-            if code in RETRY_STATUS and attempt < self.max_retries:
-                wait = float(resp.headers.get("Retry-After") or 0) or (2**attempt * 5 + random.uniform(0, 3))
-                time.sleep(min(wait, 120))
-                continue
-            if resp.status_code == 403 and backup and body.get("model") == PLANNER_FREE and "agentic harness" in str(_short(data)).lower():
+            if code == 403 and not switched and backup and body.get("model") == PLANNER_FREE and "agentic harness" in str(_short(data)).lower():
                 _restricted_until[body["model"]] = time.time() + RESTRICTED_FOR_S
                 body["model"] = backup
+                switched = True
+                continue
+            if code in RETRY_STATUS and attempt < self.max_retries:
+                wait = _parse_retry_after(resp.headers.get("Retry-After")) or (2**attempt * 5 + random.uniform(0, 3))
+                time.sleep(min(wait, 120))
+                attempt += 1
                 continue
             raise GatewayError(f"{path} failed with HTTP {resp.status_code}: {_short(data)}")
-        raise GatewayError("unreachable")
 
     # ------------------------------------------------------------------ API
     def key_info(self) -> dict:
@@ -150,18 +176,30 @@ class OpenRouterGateway:
         tool = {"type": "function", "function": {"name": name, "description": description, "parameters": schema}}
         body = {"tools": [tool], "tool_choice": {"type": "function", "function": {"name": name}}, **params}
         raw = self.chat(model, messages, **body)
-        message = raw["choices"][0]["message"]
+        choices = raw.get("choices") or []
+        if not choices:
+            raise GatewayError("model returned no choices")
+        message = choices[0].get("message") or {}
         calls = message.get("tool_calls") or []
         if not calls:
-            raise GatewayError(f"model returned no tool call (finish_reason={raw['choices'][0].get('finish_reason')})")
-        return json.loads(calls[0]["function"]["arguments"]), raw
+            raise GatewayError(f"model returned no tool call (finish_reason={choices[0].get('finish_reason')})")
+        try:
+            return json.loads(calls[0]["function"]["arguments"]), raw
+        except (KeyError, TypeError, json.JSONDecodeError) as exc:
+            raise GatewayError(f"model returned invalid JSON tool arguments: {exc}") from exc
 
     def json_schema_chat(self, model: str, messages: list[dict], name: str, schema: dict, **params: Any) -> tuple[dict, dict]:
         """Structured output via response_format (for endpoints that support it, e.g. Super VL free)."""
         fmt = {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
         raw = self.chat(model, messages, response_format=fmt, **params)
-        content = raw["choices"][0]["message"].get("content") or ""
-        return json.loads(_strip_fences(content)), raw
+        choices = raw.get("choices") or []
+        if not choices:
+            raise GatewayError("model returned no choices")
+        content = (choices[0].get("message") or {}).get("content") or ""
+        try:
+            return json.loads(_strip_fences(content)), raw
+        except json.JSONDecodeError as exc:
+            raise GatewayError(f"model returned invalid JSON content: {exc}") from exc
 
 
 def image_part(path: Path, max_side: int = 1600, quality: int = 85) -> dict:
@@ -171,12 +209,28 @@ def image_part(path: Path, max_side: int = 1600, quality: int = 85) -> dict:
 
     from PIL import Image
 
-    img = Image.open(path).convert("RGB")
+    with Image.open(path) as im:
+        img = im.convert("RGB")
     img.thumbnail((max_side, max_side))
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=quality)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+
+
+def _parse_retry_after(val: str | None) -> float:
+    if not val:
+        return 0.0
+    s = val.strip()
+    try:
+        return max(0.0, float(s))
+    except ValueError:
+        pass
+    try:
+        dt = parsedate_to_datetime(s)
+        return max(0.0, dt.timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
 
 
 def _json_or_text(resp: httpx.Response) -> Any:
@@ -189,15 +243,17 @@ def _json_or_text(resp: httpx.Response) -> Any:
 def _short(data: Any) -> str:
     if isinstance(data, dict) and "error" in data:
         err = data["error"]
-        meta = err.get("metadata") or {}
-        detail = meta.get("raw") or meta.get("reasons") or ""
-        return f"{err.get('code')}: {err.get('message')} {str(detail)[:600]}".strip()
+        if isinstance(err, dict):
+            meta = err.get("metadata") or {}
+            detail = meta.get("raw") or meta.get("reasons") or ""
+            return f"{err.get('code')}: {err.get('message')} {str(detail)[:600]}".strip()
+        return str(err)[:300]
     return str(data)[:300]
 
 
 def _strip_fences(text: str) -> str:
     text = text.strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[1] if "\n" in text else text
-        text = text.rsplit("```", 1)[0]
-    return text.strip()
+    m = re.search(r"```(?:json)?\s*(.*?)\s*```", text, re.S)
+    if m:
+        return m.group(1).strip()
+    return text

@@ -31,12 +31,17 @@ ENGINE = Path(__file__).resolve().parents[3] / "engine"
 def find_shortfalls(compiled, sheet: BeatSheet, plan: VisualPlan) -> list[dict]:
     """Beats whose compiled visual events (new layers + camera moves) fall short of their pacing target."""
     out = []
+    firsts = [b.first_word for b in sheet.beats]
     for bi, (b, pb) in enumerate(zip(compiled.edd["beats"], sheet.beats)):
         layers = [l for l in b["layers"] if not str(l["meta"].get("reason", "")).startswith("continues header")]
         have = len(layers) + len(b["camera"])
         need = beat_target(b["end"] - b["start"], pb.pacing)
         if have < need:
-            planned = [f"{v.device} on word {v.anchor_word}" for v in plan.visuals if v.beat == bi]
+            planned = [
+                f"{v.device} on word {v.anchor_word}"
+                for v in plan.visuals
+                if min(max(0, sum(1 for f in firsts if f <= v.anchor_word) - 1), len(sheet.beats) - 1) == bi
+            ]
             dropped = [f"{d['device']}: {d['why']}" for d in compiled.dropped if d["id"].startswith(f"b{bi + 1}v")]
             out.append({"beat": bi, "start": b["start"], "end": b["end"], "have": have, "need": need, "planned": planned, "dropped": dropped,
                         "room": getattr(compiled, "room", {}).get(bi)})
@@ -93,6 +98,8 @@ def run(project: Path, replan: bool, use_vl: bool) -> Path:
         if not shortfalls:
             break
         topup_path = project / name
+        if replan and topup_path.exists():
+            topup_path.unlink()
         if replan or not topup_path.exists():
             # Optional request: a short timeout and one retry; the run continues without it if the free
             # endpoint is overloaded. httpx timeouts only bound the gap between bytes (a "180 s" call took
@@ -124,20 +131,23 @@ def run(project: Path, replan: bool, use_vl: bool) -> Path:
     previous = json.loads(edd_path.read_text(encoding="utf-8")) if edd_path.exists() else None
     compiled.edd, merge_report = preserve_user_edits(previous, compiled.edd)
     compiled.merge_report = merge_report
-    edd_path.write_text(json.dumps(compiled.edd, indent=1, ensure_ascii=False), encoding="utf-8")
+    tmp = edd_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(compiled.edd, indent=1, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(edd_path)
 
     ocr.release_engine()  # the render needs the memory more
     t3 = time.perf_counter()
-    r = subprocess.run(["npx.cmd", "tsx", "scripts/render.ts", str(edd_path), "--concurrency", "6"], cwd=ENGINE,
-                       capture_output=True, text=True, encoding="utf-8")
+    npx_bin = "npx.cmd" if sys.platform == "win32" else "npx"
+    r = subprocess.run([npx_bin, "tsx", "scripts/render.ts", str(edd_path), "--concurrency", "6"], cwd=ENGINE,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"render failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
     render = project / "renders" / "edd-1080p-x264-veryfast-crf18.mp4"
-    render_report = json.loads((render.parent / (render.name + ".report.json")).read_text())
+    render_report = json.loads((render.parent / (render.name + ".report.json")).read_text(encoding="utf-8"))
     timings["render"] = time.perf_counter() - t3
 
     ref = project / "reference" / "changes.json"
-    reference = json.loads(ref.read_text()) if ref.exists() else None
+    reference = json.loads(ref.read_text(encoding="utf-8")) if ref.exists() else None
     geo = qa.geometry(compiled.edd, reference)
 
     vl_issues, vl_meta = [], []
@@ -175,12 +185,17 @@ def write_markdown(project: Path, rep: dict, edd: dict, words: list[dict]) -> No
          f"{rep['camera_moves']} camera moves · {rep['moods']} moods (from {rep['planned_visuals']} planned visuals)", "",
          "## Decisions (every visual names its word)", "", "| Beat | Time | Component | What | Why |", "|---|---|---|---|---|"]
     for b in edd["beats"]:
-        items = [(b["start"] + l["enter"]["at"], l["component"], l["props"].get("text") or Path(str(l["props"].get("src", ""))).stem or l["props"].get("color"), l["meta"].get("reason", ""))
-                 for l in b["layers"]]
-        items += [(b["start"] + c["at"], "Camera", f"zoom to ({c['to']['x']:.0f},{c['to']['y']:.0f}) {c['to']['w']:.0f}%", c["meta"].get("reason", "")) for c in b["camera"]]
-        items += [(b["start"] + m["at"], "Mood", m["kind"], m["meta"].get("reason", "")) for m in b["moods"]]
+        items = []
+        for l in b["layers"]:
+            pr = l["props"]
+            raw_what = pr.get("text") or pr.get("title") or pr.get("command") or (Path(str(pr["src"])).stem if pr.get("src") else None) or pr.get("color") or ""
+            items.append((b["start"] + l["enter"]["at"], l["component"], str(raw_what), str(l.get("meta", {}).get("reason", "") or "")))
+        items += [(b["start"] + c["at"], "Camera", f"zoom to ({c['to']['x']:.0f},{c['to']['y']:.0f}) {c['to']['w']:.0f}%", str(c.get("meta", {}).get("reason", "") or "")) for c in b["camera"]]
+        items += [(b["start"] + m["at"], "Mood", m["kind"], str(m.get("meta", {}).get("reason", "") or "")) for m in b["moods"]]
         for t, comp, what, why in sorted(items):
-            L.append(f"| {b['id']} | {t:.1f}s | {comp} | {what} | {why} |")
+            safe_what = what.replace("|", "\\|").replace("\n", " ")
+            safe_why = why.replace("|", "\\|").replace("\n", " ")
+            L.append(f"| {b['id']} | {t:.1f}s | {comp} | {safe_what} | {safe_why} |")
     p = rep["geometry"]["pacing"]
     L += ["", "## Pacing", "", f"- Ours: {p['events']} visual events, **{p['per_min']}/min**, median gap {p['median_gap']} s, gaps > 5 s: {p['pct_gaps_gt_5s']} %"]
     if "reference" in p:

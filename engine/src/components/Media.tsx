@@ -40,10 +40,15 @@ export const MemeStickerProps = z.object({
 
 /** An animated reaction sticker (the 💀 😭 🤯 of edit-style memes). Plays from its first frame when the layer enters. */
 export const MemeSticker: React.FC<ComponentProps<z.infer<typeof MemeStickerProps>>> = ({ props, layer }) => {
-	const { width: W, height: H } = useVideoConfig();
+	const { fps, width: W, height: H } = useVideoConfig();
 	const w = Math.round((layer.box.w / 100) * W);
 	const h = Math.round((layer.box.h / 100) * H);
-	return <AnimatedImage src={useAsset(props.src)} width={w} height={h} fit="contain" loopBehavior="loop" style={{ width: '100%', height: '100%' }} />;
+	const src = useAsset(props.src);
+	return (
+		<Sequence from={toFrame(layer.enter.at, fps)} layout="none">
+			<AnimatedImage src={src} width={w} height={h} fit="contain" loopBehavior="loop" style={{ width: '100%', height: '100%' }} />
+		</Sequence>
+	);
 };
 
 // ---------------------------------------------------------------- MemeCut
@@ -94,7 +99,7 @@ export const EvidenceCardProps = z.object({
 export const EvidenceCard: React.FC<ComponentProps<z.infer<typeof EvidenceCardProps>>> = ({ props, layer, frame }) => {
 	const { look } = useStudio();
 	const { fps, height: H } = useVideoConfig();
-	const color = props.highlightColor === 'accent' ? look.accent : props.highlightColor;
+	const color = ({ accent: look.accent, accent2: look.accent2, text: look.text } as Record<string, string>)[props.highlightColor] ?? props.highlightColor;
 	const start = toFrame(layer.enter.at + props.highlightDelay, fps) + layer.enter.durationFrames;
 	const sweep = interpolate(frame - start, [0, 10], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 	const pad = 0.012 * H;

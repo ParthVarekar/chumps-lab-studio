@@ -27,6 +27,8 @@ def _visible(edd: dict, t: float):
         if not (b["start"] <= t < b["end"]):
             continue
         for l in b["layers"]:
+            if l.get("meta", {}).get("disabled"):
+                continue
             s = b["start"] + l["enter"]["at"]
             e = b["start"] + l["exit"]["at"] if "exit" in l else b["end"]
             if s <= t < e:
@@ -42,13 +44,17 @@ def _inter(a: dict, b: dict) -> float:
 def geometry(edd: dict, reference_changes: list[float] | None = None) -> dict:
     issues: list[dict] = []
     seen: set = set()
+    if not edd.get("beats"):
+        return {"issues": [], "pacing": {"events": 0, "per_min": 0.0, "median_gap": None, "pct_gaps_gt_5s": None}}
     end = edd["beats"][-1]["end"]
+    if end <= 0:
+        return {"issues": [], "pacing": {"events": 0, "per_min": 0.0, "median_gap": None, "pct_gaps_gt_5s": None}}
     t = 0.0
     while t < end:
-        vis = [(b, l) for b, l in _visible(edd, t) if l["space"] == "screen"]
+        vis = [(b, l) for b, l in _visible(edd, t) if l.get("space", "screen") == "screen"]
         boxes = [l for _, l in vis if l["component"] not in FULL_FRAME]
         # Labels on the UI (stage space) can collide with each other too (C++ test: two pills at once).
-        stage = [l for _, l in _visible(edd, t) if l["space"] == "stage"]
+        stage = [l for _, l in _visible(edd, t) if l.get("space", "screen") == "stage"]
         for i in range(len(stage)):
             for j in range(i + 1, len(stage)):
                 a, c = stage[i]["box"], stage[j]["box"]
@@ -79,15 +85,16 @@ def geometry(edd: dict, reference_changes: list[float] | None = None) -> dict:
 
     # Repetition: three identical entrances in a row. Headers carried over from an earlier beat are the
     # same visual continuing, not new events, so they don't count for repetition or pacing.
-    entrances = sorted(((b["start"] + l["enter"]["at"], l["enter"]["preset"], l["enter"]["direction"], l["id"])
+    entrances = sorted(((b["start"] + l["enter"]["at"], l["enter"]["preset"], l["enter"].get("direction", "center"), l["id"])
                         for b in edd["beats"] for l in b["layers"]
-                        if not str(l.get("meta", {}).get("reason", "")).startswith("continues header")))
+                        if not l.get("meta", {}).get("disabled")
+                        and not str(l.get("meta", {}).get("reason", "")).startswith("continues header")))
     for k in range(2, len(entrances)):
         if entrances[k][1:3] == entrances[k - 1][1:3] == entrances[k - 2][1:3]:
             issues.append({"type": "repetition", "t": round(entrances[k][0], 2), "layers": [e[3] for e in entrances[k - 2:k + 1]], "severity": 1})
 
     # Pacing: our visual events (layer entrances + camera moves) vs the original edit.
-    events = sorted([e[0] for e in entrances] + [b["start"] + c["at"] for b in edd["beats"] for c in b["camera"]])
+    events = sorted([e[0] for e in entrances] + [b["start"] + c["at"] for b in edd["beats"] for c in b["camera"] if not c.get("meta", {}).get("disabled")])
     gaps = [b - a for a, b in zip([0.0] + events, events + [end]) if b - a > 0.05]
     pacing = {
         "events": len(events), "per_min": round(len(events) / end * 60, 1),
@@ -125,16 +132,29 @@ class SheetReview(BaseModel):
 
 def settled_times(edd: dict, max_frames: int = 18) -> list[tuple[float, str]]:
     """One moment per layer, just after it finishes entering; plus each camera hold."""
+    if not edd.get("beats"):
+        return []
+    fps = edd.get("format", {}).get("fps", 30)
+    end = edd["beats"][-1]["end"]
     out = []
     for b in edd["beats"]:
         for l in b["layers"]:
-            if str(l.get("meta", {}).get("reason", "")).startswith("continues header"):
+            if l.get("meta", {}).get("disabled") or str(l.get("meta", {}).get("reason", "")).startswith("continues header"):
                 continue
-            t = b["start"] + l["enter"]["at"] + l["enter"]["durationFrames"] / 30 + 0.3
+            enter_at = b["start"] + l["enter"]["at"]
+            t = enter_at + l["enter"].get("durationFrames", 8) / fps + 0.3
             limit = b["start"] + l["exit"]["at"] if "exit" in l else b["end"]
-            out.append((min(t, limit - 0.1), l["id"]))
+            sample_t = max(max(0.0, enter_at), min(t, max(0.0, limit - 0.05)))
+            if end > 0.1:
+                sample_t = min(sample_t, end - 0.1)
+            out.append((sample_t, l["id"]))
         for i, c in enumerate(b["camera"]):
-            out.append((b["start"] + c["at"] + c["inFrames"] / 30 + 0.3, f"{b['id']}cam{i + 1}"))
+            if c.get("meta", {}).get("disabled"):
+                continue
+            sample_t = max(0.0, b["start"] + c["at"] + c.get("inFrames", 6) / fps + 0.3)
+            if end > 0.1:
+                sample_t = min(sample_t, end - 0.1)
+            out.append((sample_t, f"{b['id']}cam{i + 1}"))
     out.sort()
     dedup = []
     for t, i in out:
@@ -144,16 +164,19 @@ def settled_times(edd: dict, max_frames: int = 18) -> list[tuple[float, str]]:
 
 
 def describe(edd: dict, t: float) -> str:
+    fps = edd.get("format", {}).get("fps", 30)
     parts = []
     for b in edd["beats"]:
         if b["start"] <= t < b["end"]:
             for c in b["camera"]:
+                if c.get("meta", {}).get("disabled"):
+                    continue
                 s = b["start"] + c["at"]
-                if s <= t < s + c["inFrames"] / 30 + c["hold"]:
+                if s <= t < s + c.get("inFrames", 6) / fps + c["hold"]:
                     parts.append("camera zoomed in on a UI region")
     for _, l in _visible(edd, t):
         p = l["props"]
-        what = p.get("text") or Path(str(p.get("src", ""))).stem or p.get("color")
+        what = p.get("text") or p.get("title") or p.get("command") or (Path(str(p["src"])).stem if p.get("src") else None) or p.get("color") or ""
         parts.append(f"{l['id']} {l['component']} '{what}'")
     return "; ".join(parts) or "no overlay"
 
@@ -166,16 +189,19 @@ def contact_sheets(render: Path, times: list[tuple[float, str]], out_dir: Path, 
     tiles = []
     for k, (t, _) in enumerate(times):
         p = out_dir / f"tile_{k:02d}.png"
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{t:.3f}", "-i", str(render),
+        p.unlink(missing_ok=True)
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, t):.3f}", "-i", str(render),
                         "-frames:v", "1", "-vf", f"scale={TILE_W}:{TILE_H}", str(p)], check=True)
-        tiles.append(p)
+        if p.exists():
+            tiles.append(p)
     sheets = []
     rows = -(-per_sheet // COLS)
     for s in range(0, len(tiles), per_sheet):
         group = tiles[s:s + per_sheet]
         sheet = Image.new("RGB", (COLS * TILE_W + (COLS + 1) * 6, rows * TILE_H + (rows + 1) * 6), (255, 255, 255))
         for k, p in enumerate(group):
-            sheet.paste(Image.open(p), (6 + (k % COLS) * (TILE_W + 6), 6 + (k // COLS) * (TILE_H + 6)))
+            with Image.open(p) as tile_img:
+                sheet.paste(tile_img, (6 + (k % COLS) * (TILE_W + 6), 6 + (k // COLS) * (TILE_H + 6)))
         path = out_dir / f"sheet_{s // per_sheet + 1}.png"
         sheet.save(path)
         sheets.append(path)
@@ -224,5 +250,5 @@ def vl_review(gw: OpenRouterGateway, edd: dict, render: Path, out_dir: Path) -> 
 
 
 def load_reference_changes(events_json: Path, offset: float, duration: float, threshold: float = 0.10) -> list[float]:
-    ev = json.loads(events_json.read_text())
+    ev = json.loads(events_json.read_text(encoding="utf-8"))
     return [t - offset for t, s in ev if s >= threshold and offset <= t < offset + duration]

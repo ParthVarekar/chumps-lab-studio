@@ -207,7 +207,7 @@ def test_title_and_header_at_the_same_moment_keep_only_the_title(tmp_path):
 
 # ------------------------------------------------------------------ sound effects and memes
 
-LIB = Path("D:/ChumpsLabStudio/library")
+from cls_sidecar.paths import LIBRARY_DIR as LIB
 
 
 @pytest.mark.skipif(not (LIB / "sfx" / "catalog.json").exists() or not (LIB / "memes" / "catalog.json").exists(), reason="sfx/meme libraries not built")

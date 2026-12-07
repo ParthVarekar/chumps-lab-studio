@@ -6,7 +6,7 @@ import type { ComponentProps } from '../components/types';
 import { evalExpr } from './expr';
 import { DUR, appearTransform, easeBy, presence } from './motion';
 import { renderScene3d, type SceneTools } from './scene3d';
-import { ElementSpec, coerceAttr, coerceNum, defaultParams, numericEnv, type AnimSpec, type NodeSpec } from './spec';
+import { ATTRS_SET, ElementSpec, SAFE_COLOR_RE, UNSAFE_VALUE_RE, coerceAttr, coerceNum, defaultParams, numericEnv, type AnimSpec, type NodeSpec } from './spec';
 
 export const GeneratedProps = z.object({
 	spec: ElementSpec,
@@ -26,6 +26,7 @@ interface Ctx {
 }
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
 const ease = easeBy;
 
@@ -33,10 +34,13 @@ const ease = easeBy;
 function template(src: string, env: Env, ctx: Ctx): string {
 	// Models often write a bare "$label" or "$$label" for a text parameter; accept it when it names a real one.
 	const bare = /^\$+([A-Za-z_]\w*)$/.exec(src.trim());
-	if (bare && Object.prototype.hasOwnProperty.call(ctx.params, bare[1])) return String(ctx.params[bare[1]] ?? '');
+	if (bare && own(ctx.params, bare[1])) return String(ctx.params[bare[1]] ?? '');
 	return src.replace(/\{\{(.+?)\}\}/g, (_m, ex: string) => {
 		const e = ex.trim();
-		if (e.startsWith('$')) return String(ctx.params[e.slice(1)] ?? '');
+		if (e.startsWith('$')) {
+			const k = e.slice(1);
+			return own(ctx.params, k) ? String(ctx.params[k] ?? '') : '';
+		}
 		try { const r = evalExpr(e, env); return Number.isInteger(r) ? String(r) : String(Math.round(r * 100) / 100); } catch { return ''; }
 	});
 }
@@ -50,14 +54,20 @@ function val(v: number | string | undefined, env: Env, ctx: Ctx): number | strin
 	}
 	if (v.includes('{{')) return template(v, env, ctx);
 	if (/^\$[a-zA-Z_]/.test(v)) {
-		const p = ctx.params[v.slice(1)];
+		const k = v.slice(1);
+		if (!own(ctx.params, k)) return 0;
+		const p = ctx.params[k];
 		return typeof p === 'string' ? (ctx.theme[p] ?? p) : typeof p === 'number' ? p : typeof p === 'boolean' ? (p ? 1 : 0) : 0; // a colour param may hold a theme word ("accent")
 	}
 	return ctx.theme[v] ?? v;
 }
 const num = (v: number | string | undefined, env: Env, ctx: Ctx, d = 0): number => {
 	const r = v === undefined ? d : val(coerceNum(v), env, ctx);
-	return typeof r === 'number' ? r : Number(r) || d;
+	if (typeof r === 'number') return Number.isFinite(r) ? r : d;
+	const s = String(r).trim();
+	if (s === '') return d;
+	const n = Number(s);
+	return Number.isFinite(n) ? n : d;
 };
 
 function animValue(a: AnimSpec, env: Env, ctx: Ctx, key: string): number {
@@ -68,7 +78,7 @@ function animValue(a: AnimSpec, env: Env, ctx: Ctx, key: string): number {
 	switch (a.kind) {
 		case 'sin': {
 			const period = Math.max(0.05, num(a.period, env, ctx, 1));
-			const u = 0.5 + 0.5 * Math.sin(2 * Math.PI * (tt / period + num(a.phase, env, ctx, 0)));
+			const u = 0.5 + 0.5 * Math.sin(2 * Math.PI * (Math.max(0, tt) / period + num(a.phase, env, ctx, 0)));
 			return from + (to - from) * u;
 		}
 		case 'loop':
@@ -106,12 +116,21 @@ function renderNodes(nodes: NodeSpec[], env: Env, ctx: Ctx, path: string): React
 			if (pres <= 0) continue;
 			const ap = n.appear ? appearTransform(n.appear.kind ?? 'rise', pres, Math.min(ctx.center[0], ctx.center[1]) / 100) : null;
 			const attrs: Record<string, number | string> = {};
-			for (const [k, v] of Object.entries(n.attrs ?? {})) attrs[k] = val(coerceAttr(k, v), e, ctx);
+			for (const [k, v] of Object.entries(n.attrs ?? {})) {
+				if (!ATTRS_SET.has(k)) continue;
+				const rv = val(coerceAttr(k, v), e, ctx);
+				if (typeof rv === 'string') {
+					if (UNSAFE_VALUE_RE.test(rv)) continue;
+					if (k === 'transform' && !/^[a-zA-Z0-9 ().,\-]+$/.test(rv)) continue;
+					if (k === 'd' && !/^[MmLlHhVvCcSsQqTtAaZz0-9 ,.\-eE]+$/.test(rv)) continue;
+				}
+				attrs[k] = rv;
+			}
 
 			// animation tracks → transform, opacity, draw, animated attributes
 			let tx = 0, ty = 0, rot = 0, sx = 1, sy = 1, op = ap ? ap.opacity : 1, draw: number | null = ap ? ap.draw : null;
-			for (const a of n.anim ?? []) {
-				const v = animValue(a, e, ctx, key);
+			(n.anim ?? []).forEach((a, ai) => {
+				const v = animValue(a, e, ctx, `${key}-${ai}-${a.prop}`);
 				if (a.prop === 'rotate') rot += v;
 				else if (a.prop === 'translateX') tx += v;
 				else if (a.prop === 'translateY') ty += v;
@@ -120,25 +139,28 @@ function renderNodes(nodes: NodeSpec[], env: Env, ctx: Ctx, path: string): React
 				else if (a.prop === 'scaleY') sy *= v;
 				else if (a.prop === 'opacity') op *= v;
 				else if (a.prop === 'draw') draw = clamp01(v);
-				else if (a.prop.startsWith('attr:')) attrs[a.prop.slice(5)] = v;
-			}
+				else if (a.prop.startsWith('attr:')) {
+					const ak = a.prop.slice(5);
+					if (ATTRS_SET.has(ak) && ak !== 'transform' && ak !== 'd' && ak !== 'points') attrs[ak] = v;
+				}
+			});
 			// No origin given: pivot about the shape's own centre (a rotate/scale about (0,0) flings it across the box).
-				const A = (k: string) => Number(attrs[k]) || 0;
-				const own: [number, number] | null =
-					n.type === 'rect' ? [A('x') + A('width') / 2, A('y') + A('height') / 2]
-					: n.type === 'circle' || n.type === 'ellipse' ? [A('cx'), A('cy')]
-					: n.type === 'line' ? [(A('x1') + A('x2')) / 2, (A('y1') + A('y2')) / 2]
-					: n.type === 'text' ? [A('x'), A('y')]
-					: null;
-				const ox = n.origin ? num(n.origin[0], e, ctx) : own ? own[0] : ctx.center[0];
-			const oy = n.origin ? num(n.origin[1], e, ctx) : own ? own[1] : ctx.center[1];
+			const A = (k: string) => Number(attrs[k]) || 0;
+			const ownBox: [number, number] | null =
+				n.type === 'rect' ? [A('x') + A('width') / 2, A('y') + A('height') / 2]
+				: n.type === 'circle' || n.type === 'ellipse' ? [A('cx'), A('cy')]
+				: n.type === 'line' ? [(A('x1') + A('x2')) / 2, (A('y1') + A('y2')) / 2]
+				: n.type === 'text' ? [A('x'), A('y')]
+				: null;
+			const ox = n.origin ? num(n.origin[0], e, ctx) : ownBox ? ownBox[0] : ctx.center[0];
+			const oy = n.origin ? num(n.origin[1], e, ctx) : ownBox ? ownBox[1] : ctx.center[1];
 			const moves = tx || ty || rot || sx !== 1 || sy !== 1;
 			const animT = moves ? `translate(${tx} ${ty}) translate(${ox} ${oy}) rotate(${rot}) scale(${sx} ${sy}) translate(${-ox} ${-oy})` : '';
 			// The entrance pivots on the shape itself: its centre, or its bottom edge for "grow" (bars rise from their baseline).
 			let appearT = '';
 			if (ap && (ap.tx || ap.ty || ap.s !== 1 || ap.sy !== 1)) {
-				const px = own ? own[0] : ox;
-				const py = ap.sy !== 1 && n.type === 'rect' ? A('y') + A('height') : own ? own[1] : oy;
+				const px = n.origin ? ox : ownBox ? ownBox[0] : ox;
+				const py = ap.sy !== 1 && n.type === 'rect' ? A('y') + A('height') : n.origin ? oy : ownBox ? ownBox[1] : oy;
 				appearT = `translate(${ap.tx} ${ap.ty}) translate(${px} ${py}) scale(${ap.s} ${ap.s * ap.sy}) translate(${-px} ${-py})`;
 			}
 			const staticT = typeof attrs.transform === 'string' ? attrs.transform : '';
@@ -148,8 +170,10 @@ function renderNodes(nodes: NodeSpec[], env: Env, ctx: Ctx, path: string): React
 			const style: React.CSSProperties = {};
 			const glow = Number(attrs.glow) || 0;
 			delete attrs.glow;
-			if (glow > 0) style.filter = `drop-shadow(0 0 ${glow}px ${String(attrs.stroke ?? attrs.fill ?? ctx.theme.accent)})`;
-			const baseOpacity = attrs.opacity !== undefined ? Number(attrs.opacity) : 1;
+			const glowCol = String(attrs.stroke ?? attrs.fill ?? ctx.theme.accent).trim();
+			if (glow > 0 && SAFE_COLOR_RE.test(glowCol)) style.filter = `drop-shadow(0 0 ${glow}px ${glowCol})`;
+			const rawOp = attrs.opacity !== undefined ? Number(attrs.opacity) : 1;
+			const baseOpacity = Number.isFinite(rawOp) ? rawOp : 1;
 			delete attrs.opacity;
 			const common: Record<string, unknown> = { ...attrs, transform, style, opacity: baseOpacity * op };
 			if (typeof common.fontFamily === 'string') common.fontFamily = ctx.fonts[common.fontFamily as string] ?? common.fontFamily;

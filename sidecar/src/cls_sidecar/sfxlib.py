@@ -21,7 +21,9 @@ from pathlib import Path
 
 import numpy as np
 
-SFX_DIR = Path("D:/ChumpsLabStudio/library/sfx")
+from cls_sidecar.paths import LIBRARY_DIR
+
+SFX_DIR = LIBRARY_DIR / "sfx"
 SR = 48000
 
 # pack folder → (title, author as stated on the page, page URL)
@@ -126,12 +128,14 @@ def build() -> list[dict]:
             if a is None:
                 continue
             clip_role = "whoosh_short" if role == "whoosh" and len(a) / SR < 0.25 else role  # quick swipes vs real whooshes
-            uid = f"{clip_role}-{hashlib.sha1(f.name.encode()).hexdigest()[:6]}-{f.stem}".replace(" ", "_")
+            rel = f"{pack}/{f.relative_to(base).as_posix()}"
+            uid = f"{clip_role}-{hashlib.sha1(rel.encode()).hexdigest()[:6]}-{f.stem}".replace(" ", "_")
             out = SFX_DIR / "lib" / clip_role / f"{uid}.wav"
             _write(out, a)
             title, author, url = PACKS[pack]
             catalog.append({"id": uid, "role": clip_role, "file": f"lib/{clip_role}/{uid}.wav", "duration": round(len(a) / SR, 3),
                             "source": {"pack": title, "author": author, "url": url, "licence": "CC0-1.0"}})
+    SFX_DIR.mkdir(parents=True, exist_ok=True)
     (SFX_DIR / "catalog.json").write_text(json.dumps(catalog, indent=1, ensure_ascii=False), encoding="utf-8")
     ledger = ["# Sound-effect licence ledger", "",
               "Every effect in this library is **CC0-1.0** (public domain dedication), taken from OpenGameArt.org packs. Credit is not required;",

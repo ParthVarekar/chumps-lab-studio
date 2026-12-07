@@ -26,7 +26,7 @@ Device = Literal[
     "word_illustration", "kinetic_caption", "title", "section_header", "zoom_hold", "ui_label",
     "color_chip", "meme", "mood", "terminal", "code", "neural_net", "stat_chart", "gauge",
 ]
-MoodKind = Literal["anger", "sad", "happy", "shock", "confusion"]
+MoodKind = Literal["anger", "sad", "happy", "shock", "confusion", "shake"]
 
 
 class Stat(BaseModel):
@@ -49,12 +49,12 @@ class PlannedVisual(BaseModel):
     beat: int = Field(description="index into the beat sheet")
     device: Device
     anchor_word: int = Field(description="index of the word this visual belongs to")
-    end_word: int | None = Field(description="zoom_hold only: index of the last word to hold the zoom for")
-    text: str | None = Field(description="kinetic_caption / title / section_header / ui_label / color_chip label / meme description")
-    brand: str | None = Field(description="word_illustration: brand, product or software name whose logo to show")
-    ocr_target: str | None = Field(description="zoom_hold / ui_label: id of the on-screen text element to target, e.g. 'o70'")
-    color: str | None = Field(description="color_chip: CSS hex colour")
-    mood: MoodKind | None = Field(description="mood only")
+    end_word: int | None = Field(default=None, description="zoom_hold only: index of the last word to hold the zoom for")
+    text: str | None = Field(default=None, description="kinetic_caption / title / section_header / ui_label / color_chip label / meme description")
+    brand: str | None = Field(default=None, description="word_illustration: brand, product or software name whose logo to show")
+    ocr_target: str | None = Field(default=None, description="zoom_hold / ui_label: id of the on-screen text element to target, e.g. 'o70'")
+    color: str | None = Field(default=None, description="color_chip: CSS hex colour")
+    mood: MoodKind | None = Field(default=None, description="mood only")
     code: str | None = Field(default=None, description="terminal: the command; code: the code snippet (newlines allowed)")
     stats: list[Stat] | None = Field(default=None, description="stat_chart: bars (only numbers SPOKEN in the narration); gauge: one item")
     max_value: float | None = Field(default=None, description="gauge: the scale maximum, e.g. 100 for a percentage")
@@ -116,12 +116,14 @@ def _meme_menu() -> str:
     return header + "\n".join(lines)
 
 
-STYLE = STYLE + _meme_menu()
+def _system_prompt() -> str:
+    return STYLE + _meme_menu()
+
 
 def _names_on_screen(ocr: dict, start: float, end: float) -> str:
     names = set()
     for e in elements_between(ocr, start, end, limit=80):
-        for tok in re.findall(r"\b[A-Z][A-Za-z0-9+#.-]{2,}\b", e["text"]):
+        for tok in re.findall(r"(?<!\w)[A-Z][A-Za-z0-9+#.-]{2,}(?![A-Za-z0-9_])", e["text"]):
             names.add(tok.strip(".-"))
     return ", ".join(sorted(names)[:40]) or "(none)"
 
@@ -154,32 +156,53 @@ def _ultra_tool(gw: OpenRouterGateway, messages: list[dict], name: str, model_cl
         args, raw = gw.call_tool_json(PLANNER_FREE, messages, name=name, schema=schema, description=description,
                                       reasoning={"max_tokens": reasoning_budget}, max_tokens=max_tokens, temperature=0.6)
     except GatewayError as exc:
-        if "no tool call" not in str(exc):
+        msg = str(exc).lower()
+        if "no tool call" not in msg and "truncated" not in msg and "invalid json" not in msg:
             raise
         args, raw = gw.call_tool_json(PLANNER_FREE, messages, name=name, schema=schema, description=description,
                                       reasoning={"enabled": False}, max_tokens=max_tokens, temperature=0.6)
     return model_cls.model_validate(args), raw
 
 
+def _normalize_beats(sheet: BeatSheet, n_words: int) -> BeatSheet:
+    if n_words <= 0:
+        raise ValueError("cannot plan beats for empty transcript")
+    if not sheet.beats:
+        return BeatSheet(beats=[PlannedBeat(first_word=0, intent="overview", pacing="standard", tone="neutral")])
+    clamped = [
+        b.model_copy(update={"first_word": max(0, min(b.first_word, n_words - 1))})
+        for b in sheet.beats
+    ]
+    clamped.sort(key=lambda b: b.first_word)
+    clamped[0] = clamped[0].model_copy(update={"first_word": 0})
+    dedup: list[PlannedBeat] = []
+    seen: set[int] = set()
+    for b in clamped:
+        if b.first_word not in seen:
+            seen.add(b.first_word)
+            dedup.append(b)
+    return BeatSheet(beats=dedup)
+
+
 def plan_beats(gw: OpenRouterGateway, words: list[dict]) -> tuple[BeatSheet, dict]:
+    if not words:
+        raise ValueError("cannot plan beats for empty transcript")
     messages = [
-        {"role": "system", "content": STYLE},
+        {"role": "system", "content": _system_prompt()},
         {"role": "user", "content": (
             "Narration, one word per line as `index word @start_seconds`:\n" + _words_block(words) +
             "\n\nSplit it into beats of one idea each (typically 5-15 s). Beat 0 starts at word 0. "
             "Give each beat's first word index, intent, pacing and tone.")},
     ]
     parsed, raw = _ultra_tool(gw, messages, "submit_beat_sheet", BeatSheet, "Submit the beat sheet.", reasoning_budget=6000, max_tokens=16000)
-    sheet = parsed
-    sheet.beats.sort(key=lambda b: b.first_word)
-    sheet.beats[0].first_word = 0
-    return sheet, raw
+    return _normalize_beats(parsed, len(words)), raw
 
 
 def plan_visuals(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: dict) -> tuple[VisualPlan, dict]:
+    sheet = _normalize_beats(sheet, len(words))
     parts = []
     for i, b in enumerate(sheet.beats):
-        last = sheet.beats[i + 1].first_word - 1 if i + 1 < len(sheet.beats) else len(words) - 1
+        last = max(b.first_word, (sheet.beats[i + 1].first_word - 1) if i + 1 < len(sheet.beats) else len(words) - 1)
         start, end = words[b.first_word]["start"], words[last]["start"] + 0.5
         text = " ".join(w["text"] for w in words[b.first_word:last + 1])
         target = beat_target(end - start, b.pacing)
@@ -190,7 +213,7 @@ def plan_visuals(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr
             f"  on-screen UI text elements visible during this beat:\n{_ocr_block(ocr, start, end)}"
         )
     messages = [
-        {"role": "system", "content": STYLE},
+        {"role": "system", "content": _system_prompt()},
         {"role": "user", "content": (
             "Narration words (`index word @start_seconds`):\n" + _words_block(words) + "\n\n" + "\n\n".join(parts) +
             "\n\nPlan the visuals for every beat. Hit each beat's pacing target. Use ocr_target only with an id "
@@ -236,7 +259,7 @@ def plan_topup(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: 
             f"  on-screen UI text elements:\n{_ocr_block(ocr, s['start'], s['end'])}"
         )
     messages = [
-        {"role": "system", "content": STYLE},
+        {"role": "system", "content": _system_prompt()},
         {"role": "user", "content": (
             "After layout, these beats have fewer visuals than their pacing needs. Plan ONLY the additional visuals "
             "(do not repeat existing ones; anchor them to different words than the planned ones; prefer word "
@@ -248,7 +271,7 @@ def plan_topup(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: 
 
 
 def usage_of(raw: dict) -> dict:
-    u = raw.get("usage", {})
+    u = raw.get("usage") or {}
     return {
         "prompt_tokens": u.get("prompt_tokens"), "completion_tokens": u.get("completion_tokens"),
         "reasoning_tokens": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"),

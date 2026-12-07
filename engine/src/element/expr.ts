@@ -39,6 +39,13 @@ const FUNCS: Record<string, (...a: number[]) => number> = {
 	smooth: (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); },
 };
 export const FUNCTION_NAMES = Object.keys(FUNCS);
+const ARITY: Record<string, [number, number]> = {
+	sin: [1, 1], cos: [1, 1], tan: [1, 1], abs: [1, 1], sqrt: [1, 1],
+	floor: [1, 1], ceil: [1, 1], round: [1, 1], ease: [1, 1], smooth: [1, 1],
+	pow: [2, 2], step: [2, 2], mod: [2, 2],
+	clamp: [3, 3], mix: [3, 3], if: [3, 3],
+	min: [1, Infinity], max: [1, Infinity],
+};
 const CONSTS: Record<string, number> = { pi: Math.PI };
 /** Own properties only: `'constructor' in {}` is true, and an expression must never reach inherited members. */
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -48,7 +55,7 @@ function tokenize(src: string): Tok[] {
 	let i = 0;
 	while (i < src.length) {
 		const c = src[i];
-		if (c === ' ' || c === '\t' || c === '\n') { i++; continue; }
+		if (c === ' ' || c === '\t' || c === '\n' || c === '\r') { i++; continue; }
 		if (/[0-9.]/.test(c)) {
 			let j = i;
 			while (j < src.length && /[0-9.]/.test(src[j])) j++;
@@ -103,6 +110,8 @@ function parse(src: string): Ast {
 				}
 				expectOp(')');
 				if (!own(FUNCS, t.v)) throw new Error(`unknown function ${t.v}()`);
+				const [lo, hi] = ARITY[t.v];
+				if (args.length < lo || args.length > hi) throw new Error(`${t.v}() expects ${lo === hi ? lo : `${lo}..${hi}`} argument(s), got ${args.length}`);
 				return { t: 'call', f: t.v, args };
 			}
 			return { t: 'id', v: t.v };

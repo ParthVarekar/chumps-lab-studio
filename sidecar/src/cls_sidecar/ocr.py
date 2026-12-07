@@ -63,9 +63,19 @@ def release_engine() -> None:
 def read_region(frame, rect: dict, margin: float = 1.5) -> str:
     """Text OCR reads inside `rect` (frame %, plus a margin) of one frame; small crops are upscaled."""
     h, w = frame.shape[:2]
-    x0, y0 = int(max(0, rect["x"] - margin) / 100 * w), int(max(0, rect["y"] - margin) / 100 * h)
-    x1, y1 = int(min(100, rect["x"] + rect["w"] + margin) / 100 * w), int(min(100, rect["y"] + rect["h"] + margin) / 100 * h)
-    crop = frame[y0:max(y0 + 8, y1), x0:max(x0 + 8, x1)]
+    if h <= 0 or w <= 0:
+        return ""
+    rx0, ry0 = rect["x"] - margin, rect["y"] - margin
+    rx1, ry1 = rect["x"] + rect["w"] + margin, rect["y"] + rect["h"] + margin
+    if rx0 >= 100 or ry0 >= 100 or rx1 <= 0 or ry1 <= 0:
+        return ""
+    x0 = max(0, min(w - 1, int(max(0, rx0) / 100 * w)))
+    y0 = max(0, min(h - 1, int(max(0, ry0) / 100 * h)))
+    x1 = min(w, max(x0 + 8, int(min(100, rx1) / 100 * w)))
+    y1 = min(h, max(y0 + 8, int(min(100, ry1) / 100 * h)))
+    crop = frame[y0:y1, x0:x1]
+    if crop.size == 0 or crop.shape[0] == 0 or crop.shape[1] == 0:
+        return ""
     if crop.shape[0] < 48:
         f = 48 / crop.shape[0]
         crop = cv2.resize(crop, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
@@ -79,57 +89,66 @@ def locate(frame, text: str, min_ratio: float = 0.8) -> dict | None:
     import difflib
     h, w = frame.shape[:2]
     r = get_engine()(frame)
-    if r.boxes is None:
+    if r.boxes is None or r.txts is None:
         return None
-    want = text.lower()
+    want = text.lower().strip()
     best, score = None, 0.0
     for box, txt in zip(r.boxes, r.txts):
         t = txt.strip().lower()
         ratio = difflib.SequenceMatcher(None, t, want).ratio()
         if t in want or want in t:
-            ratio = max(ratio, 0.85 if len(t) >= 4 else ratio)
+            ratio = max(ratio, 0.85 if (len(t) >= 4 and len(want) >= 4) else ratio)
         if ratio > score:
             best, score = box, ratio
     return _rect_pct(best, w, h) if best is not None and score >= min_ratio else None
 
 
 def scan(video: Path, step: float = 1.5, min_score: float = 0.8, min_chars: int = 2) -> dict:
+    if step <= 0:
+        raise ValueError(f"step must be positive, got {step}")
     engine = get_engine()
     cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    n_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    duration = n_frames / fps
-    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    if not cap.isOpened():
+        cap.release()
+        raise RuntimeError(f"cannot open video: {video}")
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30
+        n_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        duration = n_frames / fps
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if w <= 0 or h <= 0:
+            raise RuntimeError(f"invalid video dimensions {w}x{h} for {video}")
 
-    elements: list[dict] = []  # open and closed tracks
-    t0 = time.perf_counter()
-    samples = 0
-    t = 0.0
-    while t < duration:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, int(t * fps))
-        ok, frame = cap.read()
-        if not ok:
-            break
-        samples += 1
-        r = engine(frame)
-        found = []
-        if r.boxes is not None:
-            for box, txt, score in zip(r.boxes, r.txts, r.scores):
-                txt = txt.strip()
-                if score >= min_score and len(txt) >= min_chars:
-                    found.append((txt, _rect_pct(box, w, h)))
-        for txt, rect in found:
-            match = next(
-                (e for e in elements if e["text"] == txt and e["to"] >= t - step * 1.01 and _close(e["rect"], rect)),
-                None,
-            )
-            if match:
-                match["to"] = round(t, 2)
-            else:
-                elements.append({"id": f"o{len(elements)}", "text": txt, "rect": rect, "from": round(t, 2), "to": round(t, 2)})
-        t += step
-    cap.release()
+        elements: list[dict] = []  # open and closed tracks
+        t0 = time.perf_counter()
+        samples = 0
+        t = 0.0
+        while t < duration:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(t * fps))
+            ok, frame = cap.read()
+            if not ok:
+                break
+            samples += 1
+            r = engine(frame)
+            found = []
+            if r.boxes is not None and r.txts is not None and r.scores is not None:
+                for box, txt, score in zip(r.boxes, r.txts, r.scores):
+                    txt = txt.strip()
+                    if score >= min_score and len(txt) >= min_chars:
+                        found.append((txt, _rect_pct(box, w, h)))
+            for txt, rect in found:
+                match = next(
+                    (e for e in elements if e["text"] == txt and e["to"] >= t - step * 1.01 and _close(e["rect"], rect)),
+                    None,
+                )
+                if match:
+                    match["to"] = round(t, 2)
+                else:
+                    elements.append({"id": f"o{len(elements)}", "text": txt, "rect": rect, "from": round(t, 2), "to": round(t, 2)})
+            t += step
+    finally:
+        cap.release()
     # An element seen at t is assumed visible until the next sample.
     for e in elements:
         e["to"] = round(min(duration, e["to"] + step), 2)
@@ -163,6 +182,7 @@ def main() -> None:
     ap.add_argument("--step", type=float, default=1.5)
     args = ap.parse_args()
     result = scan(args.video, args.step)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"{result['samples']} samples, {len(result['elements'])} text elements in {result['seconds']} s")
 
