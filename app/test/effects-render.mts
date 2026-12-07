@@ -115,6 +115,24 @@ cases.push({
 	base: { key: 'crop-hard', make: () => { const b = baseV2(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'crop', params: { left: 25, top: 15, feather: 0 } }], b); } },
 	project: () => { const b = baseV2(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'crop', params: { left: 25, top: 15, feather: 80 } }], b); },
 });
+// Real Ultra Key green-screen regression: green background keyed cleanly over blue V1, preserving red/skin/white foreground
+const greenScreenBase = () => {
+	const p = emptyProject('fx-green', W, H, FPS);
+	p.items.push({ id: 'bg', name: 'Blue BG', kind: 'color', color: '#1d4ed8', binId: null, duration: LEN, width: W, height: H, fps: FPS, hasAudio: false, hasVideo: true, inPoint: null, outPoint: null, markers: [], created: 0 });
+	return v2([
+		{ op: 'place', itemId: 'bg', at: 0, duration: LEN, audio: null },
+		{ op: 'add_clip', track: 'V2', at: 0, duration: LEN, name: 'GreenScreen', graphic: { layers: [
+			{ id: 'gs', type: 'rect', name: 'Green', x: 0, y: 0, w: W, h: H, fill: '#00d020', radius: 0, opacity: 1 },
+			{ id: 'fg1', type: 'rect', name: 'Skin', x: 660, y: 240, w: 600, h: 600, fill: '#f2c6a0', radius: 0, opacity: 1 },
+			{ id: 'fg2', type: 'rect', name: 'White', x: 810, y: 390, w: 300, h: 300, fill: '#ffffff', radius: 0, opacity: 1 },
+		] } },
+	], p);
+};
+cases.push({
+	group: 'effect', name: 'Ultra Key (Green Screen + Spill)', t: 3, differ: true,
+	base: { key: 'greenscreen-raw', make: greenScreenBase },
+	project: () => { const b = greenScreenBase(); const gsClip = activeSequence(b).videoTracks[1].clips[0]; return v2([{ op: 'add_effect', ids: [gsClip.id], type: 'color_key', params: { keyColor: 'Green', threshold: 50, pedestal: 10, softness: 20, spill: 80 } }], b); },
+});
 // adjustment-layer effects on an adjustment layer
 cases.push({ group: 'effect', name: 'Lumetri on adjustment layer', t: 3, differ: true, project: () => { const b = baseV2(); const s = activeSequence(b); return v2([{ op: 'add_item', item: { id: 'adj', name: 'Adjustment Layer', kind: 'adjustment' } }, { op: 'add_clip', track: s.videoTracks[1].id, at: 0, duration: 6, itemId: 'adj', effects: [{ type: 'lumetri', params: { saturation: 0, contrast: 40 } }] }], b); } });
 // fixed effects and keyframes

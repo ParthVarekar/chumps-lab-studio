@@ -110,7 +110,17 @@ export const EFFECTS: EffectDef[] = [
 	{ type: 'crop', name: 'Crop', kind: 'video', category: 'Transform', description: 'Crops the edges.', params: [pct('left', 'Left', 0), pct('top', 'Top', 0), pct('right', 'Right', 0), pct('bottom', 'Bottom', 0), num('feather', 'Edge Feather', 0, 0, 200)] },
 	{ type: 'horizontal_flip', name: 'Horizontal Flip', kind: 'video', category: 'Transform', description: 'Mirrors left to right.', params: [] },
 	{ type: 'vertical_flip', name: 'Vertical Flip', kind: 'video', category: 'Transform', description: 'Mirrors top to bottom.', params: [] },
-	{ type: 'color_key', name: 'Ultra Key', kind: 'video', category: 'Keying', description: 'Removes a green or blue background.', params: [sel('keyColor', 'Key Color', ['Green', 'Blue']), num('threshold', 'Tolerance', 50, 0, 100), num('softness', 'Softness', 20, 0, 100), num('spill', 'Spill Suppression', 50, 0, 100)] },
+	{
+		type: 'color_key', name: 'Ultra Key', kind: 'video', category: 'Keying', description: 'Chroma keyer for green or blue screens with matte cleanup and spill suppression.',
+		params: [
+			{ ...sel('keyColor', 'Key Color', ['Green', 'Blue']), group: 'Matte Generation' },
+			num('threshold', 'Tolerance', 50, 0, 100, 1, undefined, 'Matte Generation'),
+			num('pedestal', 'Pedestal', 10, 0, 100, 1, undefined, 'Matte Generation'),
+			num('softness', 'Softness', 20, 0, 100, 1, undefined, 'Matte Cleanup'),
+			num('choke', 'Choke', 0, -20, 20, 0.5, 'px', 'Matte Cleanup'),
+			num('spill', 'Spill Suppression', 50, 0, 100, 1, '%', 'Spill Suppression'),
+		],
+	},
 	{ type: 'linear_wipe', name: 'Linear Wipe', kind: 'video', category: 'Transition', description: 'Wipes the clip away along an angle (keyframe Transition Completion).', params: [pct('completion', 'Transition Completion', 0), { key: 'angle', label: 'Wipe Angle', type: 'angle', default: 90 }, num('feather', 'Feather', 0, 0, 500)] },
 	{ type: 'vignette', name: 'Vignette', kind: 'video', category: 'Stylize', description: 'Darkens the corners.', params: [num('amount', 'Amount', 50, -100, 100), num('midpoint', 'Midpoint', 50, 0, 100), num('roundness', 'Roundness', 0, -100, 100), num('feather', 'Feather', 50, 0, 100)] },
 	{ type: 'noise', name: 'Noise', kind: 'video', category: 'Noise & Grain', description: 'Film grain.', params: [pct('amount', 'Amount of Noise', 20), { key: 'color', label: 'Use Color Noise', type: 'bool', default: false, animatable: false }] },

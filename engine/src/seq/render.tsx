@@ -395,12 +395,48 @@ function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNo
 		case 'vertical_flip':
 			return <Fill style={{ transform: 'scaleY(-1)' }}>{child}</Fill>;
 		case 'color_key': {
+			// True chroma keying via excess key channel E = key - max(other1, other2), computed cleanly in SVG with A=1:
+			//   maxOther = lighten(chA, chB), invExcess = clamp(maxOther - chKey + 1, 0, 1) = 1 - E.
+			// Spill suppression clamps the key channel toward maxOther using darken(SourceGraphic, clampColor), preserving whites/skin/neutral tones.
 			const blue = P<string>('keyColor') === 'Blue';
-			const k = 2 + (P<number>('threshold') / 100) * 10, s = P<number>('spill') / 100, soft = 1 + (100 - P<number>('softness')) / 10;
-			const m = blue
-				? `1 0 0 0 0  0 1 0 0 0  ${s / 2} ${s / 2} ${1 - s} 0 0  ${k / 2} ${k / 2} ${-k} 0 1`
-				: `1 0 0 0 0  ${s / 2} ${1 - s} ${s / 2} 0 0  0 0 1 0 0  ${k / 2} ${-k} ${k / 2} 0 1`;
-			return <Fill style={{ filter: `url(#${id})` }}><svg width={0} height={0} style={{ position: 'absolute' }}><filter id={id} colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={m} /><feComponentTransfer><feFuncA type="linear" slope={soft} intercept={-(soft - 1) / 2} /></feComponentTransfer></filter></svg>{child}</Fill>;
+			const tol = clamp(P<number>('threshold'), 0, 100) / 100;
+			const ped = clamp(P<number>('pedestal'), 0, 100) / 100;
+			const soft = clamp(P<number>('softness'), 0, 100) / 100;
+			const choke = clamp(P<number>('choke'), -20, 20);
+			const spill = clamp(P<number>('spill'), 0, 100) / 100;
+			const lo = (1 - tol) * 0.42 * (1 - ped * 0.65);
+			const hi = lo + 0.02 + soft * 0.3;
+			const slope = 1 / Math.max(0.005, hi - lo);
+			const intercept = -(1 - hi) * slope;
+			const chR = '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1';
+			const chG = '0 1 0 0 0  0 1 0 0 0  0 1 0 0 0  0 0 0 0 1';
+			const chB = '0 0 1 0 0  0 0 1 0 0  0 0 1 0 0  0 0 0 0 1';
+			const clampMat = blue
+				? '0 0 0 0 1  0 0 0 0 1  1 0 0 0 0  0 0 0 0 1'
+				: '0 0 0 0 1  1 0 0 0 0  0 0 0 0 1  0 0 0 0 1';
+			return (
+				<Fill style={{ filter: `url(#${id})` }}>
+					<svg width={0} height={0} style={{ position: 'absolute' }}>
+						<filter id={id} colorInterpolationFilters="sRGB">
+							<feColorMatrix in="SourceGraphic" type="matrix" values={chR} result="r" />
+							<feColorMatrix in="SourceGraphic" type="matrix" values={blue ? chG : chB} result="o2" />
+							<feColorMatrix in="SourceGraphic" type="matrix" values={blue ? chB : chG} result="key" />
+							<feBlend in="r" in2="o2" mode="lighten" result="maxOther" />
+							<feComposite in="maxOther" in2="key" operator="arithmetic" k1="0" k2="1" k3="-1" k4="1" result="invE" />
+							<feColorMatrix in="invE" type="matrix" values={`0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${slope.toFixed(4)} 0 0 0 ${intercept.toFixed(4)}`} result="matteRaw" />
+							{Math.abs(choke) > 0.1
+								? <feMorphology in="matteRaw" operator={choke > 0 ? 'erode' : 'dilate'} radius={Math.abs(choke).toFixed(2)} result="matte" />
+								: <feOffset in="matteRaw" dx="0" dy="0" result="matte" />}
+							<feComposite in="matte" in2="SourceAlpha" operator="in" result="finalAlpha" />
+							<feColorMatrix in="maxOther" type="matrix" values={clampMat} result="clampCol" />
+							<feBlend in="SourceGraphic" in2="clampCol" mode="darken" result="despillFull" />
+							<feComposite in="despillFull" in2="SourceGraphic" operator="arithmetic" k1="0" k2={spill.toFixed(4)} k3={(1 - spill).toFixed(4)} k4="0" result="despilled" />
+							<feComposite in="despilled" in2="finalAlpha" operator="in" />
+						</filter>
+					</svg>
+					{child}
+				</Fill>
+			);
 		}
 		case 'linear_wipe': {
 			const c = P<number>('completion');
