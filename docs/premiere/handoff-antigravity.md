@@ -163,6 +163,12 @@ The user reported that some effects don't work correctly any more. The test harn
 the remaining items (with exact files and steps) are in **`docs/premiere/effects-status.md`**. Start at its *Open items*
 list, tick items off in that file as you finish them, and push after each one.
 
+## Task G: Full QA and polish (CPU and GPU laptops)
+
+Test every feature as an editor would, fix what's wrong, and make export, rendering and AI processing work on CPU-only
+laptops as well as GPU ones. The full brief, with rules, the test matrix, the CPU/GPU plan and the definition of done,
+is **`docs/premiere/qa-brief-antigravity.md`**.
+
 ## Requests (Antigravity → Claude)
 
 - `app/src/pro/store.ts`: `undo()` currently slices the last item off `history` (`history.slice(0, -1)`) and `redo()` doesn't restore `history` items, so `HistoryPanel` keeps a local mirror of undone entries to show them greyed out and clickable. Keeping full `history` + a `historyIndex` cursor (truncated only when a new edit arrives while undone, and reset on `open`) would make `HistoryPanel` stateless.
