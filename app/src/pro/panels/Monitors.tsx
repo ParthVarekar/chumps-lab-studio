@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Player, type PlayerRef } from '@remotion/player';
-import { SequenceVideo, SourceVideo, fixedEffect } from '@cls/engine/src/seq/render';
+import { SequenceVideo, SourceVideo, cameraViewAt, fixedEffect } from '@cls/engine/src/seq/render';
 import { valueAt } from '@cls/engine/src/seq/keyframes';
 import { activeSequence, allTracks, type Clip, type Sequence } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../../shared/seqops';
@@ -283,8 +283,17 @@ const ProgramOverlay: React.FC<{ seq: Sequence; w: number; h: number }> = ({ seq
 			}
 		} else if (c.component) {
 			const b = c.component.box;
-			boxes.push(<DragBox key="comp" x={(b.x / 100) * w} y={(b.y / 100) * h} w={(b.w / 100) * w} h={(b.h / 100) * h} label={c.name}
-				onMove={(dx, dy, done) => { const op: SeqOp = { op: 'set_clip', id: c.id, box: { x: b.x + (dx / w) * 100, y: b.y + (dy / h) * 100 }, alone: true }; if (done) void useEd.getState().run([op], 'Move'); else useEd.getState().preview([op]); }}
+			// Stage-space effects (highlights, spotlight, arrows…) sit under the zoom: show the box where the camera puts it,
+			// and turn pointer moves back into stage % (a 1 px drag at 2× zoom is half a pixel of stage).
+			let zk = 1, ox = 0, oy = 0;
+			if (c.component.space === 'stage') {
+				const v = cameraViewAt(seq, new Map((project?.items ?? []).map((i) => [i.id, i])), time);
+				zk = Math.max(1, Math.min(100 / v.w, 100 / v.h));
+				const cx = Math.min(100 - 50 / zk, Math.max(50 / zk, v.x + v.w / 2)), cy = Math.min(100 - 50 / zk, Math.max(50 / zk, v.y + v.h / 2));
+				ox = 50 - zk * cx; oy = 50 - zk * cy; // screen% = ox + zk * stage%
+			}
+			boxes.push(<DragBox key="comp" x={((ox + zk * b.x) / 100) * w} y={((oy + zk * b.y) / 100) * h} w={((zk * b.w) / 100) * w} h={((zk * b.h) / 100) * h} label={c.name}
+				onMove={(dx, dy, done) => { const op: SeqOp = { op: 'set_clip', id: c.id, box: { x: b.x + (dx / w) * 100 / zk, y: b.y + (dy / h) * 100 / zk }, alone: true }; if (done) void useEd.getState().run([op], 'Move'); else useEd.getState().preview([op]); }}
 				onScale={(sx, sy, done) => { const op: SeqOp = { op: 'set_clip', id: c.id, box: { w: Math.max(1, b.w * sx), h: Math.max(1, b.h * sy) }, alone: true }; if (done) void useEd.getState().run([op], 'Resize'); else useEd.getState().preview([op]); }} />);
 		} else if (c.itemId) {
 			const it = itemById(project, c.itemId);
@@ -326,6 +335,14 @@ const ProgramOverlay: React.FC<{ seq: Sequence; w: number; h: number }> = ({ seq
 				<div className="pick-hint">{vector ? `Drag from the tail to the tip (${label})` : quickPick.kind === 'tile' && quickPick.tile.placement === 'point' ? `Click where ${label} goes, or drag a box` : `Drag a box for ${label}`} · Esc to cancel</div>
 				{qd && vector ? <svg className="pick-vector" width="100%" height="100%"><line x1={`${qd.x0}%`} y1={`${qd.y0}%`} x2={`${qd.x1}%`} y2={`${qd.y1}%`} /></svg> : null}
 				{qd && !vector ? <div className="draw-box" style={{ left: `${Math.min(qd.x0, qd.x1)}%`, top: `${Math.min(qd.y0, qd.y1)}%`, width: `${Math.abs(qd.x1 - qd.x0)}%`, height: `${Math.abs(qd.y1 - qd.y0)}%` }} /> : null}
+				{qd && (quickPick.kind === 'zoom' || quickPick.kind === 'focus') ? (() => {
+					// what the screen will show: the box fitted into a frame-shaped view, kept inside the picture
+					const w = Math.abs(qd.x1 - qd.x0), h = Math.abs(qd.y1 - qd.y0);
+					if (w < 1.5 || h < 1.5) return null;
+					const f = 100 / Math.max(1, Math.min(100 / w, 100 / h));
+					const cx = Math.min(100 - f / 2, Math.max(f / 2, Math.min(qd.x0, qd.x1) + w / 2)), cy = Math.min(100 - f / 2, Math.max(f / 2, Math.min(qd.y0, qd.y1) + h / 2));
+					return <div className="zoom-frame" style={{ left: `${cx - f / 2}%`, top: `${cy - f / 2}%`, width: `${f}%`, height: `${f}%` }}><span>{(100 / f).toFixed(1)}×</span></div>;
+				})() : null}
 			</div>
 		);
 	}

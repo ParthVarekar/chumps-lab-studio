@@ -4,6 +4,7 @@
  * animated, changing it adds or updates the keyframe at the playhead, exactly like Premiere.
  */
 import React, { useRef, useState } from 'react';
+import { ComponentEditor } from './ComponentEditor';
 import { BLEND_LABELS, EFFECT_BY_TYPE, TRANSITION_BY_TYPE, TRANSITIONS, type ParamDef } from '@cls/engine/src/seq/defs';
 import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
 import { transitionHandleStatus } from '@cls/engine/src/seq/render';
@@ -305,6 +306,7 @@ export const EffectControls: React.FC = () => {
 			{showTl ? <div className="ec-ruler" style={{ marginLeft: 'auto', width: W }}><span>{tc(clip.start, s.fps)}</span><span>{tc(clip.start + clip.duration, s.fps)}</span><div className="ec-ph" style={{ left: xOf(lt) }} /></div> : null}
 			<div className="ec-scroll">
 				<div className="ec-section">{track.kind === 'video' ? 'Video' : 'Audio'}</div>
+				{clip.component ? <ComponentEditor clip={clip} look={s.look} /> : null}
 				{fixed.map((e, i) => effectBlock(e, i, fixed))}
 				{added.map((e, i) => effectBlock(e, i, added))}
 				{added.length === 0 ? <div className="ec-hint dim">Drag effects here from the Effects panel, or double-click one with this clip selected.</div> : null}
@@ -387,6 +389,7 @@ export const PropertiesPanel: React.FC = () => {
 				</div>
 			</div>
 			{clip.graphic ? <GraphicEditor clip={clip} /> : null}
+			{clip.component ? <div className="pr-card"><ComponentEditor clip={clip} look={seq.look} compact /></div> : null}
 			{cards.map((e) => {
 				const def = EFFECT_BY_TYPE[e.type];
 				const params = (def?.params ?? []).filter((p) => !p.hidden && p.type !== 'curve');

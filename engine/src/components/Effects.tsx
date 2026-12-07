@@ -62,14 +62,15 @@ export const Highlight: React.FC<ComponentProps<z.infer<typeof HighlightProps>>>
 export const SpotlightProps = z.object({
 	dim: z.number().min(0.1).max(0.95).default(0.65).describe('how dark everything else gets'),
 	shape: z.enum(['box', 'ellipse']).default('box'),
-	ring: z.boolean().default(true).describe('thin accent outline around the lit area'),
+	ring: z.boolean().default(true).describe('thin outline around the lit area'),
+	color: z.string().default('accent').describe('outline colour'),
 });
 export const Spotlight: React.FC<ComponentProps<z.infer<typeof SpotlightProps>>> = ({ props, elapsed }) => {
 	const { look } = useStudio();
 	const { height: H } = useVideoConfig();
 	const k = grow(elapsed, 0.3);
 	return (
-		<div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : 0.012 * H, boxShadow: `0 0 0 4000px rgba(0,0,0,${props.dim * k})`, outline: props.ring ? `${Math.max(2, H * 0.004)}px solid ${look.accent}` : undefined, outlineOffset: 0, opacity: 1 }} />
+		<div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : 0.012 * H, boxShadow: `0 0 0 4000px rgba(0,0,0,${props.dim * k})`, outline: props.ring ? `${Math.max(2, H * 0.004)}px solid ${tone(look, props.color)}` : undefined, outlineOffset: 0, opacity: 1 }} />
 	);
 };
 

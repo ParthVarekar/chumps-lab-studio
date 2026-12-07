@@ -544,12 +544,17 @@ function zoomView(e: Effect, f: number, durF: number, W: number, H: number, lt: 
 
 function cameraFrom(e: Effect, f: number, durF: number, W: number, H: number, fps: number) {
 	const { view, tilt } = zoomView(e, f, durF, W, H, f / fps);
-	const prev = zoomView(e, f - 1, durF, W, H, (f - 1) / fps).view;
-	const s = Math.max(1, Math.min(100 / view.w, 100 / view.h));
-	const halfW = W / (2 * s), halfH = H / (2 * s);
-	const cx = clamp(((view.x + view.w / 2) / 100) * W, halfW, W - halfW), cy = clamp(((view.y + view.h / 2) / 100) * H, halfH, H - halfH);
-	const pcx = ((prev.x + prev.w / 2) / 100) * W, pcy = ((prev.y + prev.h / 2) / 100) * H;
-	const speed = Math.hypot(cx - pcx, cy - pcy) * s + Math.abs(view.w - prev.w) * 0.01 * W;
+	// Where the camera looks: scale to fit the view, centre clamped so the frame never shows past the picture's edge.
+	const look = (v: { x: number; y: number; w: number; h: number }) => {
+		const s = Math.max(1, Math.min(100 / v.w, 100 / v.h));
+		const halfW = W / (2 * s), halfH = H / (2 * s);
+		return { s, cx: clamp(((v.x + v.w / 2) / 100) * W, halfW, W - halfW), cy: clamp(((v.y + v.h / 2) / 100) * H, halfH, H - halfH) };
+	};
+	const { s, cx, cy } = look(view);
+	// Motion blur only while the camera actually moves: compare with the previous frame through the same clamp
+	// (comparing a clamped centre with an unclamped one made a still, edge-hugging zoom blur for its whole hold).
+	const p = look(zoomView(e, f - 1, durF, W, H, (f - 1) / fps).view);
+	const speed = f <= 0 ? 0 : Math.hypot(s * cx - p.s * p.cx, s * cy - p.s * p.cy) + Math.abs(s - p.s) * W * 0.5;
 	return { transform: `translate(${W / 2 - s * cx}px, ${H / 2 - s * cy}px) scale(${s})`, tilt: tilt !== 0 ? `perspective(${W * 1.4}px) rotateY(${tilt}deg)` : 'none', blur: Math.min(6, speed * 0.02), scale: s };
 }
 
@@ -575,8 +580,10 @@ const AdjustmentWrap: React.FC<{ track: Track; children: React.ReactNode }> = ({
 	if (op <= 0.5) inner = children;
 	return (
 		<Fill style={{ transform: m?.transform, filter: m?.filter || undefined }}>
-			<Fill style={{ transform: cam?.tilt, transformOrigin: '50% 50%' }}>
-				<Fill style={{ transform: cam?.transform, transformOrigin: '0 0', filter: cam && cam.blur > 0.4 ? `blur(${cam.blur.toFixed(2)}px)` : undefined }}>
+			{/* the motion blur sits outside the scale, so the zoomed picture is rasterised at full size (a filter on the scaled
+			    element itself blurs at 1x and then enlarges that: soft, low-res zooms) */}
+			<Fill style={{ transform: cam?.tilt, transformOrigin: '50% 50%', filter: cam && cam.blur > 0.4 ? `blur(${cam.blur.toFixed(2)}px)` : undefined }}>
+				<Fill style={{ transform: cam?.transform, transformOrigin: '0 0' }}>
 					<CameraScaleContext.Provider value={cam?.scale ?? 1}>{inner}</CameraScaleContext.Provider>
 				</Fill>
 			</Fill>
