@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { probeHardware } from '@cls/engine/scripts/lib/hw';
 import { LIB, ROOT } from './library';
 
 // Inkling 2 Small (free, 1M context, a reasoning model) is the primary model for everything: the assistant, the element designer, every attempt.
@@ -61,8 +62,18 @@ async function ensureOllama(): Promise<boolean> {
 	const up = async () => { try { return (await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } };
 	if (await up()) return true;
 	starting ??= (async () => {
-		try { spawn('ollama', ['serve'], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => undefined).unref(); } catch { return false; }
-		for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r, 1000)); if (await up()) return true; }
+		let failed = false;
+		try {
+			const child = spawn('ollama', ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
+			child.on('error', () => { failed = true; });
+			child.on('exit', () => { failed = true; });
+			child.unref();
+		} catch { return false; }
+		for (let i = 0; i < 30; i++) {
+			if (failed) return false;
+			await new Promise((r) => setTimeout(r, 1000));
+			if (await up()) return true;
+		}
 		return false;
 	})().finally(() => { starting = null; });
 	return starting;
@@ -167,15 +178,35 @@ async function llamaJson(messages: ChatMessage[], o: ChatOptions): Promise<strin
 	}
 }
 
-/** A schema-constrained chat call. Cloud first; if that fails (quota, outage, timeout) Bonsai answers locally, then Ollama as the last resort. */
+/** Translate raw cloud fetch/HTTP errors into concise editor-facing messages. */
+export function explainCloudError(err: unknown): string {
+	const raw = err instanceof Error ? err.message : String(err);
+	if (/no api key/i.test(raw)) return 'AI Assistant needs an OpenRouter API key (CLS_OPENROUTER_API_KEY in .env).';
+	if (/429|rate.?limit|quota|too many requests|free-models-per-day/i.test(raw)) return 'The free cloud AI daily quota has been reached (resets at 05:30 IST).';
+	if (/fetch failed|enotfound|econnrefused|econnreset|etimedout|network|offline|getaddrinfo/i.test(raw)) return 'Cannot reach the cloud AI service — check your internet connection.';
+	if (/took too long|abort/i.test(raw)) return 'The cloud AI request timed out.';
+	return `Cloud AI error: ${raw}`;
+}
+
+/** A schema-constrained chat call. Cloud first; if that fails (quota, outage, timeout) Bonsai/Ollama only run when hardware has enough GPU VRAM (never on CPU-only laptops). */
 export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallback?: boolean }): Promise<string> {
 	try {
 		const { text, model } = await cloudJson(messages, o);
 		lastUsed = model;
 		return text;
 	} catch (cloudError) {
-		if (o.fallback === false) throw cloudError;
-		const why: string[] = [cloudError instanceof Error ? cloudError.message : String(cloudError)];
+		if (o.fallback === false) throw new Error(explainCloudError(cloudError));
+		const cloudMsg = explainCloudError(cloudError);
+		const hw = await probeHardware();
+		if (!hw.localLlmAllowed) {
+			const whyLocal = hw.forceCpu
+				? 'CPU-only mode is active'
+				: hw.gpu
+					? `${hw.gpu.name} has ${Math.round(hw.gpu.vramTotalMb / 102.4) / 10} GB VRAM (local fallback needs ≥6.5 GB)`
+					: 'no CUDA GPU detected';
+			throw new Error(`${cloudMsg} Local AI fallback skipped (${whyLocal}).`);
+		}
+		const why: string[] = [cloudMsg];
 		try {
 			const text = await llamaJson(messages, o);
 			lastUsed = `${LLAMA_NAME} (local)`;
@@ -188,7 +219,7 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 			lastUsed = `${LOCAL_MODEL} (local)`;
 			return text;
 		} catch (localError) {
-			throw new Error(`${why.join('; ')}; Ollama: ${localError instanceof Error ? localError.message : localError}`);
+			throw new Error(`${why.join(' ')} Local fallback unavailable (${localError instanceof Error ? localError.message : localError}).`);
 		}
 	}
 }

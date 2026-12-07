@@ -58,7 +58,7 @@ A camera push-in on part of the frame: an adjustment layer clip with the "zoom" 
 Ducking music under speech: set volume keyframes on the music clip (lower by 12-18 dB where the voice clips play).
 
 Video effects: ${EFFECTS.filter((e) => e.kind === 'video' && !e.fixed).map((e) => `${e.type}(${e.params.map((p) => p.key).join(',')})`).join('; ')}
-Audio effects (applied at export): ${EFFECTS.filter((e) => e.kind === 'audio' && !e.fixed).map((e) => `${e.type}(${e.params.map((p) => p.key).join(',')})`).join('; ')}
+Audio effects: ${EFFECTS.filter((e) => e.kind === 'audio' && !e.fixed).map((e) => `${e.type}(${e.params.map((p) => p.key).join(',')})`).join('; ')}
 Transitions: ${TRANSITIONS.map((t) => `${t.type}${t.kind === 'audio' ? '(audio)' : ''}`).join(', ')}
 Never touch locked tracks. Prefer few, precise ops. Don't invent clip or item ids.`;
 
@@ -70,7 +70,13 @@ export async function assistant2(a: { dir: string; project: Project; message: st
 	const frame = frameAt(a.dir, a.project, a.time);
 	const content: ContentPart[] = [{ type: 'text', text }, ...(frame ? [{ type: 'image_url' as const, image_url: { url: frame } }] : [])];
 	const messages: ChatMessage[] = [{ role: 'system', content: GUIDE }, { role: 'user', content }];
-	const raw = await chatJson(messages, { schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000 });
+	let raw: string;
+	try {
+		raw = await chatJson(messages, { schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000 });
+	} catch (err) {
+		const msg = err instanceof Error ? err.message : String(err);
+		return { reply: msg, ops: [], notes: [], via: 'unavailable', ms: Date.now() - t0 };
+	}
 	let parsed: { reply?: string; ops?: unknown[] } = {};
 	try { parsed = JSON.parse(unfence(raw)); } catch { return { reply: 'The model answered something I could not read. Try rephrasing.', ops: [], notes: [], via: lastProvider(), ms: Date.now() - t0 }; }
 	const ops: SeqOp[] = [];

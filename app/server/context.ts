@@ -30,6 +30,9 @@ function motionSegments(rows: number[][]): [number, number, number][] {
 }
 
 const cache = new Map<string, Ctx>();
+export function invalidateContext(dir: string): void {
+	cache.delete(dir);
+}
 export function loadContext(dir: string): Ctx {
 	const hit = cache.get(dir);
 	if (hit) return hit;

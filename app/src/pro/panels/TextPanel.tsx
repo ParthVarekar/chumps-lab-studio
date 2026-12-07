@@ -119,6 +119,8 @@ interface WordEntry { w: Word; idx: number }
 const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCaptions }) => {
 	const words = useEd((s) => s.words);
 	const time = useEd((s) => s.time);
+	const dir = useEd((s) => s.dir);
+	const system = useEd((s) => s.system);
 	const seq = useSeq();
 	const fps = seq?.fps ?? 30;
 
@@ -127,7 +129,32 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCap
 	const [selFocus, setSelFocus] = useState<number | null>(null);
 	const [confirmExtract, setConfirmExtract] = useState(false);
 	const [matchCursor, setMatchCursor] = useState(0);
+	const [transcribing, setTranscribing] = useState(false);
+	const [transcribeErr, setTranscribeErr] = useState('');
 	const dragging = useRef(false);
+
+	const runTranscribe = async () => {
+		if (!dir || transcribing) return;
+		setTranscribing(true);
+		setTranscribeErr('');
+		const modeLabel = system?.asrMode === 'cpu-int8' ? 'CPU (int8)' : 'GPU';
+		useEd.setState({ status: `Transcribing sequence on ${modeLabel}…` });
+		try {
+			const res = await fetch('/api/v2/transcribe', {
+				method: 'POST',
+				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+				body: JSON.stringify({ dir }),
+			}).then((x) => x.json());
+			if (res.error) throw new Error(res.error);
+			useEd.setState({ words: res.words ?? [], status: `Transcribed ${res.count ?? 0} words (${res.device ?? modeLabel})` });
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e);
+			setTranscribeErr(msg);
+			useEd.setState({ status: `Transcribe failed: ${msg}` });
+		} finally {
+			setTranscribing(false);
+		}
+	};
 
 	const paragraphs = useMemo<WordEntry[][]>(() => {
 		const groups: WordEntry[][] = [];
@@ -207,10 +234,13 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCap
 						<button type="button" className="mbtn" title="Next Match" onClick={() => jumpMatch(1)}><Icon name="chevRight" size={13} /></button>
 					</>
 				) : null}
+				<button type="button" className="btn" disabled={!dir || transcribing} title="Transcribe sequence audio (auto GPU / CPU int8)"
+					onClick={() => void runTranscribe()}>{transcribing ? 'Transcribing…' : 'Transcribe'}</button>
 				<button type="button" className="btn" disabled={!selRange} title="Ripple extract selected words from unlocked tracks (Delete)"
 					onClick={() => setConfirmExtract(true)}>Extract Selection</button>
 				<button type="button" className="btn primary" disabled={!words.length} onClick={onCreateCaptions}>Create Captions…</button>
 			</div>
+			{transcribeErr ? <div className="txt-confirm"><span className="txt-confirm-msg" style={{ color: '#f87171' }}>{transcribeErr}</span></div> : null}
 
 			{confirmExtract && selRange ? (
 				<div className="txt-confirm">
@@ -224,7 +254,12 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCap
 
 			<div className="txt-scroll">
 				{words.length === 0 ? (
-					<div className="panel-empty">No transcript loaded for this project.</div>
+					<div className="panel-empty">
+						<div>No transcript loaded for this project.</div>
+						<button type="button" className="btn primary" style={{ marginTop: 8 }} disabled={!dir || transcribing} onClick={() => void runTranscribe()}>
+							{transcribing ? 'Transcribing sequence…' : 'Transcribe Sequence'}
+						</button>
+					</div>
 				) : paragraphs.map((para, pi) => (
 					<div key={pi} className="txt-para">
 						<span className="txt-para-tc" onClick={() => useEd.getState().seek(para[0].w.start)}>{tc(para[0].w.start, fps)}</span>

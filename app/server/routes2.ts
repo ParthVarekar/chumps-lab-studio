@@ -14,10 +14,11 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import path from 'node:path';
 import { compare } from 'fast-json-patch';
 import { z } from 'zod';
-import { Project } from '@cls/engine/src/seq/schema';
+import { activeSequence, Project, sequenceDuration } from '@cls/engine/src/seq/schema';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
+import { audioGraph } from '@cls/engine/scripts/lib/pipeline2';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
-import { loadContext } from './context';
+import { invalidateContext, loadContext } from './context';
 import { kindOf, listMedia } from './media';
 import { loadStudio, remigrate, saveStudio } from './studio';
 
@@ -28,6 +29,7 @@ type Handler = (body: any, url: URL) => unknown | Promise<unknown>;
 interface Deps { safeDir: (d: string) => string; serve: (dir: string) => Promise<string>; emit: (e: unknown) => void; replan: (dir: string) => Promise<{ code: number }> }
 
 const ENGINE = path.resolve(import.meta.dirname, '..', '..', 'engine');
+const SIDECAR = path.resolve(import.meta.dirname, '..', '..', 'sidecar');
 let exportJob: ReturnType<typeof spawn> | null = null;
 let exportCancelled = false;
 
@@ -235,6 +237,42 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const d = openDoc2(dir);
 			const { assistant2 } = await import('./assistant2');
 			return assistant2({ dir, project: d.project, message: String(b.message ?? ''), time: Number(b.time ?? 0), selection: Array.isArray(b.selection) ? b.selection : [], history: Array.isArray(b.history) ? b.history : [] });
+		},
+
+		'POST /api/v2/transcribe': async (b) => {
+			const dir = safeDir(b.dir);
+			const d = openDoc2(dir);
+			const seq = activeSequence(d.project);
+			const total = sequenceDuration(seq);
+			const analysisDir = path.join(dir, 'analysis');
+			mkdirSync(analysisDir, { recursive: true });
+			let wavPath = path.join(analysisDir, 'transcribe_16k.wav');
+			const ag = total > 0 ? audioGraph(d.project, seq, dir, total) : { inputs: [], graph: [], count: 0 };
+			if (ag.count > 0) {
+				const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex', ag.graph.join(';'), '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath], { encoding: 'utf8', maxBuffer: 16e6 });
+				if (r.status !== 0) return { error: `Failed to prepare audio for transcription: ${(r.stderr ?? '').slice(-400)}` };
+			} else if (existsSync(path.join(dir, 'media', 'narration_16k.wav'))) {
+				wavPath = path.join(dir, 'media', 'narration_16k.wav');
+			} else {
+				return { error: 'This sequence has no audio clips to transcribe.' };
+			}
+			const hw = await probeHardware();
+			const outJson = path.join(dir, 'words.json');
+			const args = ['run', 'python', '-m', 'cls_sidecar.asr', wavPath, '--out', outJson, ...(hw.asrMode === 'cpu-int8' ? ['--cpu', '--int8'] : [])];
+			const env = { ...process.env, ...(hw.forceCpu ? { CLS_FORCE_CPU: '1', CUDA_VISIBLE_DEVICES: '-1' } : {}) };
+			const run = await new Promise<{ code: number; out: string }>((resolve) => {
+				const child = spawn('uv', args, { cwd: SIDECAR, env, windowsHide: true });
+				let out = '';
+				const grab = (buf: Buffer) => { const s = buf.toString(); out += s; emit({ type: 'log', text: s }); };
+				child.stdout?.on('data', grab);
+				child.stderr?.on('data', grab);
+				child.on('error', (err) => resolve({ code: 1, out: err.message }));
+				child.on('close', (code) => resolve({ code: code ?? 1, out }));
+			});
+			if (run.code !== 0) return { error: `Transcription failed: ${run.out.trim().split(/\r?\n/).slice(-3).join(' ')}` };
+			invalidateContext(dir);
+			const words = loadContext(dir).words;
+			return { words, device: hw.asrMode, count: words.length };
 		},
 
 		'POST /api/v2/replan': async (b) => {

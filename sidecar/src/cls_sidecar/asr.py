@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
+import sys
 import time
 import wave
 from dataclasses import asdict, dataclass
@@ -105,29 +108,71 @@ def ensure_model(quantization: str | None = None) -> Path:
     return MODEL_DIR
 
 
-def load_model(use_gpu: bool = True, quantization: str | None = None):
+def is_force_cpu() -> bool:
+    """True when CLS_FORCE_CPU=1 simulates a CPU-only laptop."""
+    return os.environ.get("CLS_FORCE_CPU", "").strip().lower() in ("1", "true", "yes")
+
+
+def _has_nvidia_gpu() -> bool:
+    if is_force_cpu() or os.environ.get("CUDA_VISIBLE_DEVICES", "").strip() == "-1":
+        return False
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True, timeout=3)
+        return r.returncode == 0 and bool(r.stdout.strip())
+    except Exception:
+        return False
+
+
+def resolve_device(use_gpu: bool | None = None, quantization: str | None = None) -> tuple[bool, str | None, str]:
+    """Choose GPU vs CPU and quantization automatically unless explicitly overridden.
+    Pass quantization='fp32' to force fp32, 'int8' for int8, or None for auto (fp32 on GPU, int8 on CPU).
+    """
+    import onnxruntime as ort
+
+    explicit_fp32 = quantization == "fp32"
+    explicit_q = None if explicit_fp32 else quantization
+    if is_force_cpu() or use_gpu is False:
+        q = None if explicit_fp32 else (explicit_q or "int8")
+        return False, q, ("cpu-int8" if q == "int8" else "cpu-fp32")
+    has_cuda = "CUDAExecutionProvider" in ort.get_available_providers() and _has_nvidia_gpu()
+    if has_cuda:
+        return True, explicit_q, ("gpu-int8" if explicit_q == "int8" else "gpu-fp32")
+    # CPU-only laptop: automatically select the ~4x smaller int8 model unless --fp32 was requested.
+    q = None if explicit_fp32 else (explicit_q or "int8")
+    return False, q, ("cpu-int8" if q == "int8" else "cpu-fp32")
+
+
+def load_model(use_gpu: bool | None = None, quantization: str | None = None):
     import onnx_asr
     import onnxruntime as ort
 
-    providers: list = ["CPUExecutionProvider"]
-    if use_gpu and "CUDAExecutionProvider" in ort.get_available_providers():
-        if hasattr(ort, "preload_dlls"):
-            ort.preload_dlls()
-        # Grow the GPU memory pool only as needed instead of in doubling chunks.
-        providers = [("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested"}), "CPUExecutionProvider"]
-    model = onnx_asr.load_model(MODEL_NAME, ensure_model(quantization), quantization=quantization, providers=providers)
-    return model.with_timestamps(), [p if isinstance(p, str) else p[0] for p in providers]
+    want_gpu, eff_quant, device = resolve_device(use_gpu, quantization)
+    if want_gpu:
+        try:
+            if hasattr(ort, "preload_dlls"):
+                ort.preload_dlls()
+            # Grow the GPU memory pool only as needed instead of in doubling chunks.
+            providers: list = [("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested"}), "CPUExecutionProvider"]
+            model = onnx_asr.load_model(MODEL_NAME, ensure_model(eff_quant), quantization=eff_quant, providers=providers)
+            return model.with_timestamps(), [p if isinstance(p, str) else p[0] for p in providers], eff_quant, device
+        except Exception as exc:
+            print(f"[asr] CUDA load failed ({exc}); falling back to CPU int8", file=sys.stderr)
+            eff_quant = eff_quant or "int8"
+            device = "cpu-int8" if eff_quant == "int8" else "cpu-fp32"
+    providers = ["CPUExecutionProvider"]
+    model = onnx_asr.load_model(MODEL_NAME, ensure_model(eff_quant), quantization=eff_quant, providers=providers)
+    return model.with_timestamps(), providers, eff_quant, device
 
 
-def transcribe(path: Path, use_gpu: bool = True, quantization: str | None = None) -> dict:
+def transcribe(path: Path, use_gpu: bool | None = None, quantization: str | None = None) -> dict:
     audio = read_wav_mono16k(path)
     if len(audio) == 0:
         return {
-            "model": MODEL_NAME, "quantization": quantization or "fp32", "providers": [],
+            "model": MODEL_NAME, "device": "none", "quantization": quantization or "fp32", "providers": [],
             "audio_seconds": 0.0, "chunks": 0, "inference_seconds": 0.0,
             "real_time_factor": 0.0, "text": "", "words": [],
         }
-    model, providers = load_model(use_gpu, quantization)
+    model, providers, eff_quant, device = load_model(use_gpu, quantization)
     cuts = find_cuts(audio)
     words: list[Word] = []
     t0 = time.perf_counter()
@@ -138,7 +183,8 @@ def transcribe(path: Path, use_gpu: bool = True, quantization: str | None = None
     duration = len(audio) / SAMPLE_RATE
     return {
         "model": MODEL_NAME,
-        "quantization": quantization or "fp32",
+        "device": device,
+        "quantization": eff_quant or "fp32",
         "providers": providers,
         "audio_seconds": round(duration, 2),
         "chunks": len(cuts) - 1,
@@ -162,10 +208,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("wav", type=Path)
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--cpu", action="store_true", help="force CPU inference")
+    ap.add_argument("--cpu", action="store_true", help="force CPU inference (defaults to int8)")
+    ap.add_argument("--gpu", action="store_true", help="prefer CUDA GPU inference")
     ap.add_argument("--int8", action="store_true", help="use the int8-quantized model (~4x smaller)")
+    ap.add_argument("--fp32", action="store_true", help="force the fp32 model even on CPU")
     args = ap.parse_args()
-    result = transcribe(args.wav, use_gpu=not args.cpu, quantization="int8" if args.int8 else None)
+    use_gpu: bool | None = False if args.cpu else (True if args.gpu else None)
+    quant: str | None = "int8" if args.int8 else ("fp32" if args.fp32 else None)
+    result = transcribe(args.wav, use_gpu=use_gpu, quantization=quant)
     result["peak_commit_gb"] = peak_commit_gb()
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
