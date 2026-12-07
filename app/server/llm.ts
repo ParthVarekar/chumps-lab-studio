@@ -1,4 +1,4 @@
-/** One place for talking to the language models (OpenRouter free tier). The key comes from the git-ignored .env; it is never logged. */
+/** One place for talking to the language models: local Qwen4-35B-A3B first (when set up), the OpenRouter free tier, then other local models. The key comes from the git-ignored .env; it is never logged. */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -49,6 +49,25 @@ export interface ChatOptions {
 	timeoutMs?: number;
 	/** Model to retry on if the first refuses (403) or answers something that is not JSON. Default: Nemotron 3.5 Super VL. */
 	backup?: string;
+	/** Local Qwen only: a JSON schema the answer must match exactly (llama.cpp turns it into a grammar, so field names and enum values can't drift).
+	 *  Pass it through `grammarSchema()`. Cloud models keep using `schema`/`mode`. */
+	strictSchema?: unknown;
+	/** Local Qwen only: reasoning effort for this call (default: from `reasoning`, else 'off'). Thinking costs time; use it where rules are subtle. */
+	localEffort?: 'off' | 'low' | 'high';
+}
+
+/** A zod-made JSON schema, cleaned for llama.cpp's schema→grammar converter (it rejects `items: false`, which zod writes for closed tuples). */
+export function grammarSchema(schema: unknown): unknown {
+	const clean = (x: unknown): unknown => {
+		if (Array.isArray(x)) return x.map(clean);
+		if (x && typeof x === 'object') {
+			const o: Record<string, unknown> = {};
+			for (const [k, v] of Object.entries(x)) if (k !== '$schema' && !(k === 'items' && v === false)) o[k] = clean(v);
+			return o;
+		}
+		return x;
+	};
+	return clean(schema);
 }
 
 export const LOCAL_MODEL = process.env.CLS_LOCAL_MODEL || 'qwen3:8b';
@@ -101,6 +120,111 @@ async function ollamaJson(messages: ChatMessage[], o: ChatOptions): Promise<stri
 		throw e;
 	} finally {
 		clearTimeout(timer);
+	}
+}
+
+// ------------------------------------------------------------------ local model 0 (preferred): Qwen4-35B-A3B through llama.cpp (D:\llama\qwen4)
+// A 35B mixture-of-experts model with 3B active parameters (Unsloth UD-IQ2_S), set up and tuned outside the studio (D:\llama\qwen4\docs\README.md):
+// ~31 tok/s decode and 100-170 tok/s prefill at 64K context, vision (mmproj), JSON schema → grammar, reasoning effort per request (off/low/high).
+// It holds ~7 GB of the 8 GB GPU, so Bonsai is never started next to it. The studio uses its server when it is running; otherwise it starts it with
+// the user's own start.ps1 and config. Unlimited and private, so it goes first; the free cloud tier (50 requests/day) is the fallback.
+const QWEN_URL = process.env.CLS_QWEN_URL || 'http://127.0.0.1:8081';
+const QWEN_START = process.env.CLS_QWEN_START || 'D:/llama/qwen4/scripts/start.ps1';
+// No overrides by default: the server runs exactly as the user configured it (D:\llama\qwen4\config\config.json).
+const QWEN_START_ARGS = (process.env.CLS_QWEN_START_ARGS || '').split(/\s+/).filter(Boolean);
+export const QWEN_NAME = 'Qwen4-35B-A3B';
+let qwenModelId = process.env.CLS_QWEN_MODEL || 'qwen4-35b-a3b';
+let qwenStarting: Promise<boolean> | null = null;
+let qwenBrokenUntil = 0;
+/** auto (default): local Qwen first, then the free cloud tier. qwen: local Qwen only. cloud: the old order (cloud first, local as fallback). */
+const AI_MODE = (process.env.CLS_AI || 'auto').toLowerCase();
+const qwenUp = async () => {
+	try {
+		const r = await fetch(`${QWEN_URL}/v1/models`, { signal: AbortSignal.timeout(1500) });
+		if (!r.ok) return false;
+		const j = (await r.json()) as { data?: { id: string }[] };
+		if (j.data?.[0]?.id) qwenModelId = j.data[0].id;
+		return true;
+	} catch { return false; }
+};
+/** Is Qwen set up on this PC (its start script exists, or a server URL was configured)? */
+export const qwenInstalled = () => !!process.env.CLS_QWEN_URL || existsSync(QWEN_START);
+
+/** Is the Qwen server answering? If not, start it with the user's script (about 10 s to load) and wait. */
+export async function ensureQwen(): Promise<boolean> {
+	if (await qwenUp()) return true;
+	if (Date.now() < qwenBrokenUntil || !existsSync(QWEN_START)) return false;
+	qwenStarting ??= (async () => {
+		try {
+			// Ollama keeps its model resident for minutes and would leave Qwen no room on the GPU.
+			await fetch('http://127.0.0.1:11434/api/generate', { method: 'POST', body: JSON.stringify({ model: LOCAL_MODEL, keep_alive: 0 }), signal: AbortSignal.timeout(1500) }).catch(() => undefined);
+			const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', QWEN_START, ...QWEN_START_ARGS], { detached: true, stdio: 'ignore', windowsHide: true });
+			child.on('error', () => undefined);
+			child.unref();
+			for (let i = 0; i < 60; i++) {
+				await new Promise((r) => setTimeout(r, 2000));
+				if (await qwenUp()) return true;
+			}
+		} catch { /* fall through */ }
+		qwenBrokenUntil = Date.now() + 10 * 60_000; // don't make every request wait for a server that will not start
+		return false;
+	})().finally(() => { qwenStarting = null; });
+	return qwenStarting;
+}
+
+/** Read a prompt into the local model's cache without generating an answer (1 token), so a request that starts the same way is fast.
+ *  Does nothing unless Qwen is already running and local models are allowed: it never starts the server just to warm it. */
+export async function warmLocal(messages: ChatMessage[]): Promise<void> {
+	if (AI_MODE === 'cloud' || !qwenInstalled() || !(await probeHardware()).localLlmAllowed || !(await qwenUp())) return;
+	try {
+		await fetch(`${QWEN_URL}/v1/chat/completions`, {
+			method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
+			body: JSON.stringify({ model: qwenModelId, messages, max_tokens: 1, reasoning_effort: 'off', temperature: 0, cache_prompt: true }),
+		});
+	} catch { /* best effort */ }
+}
+
+async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
+	if (!(await ensureQwen())) throw new Error(`Qwen4 is not running and could not be started (${QWEN_START})`);
+	const effort = o.localEffort ?? (!o.reasoning || o.reasoning.enabled === false ? 'off' : o.reasoning.effort === 'high' ? 'high' : 'low');
+	const thinking = effort !== 'off';
+	const call = async (strict: boolean) => {
+		const ctl = new AbortController();
+		const timer = setTimeout(() => ctl.abort(), Math.max(o.timeoutMs ?? 0, 300000));
+		try {
+			const r = await fetch(`${QWEN_URL}/v1/chat/completions`, {
+				method: 'POST',
+				signal: ctl.signal,
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					model: qwenModelId,
+					messages, // images included: Qwen4 reads them (mmproj)
+					stream: false,
+					cache_prompt: true, // the long, fixed system prompt stays in the KV cache between requests
+					reasoning_effort: effort,
+					// Qwen's recommended sampling (README), except presence_penalty: in JSON every key and brace repeats, and penalising that hurts.
+					temperature: o.temperature ?? (thinking ? 0.6 : 0.3), top_p: thinking ? 0.95 : 0.8, top_k: 20, min_p: 0, presence_penalty: 0,
+					max_tokens: (o.maxTokens ?? 4000) + (thinking ? (effort === 'high' ? 6000 : 2500) : 0),
+					response_format: strict && o.strictSchema ? { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.strictSchema } } : { type: 'json_object' },
+				}),
+			});
+			const body = (await r.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[]; error?: { message?: string } };
+			return { ok: r.ok && !body.error, text: body.choices?.[0]?.message?.content, finish: body.choices?.[0]?.finish_reason, error: body.error?.message ?? `Qwen returned ${r.status}` };
+		} finally {
+			clearTimeout(timer);
+		}
+	};
+	try {
+		let res = await call(true);
+		// A schema the grammar converter can't express: fall back to "any valid JSON"; callers validate the shape anyway.
+		if (!res.ok && o.strictSchema && /schema|grammar/i.test(res.error)) res = await call(false);
+		if (!res.ok) throw new Error(res.error);
+		if (!res.text) throw new Error(`empty answer from Qwen (${res.finish ?? 'unknown'})`);
+		return unfence(res.text);
+	} catch (e) {
+		if (e instanceof Error && e.name === 'AbortError') throw new Error('Qwen took too long');
+		if (e instanceof TypeError) throw new Error('Qwen is not reachable');
+		throw e;
 	}
 }
 
@@ -188,16 +312,34 @@ export function explainCloudError(err: unknown): string {
 	return `Cloud AI error: ${raw}`;
 }
 
-/** A schema-constrained chat call. Cloud first; if that fails (quota, outage, timeout) Bonsai/Ollama only run when hardware has enough GPU VRAM (never on CPU-only laptops). */
+/**
+ * A schema-constrained chat call.
+ *   auto (default): local Qwen4 first when it is set up and the GPU can hold it (unlimited, private, sees images), then the free cloud tier.
+ *   cloud: cloud first, then the local models (Qwen if set up, else Bonsai / Ollama). qwen: Qwen only.
+ * Local models only run when the hardware allows (≥ 6.5 GB VRAM, not CPU-only mode); Bonsai is never started next to Qwen (VRAM).
+ */
 export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallback?: boolean }): Promise<string> {
+	const hw = await probeHardware();
+	const qwenOk = AI_MODE !== 'cloud' && qwenInstalled() && hw.localLlmAllowed;
+	const why: string[] = [];
+	if (qwenOk) {
+		try {
+			const text = await qwenJson(messages, o);
+			lastUsed = `${QWEN_NAME} (local)`;
+			return text;
+		} catch (qwenError) {
+			why.push(`Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
+			if (AI_MODE === 'qwen') throw new Error(why.join(' '));
+		}
+	}
 	try {
 		const { text, model } = await cloudJson(messages, o);
 		lastUsed = model;
 		return text;
 	} catch (cloudError) {
-		if (o.fallback === false) throw new Error(explainCloudError(cloudError));
 		const cloudMsg = explainCloudError(cloudError);
-		const hw = await probeHardware();
+		why.push(cloudMsg);
+		if (o.fallback === false || qwenOk) throw new Error(why.join(' ')); // Qwen was already tried
 		if (!hw.localLlmAllowed) {
 			const whyLocal = hw.forceCpu
 				? 'CPU-only mode is active'
@@ -206,7 +348,15 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 					: 'no CUDA GPU detected';
 			throw new Error(`${cloudMsg} Local AI fallback skipped (${whyLocal}).`);
 		}
-		const why: string[] = [cloudMsg];
+		if (AI_MODE === 'cloud' && qwenInstalled()) {
+			try {
+				const text = await qwenJson(messages, o);
+				lastUsed = `${QWEN_NAME} (local)`;
+				return text;
+			} catch (qwenError) {
+				throw new Error(`${cloudMsg} Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
+			}
+		}
 		try {
 			const text = await llamaJson(messages, o);
 			lastUsed = `${LLAMA_NAME} (local)`;

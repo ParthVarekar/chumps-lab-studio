@@ -9,17 +9,33 @@ import { activeSequence, allTracks, type Project } from '@cls/engine/src/seq/sch
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { loadContext } from './context';
 import { designElement } from './elements';
-import { chatJson, lastProvider, unfence, type ChatMessage, type ContentPart } from './llm';
+import { z } from 'zod';
+import { chatJson, grammarSchema, lastProvider, unfence, warmLocal, type ChatMessage, type ContentPart } from './llm';
 import { frameAt } from './routes2';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-function describe(p: Project, time: number, selection: string[]): string {
+// Tuning for the local Qwen4 (app/test/ai-bench.mts): the answer is held to the exact op schema by a grammar, so op names and fields can't
+// drift; the frame is attached only when the request is about the picture (Qwen's vision encoder runs on the CPU: ~4-9 s per frame) and at a
+// width that still reads screen text; one repair round fixes invalid ops (local requests cost nothing).
+// Overrides: CLS_ASSISTANT_EFFORT (off|low|high), CLS_ASSISTANT_STRICT=0, CLS_ASSISTANT_FRAME (auto|always|never), CLS_ASSISTANT_FRAME_W.
+const DesignElementOp = z.object({ op: z.literal('design_element'), brief: z.string(), at: z.number().optional(), duration: z.number().optional() });
+let opsGrammar: unknown;
+const opsSchema = () => (opsGrammar ??= grammarSchema(z.toJSONSchema(z.object({ reply: z.string(), ops: z.array(z.union([...SeqOp.options, DesignElementOp])) }), { unrepresentable: 'any' })));
+const EFFORT = (process.env.CLS_ASSISTANT_EFFORT || 'off') as 'off' | 'low' | 'high';
+const STRICT = process.env.CLS_ASSISTANT_STRICT !== '0';
+const FRAME = process.env.CLS_ASSISTANT_FRAME || 'auto';
+const FRAME_W = Number(process.env.CLS_ASSISTANT_FRAME_W || 768);
+/** Requests that need to see the picture (where something is, what's on screen). */
+const VISUAL = /(zoom|highlight|spotlight|blur|circle|arrow|point|label|screen|frame|picture|shot|look|see|show|visible|code|button|menu|window|text|where|this|that|here|cursor|click|logo|face|colou?r|bright|dark|on the left|on the right|top|bottom)/i;
+
+/** The project as text. Only what stays the same between requests (no playhead, no selection): the model server keeps the processed prompt
+ *  up to the first character that differs, so this stable part is read once and every later request only pays for what changed. */
+function describe(p: Project): string {
 	const s = activeSequence(p);
 	const lines: string[] = [];
 	const dur = Math.max(0, ...allTracks(s).flatMap((t) => t.clips.map((c) => c.start + c.duration)));
-	lines.push(`Sequence "${s.name}" ${s.width}x${s.height} ${s.fps} fps, ${r2(dur)} s long. Playhead ${r2(time)} s.${s.inPoint !== null || s.outPoint !== null ? ` In ${s.inPoint ?? '-'} Out ${s.outPoint ?? '-'}.` : ''}`);
-	if (selection.length) lines.push(`Selected clips: ${selection.join(', ')}`);
+	lines.push(`Sequence "${s.name}" ${s.width}x${s.height} ${s.fps} fps, ${r2(dur)} s long.${s.inPoint !== null || s.outPoint !== null ? ` In ${s.inPoint ?? '-'} Out ${s.outPoint ?? '-'}.` : ''}`);
 	for (const t of [...s.videoTracks].reverse().concat(s.audioTracks)) {
 		const flags = [t.locked ? 'locked' : '', t.hidden ? 'hidden' : '', t.muted ? 'muted' : '', t.solo ? 'solo' : '', t.volume ? `${t.volume}dB` : ''].filter(Boolean).join(',');
 		lines.push(`${t.id}${flags ? ` (${flags})` : ''}: ${t.clips.length ? '' : '(empty)'}`);
@@ -49,7 +65,7 @@ The most useful ops (all fields shown; ? = optional):
 - {"op":"set_clip","id","enabled"?,"speed"?,"ripple"?,"name"?,"label"?,"audioType"?:"dialogue"|"music"|"sfx"|"ambience"}
 - {"op":"add_effect","ids":[...],"type","params"?}  |  {"op":"set_param","id","effect","param","value","at"?}  |  {"op":"remove_effect","id","effect"}
 - {"op":"set_keyframes","id","effect","param","keyframes":[{"t":0,"v":100},{"t":1,"v":0}]}   keyframe times are seconds FROM THE CLIP START. Fixed effects every clip has: "motion" (position [x,y] px, scale %, rotation °, anchor [x,y]), "opacity" (opacity %, blend), audio "volume" (level dB, gain dB), "panner" (balance -100..100).
-- {"op":"set_transition","id","side":"in"|"out","type","duration"?}  ("in" on the later clip of a cut = transition across that cut)
+- {"op":"set_transition","id","side":"in"|"out","type","duration"?}  ("in" on the later clip of a cut = transition across that cut; "in" on a clip with nothing before it, e.g. the start of a track = transition in from black; "out" on a clip's tail = transition out to black)
 - {"op":"add_marker","at","name"?,"comment"?,"color"?} | {"op":"set_in_out","in"?,"out"?} | {"op":"set_track","id":"A2","muted"?,"solo"?,"volume"?,"locked"?,"hidden"?}
 - {"op":"set_captions","segments":[{"start","end","text"}],"style"?:{"size":54,"color":"#ffffff","position":"bottom"}}  burned-in captions (max ~42 characters per caption)
 - {"op":"design_element","brief":"a bar chart of three loops","at","duration"?}  have the element designer draw an animated graphic (charts, icons, diagrams, 3D labels)
@@ -60,25 +76,72 @@ Ducking music under speech: set volume keyframes on the music clip (lower by 12-
 Video effects: ${EFFECTS.filter((e) => e.kind === 'video' && !e.fixed).map((e) => `${e.type}(${e.params.map((p) => p.key).join(',')})`).join('; ')}
 Audio effects: ${EFFECTS.filter((e) => e.kind === 'audio' && !e.fixed).map((e) => `${e.type}(${e.params.map((p) => p.key).join(',')})`).join('; ')}
 Transitions: ${TRANSITIONS.map((t) => `${t.type}${t.kind === 'audio' ? '(audio)' : ''}`).join(', ')}
-Never touch locked tracks. Prefer few, precise ops. Don't invent clip or item ids.`;
+Never touch locked tracks. Prefer few, precise ops. Don't invent clip or item ids.
+When a request is clear, do it, even if it has side effects (a shorter sequence, clips that no longer line up): say so in the reply instead of refusing. Ask a question only when the request is genuinely ambiguous.`;
+
+/**
+ * The part of the prompt that doesn't change between requests, as separate messages: the guide (never changes) and the project (changes
+ * only when the edit does). The local model server (llama.cpp) saves its state at message boundaries, and Qwen4, a hybrid model, can resume
+ * only from such saved points, not from any shared prefix. So the guide is read once per session, the project once per edit, and each request
+ * only pays for its own few hundred tokens.
+ */
+function stableMessages(p: Project): ChatMessage[] {
+	return [
+		{ role: 'system', content: GUIDE },
+		{ role: 'user', content: `THE PROJECT (the current state of the edit; my requests follow)\n${describe(p)}` },
+		{ role: 'assistant', content: 'Understood. I have the project. What should I change?' },
+	];
+}
+let used = false;
+const warmTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/**
+ * After an edit, read the new project into the local model's cache in the background (4 s after the last change), so the next request
+ * doesn't wait for it. Only once the assistant has been used this session, and only for a local model (the cloud has no such cache).
+ */
+export function warmAssistant(dir: string, project: Project) {
+	if (!used) return;
+	clearTimeout(warmTimers.get(dir));
+	warmTimers.set(dir, setTimeout(() => { warmTimers.delete(dir); void warmLocal([...stableMessages(project), { role: 'user', content: 'ok' }]); }, 4000));
+}
 
 export async function assistant2(a: { dir: string; project: Project; message: string; time: number; selection: string[]; history?: { who: string; text: string }[] }): Promise<{ reply: string; ops: SeqOp[]; notes: SeqNote[]; via?: string; ms: number }> {
 	const t0 = Date.now();
 	const ctx = loadContext(a.dir);
 	const near = ctx.words.filter((w) => w.end > a.time - 20 && w.start < a.time + 20).map((w) => `[${r2(w.start)}]${w.text}`).join(' ');
-	const text = `${describe(a.project, a.time, a.selection)}\n${near ? `Transcript near the playhead: ${near}\n` : ''}${a.history?.length ? `Earlier in this chat:\n${a.history.map((h) => `${h.who}: ${h.text}`).join('\n')}\n` : ''}\nRequest: ${a.message}`;
-	const frame = frameAt(a.dir, a.project, a.time);
+	// What changes per request (playhead, selection, nearby speech, the chat, the request) goes last; see stableMessages().
+	const text = `Playhead ${r2(a.time)} s.${a.selection.length ? ` Selected clips: ${a.selection.join(', ')}.` : ''}\n${near ? `Transcript near the playhead: ${near}\n` : ''}${a.history?.length ? `Earlier in this chat:\n${a.history.map((h) => `${h.who}: ${h.text}`).join('\n')}\n` : ''}\nRequest: ${a.message}`;
+	const frame = FRAME === 'always' || (FRAME === 'auto' && VISUAL.test(a.message)) ? frameAt(a.dir, a.project, a.time, FRAME_W) : null;
 	const content: ContentPart[] = [{ type: 'text', text }, ...(frame ? [{ type: 'image_url' as const, image_url: { url: frame } }] : [])];
-	const messages: ChatMessage[] = [{ role: 'system', content: GUIDE }, { role: 'user', content }];
+	const messages: ChatMessage[] = [...stableMessages(a.project), { role: 'user', content }];
+	used = true;
 	let raw: string;
 	try {
-		raw = await chatJson(messages, { schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000 });
+		raw = await chatJson(messages, { schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000, strictSchema: STRICT ? opsSchema() : undefined, localEffort: EFFORT });
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
 		return { reply: msg, ops: [], notes: [], via: 'unavailable', ms: Date.now() - t0 };
 	}
 	let parsed: { reply?: string; ops?: unknown[] } = {};
 	try { parsed = JSON.parse(unfence(raw)); } catch { return { reply: 'The model answered something I could not read. Try rephrasing.', ops: [], notes: [], via: lastProvider(), ms: Date.now() - t0 }; }
+	// One repair round for a local model (free): ops that fail validation or the dry run go back with the exact errors.
+	if (/local/.test(lastProvider())) {
+		const problems: string[] = [];
+		const good: SeqOp[] = [];
+		(parsed.ops ?? []).forEach((o, i) => {
+			const op = o as { op?: string };
+			if (op.op === 'design_element') return;
+			const v = SeqOp.safeParse(o);
+			if (!v.success) problems.push(`op ${i + 1} (${op.op ?? '?'}): ${v.error.issues.slice(0, 2).map((x) => `${x.path.join('.')} ${x.message}`).join('; ')}`);
+			else good.push(o as SeqOp);
+		});
+		applySeqOps(a.project, good, 'ai').notes.forEach((n, i) => { if (!n.ok) problems.push(`op "${good[i]?.op}": ${n.message}`); });
+		if (problems.length) {
+			try {
+				const again = await chatJson([...messages, { role: 'assistant', content: raw }, { role: 'user', content: `These ops can't be applied:\n${problems.slice(0, 6).map((p) => `- ${p}`).join('\n')}\nUse only ids and tracks from the description. Answer again with the full corrected JSON {"reply", "ops"}.` }], { schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000, strictSchema: STRICT ? opsSchema() : undefined, localEffort: EFFORT === 'off' ? 'low' : EFFORT });
+				parsed = JSON.parse(unfence(again));
+			} catch { /* keep the first answer; its valid ops still go through */ }
+		}
+	}
 	const ops: SeqOp[] = [];
 	const dropped: string[] = [];
 	for (const o of parsed.ops ?? []) {

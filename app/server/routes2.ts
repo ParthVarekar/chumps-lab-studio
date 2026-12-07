@@ -64,6 +64,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		d.project = next;
 		d.rev++;
 		emit({ type: 'doc2', dir: d.dir, rev: d.rev, project: next, by: author, note });
+		void import('./assistant2').then((m) => m.warmAssistant(d.dir, next)).catch(() => undefined); // re-cache the project for the local AI
 	};
 	const step = (d: Doc2, which: 'undo' | 'redo') => {
 		const from = which === 'undo' ? d.undo : d.redo, to = which === 'undo' ? d.redo : d.undo;
@@ -74,6 +75,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		d.project = target;
 		d.rev++;
 		emit({ type: 'doc2', dir: d.dir, rev: d.rev, project: target, by: 'user', note: which });
+		void import('./assistant2').then((m) => m.warmAssistant(d.dir, target)).catch(() => undefined);
 		return true;
 	};
 	const applyAndCommit = (d: Doc2, ops: SeqOp[], author: 'user' | 'ai', note?: string, dryRun = false) => {
@@ -303,7 +305,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 }
 
 /** Topmost visible media frame at sequence time t, as a JPEG data URL (for the multimodal assistant). */
-export function frameAt(dir: string, project: Project, t: number): string | null {
+export function frameAt(dir: string, project: Project, t: number, width = 960): string | null {
 	const s = project.sequences.find((q) => q.id === project.activeSequence) ?? project.sequences[0];
 	for (const tr of [...s.videoTracks].reverse()) {
 		if (tr.hidden) continue;
@@ -313,7 +315,7 @@ export function frameAt(dir: string, project: Project, t: number): string | null
 		const file = path.join(dir, it.path);
 		if (!existsSync(file)) continue;
 		const seek = it.kind === 'video' ? c.srcIn + (t - c.start) * c.speed : 0;
-		const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(seek ? ['-ss', seek.toFixed(2)] : []), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], { maxBuffer: 4e6, timeout: 15000 });
+		const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(seek ? ['-ss', seek.toFixed(2)] : []), '-i', file, '-frames:v', '1', '-vf', `scale=${width}:-2`, '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], { maxBuffer: 4e6, timeout: 15000 });
 		if (r.status === 0 && r.stdout.length > 200) return `data:image/jpeg;base64,${r.stdout.toString('base64')}`;
 	}
 	return null;

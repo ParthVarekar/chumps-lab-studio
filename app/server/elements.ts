@@ -19,7 +19,15 @@ import { Generated } from '@cls/engine/src/element/Element';
 import { PRESETS } from '@cls/engine/src/element/presets';
 import { ElementSpec, checkSpec, defaultParams, type SpecIssue } from '@cls/engine/src/element/spec';
 import { loadContext, norm, ocrAt } from './context';
-import { BACKUP_MODEL, BIG_MODEL, ELEMENT_MODEL, chatJson, lastProvider } from './llm';
+import { BACKUP_MODEL, BIG_MODEL, ELEMENT_MODEL, chatJson, grammarSchema, lastProvider } from './llm';
+
+// Local Qwen4: the answer is held to the ElementSpec schema by a grammar, so the structure (node types, attribute names, enums) is right first
+// time and the attempts go to the parts a schema can't check (formulas, geometry, motion). Reasoning effort per attempt, tuned by
+// app/test/ai-bench.mts. Overrides: CLS_ELEMENT_STRICT=0, CLS_ELEMENT_EFFORT=off,low,low.
+let specGrammar: unknown;
+const specSchema = () => (specGrammar ??= grammarSchema(z.toJSONSchema(z.object({ spec: ElementSpec }), { unrepresentable: 'any' })));
+const EL_STRICT = process.env.CLS_ELEMENT_STRICT !== '0';
+const EL_EFFORT = (process.env.CLS_ELEMENT_EFFORT || 'off,low,low').split(',') as ('off' | 'low' | 'high')[];
 import { LIB } from './library';
 
 export interface Region { x: number; y: number; w: number; h: number }
@@ -238,7 +246,7 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 		try {
 			// The first try uses the fast model; if it keeps failing the checks, the big model gets one go.
 			// Attempt 1 is the model that tested best; the repair try goes to a DIFFERENT model, which reads the error report fresh; the last try is the "thinking" model.
-			content = await chatJson(messages, { schemaName: 'element', schema: {}, mode: 'json', model: attempt === 1 ? ELEMENT_MODEL : attempt === 2 ? BACKUP_MODEL : BIG_MODEL, maxTokens: 6000, temperature: 0.35, reasoning: attempt === 3 ? { effort: 'low' } : { enabled: false }, timeoutMs: attempt === 3 ? 240000 : 90000 });
+			content = await chatJson(messages, { schemaName: 'element', schema: {}, mode: 'json', model: attempt === 1 ? ELEMENT_MODEL : attempt === 2 ? BACKUP_MODEL : BIG_MODEL, maxTokens: 6000, temperature: 0.35, reasoning: attempt === 3 ? { effort: 'low' } : { enabled: false }, timeoutMs: attempt === 3 ? 240000 : 90000, strictSchema: EL_STRICT ? specSchema() : undefined, localEffort: EL_EFFORT[attempt - 1] ?? 'low' });
 		} catch (e) {
 			return { ok: false, say: `The AI model didn't answer (${e instanceof Error ? e.message.slice(0, 160) : 'error'}). Try again in a moment, or start from a preset in the gallery.`, issues, ms: Date.now() - t0, attempts: attempt };
 		}

@@ -43,6 +43,41 @@ class GatewayError(RuntimeError):
     pass
 
 
+# Local Qwen4-35B-A3B (llama.cpp, D:\llama\qwen4): OpenAI-compatible, unlimited and private. CLS_AI=auto (default) uses it first when its server
+# answers, falling back to OpenRouter; CLS_AI=qwen uses only it; CLS_AI=cloud skips it. CPU-only mode (CLS_FORCE_CPU=1) never uses it.
+QWEN_URL = os.environ.get("CLS_QWEN_URL", "http://127.0.0.1:8081").rstrip("/")
+AI_MODE = os.environ.get("CLS_AI", "auto").lower()
+
+
+def local_model_id(timeout_s: float = 1.5) -> str | None:
+    """The local Qwen server's model id if it is answering (and local models are allowed), else None."""
+    if AI_MODE == "cloud" or os.environ.get("CLS_FORCE_CPU", "").strip().lower() in ("1", "true", "yes"):
+        return None
+    try:
+        r = httpx.get(f"{QWEN_URL}/v1/models", timeout=timeout_s)
+        data = r.json().get("data") or []
+        return data[0]["id"] if r.status_code == 200 and data else None
+    except Exception:
+        return None
+
+
+def to_local_params(params: dict) -> dict:
+    """OpenRouter request fields → llama.cpp's: `reasoning` {enabled, effort} becomes `reasoning_effort`; OpenRouter-only fields are dropped."""
+    out = {k: v for k, v in params.items() if k not in ("reasoning", "provider", "transforms", "fallback_model", "models", "route")}
+    r = params.get("reasoning")
+    if isinstance(r, dict):
+        if r.get("enabled") is False:
+            out["reasoning_effort"] = "off"
+        else:
+            out["reasoning_effort"] = "high" if r.get("effort") in ("high", "xhigh") else "low"
+    elif "reasoning_effort" not in out:
+        out["reasoning_effort"] = "off"
+    if "max_tokens" in out and out.get("reasoning_effort", "off") != "off":
+        out["max_tokens"] = int(out["max_tokens"]) + 4000  # room to think before the answer
+    out["cache_prompt"] = True
+    return out
+
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 PROJECT_KEY_VAR = "CLS_OPENROUTER_API_KEY"
 
@@ -81,18 +116,25 @@ def resolve_api_key() -> tuple[str | None, str]:
 class OpenRouterGateway:
     def __init__(self, api_key: str | None = None, timeout_s: float = 600.0, max_retries: int = 4):
         key, self.key_source = (api_key, "argument") if api_key else resolve_api_key()
-        if not key:
-            raise GatewayError(f"No OpenRouter key: set {PROJECT_KEY_VAR} (or add it to {PROJECT_ROOT / '.env'})")
+        self.local_model = local_model_id()
+        self._local = httpx.Client(base_url=f"{QWEN_URL}/v1", timeout=httpx.Timeout(timeout_s, connect=10.0)) if self.local_model else None
+        if not key and not self._local:
+            raise GatewayError(f"No OpenRouter key: set {PROJECT_KEY_VAR} (or add it to {PROJECT_ROOT / '.env'}), or start the local Qwen server")
+        if AI_MODE == "qwen" and not self._local:
+            raise GatewayError(f"CLS_AI=qwen but the local Qwen server is not answering at {QWEN_URL}")
         self._client = httpx.Client(
             base_url=BASE_URL,
             timeout=httpx.Timeout(timeout_s, connect=20.0),
             headers={"Authorization": f"Bearer {key}", "X-Title": "Chumps Lab Studio"},
-        )
+        ) if key else None
         self.max_retries = max_retries
         LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     def close(self) -> None:
-        self._client.close()
+        if self._client:
+            self._client.close()
+        if self._local:
+            self._local.close()
 
     def __enter__(self) -> OpenRouterGateway:
         return self
@@ -162,11 +204,32 @@ class OpenRouterGateway:
     # ------------------------------------------------------------------ API
     def key_info(self) -> dict:
         """Limits for this key (free-model daily ceiling, credits). Never includes the key itself."""
+        if not self._client:
+            raise GatewayError(f"No OpenRouter key: set {PROJECT_KEY_VAR}")
         resp = self._client.get("/key")
         resp.raise_for_status()
         return resp.json().get("data", {})
 
     def chat(self, model: str, messages: list[dict], **params: Any) -> dict:
+        if self._local:
+            body = {"model": self.local_model, "messages": messages, **to_local_params(params)}
+            t0 = time.perf_counter()
+            try:
+                resp = self._local.post("/chat/completions", json=body)
+                data = _json_or_text(resp)
+                usage = (data.get("usage") or {}) if isinstance(data, dict) else {}
+                self._log({"path": "/chat/completions", "model": f"{self.local_model} (local)", "status": resp.status_code, "attempt": 0,
+                           "latency_s": round(time.perf_counter() - t0, 2), "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens")})
+                if resp.status_code == 200 and isinstance(data, dict) and "error" not in data:
+                    return data
+                err = f"local Qwen failed with HTTP {resp.status_code}: {_short(data)}"
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                err = f"local Qwen network error: {exc}"
+            if AI_MODE == "qwen" or not self._client:
+                raise GatewayError(err)
+            # fall through to the cloud
+        if not self._client:
+            raise GatewayError(f"No OpenRouter key: set {PROJECT_KEY_VAR}")
         return self._post("/chat/completions", {"model": model, "messages": messages, **params})
 
     def call_tool_json(
