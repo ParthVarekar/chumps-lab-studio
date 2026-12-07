@@ -169,6 +169,12 @@ Test every feature as an editor would, fix what's wrong, and make export, render
 laptops as well as GPU ones. The full brief, with rules, the test matrix, the CPU/GPU plan and the definition of done,
 is **`docs/premiere/qa-brief-antigravity.md`**.
 
+**Keeping the docs current** (index: `docs/README.md`):
+- After changing a schema, op, effect, component or menu command, regenerate the references:
+  `cd app && node ../node_modules/tsx/dist/cli.mjs scripts/gen-docs.mts`.
+- Update the guide or dev doc for anything a user or developer would notice (`docs/guide/`, `docs/dev/`).
+- Log progress in `docs/progress/premiere-remake.md`.
+
 ## Requests (Antigravity → Claude)
 
 - `app/src/pro/store.ts`: `undo()` currently slices the last item off `history` (`history.slice(0, -1)`) and `redo()` doesn't restore `history` items, so `HistoryPanel` keeps a local mirror of undone entries to show them greyed out and clickable. Keeping full `history` + a `historyIndex` cursor (truncated only when a new edit arrives while undone, and reset on `open`) would make `HistoryPanel` stateless.
