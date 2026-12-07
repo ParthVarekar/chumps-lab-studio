@@ -38,7 +38,10 @@ export interface ExportOptions {
 
 const ffmpeg = (args: string[]) => {
 	const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8', maxBuffer: 64e6 });
-	if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr ?? '').slice(-2000)}`);
+	if (r.status !== 0) {
+		const msg = r.error?.message || (r.stderr ?? '').trim().slice(-2000) || `exit code ${r.status}`;
+		throw new Error(`ffmpeg failed: ${msg}`);
+	}
 	return r;
 };
 
@@ -186,9 +189,7 @@ function audioFilter(e: Effect, mid: number): string[] {
 export function audioGraph(project: Project, seq: Sequence, projectDir: string, total: number): { inputs: string[]; graph: string[]; count: number } {
 	const items = new Map(project.items.map((i) => [i.id, i]));
 	const anySolo = seq.audioTracks.some((t) => t.solo);
-	const inputs: string[] = [];
-	const graph: string[] = [];
-	let k = 0;
+	const clips: { file: string; chain: string }[] = [];
 	for (const track of seq.audioTracks) {
 		if (track.muted || (anySolo && !track.solo)) continue;
 		for (const c of track.clips) {
@@ -205,7 +206,6 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 			const srcEnd = Math.min(maxEnd, srcStart + (c.duration + pre + post) * c.speed);
 			const startAt = c.start - pre;
 			if (startAt >= total || srcEnd <= srcStart + 1e-4) continue;
-			inputs.push('-i', file);
 			const speedFilters = Math.abs(c.speed - 1) <= 1e-3
 				? []
 				: c.maintainPitch === false
@@ -225,17 +225,42 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 			const bal = pan && pan.enabled ? valueAt(pan.params.balance, c.duration / 2, 0 as number) / 100 : 0;
 			if (Math.abs(bal) > 0.005) chain.push(`pan=stereo|c0=${Math.min(1, 1 - bal).toFixed(3)}*c0|c1=${Math.min(1, 1 + bal).toFixed(3)}*c1`);
 			chain.push(`adelay=${Math.max(0, Math.round(startAt * 1000))}:all=1`);
-			graph.push(`[${k}:a]${chain.join(',')}[a${k}]`);
-			k++;
+			clips.push({ file, chain: chain.join(',') });
 		}
 	}
-	if (!k) {
+	const inputs: string[] = [];
+	const graph: string[] = [];
+	if (!clips.length) {
 		inputs.push('-f', 'lavfi', '-t', total.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo');
 		graph.push(`[0:a]anull[mix]`);
 		return { inputs, graph, count: 0 };
 	}
-	graph.push(`${Array.from({ length: k }, (_, i) => `[a${i}]`).join('')}amix=inputs=${k}:duration=longest:normalize=0:dropout_transition=0,apad=whole_dur=${total.toFixed(3)},atrim=0:${total.toFixed(3)}[mix]`);
-	return { inputs, graph, count: k };
+	// Deduplicate identical audio files via asplit so long multi-clip timelines never open dozens of redundant decoders or overflow CLI limits.
+	const fileIdx = new Map<string, number>();
+	const fileUses = new Map<string, number>();
+	for (const cl of clips) {
+		if (!fileIdx.has(cl.file)) { fileIdx.set(cl.file, fileIdx.size); inputs.push('-i', cl.file); }
+		fileUses.set(cl.file, (fileUses.get(cl.file) ?? 0) + 1);
+	}
+	for (const [f, count] of fileUses.entries()) {
+		if (count > 1) {
+			const idx = fileIdx.get(f)!;
+			const outs = Array.from({ length: count }, (_, j) => `[sp${idx}_${j}]`).join('');
+			graph.push(`[${idx}:a]asplit=${count}${outs}`);
+		}
+	}
+	const seen = new Map<string, number>();
+	for (let k = 0; k < clips.length; k++) {
+		const cl = clips[k];
+		const idx = fileIdx.get(cl.file)!;
+		const totalUses = fileUses.get(cl.file)!;
+		const use = seen.get(cl.file) ?? 0;
+		seen.set(cl.file, use + 1);
+		const srcPad = totalUses > 1 ? `[sp${idx}_${use}]` : `[${idx}:a]`;
+		graph.push(`${srcPad}${cl.chain}[a${k}]`);
+	}
+	graph.push(`${Array.from({ length: clips.length }, (_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:duration=longest:normalize=0:dropout_transition=0,apad=whole_dur=${total.toFixed(3)},atrim=0:${total.toFixed(3)}[mix]`);
+	return { inputs, graph, count: clips.length };
 }
 
 export async function exportSequence(o: ExportOptions) {
@@ -495,26 +520,33 @@ export async function exportSequence(o: ExportOptions) {
 	ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
 	rmSync(list);
 
-	// audio: mix the whole sequence, take the exported range, normalise loudness
+	// audio: mix the whole sequence, take the exported range, normalise loudness (via -filter_complex_script to avoid Windows 32 KB CLI limits)
 	log('mixing audio…');
 	const { inputs, graph, count } = audioGraph(project, seq, projectDir, full);
 	const span = to - from;
 	const ranged = [...graph, `[mix]atrim=${from.toFixed(4)}:${to.toFixed(4)},asetpts=PTS-STARTPTS[r]`];
 	const target = o.loudness === undefined ? seq.loudness : o.loudness;
 	let master = '[r]anull[a]';
-	if (target !== null && count) {
-		const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...inputs, '-filter_complex', [...ranged, `[r]loudnorm=I=${target}:TP=-1.5:LRA=11:print_format=json[a]`].join(';'), '-map', '[a]', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6 });
-		const json = /\{[^{}]*"input_i"[^{}]*\}/.exec(m.stderr ?? '')?.[0];
-		const gain = json ? target - Number(JSON.parse(json).input_i) : NaN;
-		if (Number.isFinite(gain)) master = `[r]volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=5:release=60:level=false[a]`;
-		log(json ? `loudness ${Number(JSON.parse(json).input_i).toFixed(1)} LUFS → ${target} LUFS` : 'loudness: could not measure, left as is');
+	const filterScript = `${out}.audio.filter.txt`;
+	try {
+		if (target !== null && count) {
+			writeFileSync(filterScript, [...ranged, `[r]loudnorm=I=${target}:TP=-1.5:LRA=11:print_format=json[a]`].join(';\n'));
+			const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...inputs, '-filter_complex_script', filterScript, '-map', '[a]', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6 });
+			const json = /\{[^{}]*"input_i"[^{}]*\}/.exec(m.stderr ?? '')?.[0];
+			const gain = json ? target - Number(JSON.parse(json).input_i) : NaN;
+			if (Number.isFinite(gain)) master = `[r]volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=5:release=60:level=false[a]`;
+			log(json ? `loudness ${Number(JSON.parse(json).input_i).toFixed(1)} LUFS → ${target} LUFS` : 'loudness: could not measure, left as is');
+		}
+		writeFileSync(filterScript, [...ranged.map((g) => g.replace(/\[(\d+):a\]/g, (_, n) => `[${Number(n) + 1}:a]`)), master].join(';\n'));
+		ffmpeg([
+			'-i', silent, ...inputs,
+			'-filter_complex_script', filterScript,
+			'-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', o.audioBitrate ?? '192k', '-t', span.toFixed(3), '-movflags', '+faststart', out,
+		]);
+	} finally {
+		rmSync(filterScript, { force: true });
+		rmSync(silent, { force: true });
 	}
-	ffmpeg([
-		'-i', silent, ...inputs,
-		'-filter_complex', [...ranged.map((g) => g.replace(/\[(\d+):a\]/g, (_, n) => `[${Number(n) + 1}:a]`)), master].join(';'),
-		'-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', o.audioBitrate ?? '192k', '-t', span.toFixed(3), '-movflags', '+faststart', out,
-	]);
-	rmSync(silent);
 
 	if (captions === 'srt') {
 		const segs = seq.captionTracks.filter((c) => c.enabled).flatMap((c) => c.segments).filter((g) => g.end > from && g.start < to).sort((a, b) => a.start - b.start);

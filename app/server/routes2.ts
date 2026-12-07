@@ -265,8 +265,10 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			let wavPath = path.join(analysisDir, 'transcribe_16k.wav');
 			const ag = total > 0 ? audioGraph(d.project, seq, dir, total) : { inputs: [], graph: [], count: 0 };
 			if (ag.count > 0) {
-				const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex', ag.graph.join(';'), '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath], { encoding: 'utf8', maxBuffer: 16e6 });
-				if (r.status !== 0) return { error: `Failed to prepare audio for transcription: ${(r.stderr ?? '').slice(-400)}` };
+				const filterFile = path.join(analysisDir, 'transcribe.filter.txt');
+				writeFileSync(filterFile, ag.graph.join(';\n'));
+				const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex_script', filterFile, '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath], { encoding: 'utf8', maxBuffer: 16e6 });
+				if (r.status !== 0) return { error: `Failed to prepare audio for transcription: ${(r.error?.message ?? r.stderr ?? '').slice(-400)}` };
 			} else if (existsSync(path.join(dir, 'media', 'narration_16k.wav'))) {
 				wavPath = path.join(dir, 'media', 'narration_16k.wav');
 			} else {
