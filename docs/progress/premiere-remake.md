@@ -70,3 +70,22 @@ The old editor's sidebar effects had no place in the Premiere layout, so they ha
   - Track placement now has its own checks in the harness.
 - Final full run: 129/129 renders and 7/7 placement checks pass. Checked live in the editor too: Cross Zoom at the start,
   a Wipe at the end, a drawn Zoom and a drawn Zoom + spotlight (all undone afterwards).
+
+## 7. Full Premiere QA, Effects Polish & GPU/CPU Hardening (7 Dec 2026)
+
+- **QA & Polish sweep (Antigravity, Task G):** Audited and tested the full Premiere feature matrix in live Chrome (`http://localhost:4173`), logged **26 issues** (`QA-001`–`QA-026`: 6 blockers, 16 majors, 4 minors) in [qa-log.md](../premiere/qa-log.md), and fixed every single one (one commit per fix, pushed to `main`). Full summary in [qa-report.md](../premiere/qa-report.md).
+- **Effects, Color, Audio & Editing Gaps Closed:**
+  - **Repeat Edge Pixels** (`repeatEdge`) on Gaussian Blur and Directional Blur; **Crop Edge Feather** (`feather`); real chroma **Ultra Key** (`key - max(other1, other2)` + true spill suppression); **Track Matte Key** (Matte track selector, Alpha/Luma/Reverse, auto-hiding matte track).
+  - **Lumetri Scopes** (`app/src/pro/panels/Scopes.tsx`: live Waveform Luma/RGB, RGB Parade, Vectorscope YUV with skin-tone I-line, Histogram, IRE stats) and **Color Mode Clip Grid**.
+  - **Effect Controls & Masks:** Drop Shadow full-frame hint, single-effect Copy/Paste, and canvas SAD Mask Path motion tracker (`app/src/pro/maskTrack.ts`).
+  - **Speed & Transitions:** Reverse Speed, Maintain Audio Pitch, Time Interpolation (`frame_sampling` / `frame_blending` / `optical_flow`), `time_remapping`, draggable transition duration & alignment handles, and insufficient-handles warnings with safe boundary-frame clamping.
+  - **Live Audio Preview (`app/src/pro/audioPreview.ts`):** All 12 audio effects + Panner balance + reverse + pitch now render live through Web Audio API during browser playback (previously export-only).
+  - **Playback, Media & UX:** Playback Resolution menu (`Full`, `1/2`, `1/4`) + video buffering indicator, focus-scoped J/K/L shuttle in Source Monitor, caption track rippling on Insert / Ripple Delete / Ripple Trim / Extract, Offline Media detection + undoable `Link Media…`, transparent CFR H.264 proxying (`media/_proxies/`) for ProRes/VFR/10-bit/non-H.264 imports, and narrow-window auto-maximize for Quick Effects (`<360×200` stages).
+- **GPU & CPU-Only Laptop Support:**
+  - Startup-cached hardware probe (`GET /api/v2/system`, `engine/scripts/lib/hw.ts`), `CLS_FORCE_CPU=1` full CPU-laptop simulation mode, and About & Hardware dialog.
+  - Auto/GPU/CPU export encoder selector (`h264_nvenc`/`h264_qsv`/`h264_amf`/`libx264`), RAM/core-aware concurrency sizing, Chrome `swangle` fallback + automatic safe-CPU retry with user notice, disk/ffmpeg preflight, smooth intra-chunk frame progress & ETA, and Windows process-tree Cancel (`taskkill /T /F`).
+  - **Smart-Render Fast Path & Long-Form Export Hardening:** Plain/captioned video chunks bypass 300-frame Chrome screenshots via direct ffmpeg encoding (`40–83 fps` in 4K GPU, `91–129 fps` in 1080p CPU) with aligned `Main / yuvj420p / pc / 90000` headers; `audioGraph()` deduplicates `-i` inputs via `asplit` and passes `-filter_complex_script` to avoid Windows' 32 KB CLI limit on 60+ clip timelines.
+  - Auto GPU/`cpu-int8` ASR (`POST /api/v2/transcribe` + Text panel `Transcribe`) and CPU-safe fast-failing AI Assistant fallback (never stalls on Bonsai/Ollama when VRAM < 6.5 GB or `CLS_FORCE_CPU=1`).
+- **Dual-Mode Test & 10-Minute 4K Verification (all passing post-`5e54a2e`):**
+  - `seq.test.mts` **28/28**, `effects-render.mts` **140/140 renders + 7/7 placement**, `export-verify.mts` **ALL PASSED** (`40.76 dB` GPU / `40.06 dB` CPU Monitor parity, `45.41 dB` GPU-vs-CPU parity, `0.0 ms` max A/V sync offset across 7 pulses), `e2e-pro.mts` **25/25** in both GPU mode and `CLS_FORCE_CPU=1` mode.
+  - 10-minute 4K real edit (`Showcase 10m 4K`, 66 ducked audio clips, keyframed effects, transitions, titles, 99 rippled captions): cold GPU export `~21m 22s` (warm cache `49.7 s`), `42.88 dB` average 4K Monitor-vs-Export PSNR across 8 timestamps, exact `600.0 s` A/V match. Full GPU vs CPU timings in [perf.md](../premiere/perf.md).
