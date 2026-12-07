@@ -138,7 +138,8 @@ to `engine/src` makes a new hash and rebuilds it.
 | `quickIcons.tsx` | The Quick Effects tile thumbnails: one small SVG per effect showing what it does to the picture. |
 | `panels/` | One file per panel group. `ComponentEditor.tsx` builds the settings of any component from its props schema. |
 | `Dialogs.tsx`, `ExportMode.tsx` | Dialogs (new project/sequence, speed/duration, markers…) and Export mode. |
-| `audioPreview.ts`, `maskTrack.ts` | Live Web Audio effects in playback; mask tracking. |
+| `audioPreview.ts` | The live audio engine (all sound in the Program monitor; the Player itself is muted):<br>• one slot per audible clip at the playhead, kept loaded while paused so Play is instant;<br>• the picture is the clock: drift is eased out by nudging playback speed ±4 %, and only a real jump (over 0.3 s) is corrected with a seek;<br>• all clip audio effects, pan, reverse and pitch. |
+| `maskTrack.ts` | Mask tracking. |
 | `pro.css`, `panels.css` | Styles. |
 
 ## AI (`app/server/llm.ts`, `assistant2.ts`, `elements.ts`)

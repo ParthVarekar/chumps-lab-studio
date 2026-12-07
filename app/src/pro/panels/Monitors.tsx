@@ -156,6 +156,7 @@ export const ProgramMonitor: React.FC = () => {
 		const p = player.current;
 		if (!p) return;
 		p.seekTo(Math.max(0, Math.round(useEd.getState().time * fps)));
+		(window as unknown as { __program?: PlayerRef }).__program = p; // for tests (like window.__ed)
 		const onFrame = (e: { detail: { frame: number } }) => useEd.setState({ time: e.detail.frame / fps });
 		const onPlay = () => useEd.setState({ playing: true });
 		const onPause = () => useEd.setState({ playing: false });
@@ -207,7 +208,10 @@ export const ProgramMonitor: React.FC = () => {
 								clickToPlay={false}
 								doubleClickToFullscreen={false}
 								spaceKeyToPlayOrPause={false}
-								numberOfSharedAudioTags={48}
+								// Sound comes from the live audio engine (audioPreview.ts), not the Player (its props say noAudio). Muted, the
+								// Player doesn't wake its own AudioContext on every play: that wait (~200 ms on Windows) was the play lag.
+								initiallyMuted
+								numberOfSharedAudioTags={0}
 							/>
 						</div>
 						<ProgramOverlay seq={seq} w={size.w} h={size.h} />
@@ -536,6 +540,8 @@ export const SourceMonitor: React.FC = () => {
 							clickToPlay={false}
 							doubleClickToFullscreen={false}
 							spaceKeyToPlayOrPause={false}
+							// keep the Player's AudioContext awake between plays: otherwise every Play waits ~100–200 ms for it to resume
+							_experimentalKeepAudioContextAlive
 						/>
 					</div>
 					{it.kind === 'audio' ? <SourceWave path={it.path!} dur={dur} t={time} /> : null}

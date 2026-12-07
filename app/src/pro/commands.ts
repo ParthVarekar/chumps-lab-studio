@@ -268,6 +268,7 @@ for (const c of COMMANDS) for (const k of c.keys ?? []) { const n = norm(k); BY_
 
 /** Extra handlers registered by panels (workspaces, maximise) that need access to the dock. */
 export const extraKeys = new Map<string, () => void>();
+const REPEATABLE = new Set(['Left', 'Right', 'Up', 'Down', 'Shift+Left', 'Shift+Right', 'Alt+Left', 'Alt+Right', 'Alt+Up', 'Alt+Down', 'Ctrl+Left', 'Ctrl+Right', '=', '-', '+', 'Ctrl+Z', 'Ctrl+Shift+Z', 'Ctrl+Y', 'PageUp', 'PageDown']);
 
 export function useKeyboard() {
 	useEffect(() => {
@@ -279,6 +280,11 @@ export function useKeyboard() {
 			}
 			const k = keyName(e);
 			if (!k) return;
+			// Held keys auto-repeat: only stepping, nudging, zooming and undo may repeat. A held Space or K must not
+			// toggle playback over and over.
+			if (e.repeat && !REPEATABLE.has(k)) { if (BY_KEY.has(k) || extraKeys.has(k)) e.preventDefault(); return; }
+			// A button keeps focus after a click; the browser would "press" it again on Space/Enter (a second toggle).
+			if (el && (el.tagName === 'BUTTON' || el.getAttribute?.('role') === 'button' || el.getAttribute?.('role') === 'tab') && (k === 'Space' || k === 'Enter')) el.blur();
 			const extra = extraKeys.get(k);
 			if (extra) { e.preventDefault(); extra(); return; }
 			const list = BY_KEY.get(k);

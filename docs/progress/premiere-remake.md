@@ -136,3 +136,34 @@ the whole picture, and highlight colours (and most quick-effect settings) couldn
   - Rewrote the root README for the Premiere-style editor with new screenshots; banners on the v1-era READMEs and
     the blueprint; a changelog index.
 
+## 9. Play and pause made instant, and audio that doesn't repeat (7 Dec 2026)
+
+The user's report: play/pause was laggy and audio "repeated" when pausing and playing.
+
+- **Measured first** (headless Chrome; a hidden browser tab throttles the Player's frame loop and gives wrong
+  timings):
+  - Play → first frame took 113–214 ms.
+  - Every Play rebuilt the audio elements.
+  - The sync logic hard-seeked audio up to 2.4 s backwards while playing (the repeats).
+- **The lag:**
+  - On every Play, Remotion's Player resumes its own AudioContext and waits for it before starting its clock (about
+    200 ms on Windows); on every Pause it suspends it again.
+  - The Program Player has no audio of its own (it renders with `noAudio`; sound comes from the live audio engine).
+    Now `initiallyMuted` with no shared audio tags, so nothing waits.
+  - The Source Player does play its own sound, so it keeps its AudioContext awake between plays instead
+    (`_experimentalKeepAudioContextAlive`).
+- **The repeats:**
+  - The live audio engine (`audioPreview.ts`) tore down every audio element on Pause and rebuilt it on Play. The new
+    element started late, behind the picture, and the drift check then hard-seeked it.
+  - Now slots persist across Pause, and while paused they are loaded and parked on the playhead.
+  - During playback, drift is eased out by nudging speed ±4 %; only a real jump (over 0.3 s) seeks.
+- **Keys:**
+  - A held Space auto-repeats and toggled play/pause over and over; now only stepping, nudging, zooming and undo
+    repeat.
+  - After clicking the Play button, Space toggled twice (our handler, then the browser "pressing" the focused button);
+    the focused button is now blurred first.
+- **Result** (`app/test/playback.mts`, 11/11):
+  - Play → first frame 47–55 ms in the Program monitor, 47–49 ms in the Source monitor;
+  - 0 audio jumps; 0 elements rebuilt on resume; audio within 8–19 ms of the picture;
+  - every key case correct; Pause leaves nothing playing.
+

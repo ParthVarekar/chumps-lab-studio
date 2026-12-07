@@ -238,10 +238,19 @@ interface ActiveSlot {
 	el?: HTMLAudioElement;
 	mediaSrc?: MediaElementAudioSourceNode;
 	bufSrc?: AudioBufferSourceNode | null;
+	/** buffer mode: the decoded (or reversed) buffer once loaded, and the node the source feeds */
+	buf?: AudioBuffer | null;
+	input?: AudioNode;
 	gainNode: GainNode;
 	fxNodes: AudioNode[];
 	fxTypes: string[];
 	loading?: boolean;
+	/** performance.now() when this slot last (re)started playing: drift isn't judged while it warms up */
+	startedAt?: number;
+	/** true while playbackRate is nudged to ease back into sync */
+	nudging?: boolean;
+	/** last measured audio-minus-picture offset (s), for the debug readout */
+	drift?: number;
 }
 
 function fxSignature(clip: Clip): string {
@@ -252,7 +261,18 @@ function fxSignature(clip: Clip): string {
 	]);
 }
 
-/** Hook mounted by ProgramMonitor: drives real-time Web Audio playback with all audio effects applied. */
+// Sync rules (the picture is the clock; audio follows it without audible jumps):
+const WARMUP_MS = 300; // after (re)starting, an element needs a moment before its currentTime is trustworthy
+const NUDGE_START = 0.08; // drift (s) at which playbackRate is nudged…
+const NUDGE_STOP = 0.02; // …until it is back within this
+const NUDGE = 0.04; // ±4 % speed: inaudible, closes 80 ms in 2 s
+const HARD_SEEK = 0.3; // only a real jump (seek, stall) is corrected with a seek
+
+/**
+ * Hook mounted by ProgramMonitor: real-time Web Audio playback with all audio effects applied.
+ * Slots (one per audible clip under the playhead) live across play/pause: pausing pauses them, and while paused the
+ * clips at the playhead are loaded and positioned, so Play starts instantly and nothing is rebuilt or re-buffered.
+ */
 export function useLiveAudioPreview(project: Project | null, seq: Sequence | null, assetBase: string, playing: boolean, time: number, rate: number, muteAll = false) {
 	const slotsRef = useRef<Map<string, ActiveSlot>>(new Map());
 	const stateRef = useRef({ project, seq, assetBase, playing, time, rate, muteAll });
@@ -277,17 +297,36 @@ export function useLiveAudioPreview(project: Project | null, seq: Sequence | nul
 		for (const s of slotsRef.current.values()) activeEffects.push(...s.fxTypes);
 		(window as unknown as { __audioPreview?: unknown }).__audioPreview = {
 			activeClips: slotsRef.current.size,
+			playingClips: [...slotsRef.current.values()].filter((s) => (s.el ? !s.el.paused : !!s.bufSrc)).length,
+			driftMs: [...slotsRef.current.values()].filter((s) => s.drift !== undefined).map((s) => Math.round(s.drift! * 1000)),
 			activeEffects: [...new Set(activeEffects)],
 			contextState: sharedCtx?.state ?? 'uninitialized',
 		};
 	};
 
-	// Sync active audio slots on every frame/state change while playing; pause cleanly when stopped.
+	/** Buffer mode (reverse / pitch): start the source at the playhead's offset. */
+	const startBuffer = (ctx: AudioContext, slot: ActiveSlot, clip: Clip, effRate: number, semitones: number) => {
+		if (!slot.buf || !slot.input) return;
+		try { slot.bufSrc?.stop(); } catch { /* ignore */ }
+		const src = ctx.createBufferSource();
+		src.buffer = slot.buf;
+		src.playbackRate.value = effRate;
+		if (Math.abs(semitones) > 0.05) src.detune.value = semitones * 100;
+		src.connect(slot.input);
+		const lt = stateRef.current.time - clip.start;
+		const d = slot.buf.duration;
+		const offset = clip.reverse ? clamp(d - (clip.srcIn + (clip.duration - lt) * clip.speed), 0, Math.max(0, d - 0.02)) : clamp(clip.srcIn + lt * clip.speed, 0, Math.max(0, d - 0.02));
+		src.start(0, offset);
+		slot.bufSrc = src;
+		slot.startedAt = performance.now();
+	};
+
 	useEffect(() => {
-		if (!playing || muteAll || !project || !seq || rate <= 0) {
+		if (muteAll || !project || !seq) {
 			teardownAll();
 			return;
 		}
+		const live = playing && rate > 0;
 		const ctx = getAudioContext();
 		if (!ctx) return;
 
@@ -312,7 +351,7 @@ export function useLiveAudioPreview(project: Project | null, seq: Sequence | nul
 			}
 		}
 
-		// Stop slots no longer active or whose media/fx signature changed
+		// Stop slots no longer under the playhead or whose media/fx changed
 		for (const [id, slot] of [...slotsRef.current.entries()]) {
 			const w = wanted.get(id);
 			if (!w || slot.url !== w.url || slot.fxSig !== fxSignature(w.clip)) {
@@ -321,14 +360,14 @@ export function useLiveAudioPreview(project: Project | null, seq: Sequence | nul
 			}
 		}
 
-		// Start new slots and update gain/sync on existing ones
+		const now = performance.now();
 		for (const [id, info] of wanted.entries()) {
 			const { track, clip, item, url, lt, w } = info;
 			const gain = clamp(audioGainAt(track, clip, w, lt), 0, 4);
 			const pitchFx = clip.effects.find((e) => e.type === 'pitch_shift' && e.enabled);
 			const semitones = pitchFx ? Number(paramVal<number>(pitchFx, 'semitones', Math.max(0, lt))) : 0;
 			const needBuffer = !!clip.reverse || Math.abs(semitones) > 0.05;
-			const effRate = clamp(Math.abs(rate) * clip.speed, 0.0625, 16);
+			const effRate = clamp(Math.abs(rate || 1) * clip.speed, 0.0625, 16);
 			const maxSrc = item.duration ?? 1e6;
 			const expectedSrc = clamp(clip.reverse ? clip.srcIn + (clip.duration - lt) * clip.speed : clip.srcIn + lt * clip.speed, 0, Math.max(0, maxSrc - 0.01));
 
@@ -338,7 +377,6 @@ export function useLiveAudioPreview(project: Project | null, seq: Sequence | nul
 				gainNode.gain.setValueAtTime(gain, ctx.currentTime);
 				gainNode.connect(ctx.destination);
 				const sig = fxSignature(clip);
-
 				if (!needBuffer) {
 					const el = document.createElement('audio');
 					el.crossOrigin = 'anonymous';
@@ -351,45 +389,67 @@ export function useLiveAudioPreview(project: Project | null, seq: Sequence | nul
 					if ('preservesPitch' in elAny) elAny.preservesPitch = keepPitch;
 					if ('webkitPreservesPitch' in elAny) elAny.webkitPreservesPitch = keepPitch;
 					el.currentTime = expectedSrc;
-
 					const mediaSrc = ctx.createMediaElementSource(el);
 					const { nodes, types } = buildFxChain(ctx, clip, Math.max(0, lt), mediaSrc, gainNode);
 					slot = { clipId: id, url, fxSig: sig, mode: 'media', el, mediaSrc, gainNode, fxNodes: nodes, fxTypes: types };
 					slotsRef.current.set(id, slot);
-					void el.play().catch(() => undefined);
+					if (live) { slot.startedAt = now; void el.play().catch(() => undefined); }
 				} else {
 					const input = ctx.createGain();
 					const { nodes, types } = buildFxChain(ctx, clip, Math.max(0, lt), input, gainNode);
 					if (Math.abs(semitones) > 0.05) types.push('pitch_shift');
 					if (clip.reverse) types.push('reverse');
-					slot = { clipId: id, url, fxSig: sig, mode: 'buffer', gainNode, fxNodes: [input, ...nodes], fxTypes: types, loading: true };
-					slotsRef.current.set(id, slot);
+					const newSlot: ActiveSlot = { clipId: id, url, fxSig: sig, mode: 'buffer', gainNode, input, fxNodes: [input, ...nodes], fxTypes: types, loading: true };
+					slot = newSlot;
+					slotsRef.current.set(id, newSlot);
 					void loadAudioBuffer(ctx, url).then((buf) => {
-						const curSlot = slotsRef.current.get(id);
-						if (!buf || !curSlot || curSlot !== slot || !stateRef.current.playing) return;
-						curSlot.loading = false;
-						const useBuf = clip.reverse ? getReversedBuffer(ctx, url, buf) : buf;
-						const srcNode = ctx.createBufferSource();
-						srcNode.buffer = useBuf;
-						srcNode.playbackRate.value = effRate;
-						if (Math.abs(semitones) > 0.05) srcNode.detune.value = semitones * 100;
-						srcNode.connect(input);
-						const curLt = stateRef.current.time - clip.start;
-						const offset = clip.reverse
-							? clamp(buf.duration - (clip.srcIn + (clip.duration - curLt) * clip.speed), 0, Math.max(0, buf.duration - 0.02))
-							: clamp(clip.srcIn + curLt * clip.speed, 0, Math.max(0, buf.duration - 0.02));
-						srcNode.start(0, offset);
-						curSlot.bufSrc = srcNode;
+						if (slotsRef.current.get(id) !== newSlot) return;
+						newSlot.loading = false;
+						newSlot.buf = buf ? (clip.reverse ? getReversedBuffer(ctx, url, buf) : buf) : null;
+						const st = stateRef.current;
+						if (st.playing && st.rate > 0) startBuffer(ctx, newSlot, clip, effRate, semitones);
 					});
 				}
-			} else {
-				slot.gainNode.gain.setTargetAtTime(gain, ctx.currentTime, 0.015);
-				if (slot.mode === 'media' && slot.el) {
-					if (Math.abs(slot.el.playbackRate - effRate) > 0.005) slot.el.playbackRate = effRate;
-					if (slot.el.readyState >= 2 && Math.abs(slot.el.currentTime - expectedSrc) > 0.1) {
-						slot.el.currentTime = expectedSrc;
+				continue;
+			}
+
+			slot.gainNode.gain.setTargetAtTime(gain, ctx.currentTime, 0.015);
+			if (slot.mode === 'media' && slot.el) {
+				const el = slot.el;
+				if (!live) {
+					// paused: stay loaded and parked on the playhead, ready to play instantly
+					if (!el.paused) el.pause();
+					slot.startedAt = undefined;
+					slot.nudging = false;
+					if (Math.abs(el.playbackRate - effRate) > 0.001) el.playbackRate = effRate;
+					if (Math.abs(el.currentTime - expectedSrc) > 0.02) el.currentTime = expectedSrc;
+				} else if (el.paused) {
+					if (Math.abs(el.currentTime - expectedSrc) > 0.03) el.currentTime = expectedSrc;
+					el.playbackRate = effRate;
+					slot.startedAt = now;
+					slot.nudging = false;
+					void el.play().catch(() => undefined);
+				} else if (now - (slot.startedAt ?? 0) > WARMUP_MS && el.readyState >= 2) {
+					const drift = el.currentTime - expectedSrc; // > 0: audio ahead of the picture
+					slot.drift = drift;
+					if (Math.abs(drift) > HARD_SEEK) {
+						el.currentTime = expectedSrc;
+						el.playbackRate = effRate;
+						slot.startedAt = now;
+						slot.nudging = false;
+					} else if (Math.abs(drift) > NUDGE_START || (slot.nudging && Math.abs(drift) > NUDGE_STOP)) {
+						el.playbackRate = effRate * (drift > 0 ? 1 - NUDGE : 1 + NUDGE);
+						slot.nudging = true;
+					} else if (slot.nudging || Math.abs(el.playbackRate - effRate) > 0.001) {
+						el.playbackRate = effRate;
+						slot.nudging = false;
 					}
-					if (slot.el.paused) void slot.el.play().catch(() => undefined);
+				}
+			} else if (slot.mode === 'buffer') {
+				if (!live) {
+					if (slot.bufSrc) { try { slot.bufSrc.stop(); } catch { /* ignore */ } slot.bufSrc = null; }
+				} else if (!slot.bufSrc && !slot.loading && slot.buf) {
+					startBuffer(ctx, slot, clip, effRate, semitones);
 				}
 			}
 		}

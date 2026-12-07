@@ -11,6 +11,7 @@ work on **copies** of projects, never the originals.
 | `app/shared/`, `engine/src/seq/` | `tsx test/seq.test.mts` (app) |
 | The renderer, effects, components, `quick.ts` | `tsx test/effects-render.mts <out> [filter]` (app), with a filter for the area you changed |
 | UI panels, keys, editing flows | `npx tsc --noEmit` (app), then `tsx test/e2e-pro.mts` (app) |
+| Monitors, playback, keys, `audioPreview.ts` | `tsx test/playback.mts` (app) |
 | Export, `pipeline2.ts`, `hw.ts` | `tsx test/export-verify.mts` (app), in normal and `CLS_FORCE_CPU=1` mode |
 | Sidecar | `uv run pytest` (sidecar) |
 | Schemas, ops, effects, components, commands | `tsx scripts/gen-docs.mts` (app) to regenerate `docs/reference/` |
@@ -42,6 +43,7 @@ work on **copies** of projects, never the originals.
 | `app/test/e2e-pro.mts` | The Premiere-style editor end to end on a copy of `showcase`: workspaces and panels, tools, I/O/lift, drag to timeline, add edit, undo, effects in Effect Controls, each panel renders. |
 | `app/test/e2e.mts`, `e2e-project.mts`, `media.test.mts` | The old editor and project/media setup. |
 | `app/test/shot.mts out.png [--project] [--js] [--shot]` | Screenshots of the running editor (used for the docs images). |
+| `app/test/playback.mts [project-dir]` | Playback feel in a visible (headless) Chrome:<br>• Play → first frame under 90 ms in the Program and Source monitors;<br>• real-time playback;<br>• audio with no jumps (heard as repeats), not rebuilt on resume, drift under 45 ms;<br>• Space after clicking the Play button, holding Space and quick taps all toggle correctly;<br>• Pause leaves no audio playing. |
 
 ### Export and performance
 
