@@ -57,7 +57,7 @@ export const SeqOp = z.discriminatedUnion('op', [
 	z.object({ op: z.literal('paste_attributes'), ...seqRef, from: Id, to: z.array(Id).min(1), effects: z.array(z.string()).optional().describe('effect types to copy (default: all)'), scaleKeyframes: z.boolean().default(false) }),
 	z.object({ op: z.literal('set_transition'), ...seqRef, id: Id, side: z.enum(['in', 'out']), type: z.string().nullable(), duration: Sec.positive().optional(), align: z.enum(['center', 'start', 'end']).optional(), params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional() }),
 	// ---- tracks, markers, sequences, items
-	z.object({ op: z.literal('add_track'), ...seqRef, kind: z.enum(['video', 'audio']), count: z.number().int().min(1).max(20).default(1) }),
+	z.object({ op: z.literal('add_track'), ...seqRef, kind: z.enum(['video', 'audio']), count: z.number().int().min(1).max(20).default(1), index: z.number().int().min(0).optional().describe('insert here (0 = V1/A1); omit to add on top') }),
 	z.object({ op: z.literal('remove_track'), ...seqRef, id: Id }),
 	z.object({ op: z.literal('set_track'), ...seqRef, id: Id, name: z.string().optional(), locked: z.boolean().optional(), syncLock: z.boolean().optional(), hidden: z.boolean().optional(), muted: z.boolean().optional(), solo: z.boolean().optional(), volume: z.number().optional(), height: z.number().optional() }),
 	z.object({ op: z.literal('add_marker'), ...seqRef, at: Sec, name: z.string().optional(), comment: z.string().optional(), color: MarkerColor.optional(), duration: Sec.optional() }),
@@ -706,8 +706,17 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			return { message: `${def.name} (${dur.toFixed(2)} s)`, id: op.id };
 		}
 		case 'add_track': {
-			for (let i = 0; i < op.count; i++) { const list = op.kind === 'video' ? s.videoTracks : s.audioTracks; let n = list.length + 1; while (allTracks(s).some((t) => t.id === `${op.kind === 'video' ? 'V' : 'A'}${n}`)) n++; list.push({ ...newTrack(op.kind, n), name: `${op.kind === 'video' ? 'V' : 'A'}${list.length + 1}` }); }
-			return { message: `Added ${op.count} ${op.kind} track${op.count > 1 ? 's' : ''}` };
+			const P = op.kind === 'video' ? 'V' : 'A';
+			const list = op.kind === 'video' ? s.videoTracks : s.audioTracks;
+			for (let i = 0; i < op.count; i++) {
+				let n = list.length + 1;
+				while (allTracks(s).some((t) => t.id === `${P}${n}`)) n++;
+				const t = { ...newTrack(op.kind, n), name: `${P}${list.length + 1}` };
+				if (op.index !== undefined && op.index + i < list.length) list.splice(op.index + i, 0, t);
+				else list.push(t);
+			}
+			if (op.index !== undefined) list.forEach((q, i) => { if (/^[VA]\d+$/.test(q.name)) q.name = `${P}${i + 1}`; }); // keep default names in order
+			return { message: `Added ${op.count} ${op.kind} track${op.count > 1 ? 's' : ''}${op.index !== undefined ? ` at ${P}${op.index + 1}` : ''}` };
 		}
 		case 'remove_track': {
 			const t = trackById(s, op.id);

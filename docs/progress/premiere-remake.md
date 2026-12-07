@@ -50,3 +50,20 @@ The old editor's sidebar effects had no place in the Premiere layout, so they ha
 - On the track model: "stage" effects go on a free track below the zoom adjustment layer so they follow zooms; screen effects go above everything; zooms and moods are adjustment-layer clips; boxes drawn while zoomed are converted to the unzoomed frame, like v1.
 - Verified in the browser on the showcase project (and undone afterwards): Flash at the playhead, a spotlight drawn on the monitor (landed on V3 under the zoom track), Zoom + highlight (two grouped clips, zoom above the highlight), the Python logo from search, the skull sticker, a whoosh sound on a free audio track tagged SFX.
 - Fixed on the way: a fast drag on the Program Monitor (box tools, Rectangle/Ellipse) could end before React re-rendered and be ignored.
+
+## 6. Effects that didn't work right: tested and fixing (7 Dec 2026, in progress)
+
+- New test: `app/test/effects-render.mts` renders every Quick Effects tile, standard effect, Motion/Opacity setting and
+  transition (at cuts and one-sided) and compares the frames with the old editor and with a no-effect baseline. First
+  run: 86/92. Full status and the remaining work: `docs/premiere/effects-status.md`.
+- **Fixed:**
+  - The Program Monitor showed frame 0 after a workspace switch or leaving Trim mode, while the timecode showed the
+    playhead, so new effects seemed missing; playback also stopped moving the playhead after Trim mode.
+  - One-sided transitions (at the start or end of the sequence) did nothing for wipes, slides, irises, barn doors and
+    split; Cross Zoom at the start sat on black for half its length.
+  - Zoom punch and Shake now match the old editor's timing and strength.
+- **Still open:**
+  - Quick zooms also zoom titles that sit under them.
+  - Drop Shadow shows nothing.
+  - Glitch's noise timing differs a little from the old editor.
+

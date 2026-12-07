@@ -1,0 +1,164 @@
+// Does every effect render as intended? Builds each case through the real command layer, renders it through the real
+// renderer and compares frames (PSNR):
+//   quick effects   v2 render vs the v1 render of the same tile (should match) and vs a no-effect baseline (must differ)
+//   video effects   vs baseline (must differ) | transitions: at the cut vs a hard cut (must differ) | motion/opacity/keyframes
+// Writes PNGs + side-by-side sheets to <out>.   node ../node_modules/tsx/dist/cli.mjs test/effects-render.mts <out> [filter]
+import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { Edd, type Edd as EddT } from '@cls/engine/src/edd/schema';
+import { EFFECTS, TRANSITIONS } from '@cls/engine/src/seq/defs';
+import { emptyProject } from '@cls/engine/src/seq/migrate';
+import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
+import { getBundle } from '@cls/engine/scripts/lib/pipeline';
+import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
+import { applyOps, type Op } from '../shared/ops';
+import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { loadContext } from '../server/context';
+import { probeFor } from '../server/studio';
+import { placeOp, ADD_TILES, EFFECT_TILES, TRANSITION_TILES, CAPTION_STYLES, type Tile } from '../src/ui/tiles';
+import * as Q from '../src/pro/quick';
+import { useEd } from '../src/pro/store';
+
+const OUT = path.resolve(process.argv[2] ?? 'D:/ChumpsLabStudio/cache/effects-check');
+const FILTER = process.argv[3] ? new RegExp(process.argv[3], 'i') : null;
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+const DIR = 'D:/ChumpsLabStudio/projects/showcase';
+const FOOT = 'media/footage.mp4';
+const FPS = 30, W = 1920, H = 1080, LEN = 20, SRC = 30;
+
+// ------------------------------------------------------------------ base documents
+function baseV2(cut = false): Project {
+	const p = emptyProject('fx', W, H, FPS);
+	const pr = probeFor(DIR)(FOOT)!;
+	p.items.push({ id: 'foot', name: 'footage.mp4', kind: 'video', binId: null, path: FOOT, duration: pr.duration, width: pr.width, height: pr.height, fps: 30, hasAudio: false, hasVideo: true, inPoint: null, outPoint: null, markers: [], created: 0 });
+	const ops: SeqOp[] = cut
+		? [{ op: 'place', itemId: 'foot', at: 0, srcIn: SRC, srcOut: SRC + LEN / 2, audio: null }, { op: 'place', itemId: 'foot', at: LEN / 2, srcIn: SRC + 40, srcOut: SRC + 40 + LEN / 2, audio: null }]
+		: [{ op: 'place', itemId: 'foot', at: 0, srcIn: SRC, srcOut: SRC + LEN, audio: null }];
+	const r = applySeqOps(p, ops);
+	if (!r.notes.every((n) => n.ok)) throw new Error(r.notes.map((n) => n.message).join('; '));
+	const s = activeSequence(r.project);
+	s.videoTracks[0].clips.forEach((c) => (c.fit = 'fill'));
+	return r.project;
+}
+function baseV1(): EddT {
+	return Edd.parse({ version: 1, componentLibrary: 'cls-motion@0.3.0', format: { width: W, height: H, fps: FPS }, look: 'footage-first', audio: { sfx: [] }, markers: [], beats: [{ id: 'b1', start: 0, end: LEN, base: { kind: 'video', src: FOOT, from: SRC, fit: 'cover' }, camera: [], layers: [], moods: [] }] });
+}
+const v2 = (ops: SeqOp[], base = baseV2()) => { const r = applySeqOps(base, ops); const bad = r.notes.filter((n) => !n.ok); if (bad.length) throw new Error(`v2: ${bad.map((n) => n.message).join('; ')}`); return r.project; };
+const v1 = (ops: Op[]) => { const r = applyOps(baseV1(), ops); const bad = r.notes.filter((n) => !n.ok); if (bad.length) throw new Error(`v1: ${bad.map((n) => n.message).join('; ')}`); return r.edd; };
+
+// ------------------------------------------------------------------ cases
+interface Case { group: string; name: string; t: number; project: () => Project; edd?: () => EddT; differ?: boolean; base?: { key: string; make: () => Project } }
+/** Effects that draw seeded noise (glitch bars, shake, anger) seed it with the v1 layer/beat id; give the v2 clip the same id so frames compare 1:1. */
+const reseed = (p: Project, id: string) => { for (const t of activeSequence(p).videoTracks) for (const c of t.clips) if (c.itemId !== 'foot') { c.id = id; return p; } return p; };
+const SEED: Record<string, string> = { glitch: 'u1', shake: 'b1' };
+const cases: Case[] = [];
+const T0 = 5;
+const REGION = { x: 30, y: 30, w: 30, h: 22 }, POINT = { x: 50, y: 50 }, VEC = { x0: 30, y0: 55, x1: 58, y1: 40 };
+const geom = (t: Tile) => (t.placement === 'region' ? { region: REGION } : t.placement === 'point' ? { point: POINT } : t.placement === 'vector' ? { vector: VEC } : {});
+const sampleT = (t: Tile) => (t.placement === 'moment' ? (t.len ? T0 - t.len / 6 : T0) : T0 + 1.0);
+for (const tile of [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES]) {
+	cases.push({
+		group: 'quick', name: `${tile.label}`, t: sampleT(tile),
+		project: () => { const b = baseV2(); const p = v2(Q.tileOps(b, activeSequence(b), tile, { time: T0, ...geom(tile) }), b); return SEED[tile.id] ? reseed(p, SEED[tile.id]) : p; },
+		edd: () => v1([placeOp(tile, { time: T0, ...geom(tile) })]),
+	});
+}
+cases.push({ group: 'quick', name: 'Zoom (drawn)', t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.zoomOps(b, activeSequence(b), T0, 2.5, REGION), b); }, edd: () => v1([{ op: 'add_zoom', at: T0, until: T0 + 2.5, to: REGION }]) });
+for (const effect of ['spotlight', 'hl-box'] as const) {
+	const tile = EFFECT_TILES.find((x) => x.id === effect)!;
+	cases.push({ group: 'quick', name: `Zoom + ${tile.label}`, t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.focusOps(b, activeSequence(b), effect, T0, REGION), b); }, edd: () => v1([{ op: 'add_zoom', at: T0, until: T0 + 3, to: REGION, group: 'g1' }, { ...placeOp(tile, { time: T0, region: REGION }), group: 'g1' } as Op]) });
+}
+cases.push({ group: 'quick', name: 'Label', t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.labelOps(b, activeSequence(b), T0, REGION, 'Run button'), b); } });
+for (const m of Q.MOODS) cases.push({ group: 'quick', name: `Mood ${m}`, t: T0 + 0.5, project: () => { const b = baseV2(); return reseed(v2(Q.moodOps(b, activeSequence(b), m, T0, 1.2), b), 'b1'); }, edd: () => v1([{ op: 'add_mood', kind: m, at: T0, duration: 1.2 }]) });
+const ctx = loadContext(DIR);
+useEd.setState({ words: ctx.words, time: 0 });
+for (const c of CAPTION_STYLES) {
+	const w0 = ctx.words.find((w) => w.start > 6);
+	const tS = w0 ? w0.start + 0.15 : 8;
+	cases.push({ group: 'quick', name: `Captions ${c.label}`, t: tS, project: () => { const b = baseV2(); const ops = Q.captionOps(b, activeSequence(b), c.props, 'all'); if (typeof ops === 'string') throw new Error(ops); return v2(ops, b); } });
+}
+
+// standard video effects with values that must show
+const VIS: Record<string, Record<string, unknown>> = {
+	brightness_contrast: { brightness: 45, contrast: 30 }, hue_saturation: { hue: 120, saturation: 180 }, lumetri: { exposure: 1, saturation: 160, look: 'Teal & Orange', vignette: -3 },
+	tint: { black: '#001133', white: '#ffcc66' }, crop: { left: 20, top: 10 }, linear_wipe: { completion: 50 }, transform: { scale: 60, rotation: 15 }, posterize: { levels: 3 },
+	basic_3d: { swivel: 35, tilt: 15 }, glow: { radius: 40, intensity: 150 }, drop_shadow: { distance: 60 }, gaussian_blur: { blurriness: 30 }, directional_blur: { length: 60 },
+	sharpen: { amount: 100 }, noise: { amount: 70 }, gradient: { blend: 40 }, color_matte_fill: { opacity: 60 }, color_key: { threshold: 90 }, vignette: { amount: 80 },
+};
+const scaled = () => { const b = baseV2(); return v2([{ op: 'set_param', id: activeSequence(b).videoTracks[0].clips[0].id, effect: 'motion', param: 'scale', value: 60 }], b); };
+for (const e of EFFECTS.filter((x) => x.kind === 'video' && !x.fixed && !x.adjustment)) {
+	if (e.type === 'drop_shadow') { cases.push({ group: 'effect', name: e.name, t: 3, differ: true, base: { key: 'scaled', make: scaled }, project: () => { const b = scaled(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: e.type, params: VIS[e.type] as never }], b); } }); continue; }
+	cases.push({ group: 'effect', name: e.name, t: 3, differ: true, project: () => { const b = baseV2(); const id = activeSequence(b).videoTracks[0].clips[0].id; return v2([{ op: 'add_effect', ids: [id], type: e.type, params: (VIS[e.type] ?? {}) as never }], b); } });
+}
+// adjustment-layer effects on an adjustment layer
+cases.push({ group: 'effect', name: 'Lumetri on adjustment layer', t: 3, differ: true, project: () => { const b = baseV2(); const s = activeSequence(b); return v2([{ op: 'add_item', item: { id: 'adj', name: 'Adjustment Layer', kind: 'adjustment' } }, { op: 'add_clip', track: s.videoTracks[1].id, at: 0, duration: 6, itemId: 'adj', effects: [{ type: 'lumetri', params: { saturation: 0, contrast: 40 } }] }], b); } });
+// fixed effects and keyframes
+const fixed: [string, (id: string) => SeqOp[]][] = [
+	['Motion: position + scale', (id) => [{ op: 'set_param', id, effect: 'motion', param: 'position', value: [700, 400] }, { op: 'set_param', id, effect: 'motion', param: 'scale', value: 60 }]],
+	['Motion: rotation', (id) => [{ op: 'set_param', id, effect: 'motion', param: 'rotation', value: 20 }]],
+	['Opacity 40%', (id) => [{ op: 'set_param', id, effect: 'opacity', param: 'opacity', value: 40 }]],
+	['Blend: difference (on V2 over V1)', (id) => [{ op: 'set_param', id, effect: 'opacity', param: 'blend', value: 'difference' }]],
+	['Keyframes: scale 100→200', (id) => [{ op: 'set_keyframes', id, effect: 'motion', param: 'scale', keyframes: [{ t: 0, v: 100 }, { t: 6, v: 200 }] }]],
+];
+for (const [name, ops] of fixed) {
+	cases.push({ group: 'fixed', name, t: 3, differ: true, project: () => {
+		const b = baseV2();
+		const s = activeSequence(b);
+		if (name.startsWith('Blend')) { const r = v2([{ op: 'place', itemId: 'foot', at: 0, srcIn: SRC + 60, srcOut: SRC + 66, audio: null, video: s.videoTracks[1].id }], b); const c = activeSequence(r).videoTracks[1].clips[0]; c.fit = 'fill'; return v2(ops(c.id), r); }
+		return v2(ops(s.videoTracks[0].clips[0].id), b);
+	} });
+}
+// video transitions across a cut at LEN/2, sampled a third of the way in, compared to the same frame of a hard cut
+for (const tr of TRANSITIONS.filter((x) => x.kind === 'video')) {
+	cases.push({ group: 'transition', name: tr.name, t: LEN / 2 - 0.15, differ: true, base: { key: 'cut', make: () => baseV2(true) }, project: () => { const b = baseV2(true); const s = activeSequence(b); return v2([{ op: 'set_transition', id: s.videoTracks[0].clips[1].id, side: 'in', type: tr.type, duration: 1 }], b); } });
+}
+
+// the same transitions single-sided: on the first clip's head and the last clip's tail (nothing on the other side)
+for (const tr of TRANSITIONS.filter((x) => x.kind === 'video')) {
+	cases.push({ group: 'trans-head', name: tr.name, t: 0.4, differ: true, project: () => { const b = baseV2(); return v2([{ op: 'set_transition', id: activeSequence(b).videoTracks[0].clips[0].id, side: 'in', type: tr.type, duration: 1 }], b); } });
+	cases.push({ group: 'trans-tail', name: tr.name, t: LEN - 0.4, differ: true, project: () => { const b = baseV2(); return v2([{ op: 'set_transition', id: activeSequence(b).videoTracks[0].clips[0].id, side: 'out', type: tr.type, duration: 1 }], b); } });
+}
+
+// ------------------------------------------------------------------ render + compare
+const psnr = (a: string, b: string) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' }); const m = /average:([\d.]+|inf)/.exec(r.stderr ?? ''); return m ? (m[1] === 'inf' ? 99 : Number(m[1])) : 0; };
+const { serveUrl } = await getBundle(true);
+const media = await startMediaServer(DIR);
+const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
+const SCALE = 0.5;
+const still = async (id: string, props: Record<string, unknown>, frame: number, out: string) => {
+	const comp = await selectComposition({ serveUrl, id, inputProps: props, puppeteerInstance: browser, logLevel: 'error' });
+	await renderStill({ composition: comp, serveUrl, frame, output: out, inputProps: props, scale: SCALE, puppeteerInstance: browser, logLevel: 'error' });
+};
+const baseCache = new Map<string, string>();
+const rows: { c: Case; vsBase: number; vsV1?: number; problem?: string; file: string }[] = [];
+let k = 0;
+for (const c of cases) {
+	if (FILTER && !FILTER.test(`${c.group} ${c.name}`)) continue;
+	k++;
+	const slug = `${String(k).padStart(3, '0')}-${c.group}-${c.name.replace(/[^\w]+/g, '_')}`;
+	const frame = Math.round(c.t * FPS);
+	try {
+		const bkey = `${c.base?.key ?? 'one'}-${frame}`;
+		if (!baseCache.has(bkey)) { const f = path.join(OUT, `_base-${bkey}.png`); await still('SequenceVideo', { project: (c.base?.make ?? baseV2)(), assetBase: media.url, noAudio: true }, frame, f); baseCache.set(bkey, f); }
+		const fv2 = path.join(OUT, `${slug}-v2.png`);
+		await still('SequenceVideo', { project: c.project(), assetBase: media.url, noAudio: true }, frame, fv2);
+		const vsBase = psnr(fv2, baseCache.get(bkey)!);
+		let vsV1: number | undefined;
+		if (c.edd) { const fv1 = path.join(OUT, `${slug}-v1.png`); await still('EddBeat', { edd: c.edd(), assetBase: media.url, beatIndex: 0 }, frame, fv1); vsV1 = psnr(fv2, fv1); }
+		const problem = vsBase > 42 ? 'NO VISIBLE EFFECT' : vsV1 !== undefined && vsV1 < 26 ? 'DIFFERS FROM OLD EDITOR' : undefined;
+		rows.push({ c, vsBase, vsV1, problem, file: fv2 });
+		console.log(`${problem ? 'FAIL' : 'ok  '} ${c.group.padEnd(10)} ${c.name.padEnd(34)} vs base ${vsBase.toFixed(1).padStart(5)}${vsV1 !== undefined ? `  vs v1 ${vsV1.toFixed(1).padStart(5)}` : ''}${problem ? `  ${problem}` : ''}`);
+	} catch (e) {
+		rows.push({ c, vsBase: 0, problem: `ERROR ${(e as Error).message.slice(0, 120)}`, file: '' });
+		console.log(`FAIL ${c.group.padEnd(10)} ${c.name.padEnd(34)} ERROR ${(e as Error).message.slice(0, 160)}`);
+	}
+}
+await browser.close({ silent: true });
+await media.close();
+const bad = rows.filter((r) => r.problem);
+console.log(`\n${rows.length - bad.length}/${rows.length} pass`);
+for (const r of bad) console.log(`  ${r.c.group} ${r.c.name}: ${r.problem}`);
+process.exit(0);

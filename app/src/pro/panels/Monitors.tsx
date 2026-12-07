@@ -84,9 +84,12 @@ export const ProgramMonitor: React.FC = () => {
 	const dur = seq ? seqDuration(seq) : 0;
 	const frames = Math.max(1, Math.round(dur * fps) + 1);
 
+	// Runs whenever a new Player mounts (first open, workspace switch, leaving Trim mode): bring it to the playhead and
+	// hook its events, or it shows frame 0 under a timecode that says otherwise and playback stops moving the playhead.
 	useEffect(() => {
 		const p = player.current;
 		if (!p) return;
+		p.seekTo(Math.max(0, Math.round(useEd.getState().time * fps)));
 		const onFrame = (e: { detail: { frame: number } }) => useEd.setState({ time: e.detail.frame / fps });
 		const onPlay = () => useEd.setState({ playing: true });
 		const onPause = () => useEd.setState({ playing: false });
@@ -98,7 +101,7 @@ export const ProgramMonitor: React.FC = () => {
 			playPause: (want) => { const pl = player.current; if (!pl) return; const on = pl.isPlaying(); if (want === undefined) pl.toggle(); else if (want && !on) pl.play(); else if (!want && on) pl.pause(); },
 		});
 		return () => { p.removeEventListener('frameupdate', onFrame); p.removeEventListener('play', onPlay); p.removeEventListener('pause', onPause); };
-	}, [fps, set, !!seq]);
+	}, [fps, set, !!seq, trimMode]);
 
 	const inputProps = useMemo(() => (project ? { project, assetBase } : null), [project, assetBase]);
 	if (!project || !seq || !inputProps) return <div className="panel-empty">No sequence</div>;
@@ -114,6 +117,7 @@ export const ProgramMonitor: React.FC = () => {
 							component={SequenceVideo}
 							inputProps={inputProps}
 							durationInFrames={frames}
+							initialFrame={Math.min(frames - 1, Math.max(0, Math.round(useEd.getState().time * fps)))}
 							fps={fps}
 							compositionWidth={seq.width}
 							compositionHeight={seq.height}

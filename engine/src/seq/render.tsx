@@ -65,7 +65,19 @@ export function transitionWindows(track: Track, c: Clip): Windows {
 interface TStyle { style: React.CSSProperties; overlay?: string; overlayOpacity?: number }
 
 /** Styles for the outgoing (A) or incoming (B) side of a transition at progress p (0..1). `single` = no other clip. */
+const INCOMING_ONLY = new Set(['slide', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond']);
+const OUTGOING_ONLY = new Set(['split']);
 function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H: number, single: boolean): TStyle {
+	if (single) {
+		// Nothing on the other side (the sequence start or end, or a gap): play the move against black, as Premiere does.
+		// Styles that only animate one side of a cut are mirrored, so a transition at a clip's tail still shows.
+		if (side === 'A' && INCOMING_ONLY.has(t.type)) return transitionStyle(t, 'B', 1 - p, W, H, false);
+		if (side === 'B' && OUTGOING_ONLY.has(t.type)) return transitionStyle(t, 'A', 1 - p, W, H, false);
+		if (t.type === 'cross_zoom') {
+			const q = side === 'B' ? 1 - p : p; // 0 = settled, 1 = fully zoomed away
+			return { style: { transform: `scale(${1 + q * 3})`, filter: `blur(${(q * 30).toFixed(1)}px)`, opacity: Math.min(1, (1 - q) * 2) } };
+		}
+	}
 	const dir = String(t.params.direction ?? 'left');
 	const sx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, sy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
 	switch (t.type) {

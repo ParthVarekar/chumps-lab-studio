@@ -82,7 +82,8 @@ export interface Geometry { time: number; region?: Region; point?: { x: number; 
 /** The ops for one tile at the given geometry (times in sequence seconds; geometry in % of the frame, stage-space already converted). */
 export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[] {
 	const len = t.len ?? LAYER_DEFAULTS[t.component ?? '']?.len ?? 3;
-	if (t.special === 'zoom-punch') return zoomOps(p, seq, Math.max(0, g.time - 0.12), 0.57, { x: 11, y: 11, w: 78, h: 78 }, 'Zoom punch', 4, 8);
+	// v1's punch: 6-frame push in, 0.37 s hold, 10-frame pull out (its add_zoom ran the pull-out past `until`)
+	if (t.special === 'zoom-punch') return zoomOps(p, seq, Math.max(0, g.time - 0.12), 6 / seq.fps + 0.37 + 10 / seq.fps, { x: 11, y: 11, w: 78, h: 78 }, 'Zoom punch', 6, 10);
 	if (t.special === 'shake') return moodOps(p, seq, 'shake', Math.max(0, g.time - 0.1), 0.5);
 	const space = t.space ?? (LAYER_DEFAULTS[t.component!]?.space as 'stage' | 'screen' | undefined) ?? 'screen';
 	let at = g.time;
@@ -119,7 +120,7 @@ export function zoomOps(p: Project, seq: Sequence, at: number, len: number, to: 
 export function moodOps(p: Project, seq: Sequence, kind: string, at: number, len = 1.2): SeqOp[] {
 	const adj = adjustmentItem(p, seq);
 	const tr = pickTrack(p, seq, at, len, 'screen');
-	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: `Mood · ${kind}`, itemId: adj.id, effects: [{ type: 'mood', params: { kind, intensity: kind === 'shake' ? 0.8 : 0.6 } }], why: `${kind} (quick effect)` }];
+	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: `Mood · ${kind}`, itemId: adj.id, effects: [{ type: 'mood', params: { kind, intensity: 0.6 } }], why: `${kind} (quick effect)` }];
 }
 
 /** Zoom + a stage effect on the same box, grouped (they move, copy and delete together). The effect goes under the zoom so it follows it. */
