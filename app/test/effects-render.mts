@@ -192,4 +192,4 @@ const bad = rows.filter((r) => r.problem);
 console.log(`\n${rows.length - bad.length}/${rows.length} pass`);
 for (const r of bad) console.log(`  ${r.c.group} ${r.c.name}: ${r.problem}`);
 for (const f of placementFails) console.log(`  ${f}`);
-process.exit(0);
+process.exit(bad.length > 0 || placementFails.length > 0 ? 1 : 0);
