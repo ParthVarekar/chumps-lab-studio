@@ -43,10 +43,12 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [premiere/qa-brief-antigravity.md](premiere/qa-brief-antigravity.md), [premiere/qa-log.md](premiere/qa-log.md) | The QA pass's brief and its issue-by-issue log |
 | [premiere/handoff-antigravity.md](premiere/handoff-antigravity.md) | Work split between Claude and Antigravity |
 
-## AI system
+## AI system, effects work and coordination
 
 | Doc | What's in it |
 |---|---|
+| [workboard.md](workboard.md) | **Who is working on what right now** (agents, owned files, requests) |
+| [effects/antigravity-brief.md](effects/antigravity-brief.md) | Research and build the effects creators need: Chumps Lab's style first, combos of motion + camera + sound |
 | [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
 
 ## History

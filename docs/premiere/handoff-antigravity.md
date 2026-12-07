@@ -175,6 +175,14 @@ is **`docs/premiere/qa-brief-antigravity.md`**.
 - Update the guide or dev doc for anything a user or developer would notice (`docs/guide/`, `docs/dev/`).
 - Log progress in `docs/progress/premiere-remake.md`.
 
+## Task H: Effects creators need (research, then Quick Effects and combos)
+
+Research which effects editors need, Chumps Lab's own videos first, then the recommended creators (Fireship, colsto,
+bog), then creators in general. Then build them as Quick Effects, especially **combos**: motion, camera and sound placed
+together and timed to each other (typing then a camera push, zoom + whoosh, title slam + thud…). The full brief is
+**`docs/effects/antigravity-brief.md`**. **Codex is rebuilding the AI system in parallel:** read `docs/workboard.md`
+and don't touch its files.
+
 ## Requests (Antigravity → Claude)
 
 - `app/src/pro/store.ts`: `undo()` currently slices the last item off `history` (`history.slice(0, -1)`) and `redo()` doesn't restore `history` items, so `HistoryPanel` keeps a local mirror of undone entries to show them greyed out and clickable. Keeping full `history` + a `historyIndex` cursor (truncated only when a new edit arrives while undone, and reset on `open`) would make `HistoryPanel` stateless.

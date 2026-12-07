@@ -55,6 +55,20 @@ JSON patch in `history2/`. Keep it that way: the CLI and every AI path must go t
   `PYTHONPATH="src;tests" D:/ChumpsLabStudio/envs/sidecar/Scripts/python.exe -c "import test_x; test_x.test_y()"`.
 - The model server: see section 4.
 
+## 0.5 Another agent is working in this folder: read `docs/workboard.md`
+
+**Antigravity** is researching and building new **Quick Effects and combos** (brief: `docs/effects/antigravity-brief.md`).
+Combos are effects such as zoom + whoosh and typing + key clicks + a camera push.
+
+- It owns `app/src/pro/combos.ts` (new: combos as declarative recipes), new `engine/src/components/*` files,
+  `quickIcons.tsx`, the Quick Effects groups in `Library.tsx`, `app/src/ui/tiles.ts`, and the sound library.
+- **`app/src/pro/quick.ts` is shared.** You may reuse its builders and add exports. Don't rename, move or change
+  existing ones; Antigravity's combos call them. If your intent layer needs the builders outside the UI code, add
+  wrappers that import from `quick.ts` instead of moving code, or write a request on the workboard first.
+- Antigravity's combos are plain data, so your intent layer can offer them to the AI as intents (for example
+  `combo {id, anchor}`). Plan for that.
+- Keep your row on the workboard current, and stage only your own files.
+
 ## 1. Ground rules
 
 - **Never open, print or log `.env`** (it holds the OpenRouter key).
