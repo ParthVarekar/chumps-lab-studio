@@ -93,6 +93,7 @@ export const ClipMeta = z.object({
 	origin: z.enum(['ai', 'user', 'template']).default('user'),
 	reason: z.string().optional(),
 	locked: z.boolean().optional().describe('AI passes must not change it'),
+	audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag of an audio clip'),
 });
 
 export const Clip = z.object({

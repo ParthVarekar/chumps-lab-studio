@@ -150,6 +150,18 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return res;
 		},
 
+		// Integrated loudness (LUFS) of a media file or a range of it, for Essential Sound's Auto-Match.
+		'GET /api/v2/loudness': (_b, url) => {
+			const dir = safeDir(url.searchParams.get('dir') ?? '');
+			const rel = String(url.searchParams.get('path') ?? '');
+			const file = path.resolve(dir, rel);
+			if (!file.startsWith(dir + path.sep) || !existsSync(file)) return { lufs: null };
+			const from = Number(url.searchParams.get('from') ?? 0), to = Number(url.searchParams.get('to') ?? 0);
+			const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...(from > 0 ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-vn', '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6, timeout: 120000 });
+			const m = /Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(r.stderr ?? '');
+			return { lufs: m ? Number(m[1]) : null };
+		},
+
 		'GET /api/v2/strip': (_b, url) => {
 			const dir = safeDir(url.searchParams.get('dir') ?? '');
 			const rel = String(url.searchParams.get('path') ?? '');
