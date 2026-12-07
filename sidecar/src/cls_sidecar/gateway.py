@@ -115,13 +115,16 @@ def resolve_api_key() -> tuple[str | None, str]:
 
 class OpenRouterGateway:
     def __init__(self, api_key: str | None = None, timeout_s: float = 600.0, max_retries: int = 4):
-        key, self.key_source = (api_key, "argument") if api_key else resolve_api_key()
         self.local_model = local_model_id()
+        if AI_MODE == "qwen" and not self.local_model:
+            raise GatewayError(f"CLS_AI=qwen but the local Qwen server is unavailable at {QWEN_URL}")
+        if AI_MODE == "qwen":
+            key, self.key_source = None, "local Qwen"
+        else:
+            key, self.key_source = (api_key, "argument") if api_key else resolve_api_key()
         self._local = httpx.Client(base_url=f"{QWEN_URL}/v1", timeout=httpx.Timeout(timeout_s, connect=10.0)) if self.local_model else None
         if not key and not self._local:
             raise GatewayError(f"No OpenRouter key: set {PROJECT_KEY_VAR} (or add it to {PROJECT_ROOT / '.env'}), or start the local Qwen server")
-        if AI_MODE == "qwen" and not self._local:
-            raise GatewayError(f"CLS_AI=qwen but the local Qwen server is not answering at {QWEN_URL}")
         self._client = httpx.Client(
             base_url=BASE_URL,
             timeout=httpx.Timeout(timeout_s, connect=20.0),

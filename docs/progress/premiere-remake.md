@@ -184,3 +184,13 @@ The user's report: play/pause was laggy and audio "repeated" when pausing and pl
   the Qwen work, are briefed for Codex in `docs/ai/codex-brief.md` (analysis of every AI flow, target design,
   handover state, phases, definition of done).
 
+## 11. Local Qwen designer and assistant benchmarks (8 Dec 2026)
+
+- The designer reuses a stable guide and worked examples. It normalizes generated numeric ternaries before
+  verification and retries unfinished responses with a smaller answer request.
+- `CLS_AI=qwen` stays local on errors in the Node and sidecar routers. The benchmark accepts a `_qa-*` copy and
+  records the provider for assistant and designer results.
+- On the QA copy, the assistant passed **10/10 at 4.5 seconds median** and the designer passed **5/5 on the first
+  attempt at 10.1 seconds median**. The original designer took 33.5 seconds median, including a 214.7-second ring
+  case. [Benchmarks and comparisons](../ai/results.md)
+

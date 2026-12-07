@@ -19,6 +19,8 @@ import { Generated } from '@cls/engine/src/element/Element';
 import { PRESETS } from '@cls/engine/src/element/presets';
 import { ElementSpec, checkSpec, defaultParams, type SpecIssue } from '@cls/engine/src/element/spec';
 import { loadContext, norm, ocrAt } from './context';
+import { normalizeElementNodes } from './element-formulas';
+import { LIB } from './library';
 import { BACKUP_MODEL, BIG_MODEL, ELEMENT_MODEL, chatJson, grammarSchema, lastProvider } from './llm';
 
 // Local Qwen4: the answer is held to the ElementSpec schema by a grammar, so the structure (node types, attribute names, enums) is right first
@@ -28,7 +30,7 @@ let specGrammar: unknown;
 const specSchema = () => (specGrammar ??= grammarSchema(z.toJSONSchema(z.object({ spec: ElementSpec }), { unrepresentable: 'any' })));
 const EL_STRICT = process.env.CLS_ELEMENT_STRICT !== '0';
 const EL_EFFORT = (process.env.CLS_ELEMENT_EFFORT || 'off,low,low').split(',') as ('off' | 'low' | 'high')[];
-import { LIB } from './library';
+const LOCAL_ANSWER_TOKENS = [1800, 2400, 3200];
 
 export interface Region { x: number; y: number; w: number; h: number }
 export interface DesignArgs { dir: string; brief: string; region?: Region | null; time: number; duration: number; current?: { spec: ElementSpec; params: Record<string, unknown> } | null; instruction?: string }
@@ -99,8 +101,8 @@ SPEC = {name, description, viewBox:[w,h], params:[...], nodes:[...]}
 - params: the settings the user will want to tweak, that YOU decide (at most 6): {key,label,type:"number"|"color"|"toggle"|"select"|"text",min,max,step,default,options}.
   Think about what this specific element needs: a speedometer has "value" and "needle time"; a flickering tube light has "flicker rate", "lowest brightness", "light colour";
   a plant has "leaves", "sway". Every param MUST be used by the nodes. number params need min, max and a default inside them.
-- nodes: {type, attrs, anim, origin, repeat, show, children, text}. type is one of rect circle ellipse line path polyline polygon text group.
-  attrs allowed: x y width height cx cy r rx ry x1 y1 x2 y2 d points fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray opacity fillOpacity strokeOpacity fontSize fontWeight fontFamily(display|body|mono) textAnchor dominantBaseline letterSpacing glow transform
+- nodes: {type, attrs, anim, origin, repeat, show, children, text}. type is one of rect circle ellipse line path polyline polygon text group scene3d.
+  attrs allowed: x y width height cx cy r rx ry x1 y1 x2 y2 d points fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset opacity fillOpacity strokeOpacity fontSize fontWeight fontFamily(display|body|mono) textAnchor dominantBaseline letterSpacing glow transform
   An attr value is: a number, or "=expression", or "$param", or a string with {{expression}} templates ("M {{100-r}} 50", "{{round(value)}}%", "{{$label}}" for a text param), or a colour.
   Expressions: + - * / % ^ ( ), comparisons, functions sin cos tan (DEGREES) abs min max pow sqrt floor ceil round clamp(x,a,b) mix(a,b,t) step(e,x) mod(a,b) if(cond,a,b);
   names: your param keys, i (repeat index 0..n-1), n (repeat count), t (seconds since the element appeared), pi. Booleans are 0/1.
@@ -110,7 +112,7 @@ SPEC = {name, description, viewBox:[w,h], params:[...], nodes:[...]}
 - anim (a list on a node): {prop, kind, from, to, period, duration, delay, phase, rate, ease}
   prop: rotate translateX translateY scale scaleX scaleY opacity draw attr:<name>   (draw reveals a stroke 0..1; attr:height animates a height; etc.)
   kind: sin (breathing/swaying, needs period), loop (repeats from to, needs period), pulse (loop that eases out), ramp (one move from to, needs duration), once, flicker (random steps, rate per second)
-  ease: linear in out inout spring back.  phase is in cycles.  ALWAYS give rotate and scale nodes an origin [x,y] (their pivot).
+  ease: linear in out inout expo quart quint in-expo inout-expo spring back. Phase is in cycles. Give rotate and scale nodes an origin [x,y].
 - repeat: {count} draws the node count times (ticks, bars, arcs, leaves) using i and n.  show: expression, drawn only when non-zero.
 
 DETAIL: a recognisable object is built from 5-12 parts, not one or two. A rocket = body, nose cone, round window, two fins, a flame (the flame is what moves).
@@ -118,8 +120,9 @@ A plant = pot, stem, 3+ leaves that sway. An explainer = the boxes/icons for eac
 FORMULAS: write every computed number as "=expression" (a leading "="), also in anim from/to/period/duration. There is NO ?: operator: use if(cond, a, b).
 A repeat count draws ONE node several times (bars 0..n-1): never copy-paste the same node and repeat each copy.
 
-BAR CHARTS: ONE repeat node, count 3. Height of bar i = if(i==0,bar1,if(i==1,bar2,bar3)) (one number param per bar) and y = baseline - that height, so every bar rises from the SAME baseline.
-Animate "attr:height" with a ramp from 0 to that same expression (delay =i*0.12). Do not use min()/max() to pick a bar. Bars must differ in height and stay inside the box.
+BAR CHARTS: Use one repeated rect. Height of bar i is =if(i==0,bar1,if(i==1,bar2,bar3)) and y is the baseline minus that height.
+Use origin at the baseline and a scaleY ramp from 0 to 1, delayed by =i*0.12, so all bars grow from that baseline.
+PROGRESS INDICATORS: Keep readouts compact. For a radial indicator use a muted track, a foreground circle with a draw ramp from 0 to =value/100, and centred percentage text such as "{{round(value)}}%". All three share a centre. Add only controls the viewer needs.
 
 TEXT PARAMETERS belong ONLY in text nodes, written {{$key}}. They can NEVER appear inside a formula (no if(i==0,$label1,...)): for one label per part, write one label node per part, each with its own text param.
 
@@ -145,18 +148,15 @@ DATA: if the request or the narration gives a number for this element (78%, 4 ba
 
 ANSWER FORMAT: reply with ONE JSON object and nothing else: {"spec": { ...the SPEC... }}`;
 
-const rank = (brief: string) => {
-	const words = new Set(norm(brief).split(' '));
-	return PRESETS.map((p) => ({ p, score: p.tags.filter((t) => words.has(t)).length + (words.has(norm(p.name)) ? 3 : 0) })).sort((a, b) => b.score - a.score);
-};
+// A fixed prefix lets llama.cpp resume the hybrid model from a saved message boundary across different briefs.
+const EXAMPLES = PRESETS.filter((p) => p.id === 'wifi-pulse' || p.id === 'stack-3d')
+	.map((p) => `${p.id}:\n${JSON.stringify(p.spec)}`).join('\n\n');
+const SYSTEM = `${DOCS}\n\nExamples of 2D and 3D elements in this format:\n${EXAMPLES}`;
 
 export function messagesFor(a: DesignArgs, sit: ReturnType<typeof situation>): { role: string; content: string }[] {
-	const ranked = rank(`${a.brief} ${a.instruction ?? ''}`);
-	const shots = [...ranked.slice(0, 2).map((r) => r.p), ...PRESETS.filter((p) => p.id === 'speedometer')].filter((p, i, arr) => arr.indexOf(p) === i).slice(0, 3);
 	const r = a.region;
 	const px = r ? { w: Math.round((r.w / 100) * 1920), h: Math.round((r.h / 100) * 1080) } : { w: 460, h: 460 };
 	const tone = sit.colour ? `${sit.colour.light > 0.6 ? 'LIGHT' : sit.colour.light < 0.3 ? 'DARK' : 'MID-TONE'} (average ${sit.colour.hex})` : 'unknown (assume dark)';
-	const examples = shots.map((p) => `EXAMPLE "${p.id}":\n${JSON.stringify(p.spec)}`).join('\n\n');
 	const ctx = [
 		`REGION: about ${px.w}x${px.h} px at 1080p (aspect ${(px.w / px.h).toFixed(2)}:1). Footage under it is ${tone}.`,
 		sit.near.length ? `ON-SCREEN TEXT NEAR IT: ${JSON.stringify(sit.near)}` : '',
@@ -167,8 +167,10 @@ export function messagesFor(a: DesignArgs, sit: ReturnType<typeof situation>): {
 		? `CURRENT SPEC:\n${JSON.stringify(a.current.spec)}\nCURRENT SETTINGS: ${JSON.stringify(a.current.params)}\n\nCHANGE REQUEST: ${a.instruction}\nReturn the full updated spec. Keep everything the request does not mention, and keep the existing param keys unless asked.`
 		: `REQUEST: ${a.brief}`;
 	return [
-		{ role: 'system', content: `${DOCS}\n\nWorked examples in the house style:\n\n${examples}` },
-		{ role: 'user', content: `${ctx}\n\n${task}` },
+		{ role: 'system', content: SYSTEM },
+		{ role: 'user', content: ctx },
+		{ role: 'assistant', content: 'I have the shot context. What should the element show?' },
+		{ role: 'user', content: task },
 	];
 }
 
@@ -228,6 +230,7 @@ export function verify(json: unknown): { spec?: ElementSpec; issues: SpecIssue[]
 	if (!json || typeof json !== 'object') return { issues: [{ level: 'error', where: 'spec', message: 'the answer has no "spec" object' }] };
 	const parsed = ElementSpec.safeParse(json);
 	if (!parsed.success) return { issues: parsed.error.issues.slice(0, 6).map((i) => ({ level: 'error' as const, where: i.path.join('.'), message: `${i.message}${gotValue(json, i.path)}` })) };
+	normalizeElementNodes(parsed.data.nodes);
 	const issues = checkSpec(parsed.data);
 	if (!issues.some((i) => i.level === 'error')) issues.push(...renderChecks(parsed.data, defaultParams(parsed.data)));
 	return { spec: parsed.data, issues };
@@ -239,31 +242,51 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 	const sit = situation(a);
 	const messages = messagesFor(a, sit);
 	let issues: SpecIssue[] = [];
-	let last: { spec?: ElementSpec; say: string } = { say: '' };
+	let lastSpec: ElementSpec | undefined;
 	let bestValid: { spec: ElementSpec; issues: SpecIssue[]; attempt: number } | null = null;
+	const refinementBudget = a.current ? Math.min(6000, Math.ceil(JSON.stringify(a.current.spec).length / 3) + 500) : 0;
+	const simpleIndicator = /\b(progress|loading|spinner|indicator|icon)\b/i.test(a.brief);
+	let compactRetry = false;
+	const retryUnfinished = () => {
+		if (!compactRetry) messages[messages.length - 1].content += '\nReturn one complete JSON spec. Omit unused fields and extra decorative shapes.';
+		compactRetry = true;
+		issues = [{ level: 'error', where: 'answer', message: 'the model did not return a complete JSON spec' }];
+	};
 	for (let attempt = 1; attempt <= 3; attempt++) {
 		let content: string;
 		try {
 			// The first try uses the fast model; if it keeps failing the checks, the big model gets one go.
 			// Attempt 1 is the model that tested best; the repair try goes to a DIFFERENT model, which reads the error report fresh; the last try is the "thinking" model.
-			content = await chatJson(messages, { schemaName: 'element', schema: {}, mode: 'json', model: attempt === 1 ? ELEMENT_MODEL : attempt === 2 ? BACKUP_MODEL : BIG_MODEL, maxTokens: 6000, temperature: 0.35, reasoning: attempt === 3 ? { effort: 'low' } : { enabled: false }, timeoutMs: attempt === 3 ? 240000 : 90000, strictSchema: EL_STRICT ? specSchema() : undefined, localEffort: EL_EFFORT[attempt - 1] ?? 'low' });
+			content = await chatJson(messages, {
+				schemaName: 'element', schema: {}, mode: 'json',
+				model: attempt === 1 ? ELEMENT_MODEL : attempt === 2 ? BACKUP_MODEL : BIG_MODEL,
+				maxTokens: 6000, localMaxTokens: Math.max(refinementBudget, LOCAL_ANSWER_TOKENS[attempt - 1]), temperature: 0.35,
+				reasoning: attempt === 3 ? { effort: 'low' } : { enabled: false }, timeoutMs: attempt === 3 ? 240000 : 90000,
+				strictSchema: EL_STRICT ? specSchema() : undefined, localEffort: compactRetry ? 'off' : (EL_EFFORT[attempt - 1] ?? 'low'),
+			});
 		} catch (e) {
+			if (bestValid) break;
+			if (attempt < 3 && e instanceof Error && e.message.includes('empty answer from Qwen (length)')) {
+				retryUnfinished();
+				continue;
+			}
 			return { ok: false, say: `The AI model didn't answer (${e instanceof Error ? e.message.slice(0, 160) : 'error'}). Try again in a moment, or start from a preset in the gallery.`, issues, ms: Date.now() - t0, attempts: attempt };
 		}
-		let out: { spec?: unknown };
+		let out: { spec?: unknown } | null;
 		try {
 			out = JSON.parse(content);
 		} catch {
-			messages.push({ role: 'assistant', content }, { role: 'user', content: 'That was not valid JSON. Answer again with one JSON object {"spec": {...}}.' });
+			retryUnfinished();
 			continue;
 		}
-		const v = verify(out.spec ?? out);
+		compactRetry = false;
+		const v = verify(out?.spec ?? out);
 		issues = v.issues;
-		last = { spec: v.spec, say: '' };
+		lastSpec = v.spec;
 		// "Too few shapes" is only a warning (a progress bar is legitimately simple), but it earns one retry before the result is accepted.
 		const hard = issues.filter((i) => i.level === 'error');
 		if (v.spec && !hard.length) bestValid ??= { spec: v.spec, issues, attempt };
-		const errors = issues.filter((i) => i.level === 'error' || (attempt === 1 && i.where === 'nodes' && /drawn shape/.test(i.message)));
+		const errors = issues.filter((i) => i.level === 'error' || (attempt === 1 && !simpleIndicator && i.where === 'nodes' && /drawn shape/.test(i.message)));
 		if (v.spec && !errors.length) {
 			const params = { ...defaultParams(v.spec) };
 			const knobs = v.spec.params.map((p) => p.label).join(', ');
@@ -275,7 +298,5 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 		const params = { ...defaultParams(bestValid.spec) };
 		return { ok: true, say: `Made “${bestValid.spec.name}” with settings: ${bestValid.spec.params.map((p) => p.label).join(', ')} (${lastProvider()}).`, spec: bestValid.spec, params, issues: bestValid.issues, ms: Date.now() - t0, attempts: bestValid.attempt };
 	}
-	return { ok: false, say: `I couldn't get a working element out of that after a few tries (${issues.filter((i) => i.level === 'error')[0]?.message ?? 'unknown problem'}). Try rewording it, or start from a similar preset.`, spec: last.spec, issues, ms: Date.now() - t0, attempts: 3 };
+	return { ok: false, say: `I couldn't get a working element out of that after a few tries (${issues.find((i) => i.level === 'error')?.message ?? 'unknown problem'}). Try rewording it, or start from a similar preset.`, spec: lastSpec, issues, ms: Date.now() - t0, attempts: 3 };
 }
-
-void z;

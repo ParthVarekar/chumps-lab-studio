@@ -1,8 +1,8 @@
 // How well does the editor's AI work on the local model (Qwen4-35B-A3B by default)? Runs the REAL assistant (assistant2) and element designer
-// (designElement) on the showcase project and scores each answer. Nothing is applied to the project: the assistant's ops are only dry-run.
+// (designElement) on a QA copy of showcase and scores each answer. The assistant's ops are only dry-run.
 //   node ../node_modules/tsx/dist/cli.mjs test/ai-bench.mts [--only assistant|elements] [--cases marker,zoom] [--ai qwen|auto|cloud]
 //     [--assistant-effort off|low|high] [--assistant-strict 0|1] [--frame auto|always|never] [--frame-w 768]
-//     [--element-effort off,low,low] [--element-strict 0|1] [--out D:/ChumpsLabStudio/cache/ai-bench]
+//     [--element-effort off,low,low] [--element-strict 0|1] [--project D:/ChumpsLabStudio/projects/_qa-ai-bench] [--out D:/ChumpsLabStudio/cache/ai-bench]
 // With --ai qwen (the default here) it never touches the cloud quota.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,8 +20,10 @@ const { loadStudio } = await import('../server/studio');
 const { activeSequence } = await import('@cls/engine/src/seq/schema');
 type SeqOp = import('../shared/seqops').SeqOp;
 
-const DIR = 'D:/ChumpsLabStudio/projects/showcase';
-const OUT = flag('--out', 'D:/ChumpsLabStudio/cache/ai-bench')!;
+const ROOT = process.env.CLS_STUDIO_ROOT || 'D:/ChumpsLabStudio';
+const DIR = path.resolve(flag('--project', path.join(ROOT, 'projects', '_qa-ai-bench'))!);
+if (!path.basename(DIR).startsWith('_qa-')) throw new Error('Use --project with a _qa-* project copy of showcase.');
+const OUT = flag('--out', path.join(ROOT, 'cache', 'ai-bench'))!;
 mkdirSync(OUT, { recursive: true });
 const ONLY = flag('--only');
 const CASES = flag('--cases')?.split(',') ?? null;
@@ -71,7 +73,7 @@ if (ONLY !== 'assistant') {
 	for (const e of ELEMENTS.filter((x) => !CASES || CASES.includes(x.id))) {
 		const r = await designElement({ dir: DIR, brief: e.brief, region: { x: 66, y: 22, w: 22, h: 39 }, time: 38, duration: 4 });
 		const errs = r.issues.filter((i) => i.level === 'error');
-		log({ kind: 'element', id: e.id, ok: r.ok && !errs.length, ms: r.ms, via: r.say.match(/\(([^)]*)\)\.?$/)?.[1] ?? '?', detail: `attempts ${r.attempts} | ${r.ok ? `"${r.spec?.name}" ${r.spec?.nodes.length} nodes, ${r.spec?.params.length} params` : r.say}` });
+		log({ kind: 'element', id: e.id, ok: r.ok && !errs.length, ms: r.ms, via: r.say.match(/\(([^()]*(?:\([^()]*\))?)\)\.?$/)?.[1] ?? '?', detail: `attempts ${r.attempts} | ${r.ok ? `"${r.spec?.name}" ${r.spec?.nodes.length} nodes, ${r.spec?.params.length} params` : r.say}` });
 		writeFileSync(path.join(OUT, `element-${e.id}.json`), JSON.stringify(r, null, 1));
 	}
 }

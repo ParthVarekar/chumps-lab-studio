@@ -44,6 +44,8 @@ export interface ChatOptions {
 	/** 'json': just guarantee valid JSON (the caller validates). Use it when the answer is a big nested object a small model would fumble inside a schema. */
 	mode?: 'schema' | 'json';
 	maxTokens?: number;
+	/** Local Qwen's answer budget when the cloud and local models need different limits. */
+	localMaxTokens?: number;
 	temperature?: number;
 	reasoning?: { enabled?: boolean; effort?: 'low' | 'medium' | 'high'; max_tokens?: number };
 	timeoutMs?: number;
@@ -204,7 +206,7 @@ async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string
 					reasoning_effort: effort,
 					// Qwen's recommended sampling (README), except presence_penalty: in JSON every key and brace repeats, and penalising that hurts.
 					temperature: o.temperature ?? (thinking ? 0.6 : 0.3), top_p: thinking ? 0.95 : 0.8, top_k: 20, min_p: 0, presence_penalty: 0,
-					max_tokens: (o.maxTokens ?? 4000) + (thinking ? (effort === 'high' ? 6000 : 2500) : 0),
+					max_tokens: (o.localMaxTokens ?? o.maxTokens ?? 4000) + (thinking ? (effort === 'high' ? 6000 : 2500) : 0),
 					response_format: strict && o.strictSchema ? { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.strictSchema } } : { type: 'json_object' },
 				}),
 			});
@@ -320,6 +322,12 @@ export function explainCloudError(err: unknown): string {
  */
 export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallback?: boolean }): Promise<string> {
 	const hw = await probeHardware();
+	if (AI_MODE === 'qwen') {
+		if (hw.forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
+		const text = await qwenJson(messages, o);
+		lastUsed = `${QWEN_NAME} (local)`;
+		return text;
+	}
 	const qwenOk = AI_MODE !== 'cloud' && qwenInstalled() && hw.localLlmAllowed;
 	const why: string[] = [];
 	if (qwenOk) {
@@ -329,7 +337,6 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 			return text;
 		} catch (qwenError) {
 			why.push(`Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
-			if (AI_MODE === 'qwen') throw new Error(why.join(' '));
 		}
 	}
 	try {

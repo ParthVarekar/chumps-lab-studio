@@ -27,7 +27,7 @@ const STRICT = process.env.CLS_ASSISTANT_STRICT !== '0';
 const FRAME = process.env.CLS_ASSISTANT_FRAME || 'auto';
 const FRAME_W = Number(process.env.CLS_ASSISTANT_FRAME_W || 768);
 /** Requests that need to see the picture (where something is, what's on screen). */
-const VISUAL = /(zoom|highlight|spotlight|blur|circle|arrow|point|label|screen|frame|picture|shot|look|see|show|visible|code|button|menu|window|text|where|this|that|here|cursor|click|logo|face|colou?r|bright|dark|on the left|on the right|top|bottom)/i;
+const VISUAL = /\b(zoom|highlight|spotlight|circle|arrow|screen|frame|picture|visible|code|button|menu|window|cursor|logo|face|bright|dark|on the left|on the right|upper left|upper right|lower left|lower right)\b/i;
 
 /** The project as text. Only what stays the same between requests (no playhead, no selection): the model server keeps the processed prompt
  *  up to the first character that differs, so this stable part is read once and every later request only pays for what changed. */
@@ -67,6 +67,7 @@ The most useful ops (all fields shown; ? = optional):
 - {"op":"set_keyframes","id","effect","param","keyframes":[{"t":0,"v":100},{"t":1,"v":0}]}   keyframe times are seconds FROM THE CLIP START. Fixed effects every clip has: "motion" (position [x,y] px, scale %, rotation °, anchor [x,y]), "opacity" (opacity %, blend), audio "volume" (level dB, gain dB), "panner" (balance -100..100).
 - {"op":"set_transition","id","side":"in"|"out","type","duration"?}  ("in" on the later clip of a cut = transition across that cut; "in" on a clip with nothing before it, e.g. the start of a track = transition in from black; "out" on a clip's tail = transition out to black)
 - {"op":"add_marker","at","name"?,"comment"?,"color"?} | {"op":"set_in_out","in"?,"out"?} | {"op":"set_track","id":"A2","muted"?,"solo"?,"volume"?,"locked"?,"hidden"?}
+  For the volume of a named audio track, use set_track with the new total dB (the listed track volume is 0 if blank). For one clip, use set_param with effect "volume" and param "level".
 - {"op":"set_captions","segments":[{"start","end","text"}],"style"?:{"size":54,"color":"#ffffff","position":"bottom"}}  burned-in captions (max ~42 characters per caption)
 - {"op":"design_element","brief":"a bar chart of three loops","at","duration"?}  have the element designer draw an animated graphic (charts, icons, diagrams, 3D labels)
 
@@ -77,6 +78,7 @@ Video effects: ${EFFECTS.filter((e) => e.kind === 'video' && !e.fixed).map((e) =
 Audio effects: ${EFFECTS.filter((e) => e.kind === 'audio' && !e.fixed).map((e) => `${e.type}(${e.params.map((p) => p.key).join(',')})`).join('; ')}
 Transitions: ${TRANSITIONS.map((t) => `${t.type}${t.kind === 'audio' ? '(audio)' : ''}`).join(', ')}
 Never touch locked tracks. Prefer few, precise ops. Don't invent clip or item ids.
+For a new title, choose a visible, unlocked video track clear for the full duration and above all clips at that time. Put its text, name, duration and essential style in one add_clip. Omit unused style fields. A graphic layer id (e.g. t1) belongs only inside its graphic.
 When a request is clear, do it, even if it has side effects (a shorter sequence, clips that no longer line up): say so in the reply instead of refusing. Ask a question only when the request is genuinely ambiguous.`;
 
 /**
@@ -161,7 +163,11 @@ export async function assistant2(a: { dir: string; project: Project; message: st
 		if (v.success) ops.push(o as SeqOp); else dropped.push(`${op.op ?? '?'}: ${v.error.issues[0]?.path.join('.')} ${v.error.issues[0]?.message}`);
 	}
 	const dry = applySeqOps(a.project, ops, 'ai');
+	const notes = dry.notes.filter((n) => {
+		if (!n.ok) dropped.push(`${n.op.op}: ${n.message}`);
+		return n.ok;
+	});
 	let reply = parsed.reply ?? '';
 	if (dropped.length) reply += ` (Skipped ${dropped.length} invalid step${dropped.length > 1 ? 's' : ''}: ${dropped[0]})`;
-	return { reply: reply.trim() || 'Done.', ops, notes: dry.notes, via: lastProvider(), ms: Date.now() - t0 };
+	return { reply: reply.trim() || 'Done.', ops: notes.map((n) => n.op), notes, via: lastProvider(), ms: Date.now() - t0 };
 }

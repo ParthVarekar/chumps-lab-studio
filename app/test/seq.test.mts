@@ -1,5 +1,5 @@
 // v2 (Premiere model) tests: migration of every real project + the editing rules of the command layer.
-// Run from app/:  node ../node_modules/tsx/dist/cli.mjs test/seq.test.mts
+// Run from app/:  node ../node_modules/tsx/dist/cli.mjs test/seq.test.mts [--qa-only]
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -15,7 +15,8 @@ const ok = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e)
 
 // ------------------------------------------------------------------ migration of every project on disk
 const ROOT = 'D:/ChumpsLabStudio/projects';
-for (const name of readdirSync(ROOT)) {
+const qaOnly = process.argv.includes('--qa-only');
+for (const name of readdirSync(ROOT).filter((name) => !qaOnly || name.startsWith('_qa-'))) {
 	const file = path.join(ROOT, name, 'edd.json');
 	if (!existsSync(file)) continue;
 	ok(`migrate ${name}`, () => {
