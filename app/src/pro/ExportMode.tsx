@@ -48,6 +48,11 @@ export const ExportMode: React.FC = () => {
 	const [loud, setLoud] = useState<string>('seq');
 	const [msg, setMsg] = useState<string | null>(null);
 	const props = useMemo(() => (project ? { project, assetBase, muteAll: true } : null), [project, assetBase]);
+	const offlineClipCount = useMemo(() => {
+		if (!seq || !offlineItems.length) return 0;
+		const off = new Set(offlineItems);
+		return allTracks(seq).flatMap((t) => t.clips).filter((c) => c.enabled && c.itemId && off.has(c.itemId)).length;
+	}, [seq, offlineItems]);
 	const started = useRef(false);
 	if (!open || !project || !seq || !dir || !props) return null;
 	const dur = seqDuration(seq);
@@ -57,11 +62,6 @@ export const ExportMode: React.FC = () => {
 	const outW = Math.round((seq.width * scale) / 2) * 2, outH = Math.round((seq.height * scale) / 2) * 2;
 	const is4k = outW * outH > 1920 * 1080 * 1.25;
 	const span = range === 'inout' ? (seq.outPoint ?? dur) - (seq.inPoint ?? 0) : dur;
-	const offlineClipCount = useMemo(() => {
-		if (!offlineItems.length) return 0;
-		const off = new Set(offlineItems);
-		return allTracks(seq).flatMap((t) => t.clips).filter((c) => c.enabled && c.itemId && off.has(c.itemId)).length;
-	}, [seq, offlineItems]);
 	const loudness = loud === 'seq' ? seq.loudness : loud === 'off' ? null : Number(loud);
 	const running = !!exporting && !exporting.output && !exporting.failed && !exporting.cancelled && started.current;
 	const hasHwEnc = system ? (system.encoders.h264_nvenc || system.encoders.h264_qsv || system.encoders.h264_amf) : false;

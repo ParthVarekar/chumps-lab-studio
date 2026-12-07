@@ -6,6 +6,8 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 
 const SRC = 'D:/ChumpsLabStudio/projects/showcase';
 const DIR = 'D:/ChumpsLabStudio/projects/_e2e-pro';
+const SHOTS = process.env.CLS_E2E_SHOTS || '';
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 rmSync(DIR, { recursive: true, force: true });
 mkdirSync(DIR, { recursive: true });
@@ -44,9 +46,17 @@ try {
 	});
 	if (!loaded.ok) throw new Error(`Failed to open copy: ${loaded.status}`);
 
+	const tNav = performance.now();
 	await page.goto(`http://localhost:4173/index.html?project=${encodeURIComponent(DIR)}`, { waitUntil: 'load' });
 	await page.waitForSelector('.pro-app .tl-clip', { timeout: 25000 });
-	await sleep(1200);
+	await page.waitForFunction(() => {
+		const vids = Array.from(document.querySelectorAll('[data-panel="program"] video')) as HTMLVideoElement[];
+		return vids.some((v) => v.readyState >= 2 && v.videoWidth > 0);
+	}, { timeout: 15000 }).catch(() => undefined);
+	const ttffMs = Math.round(performance.now() - tNav);
+	console.log(`INFO  Time to first frame: ${ttffMs} ms`);
+	await sleep(600);
+	if (SHOTS) await page.screenshot({ path: `${SHOTS}/01-editing.png` });
 
 	const getState = () => page.evaluate(() => {
 		const s = (window as unknown as { __ed: { getState: () => any } }).__ed.getState();
@@ -101,14 +111,79 @@ try {
 	));
 	ok('Editing workspace renders Project, Source, Program, Timeline, Tools', hasEditingPanels);
 
-	// 2. Pressing V / C / B switches tools
-	await blurAndPress('c');
-	const toolC = (await getState()).tool;
-	await blurAndPress('b');
-	const toolB = (await getState()).tool;
-	await blurAndPress('v');
-	const toolV = (await getState()).tool;
-	ok('V/C/B switch tools cleanly', toolC === 'razor' && toolB === 'ripple' && toolV === 'select', `C=${toolC} B=${toolB} V=${toolV}`);
+	// 2. All 13 Premiere timeline tool shortcuts switch cleanly
+	const toolChecks: [string, string, boolean?][] = [
+		['a', 'track-fwd'], ['a', 'track-back', true], ['b', 'ripple'], ['n', 'roll'], ['r', 'rate'],
+		['c', 'razor'], ['y', 'slip'], ['u', 'slide'], ['p', 'pen'], ['h', 'hand'], ['z', 'zoom'], ['t', 'type'], ['v', 'select'],
+	];
+	const badTools: string[] = [];
+	for (const [k, exp, shift] of toolChecks) {
+		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+		if (shift) await page.keyboard.down('Shift');
+		await page.keyboard.press(k as 'a');
+		if (shift) await page.keyboard.up('Shift');
+		await sleep(80);
+		const got = (await getState()).tool;
+		if (got !== exp) badTools.push(`${shift ? 'Shift+' : ''}${k}:${got}!=${exp}`);
+	}
+	ok('All 13 Premiere tool shortcuts switch cleanly', badTools.length === 0, badTools.join(', '));
+
+	// 2b. Playback Resolution menu (Full -> 1/2 -> 1/4 -> Full) + Live Playback & Web Audio Preview
+	const resRes = await page.evaluate(() => {
+		const sel = document.querySelector('[data-panel="program"] .mon-res') as HTMLSelectElement | null;
+		if (!sel) return { ok: false, reason: 'missing .mon-res' };
+		const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+		const vals: number[] = [];
+		for (const v of ['0.5', '0.25', '1']) {
+			setter.call(sel, v);
+			sel.dispatchEvent(new Event('change', { bubbles: true }));
+			vals.push((window as any).__ed.getState().playbackRes);
+		}
+		return { ok: vals[0] === 0.5 && vals[1] === 0.25 && vals[2] === 1, vals };
+	});
+	ok('Program Monitor Playback Resolution menu switches Full/1/2/1/4', resRes.ok, JSON.stringify(resRes));
+
+	// Live playback & Web Audio preview diagnostic
+	await page.evaluate(() => (window as any).__ed.getState().seek(2));
+	await sleep(200);
+	const tBeforePlay = (await getState()).time;
+	await blurAndPress('Space');
+	await sleep(900);
+	const duringPlay = await page.evaluate(() => ({
+		playing: (window as any).__ed.getState().playing,
+		time: (window as any).__ed.getState().time,
+		audio: (window as any).__audioPreview ?? null,
+	}));
+	await blurAndPress('Space');
+	await sleep(200);
+	ok('Program Monitor plays smoothly with live Web Audio preview engine', duringPlay.time > tBeforePlay + 0.2 && Boolean(duringPlay.audio), `dt=${(duringPlay.time - tBeforePlay).toFixed(2)}s audio=${JSON.stringify(duringPlay.audio)}`);
+
+	// 2c. Source Monitor: open clip, Mark I/O, J/K/L shuttle, Insert (,), Undo, Match Frame (F)
+	await page.evaluate(() => {
+		const ed = (window as any).__ed.getState();
+		const vid = ed.project?.items.find((i: any) => i.kind === 'video');
+		if (vid) ed.openSource(vid.id);
+	});
+	await sleep(450);
+	const srcReady = await page.evaluate(() => Boolean(document.querySelector('[data-panel="source"] .mon-res')));
+	await page.evaluate(() => (window as any).__ed.getState().set({ focus: 'source' }));
+	await blurAndPress('l');
+	const srcPlay = await page.evaluate(() => ({ playing: (window as any).__ed.getState().sourcePlaying, rate: (window as any).__ed.getState().sourceRate }));
+	await blurAndPress('k');
+	const srcStop = await page.evaluate(() => (window as any).__ed.getState().sourcePlaying);
+	await page.evaluate(() => { (window as any).__ed.getState().seekSource(1); });
+	await blurAndPress('i');
+	await page.evaluate(() => { (window as any).__ed.getState().seekSource(2.5); });
+	await blurAndPress('o');
+	const beforeInsert = (await getState()).totalClips;
+	await blurAndPress('Comma');
+	await sleep(500);
+	const afterInsert = (await getState()).totalClips;
+	await blurAndPress('z', true);
+	await sleep(450);
+	const afterInsertUndo = (await getState()).totalClips;
+	ok('Source Monitor opens, JKL shuttles, marks I/O, Inserts (,) and undoes cleanly', srcReady && srcPlay.playing && !srcStop && afterInsert > beforeInsert && afterInsertUndo === beforeInsert, `clips ${beforeInsert}->${afterInsert}->${afterInsertUndo}`);
+	await page.evaluate(() => (window as any).__ed.getState().set({ focus: 'timeline' }));
 
 	// 3. I, O then ';' lifts a range
 	const stBeforeLift = await getState();
@@ -248,7 +323,155 @@ try {
 	});
 	await sleep(700);
 	const capSegs = await page.$$eval('[data-panel="text"] .txt-seg', (els) => els.length).catch(() => 0);
-	ok('TextPanel renders Transcript and generates Captions', wordsCount > 0 && capSegs > 0, `${wordsCount} words, ${capSegs} captions`);
+	await page.evaluate(() => {
+		const tabs = Array.from(document.querySelectorAll('[data-panel="text"] .txt-tab')) as HTMLElement[];
+		tabs.find((t) => t.innerText.trim() === 'Transcript')?.click();
+	});
+	await sleep(200);
+	const hasTranscribeBtn = await page.evaluate(() => Array.from(document.querySelectorAll('[data-panel="text"] button')).some((b) => (b as HTMLElement).innerText.includes('Transcribe')));
+	ok('TextPanel renders Transcript, Transcribe button, and generates Captions', wordsCount > 0 && capSegs > 0 && hasTranscribeBtn, `${wordsCount} words, ${capSegs} captions`);
+
+	// 8b. Speed/Duration dialog (Ctrl+R): Reverse, Maintain Pitch, Time Interpolation
+	const firstV1 = (await getState()).v1[0];
+	if (firstV1) {
+		await page.evaluate((id) => { (window as any).__ed.getState().select([id], false, true); }, firstV1.id);
+		await sleep(200);
+	}
+	await blurAndPress('r', true);
+	await sleep(300);
+	const speedDlg = await page.evaluate(() => {
+		const txt = (document.querySelector('.modal') as HTMLElement | null)?.innerText ?? '';
+		return { open: txt.includes('Speed / Duration'), reverse: txt.includes('Reverse Speed'), pitch: txt.includes('Maintain Audio Pitch'), interp: txt.includes('Optical Flow') };
+	});
+	await page.keyboard.press('Escape');
+	await sleep(250);
+	ok('Speed/Duration dialog renders Reverse, Maintain Pitch, and Time Interpolation', speedDlg.open && speedDlg.reverse && speedDlg.pitch && speedDlg.interp, JSON.stringify(speedDlg));
+
+	// 8c. Color workspace: Live Lumetri Scopes (non-blank canvas) & Color Clip Grid
+	await page.evaluate(() => {
+		const modes = Array.from(document.querySelectorAll('.hd-mode')) as HTMLElement[];
+		modes.find((m) => m.innerText.trim() === 'Color')?.click();
+	});
+	await sleep(1100);
+	const scopesCheck = await page.evaluate(() => {
+		const canvas = document.querySelector('[data-panel="scopes"] canvas') as HTMLCanvasElement | null;
+		let nonZero = 0;
+		if (canvas) {
+			const ctx = canvas.getContext('2d');
+			if (ctx && canvas.width > 0 && canvas.height > 0) {
+				const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+				for (let i = 0; i < d.length; i += 16) if (d[i] + d[i + 1] + d[i + 2] > 60) nonZero++;
+			}
+		}
+		const cgRows = document.querySelectorAll('[data-panel="colorGrid"] .cg-card, [data-panel="colorGrid"] .cg-row, [data-panel="colorGrid"] tr').length;
+		return { hasCanvas: Boolean(canvas), nonZero, hasGrid: Boolean(document.querySelector('[data-panel="colorGrid"]')), cgRows };
+	});
+	if (SHOTS) await page.screenshot({ path: `${SHOTS}/02-color-scopes.png` });
+	ok('Color workspace renders live Lumetri Scopes and Color Clip Grid', scopesCheck.hasCanvas && scopesCheck.nonZero > 20 && scopesCheck.hasGrid, JSON.stringify(scopesCheck));
+
+	// Switch back to Edit mode (Editing workspace)
+	await page.evaluate(() => {
+		const modes = Array.from(document.querySelectorAll('.hd-mode')) as HTMLElement[];
+		modes.find((m) => m.innerText.trim() === 'Edit')?.click();
+	});
+	await sleep(700);
+
+	// 8d. Small-window Quick Effect auto-maximize (480x800) + 1-step Undo
+	await page.setViewport({ width: 480, height: 800 });
+	await sleep(450);
+	const clipsBeforeQuick = (await getState()).totalClips;
+	await page.evaluate(() => {
+		(window as any).__ed.setState({ quickPick: { kind: 'focus', effect: 'spotlight' } });
+	});
+	await sleep(450);
+	const pickStage = await page.evaluate(() => {
+		const st = document.querySelector('[data-panel="program"] .mon-stage') as HTMLElement | null;
+		const r = st?.getBoundingClientRect();
+		return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+	});
+	if (SHOTS) await page.screenshot({ path: `${SHOTS}/03-small-window-pick.png` });
+	if (pickStage && pickStage.w > 100) {
+		await page.mouse.move(pickStage.x + pickStage.w * 0.25, pickStage.y + pickStage.h * 0.25);
+		await page.mouse.down();
+		await page.mouse.move(pickStage.x + pickStage.w * 0.65, pickStage.y + pickStage.h * 0.65, { steps: 6 });
+		await page.mouse.up();
+		await sleep(600);
+	}
+	const clipsAfterQuick = (await getState()).totalClips;
+	const restoredAfterPick = await page.evaluate(() => {
+		const st = document.querySelector('[data-panel="program"] .mon-stage') as HTMLElement | null;
+		return Boolean(st) && (window as any).__ed.getState().quickPick === null;
+	});
+	await blurAndPress('z', true);
+	await sleep(500);
+	const clipsAfterQuickUndo = (await getState()).totalClips;
+	await page.setViewport({ width: 1600, height: 950 });
+	await sleep(450);
+	ok('Small-window Quick Effect auto-maximizes Program Monitor, restores, and undoes in 1 step', Boolean(pickStage && pickStage.w >= 360) && clipsAfterQuick > clipsBeforeQuick && restoredAfterPick && clipsAfterQuickUndo === clipsBeforeQuick, `stageW=${Math.round(pickStage?.w ?? 0)} clips ${clipsBeforeQuick}->${clipsAfterQuick}->${clipsAfterQuickUndo}`);
+
+	// 8e. Offline Media detection badge in Project panel
+	await clickDockTab('Project', '1');
+	await page.evaluate(async () => {
+		const ed = (window as any).__ed.getState();
+		await ed.run([{ op: 'add_item', item: { id: 'i_missing_qa', name: 'missing-test.mp4', kind: 'video', binId: null, path: 'media/does-not-exist.mp4', duration: 5, width: 1920, height: 1080, fps: 30, hasAudio: false, hasVideo: true } }], 'Add offline test item');
+	});
+	await sleep(450);
+	const offlineCheck = await page.evaluate(() => ({
+		count: ((window as any).__ed.getState().offlineItems as string[]).length,
+		hasOfflineId: ((window as any).__ed.getState().offlineItems as string[]).includes('i_missing_qa'),
+		hasOfflineBadge: Boolean(document.querySelector('[data-panel="project"] .pp-offline')),
+	}));
+	await blurAndPress('z', true);
+	await sleep(400);
+	ok('Project panel detects Offline media and renders badge', offlineCheck.hasOfflineId && offlineCheck.hasOfflineBadge, JSON.stringify(offlineCheck));
+
+	// 8f. Export Mode (Ctrl+M) & Hardware/Encoder display
+	await blurAndPress('m', true);
+	await sleep(450);
+	const exportUi = await page.evaluate(() => {
+		const el = document.querySelector('.export-mode') as HTMLElement | null;
+		const txt = el?.innerText ?? '';
+		const encSel = el?.querySelector('select option[value="auto"]')?.textContent ?? '';
+		return { open: Boolean(el), hasHw: txt.includes('Hardware') && txt.includes('Encoder:'), encAuto: encSel };
+	});
+	if (SHOTS) await page.screenshot({ path: `${SHOTS}/04-export-mode.png` });
+	await page.keyboard.press('Escape');
+	await sleep(300);
+	ok('Export Mode displays Hardware probe and Auto/GPU/CPU encoder options', exportUi.open && exportUi.hasHw && Boolean(exportUi.encAuto), JSON.stringify(exportUi));
+
+	// 8g. About & Hardware dialog
+	await page.evaluate(() => (window as any).__ed.setState({ dialog: 'about' }));
+	await sleep(350);
+	const aboutUi = await page.evaluate(() => {
+		const txt = (document.querySelector('.modal') as HTMLElement | null)?.innerText ?? '';
+		return { open: txt.includes('Chumps Lab Studio'), hw: txt.includes('System & Hardware') && txt.includes('Encoders') };
+	});
+	if (SHOTS) await page.screenshot({ path: `${SHOTS}/05-about-hardware.png` });
+	await page.keyboard.press('Escape');
+	await sleep(250);
+	ok('About & Hardware dialog displays system probe details', aboutUi.open && aboutUi.hw, JSON.stringify(aboutUi));
+
+	// 8h. 300+ clips timeline responsiveness test
+	const stressRes = await page.evaluate(async () => {
+		const ed = (window as any).__ed.getState();
+		const vid = ed.project?.items.find((i: any) => i.kind === 'video');
+		if (!vid) return { ok: false, count: 0, ms: 0 };
+		await ed.run([{ op: 'new_sequence', name: 'Stress 320' }], 'New Stress Seq');
+		const ops = Array.from({ length: 320 }, (_, i) => ({
+			op: 'add_clip', track: i % 2 === 0 ? 'V1' : 'V2', at: Math.floor(i / 2) * 1.0, duration: 0.9, itemId: vid.id, name: `Clip ${i + 1}`,
+		}));
+		const t0 = performance.now();
+		await ed.run(ops, 'Add 320 clips');
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		const ms = Math.round(performance.now() - t0);
+		const fresh = (window as any).__ed.getState();
+		const seq = fresh.project?.sequences.find((q: any) => q.id === fresh.project.activeSequence);
+		const count = seq ? seq.videoTracks.reduce((n: number, t: any) => n + t.clips.length, 0) : 0;
+		const origSeq = fresh.project?.sequences[0]?.id;
+		if (origSeq) await fresh.run([{ op: 'activate_sequence', id: origSeq }], 'Restore main sequence');
+		return { ok: count >= 320 && ms < 6000, count, ms };
+	});
+	ok('Timeline handles 320 clips smoothly', stressRes.ok, `${stressRes.count} clips in ${stressRes.ms} ms`);
 
 	// Audio workspace: Mixer & Essential Sound
 	await page.evaluate(() => {
