@@ -14,7 +14,7 @@ import { Edd, EDD_VERSION } from '@cls/engine/src/edd/schema';
 export type MediaKind = 'video' | 'image' | 'audio';
 export interface MediaItem {
 	name: string;
-	path: string; // project-relative, e.g. media/clip.mp4
+	path: string; // project-relative, e.g. media/clip.mp4 (or media/_proxies/... for ProRes/VFR)
 	kind: MediaKind;
 	size: number;
 	duration: number | null;
@@ -24,6 +24,9 @@ export interface MediaItem {
 	hasAudio: boolean;
 	thumb: string | null; // project-relative poster, or null
 	modified: number;
+	vCodec?: string | null;
+	pixFmt?: string | null;
+	isVfr?: boolean;
 }
 
 const EXT: Record<MediaKind, string[]> = {
@@ -39,6 +42,10 @@ export const ACCEPT = Object.values(EXT).flat();
 
 /** Top-level files of media/ only: the library folders (sfx, icons, memes) and the thumbnail cache are not "your media". */
 const THUMBS = '_thumbs';
+const PROXIES = '_proxies';
+const WEB_VIDEO_CODECS = new Set(['h264', 'vp8', 'vp9', 'av1']);
+const WEB_VIDEO_EXTS = new Set(['.mp4', '.webm', '.m4v']);
+const WEB_PIX_FMTS = new Set(['yuv420p', 'yuvj420p']);
 
 export const sanitizeName = (raw: string): string => {
 	const base = path.basename(String(raw)).normalize('NFKC').replace(/[^\p{L}\p{N}._ ()-]+/gu, '_').replace(/^\.+/, '').trim().slice(0, 120);
@@ -54,27 +61,65 @@ export function probe(file: string, kind: MediaKind) {
 	if (hit) return hit;
 	const out = spawnSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file], { encoding: 'utf8', maxBuffer: 8e6 });
 	let duration: number | null = null, width: number | null = null, height: number | null = null, fps: number | null = null, hasAudio = false;
+	let vCodec: string | null = null, pixFmt: string | null = null, isVfr = false;
 	try {
-		const j = JSON.parse(out.stdout || '{}') as { format?: { duration?: string }; streams?: { codec_type?: string; width?: number; height?: number; avg_frame_rate?: string; duration?: string; disposition?: { attached_pic?: number } }[] };
+		const j = JSON.parse(out.stdout || '{}') as { format?: { duration?: string }; streams?: { codec_type?: string; codec_name?: string; pix_fmt?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string; duration?: string; disposition?: { attached_pic?: number } }[] };
 		const v = j.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
 		hasAudio = !!j.streams?.some((s) => s.codec_type === 'audio');
 		if (v) {
 			width = v.width ?? null;
 			height = v.height ?? null;
+			vCodec = v.codec_name ?? null;
+			pixFmt = v.pix_fmt ?? null;
 			const [a, b] = (v.avg_frame_rate ?? '0/1').split('/').map(Number);
 			fps = b ? Math.round((a / b) * 100) / 100 : null;
+			const [ra, rb] = (v.r_frame_rate ?? '0/1').split('/').map(Number);
+			const rFps = rb ? ra / rb : null;
+			if (fps && rFps && rFps > 0 && Math.abs(rFps - fps) / rFps > 0.12) isVfr = true;
 		}
 		const d = Number(j.format?.duration ?? v?.duration);
 		duration = Number.isFinite(d) && d > 0 ? Math.round(d * 1000) / 1000 : null;
 	} catch { /* leave unknowns as null */ }
-	const res = { kind, duration: kind === 'image' ? null : duration, width, height, fps: kind === 'video' ? fps : null, hasAudio: kind === 'video' ? hasAudio : kind === 'audio' };
+	const res = { kind, duration: kind === 'image' ? null : duration, width, height, fps: kind === 'video' ? fps : null, hasAudio: kind === 'video' ? hasAudio : kind === 'audio', vCodec, pixFmt, isVfr };
 	probeCache.set(key, res);
 	return res;
 }
 
-function thumb(dir: string, name: string, kind: MediaKind, duration: number | null): string | null {
+/**
+ * If a video uses a non-browser codec (e.g. ProRes, DNxHD, HEVC, 10-bit), an unsupported container (.mov/.mkv/.avi),
+ * or variable frame rate (VFR), transcode a browser-ready H.264 8-bit CFR proxy under media/_proxies/<name>.mp4
+ * so Source/Program Monitor and Remotion export decode it cleanly with locked A/V sync. Original file stays untouched.
+ */
+export function ensureWebPlayable(dir: string, name: string, p: ReturnType<typeof probe>): { relPath: string; probed: ReturnType<typeof probe> } {
+	const origRel = `media/${name}`;
+	if (p.kind !== 'video') return { relPath: origRel, probed: p };
+	const ext = path.extname(name).toLowerCase();
+	const codecOk = !p.vCodec || WEB_VIDEO_CODECS.has(p.vCodec);
+	const pixOk = !p.pixFmt || WEB_PIX_FMTS.has(p.pixFmt);
+	const extOk = WEB_VIDEO_EXTS.has(ext);
+	if (codecOk && pixOk && extOk && !p.isVfr) return { relPath: origRel, probed: p };
+	const src = path.join(dir, origRel);
+	const proxyRel = `media/${PROXIES}/${name}.mp4`;
+	const proxyAbs = path.join(dir, proxyRel);
+	mkdirSync(path.dirname(proxyAbs), { recursive: true });
+	if (!existsSync(proxyAbs) || statSync(proxyAbs).mtimeMs < statSync(src).mtimeMs) {
+		const targetFps = p.isVfr ? Math.max(24, Math.min(60, Math.round(p.fps ?? 30))) : null;
+		const args = [
+			'-hide_banner', '-loglevel', 'error', '-y', '-i', src,
+			'-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p',
+			...(targetFps ? ['-r', String(targetFps), '-vsync', 'cfr'] : []),
+			...(p.hasAudio ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000'] : ['-an']),
+			'-movflags', '+faststart', proxyAbs,
+		];
+		const r = spawnSync('ffmpeg', args, { encoding: 'utf8', maxBuffer: 16e6 });
+		if (r.status !== 0 || !existsSync(proxyAbs)) return { relPath: origRel, probed: p };
+	}
+	return { relPath: proxyRel, probed: probe(proxyAbs, 'video') };
+}
+
+function thumb(dir: string, name: string, kind: MediaKind, duration: number | null, thumbName = name): string | null {
 	if (kind === 'audio') return null;
-	const rel = `media/${THUMBS}/${name}.jpg`;
+	const rel = `media/${THUMBS}/${thumbName}.jpg`;
 	const out = path.join(dir, rel);
 	const src = path.join(dir, 'media', name);
 	if (existsSync(out) && statSync(out).mtimeMs >= statSync(src).mtimeMs) return rel;
@@ -95,8 +140,9 @@ export function listMedia(dir: string): MediaItem[] {
 		if (!kind) continue;
 		const file = path.join(folder, e.name);
 		const st = statSync(file);
-		const p = probe(file, kind);
-		items.push({ name: e.name, path: `media/${e.name}`, size: st.size, thumb: thumb(dir, e.name, kind, p.duration), modified: st.mtimeMs, ...p });
+		const rawP = probe(file, kind);
+		const { relPath, probed } = ensureWebPlayable(dir, e.name, rawP);
+		items.push({ name: e.name, path: relPath, size: st.size, thumb: thumb(dir, e.name, kind, probed.duration, path.basename(relPath)), modified: st.mtimeMs, ...probed });
 	}
 	return items.sort((a, b) => b.modified - a.modified);
 }
@@ -106,6 +152,8 @@ export function deleteMedia(dir: string, name: string) {
 	if (!path.resolve(file).startsWith(path.resolve(dir, 'media') + path.sep) || !existsSync(file)) throw new Error('no such file');
 	rmSync(file, { force: true });
 	rmSync(path.join(dir, 'media', THUMBS, `${path.basename(file)}.jpg`), { force: true });
+	rmSync(path.join(dir, 'media', PROXIES, `${path.basename(file)}.mp4`), { force: true });
+	rmSync(path.join(dir, 'media', THUMBS, `${path.basename(file)}.mp4.jpg`), { force: true });
 }
 
 /** A name that does not collide: "clip.mp4", "clip (2).mp4", "clip (3).mp4"… */
@@ -137,8 +185,9 @@ export function receiveUpload(dir: string, rawName: string, req: IncomingMessage
 				renameSync(tmp, path.join(folder, name));
 				const kind = kindOf(name)!;
 				const file = path.join(folder, name);
-				const p = probe(file, kind);
-				resolve({ name, path: `media/${name}`, size: statSync(file).size, thumb: thumb(dir, name, kind, p.duration), modified: statSync(file).mtimeMs, ...p });
+				const rawP = probe(file, kind);
+				const { relPath, probed } = ensureWebPlayable(dir, name, rawP);
+				resolve({ name, path: relPath, size: statSync(file).size, thumb: thumb(dir, name, kind, probed.duration, path.basename(relPath)), modified: statSync(file).mtimeMs, ...probed });
 			} catch (e) { fail(e as Error); }
 		});
 		req.pipe(ws);
