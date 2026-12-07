@@ -376,9 +376,19 @@ function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNo
 			return <Fill style={{ transformOrigin: `${ax}px ${ay}px`, transform: `translate(${px - ax}px, ${py - ay}px) rotate(${P<number>('rotation')}deg) skewX(${P<number>('skew')}deg) scale(${s})`, opacity: P<number>('opacity') / 100 }}>{child}</Fill>;
 		}
 		case 'crop': {
-			const l = P<number>('left'), t = P<number>('top'), r = P<number>('right'), b = P<number>('bottom');
+			const l = P<number>('left'), t = P<number>('top'), r = P<number>('right'), b = P<number>('bottom'), fe = P<number>('feather');
 			if (l + t + r + b < 0.01) return child;
-			return <Fill style={{ clipPath: `inset(${t}% ${r}% ${b}% ${l}%)` }}>{child}</Fill>;
+			if (fe < 0.05) return <Fill style={{ clipPath: `inset(${t}% ${r}% ${b}% ${l}%)` }}>{child}</Fill>;
+			// Extend uncropped edges far outside the canvas so Edge Feather only softens sides that are actually cropped, matching Premiere.
+			const pad = fe * 3;
+			const x0 = l > 0.01 ? (l / 100) * W : -pad;
+			const y0 = t > 0.01 ? (t / 100) * H : -pad;
+			const x1 = r > 0.01 ? (1 - r / 100) * W : W + pad;
+			const y1 = b > 0.01 ? (1 - b / 100) * H : H + pad;
+			if (x1 <= x0 || y1 <= y0) return <Fill style={{ opacity: 0 }}>{child}</Fill>;
+			const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}'><defs><filter id='f' filterUnits='userSpaceOnUse' x='${-pad * 2}' y='${-pad * 2}' width='${W + pad * 4}' height='${H + pad * 4}'><feGaussianBlur stdDeviation='${(fe / 2).toFixed(2)}'/></filter></defs><rect x='${x0.toFixed(1)}' y='${y0.toFixed(1)}' width='${(x1 - x0).toFixed(1)}' height='${(y1 - y0).toFixed(1)}' fill='white' filter='url(%23f)'/></svg>`;
+			const url = `url("data:image/svg+xml;utf8,${svg.replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`;
+			return <Fill style={{ WebkitMaskImage: url, maskImage: url, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' }}>{child}</Fill>;
 		}
 		case 'horizontal_flip':
 			return <Fill style={{ transform: 'scaleX(-1)' }}>{child}</Fill>;

@@ -110,6 +110,11 @@ cases.push({
 	base: { key: 'dblur-norep', make: () => { const b = whiteBase(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'directional_blur', params: { length: 100, direction: 90, repeatEdge: false } }], b); } },
 	project: () => { const b = whiteBase(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'directional_blur', params: { length: 100, direction: 90, repeatEdge: true } }], b); },
 });
+cases.push({
+	group: 'effect', name: 'Crop (Edge Feather vs hard)', t: 3, differ: true,
+	base: { key: 'crop-hard', make: () => { const b = baseV2(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'crop', params: { left: 25, top: 15, feather: 0 } }], b); } },
+	project: () => { const b = baseV2(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'crop', params: { left: 25, top: 15, feather: 80 } }], b); },
+});
 // adjustment-layer effects on an adjustment layer
 cases.push({ group: 'effect', name: 'Lumetri on adjustment layer', t: 3, differ: true, project: () => { const b = baseV2(); const s = activeSequence(b); return v2([{ op: 'add_item', item: { id: 'adj', name: 'Adjustment Layer', kind: 'adjustment' } }, { op: 'add_clip', track: s.videoTracks[1].id, at: 0, duration: 6, itemId: 'adj', effects: [{ type: 'lumetri', params: { saturation: 0, contrast: 40 } }] }], b); } });
 // fixed effects and keyframes
