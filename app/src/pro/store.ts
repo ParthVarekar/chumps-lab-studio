@@ -105,6 +105,7 @@ interface State {
 	workspace: string;
 	safeMargins: boolean;
 	playbackRes: 1 | 0.5 | 0.25;
+	offlineItems: string[];
 	uploads: { id: number; name: string; pct: number; error?: string }[];
 	trimMode: boolean;
 	/** A quick effect waiting for a box / point / arrow on the Program Monitor. */
@@ -118,6 +119,7 @@ interface State {
 	undo: () => Promise<void>;
 	redo: () => Promise<void>;
 	importFiles: (files: File[], binId?: string | null) => Promise<string[]>;
+	relinkItem: (itemId: string, file: File) => Promise<boolean>;
 	seek: (t: number) => void;
 	playPause: (want?: boolean) => void;
 	seekSource: (t: number) => void;
@@ -141,7 +143,7 @@ export const useEd = create<State>((set, get) => ({
 	tool: 'select', snap: pref('snap', true), linkedSelection: pref('linked', true), zoom: 40, scrollX: 0,
 	targets: [], patchV: 'V1', patchA: 'A1', patchOffV: false, patchOffA: false,
 	focus: 'timeline', clipboard: null, dialog: null, fitClip: null, exportOpen: false, exporting: null,
-	mode: 'edit', workspace: pref('workspace', 'Editing'), safeMargins: false, playbackRes: pref<1 | 0.5 | 0.25>('playRes', 1), uploads: [], trimMode: false, quickPick: null,
+	mode: 'edit', workspace: pref('workspace', 'Editing'), safeMargins: false, playbackRes: pref<1 | 0.5 | 0.25>('playRes', 1), offlineItems: [], uploads: [], trimMode: false, quickPick: null,
 
 	set: (p) => set(p),
 	seek: () => {}, playPause: () => {}, seekSource: () => {}, playPauseSource: () => {},
@@ -172,9 +174,10 @@ export const useEd = create<State>((set, get) => ({
 	},
 
 	open: async (dir) => {
-		const o = await API<{ dir: string; project: Project; rev: number; assetBase: string; words: Word[]; canUndo: number; canRedo: number }>('/api/v2/open', { dir });
+		const o = await API<{ dir: string; project: Project; rev: number; assetBase: string; words: Word[]; canUndo: number; canRedo: number; offlineItems?: string[] }>('/api/v2/open', { dir });
 		const s = activeSequence(o.project);
-		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, selection: [], itemSelection: [], time: 0, history: [], historyAll: [], historyIndex: -1, ghost: null, status: `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
+		const off = o.offlineItems ?? [];
+		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, offlineItems: off, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, selection: [], itemSelection: [], time: 0, history: [], historyAll: [], historyIndex: -1, ghost: null, status: off.length ? `Opened ${o.project.name} (${off.length} offline media item${off.length > 1 ? 's' : ''})` : `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
 		const url = new URL(location.href);
 		url.searchParams.set('project', dir);
 		history.replaceState(null, '', url);
@@ -186,11 +189,12 @@ export const useEd = create<State>((set, get) => ({
 		const { dir } = get();
 		if (!dir || !ops.length) return [];
 		try {
-			const r = await track(API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number }>('/api/v2/ops', { dir, ops, note, author }));
+			const r = await track(API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number; offlineItems?: string[] }>('/api/v2/ops', { dir, ops, note, author }));
 			const bad = r.notes.filter((n) => !n.ok);
 			const good = r.notes.filter((n) => n.ok);
 			set((s) => ({
 				project: r.project, ghost: null, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0,
+				...(r.offlineItems ? { offlineItems: r.offlineItems } : {}),
 				status: bad.length ? `Couldn't: ${bad[0].message}` : good.map((n) => n.message).join(' · ') || s.status,
 				history: r.applied ? [...s.history, { rev: r.rev, note: note ?? good.map((n) => n.message).join('; '), by: author, at: Date.now() }].slice(-200) : s.history,
 				...(r.applied ? pushAll(s, { rev: r.rev, note: note ?? good.map((n) => n.message).join('; '), by: author, at: Date.now() }) : {}),
@@ -212,14 +216,14 @@ export const useEd = create<State>((set, get) => ({
 	undo: async () => {
 		const { dir } = get();
 		if (!dir) return;
-		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/undo', { dir }));
-		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? `Undo ${s.history[s.history.length - 1]?.note ?? ''}`.trim() : 'Nothing to undo', history: r.ok ? s.history.slice(0, -1) : s.history, historyIndex: r.ok ? Math.max(-1, s.historyIndex - 1) : s.historyIndex }));
+		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number; offlineItems?: string[] }>('/api/v2/undo', { dir }));
+		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, ...(r.offlineItems ? { offlineItems: r.offlineItems } : {}), status: r.ok ? `Undo ${s.history[s.history.length - 1]?.note ?? ''}`.trim() : 'Nothing to undo', history: r.ok ? s.history.slice(0, -1) : s.history, historyIndex: r.ok ? Math.max(-1, s.historyIndex - 1) : s.historyIndex }));
 	},
 	redo: async () => {
 		const { dir } = get();
 		if (!dir) return;
-		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number }>('/api/v2/redo', { dir }));
-		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, status: r.ok ? 'Redo' : 'Nothing to redo', historyIndex: r.ok ? Math.min(s.historyAll.length - 1, s.historyIndex + 1) : s.historyIndex }));
+		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number; offlineItems?: string[] }>('/api/v2/redo', { dir }));
+		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, ...(r.offlineItems ? { offlineItems: r.offlineItems } : {}), status: r.ok ? 'Redo' : 'Nothing to redo', historyIndex: r.ok ? Math.min(s.historyAll.length - 1, s.historyIndex + 1) : s.historyIndex }));
 	},
 
 	importFiles: async (files, binId = null) => {
@@ -240,6 +244,31 @@ export const useEd = create<State>((set, get) => ({
 		const r = await track(API<{ added: number; project: Project; rev: number; ids: string[] }>('/api/v2/import', { dir, paths: done.map((d) => d.path), binId }));
 		set((s) => ({ project: r.project, rev: r.rev, status: `Imported ${r.added} file${r.added === 1 ? '' : 's'}`, history: [...s.history, { rev: r.rev, note: `import ${r.added} files`, by: 'user', at: Date.now() }], ...pushAll(s, { rev: r.rev, note: `import ${r.added} files`, by: 'user', at: Date.now() }) }));
 		return r.ids;
+	},
+
+	relinkItem: async (itemId, file) => {
+		const { dir } = get();
+		if (!dir) return false;
+		const uid = Date.now() + Math.random();
+		set((s) => ({ uploads: [...s.uploads, { id: uid, name: `Relinking ${file.name}`, pct: 0 }] }));
+		try {
+			const up = await api.uploadMedia(dir, file, (pct) => set((s) => ({ uploads: s.uploads.map((u) => (u.id === uid ? { ...u, pct } : u)) })));
+			set((s) => ({ uploads: s.uploads.filter((u) => u.id !== uid) }));
+			const op: SeqOp = {
+				op: 'set_item', id: itemId, path: up.path,
+				...(up.duration ? { duration: up.duration } : {}),
+				...(up.width ? { width: up.width } : {}),
+				...(up.height ? { height: up.height } : {}),
+				...(up.fps ? { fps: up.fps } : {}),
+				...(up.hasAudio !== undefined ? { hasAudio: up.hasAudio } : {}),
+				hasVideo: up.kind !== 'audio',
+			};
+			const notes = await get().run([op], `Link Media: ${file.name}`);
+			return !!notes[0]?.ok;
+		} catch (e) {
+			set((s) => ({ uploads: s.uploads.map((u) => (u.id === uid ? { ...u, error: e instanceof Error ? e.message : String(e) } : u)) }));
+			return false;
+		}
 	},
 
 	openSource: (itemId) => set((s) => ({ sourceItem: itemId, sourceTime: s.project?.items.find((i) => i.id === itemId)?.inPoint ?? 0, sourceRecent: [itemId, ...s.sourceRecent.filter((x) => x !== itemId)].slice(0, 12), focus: 'source' })),

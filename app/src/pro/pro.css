@@ -113,6 +113,7 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .mon-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 3px 8px 0; }
 .mon-zoom, .mon-res { font-size: 11px; }
 .mon-buffering { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; background: rgba(16, 16, 18, 0.82); color: #e4e4e7; font-size: 11px; border: 1px solid rgba(255, 255, 255, 0.14); pointer-events: none; z-index: 6; }
+.mon-offline { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 4px; background: rgba(185, 28, 28, 0.92); color: #fff; font: 700 12px/1.3 var(--font); letter-spacing: 0.03em; text-align: center; pointer-events: none; z-index: 7; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
 .mon-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); border-top-color: var(--blue2); animation: mon-spin 0.7s linear infinite; }
 @keyframes mon-spin { to { transform: rotate(360deg); } }
 .tc { font: 600 12px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.02em; cursor: text; }
@@ -243,6 +244,10 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .pp-item:hover, .pp-bin:hover { background: #2c2c2c; }
 .pp-item.sel { background: var(--sel); color: #fff; }
 .pp-item.unused td:first-child { color: #b8b8b8; }
+.pp-item.offline td:first-child { color: #fca5a5; }
+.pp-offline { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 3px; background: #b91c1c; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; vertical-align: middle; }
+.pp-offline-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; background: rgba(185, 28, 28, 0.22); border-bottom: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; font-size: 11px; }
+.pp-offline-bar .btn { padding: 2px 8px; font-size: 11px; }
 .pp-bin td { color: var(--bright); cursor: pointer; }
 .pp-label { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .pp-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; align-content: flex-start; }

@@ -174,4 +174,13 @@ ok('queries', () => {
 	assert.equal(clipsAt(s, 3.5, ['V1'])[0].clip.itemId, 'clipB');
 });
 
+ok('set_item relinks offline media path and metadata in one op', () => {
+	const p = run(base(), { op: 'set_item', id: 'clipA', path: 'media/A_new.mp4', duration: 25, width: 3840, height: 2160, fps: 60 }).project;
+	const it = p.items.find((i) => i.id === 'clipA')!;
+	assert.equal(it.path, 'media/A_new.mp4');
+	assert.equal(it.duration, 25);
+	assert.equal(it.width, 3840);
+	assert.equal(it.fps, 60);
+});
+
 console.log(`${passed} checks passed${process.exitCode ? ', some FAILED' : ''}`);

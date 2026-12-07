@@ -5,6 +5,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Player } from '@remotion/player';
 import { SequenceVideo } from '@cls/engine/src/seq/render';
+import { allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration } from '../../shared/seqops';
 import { Icon } from './icons';
 import { tc, useEd, useProject, useSeq } from './store';
@@ -38,6 +39,7 @@ export const ExportMode: React.FC = () => {
 	const assetBase = useEd((s) => s.assetBase);
 	const exporting = useEd((s) => s.exporting);
 	const system = useEd((s) => s.system);
+	const offlineItems = useEd((s) => s.offlineItems);
 	const [name, setName] = useState('');
 	const [presetId, setPreset] = useState<string>('match-high');
 	const [encoder, setEncoder] = useState<'auto' | 'gpu' | 'cpu'>('auto');
@@ -55,6 +57,11 @@ export const ExportMode: React.FC = () => {
 	const outW = Math.round((seq.width * scale) / 2) * 2, outH = Math.round((seq.height * scale) / 2) * 2;
 	const is4k = outW * outH > 1920 * 1080 * 1.25;
 	const span = range === 'inout' ? (seq.outPoint ?? dur) - (seq.inPoint ?? 0) : dur;
+	const offlineClipCount = useMemo(() => {
+		if (!offlineItems.length) return 0;
+		const off = new Set(offlineItems);
+		return allTracks(seq).flatMap((t) => t.clips).filter((c) => c.enabled && c.itemId && off.has(c.itemId)).length;
+	}, [seq, offlineItems]);
 	const loudness = loud === 'seq' ? seq.loudness : loud === 'off' ? null : Number(loud);
 	const running = !!exporting && !exporting.output && !exporting.failed && !exporting.cancelled && started.current;
 	const hasHwEnc = system ? (system.encoders.h264_nvenc || system.encoders.h264_qsv || system.encoders.h264_amf) : false;
@@ -128,6 +135,7 @@ export const ExportMode: React.FC = () => {
 						<div>Output: {outW}×{outH}, {seq.fps} fps, {resolvedEnc}</div>
 						<div>Duration: {tc(span, seq.fps)} ({range === 'inout' ? 'Source In/Out' : 'Entire sequence'})</div>
 						<div>Audio effects, loudness normalization, and track mix are applied cleanly.</div>
+						{offlineClipCount > 0 ? <div className="err" style={{ marginTop: 4 }}>Warning: {offlineClipCount} clip{offlineClipCount > 1 ? 's' : ''} in this sequence reference missing media files (Offline). Relink them in the Project panel before exporting.</div> : null}
 					</div>
 				</div>
 				<div className="ex-preview">

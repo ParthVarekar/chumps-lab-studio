@@ -69,7 +69,7 @@ export const SeqOp = z.discriminatedUnion('op', [
 	z.object({ op: z.literal('activate_sequence'), id: Id }),
 	z.object({ op: z.literal('delete_sequence'), id: Id }),
 	z.object({ op: z.literal('add_item'), item: z.record(z.string(), z.unknown()) }),
-	z.object({ op: z.literal('set_item'), id: Id, name: z.string().optional(), label: LabelColor.nullable().optional(), binId: z.string().nullable().optional(), inPoint: Sec.nullable().optional(), outPoint: Sec.nullable().optional(), color: z.string().optional() }),
+	z.object({ op: z.literal('set_item'), id: Id, name: z.string().optional(), path: z.string().optional(), duration: Sec.optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), fps: z.number().positive().optional(), hasAudio: z.boolean().optional(), hasVideo: z.boolean().optional(), label: LabelColor.nullable().optional(), binId: z.string().nullable().optional(), inPoint: Sec.nullable().optional(), outPoint: Sec.nullable().optional(), color: z.string().optional() }),
 	z.object({ op: z.literal('remove_item'), id: Id }),
 	z.object({ op: z.literal('add_bin'), name: z.string(), parent: z.string().nullable().optional() }),
 	z.object({ op: z.literal('set_bin'), id: Id, name: z.string().optional(), parent: z.string().nullable().optional() }),
@@ -809,12 +809,19 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 		case 'set_item': {
 			const it = x.p.items.find((i) => i.id === op.id) ?? fail(`no item ${op.id}`);
 			if (op.name !== undefined) { it.name = op.name; if (it.kind === 'sequence') { const q = x.p.sequences.find((qq) => qq.id === it.sequenceId); if (q) q.name = op.name; } }
+			if (op.path !== undefined) it.path = op.path;
+			if (op.duration !== undefined) it.duration = op.duration;
+			if (op.width !== undefined) it.width = op.width;
+			if (op.height !== undefined) it.height = op.height;
+			if (op.fps !== undefined) it.fps = op.fps;
+			if (op.hasAudio !== undefined) it.hasAudio = op.hasAudio;
+			if (op.hasVideo !== undefined) it.hasVideo = op.hasVideo;
 			if (op.label !== undefined) { if (op.label === null) delete it.label; else it.label = op.label; }
 			if (op.binId !== undefined) it.binId = op.binId;
 			if (op.inPoint !== undefined) it.inPoint = op.inPoint;
 			if (op.outPoint !== undefined) it.outPoint = op.outPoint;
 			if (op.color !== undefined) it.color = op.color;
-			return { message: `${it.name} updated`, id: it.id };
+			return { message: op.path !== undefined ? `Linked ${it.name}` : `${it.name} updated`, id: it.id };
 		}
 		case 'remove_item': {
 			const it = x.p.items.find((i) => i.id === op.id) ?? fail(`no item ${op.id}`);

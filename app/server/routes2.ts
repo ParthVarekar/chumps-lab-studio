@@ -39,6 +39,17 @@ export function openDoc2(dir: string): Doc2 {
 	return d;
 }
 
+/** Return IDs of file-backed project items whose source file is missing on disk (Offline Media). */
+export function findOfflineItems(dir: string, project: Project): string[] {
+	const missing: string[] = [];
+	for (const it of project.items) {
+		if (!it.path || (it.kind !== 'video' && it.kind !== 'audio' && it.kind !== 'image')) continue;
+		const full = path.resolve(dir, it.path);
+		if (!full.startsWith(dir + path.sep) || !existsSync(full)) missing.push(it.id);
+	}
+	return missing;
+}
+
 export function routes2(deps: Deps): Record<string, Handler> {
 	const { safeDir, emit } = deps;
 	// Warm the hardware probe once at server startup so GET /api/v2/system and AI/export routes answer immediately.
@@ -69,7 +80,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		const res = applySeqOps(d.project, ops, author);
 		const ok = res.notes.filter((n: SeqNote) => n.ok);
 		if (!dryRun && ok.length) commit(d, res.project, author, note ?? ok.map((n) => n.message).join('; '));
-		return { project: res.project, notes: res.notes, rev: d.rev, applied: ok.length, dryRun, canUndo: d.undo.length, canRedo: d.redo.length };
+		return { project: res.project, notes: res.notes, rev: d.rev, applied: ok.length, dryRun, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, res.project) };
 	};
 
 	return {
@@ -78,15 +89,16 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const d = openDoc2(dir);
 			if (b.reload) { d.project = loadStudio(dir).project; d.rev++; }
 			const ctx = loadContext(dir);
-			return { dir, project: d.project, rev: d.rev, assetBase: await deps.serve(dir), words: ctx.words, canUndo: d.undo.length, canRedo: d.redo.length };
+			return { dir, project: d.project, rev: d.rev, assetBase: await deps.serve(dir), words: ctx.words, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(dir, d.project) };
 		},
 		'POST /api/v2/ops': (b) => {
 			const d = openDoc2(safeDir(b.dir));
 			const ops = (b.ops as unknown[]).map((o) => SeqOp.parse(o));
 			return applyAndCommit(d, ops, b.author === 'ai' ? 'ai' : 'user', b.note, !!b.dryRun);
 		},
-		'POST /api/v2/undo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'undo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length }; },
-		'POST /api/v2/redo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'redo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length }; },
+		'POST /api/v2/undo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'undo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, d.project) }; },
+		'POST /api/v2/redo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'redo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, d.project) }; },
+		'GET /api/v2/offline': (_b, url) => { const dir = safeDir(url.searchParams.get('dir') ?? ''); const d = openDoc2(dir); return { offlineItems: findOfflineItems(dir, d.project) }; },
 		'GET /api/v2/schema': () => z.toJSONSchema(SeqOp, { target: 'draft-7', unrepresentable: 'any' }),
 		'GET /api/v2/system': (_b, url) => probeHardware({ refresh: url.searchParams.get('refresh') === '1' }),
 

@@ -27,6 +27,8 @@ export const ProjectPanel: React.FC = () => {
 	const sel = useEd((s) => s.itemSelection);
 	const assetBase = useEd((s) => s.assetBase);
 	const uploads = useEd((s) => s.uploads);
+	const offlineItems = useEd((s) => s.offlineItems);
+	const offlineSet = useMemo(() => new Set(offlineItems), [offlineItems]);
 	const set = useEd((s) => s.set);
 	const [view, setView] = useState<'list' | 'icon'>(() => (localStorage.getItem('cls.ppview') as 'list' | 'icon') ?? 'list');
 	const [size, setSize] = useState(120);
@@ -36,6 +38,9 @@ export const ProjectPanel: React.FC = () => {
 	const [sort, setSort] = useState<{ col: 'name' | 'kind' | 'duration' | 'fps'; dir: 1 | -1 }>({ col: 'name', dir: 1 });
 	const [dropHot, setDropHot] = useState(false);
 	const fileInput = useRef<HTMLInputElement>(null);
+	const relinkInput = useRef<HTMLInputElement>(null);
+	const relinkTarget = useRef<string | null>(null);
+	const startRelink = (itemId: string) => { relinkTarget.current = itemId; relinkInput.current?.click(); };
 
 	const used = useMemo(() => {
 		const u = new Map<string, number>();
@@ -79,18 +84,24 @@ export const ProjectPanel: React.FC = () => {
 		if (busy.length) { st.set({ status: `${busy.length} item${busy.length > 1 ? 's are' : ' is'} used in a sequence: remove the clips from the timeline first` }); return; }
 		void st.run(sel.map((id) => ({ op: 'remove_item' as const, id })), 'Clear').then(() => set({ itemSelection: [] }));
 	};
-	const itemMenu = (it: Item): MenuItem[] => [
-		{ label: it.kind === 'sequence' ? 'Open in Timeline' : 'Open in Source Monitor', run: () => open(it) },
-		...(it.kind === 'video' || it.kind === 'image' ? [{ label: 'New Sequence From Clip', run: () => newSeqFrom(it) }] : []),
-		{ label: 'Rename…', run: () => { const n = prompt('Name', it.name); if (n) void useEd.getState().run([{ op: 'set_item', id: it.id, name: n }], 'Rename'); } },
-		{ label: 'Label', sub: Object.keys(LABELS).map((l) => ({ label: l[0].toUpperCase() + l.slice(1), checked: it.label === l, run: () => void useEd.getState().run((sel.includes(it.id) ? sel : [it.id]).map((id) => ({ op: 'set_item' as const, id, label: l as never })), 'Label') })) },
-		...(it.kind === 'color' ? [{ label: 'Change Color…', run: () => { const c = prompt('Colour (hex)', it.color ?? '#1E88E5'); if (c && /^#[0-9a-f]{6}$/i.test(c)) void useEd.getState().run([{ op: 'set_item', id: it.id, color: c }], 'Matte colour'); } }] : []),
-		{ label: 'Insert into Sequence at Playhead', keys: ',', run: () => void A.editFromSource('insert', { itemId: it.id }) },
-		{ label: 'Overwrite into Sequence at Playhead', keys: '.', run: () => void A.editFromSource('overwrite', { itemId: it.id }) },
-		{ sep: true },
-		{ label: `Used ${used.get(it.id) ?? 0} time${used.get(it.id) === 1 ? '' : 's'}`, disabled: true },
-		{ label: 'Clear', keys: 'Backspace', run: del },
-	];
+	const itemMenu = (it: Item): MenuItem[] => {
+		const isFileMedia = it.kind === 'video' || it.kind === 'audio' || it.kind === 'image';
+		const isOffline = offlineSet.has(it.id);
+		return [
+			...(isOffline && isFileMedia ? [{ label: 'Link Media… (Offline)', run: () => startRelink(it.id) }, { sep: true as const }] : []),
+			{ label: it.kind === 'sequence' ? 'Open in Timeline' : 'Open in Source Monitor', run: () => open(it) },
+			...(it.kind === 'video' || it.kind === 'image' ? [{ label: 'New Sequence From Clip', run: () => newSeqFrom(it) }] : []),
+			...(isFileMedia && !isOffline ? [{ label: 'Link Media…', run: () => startRelink(it.id) }] : []),
+			{ label: 'Rename…', run: () => { const n = prompt('Name', it.name); if (n) void useEd.getState().run([{ op: 'set_item', id: it.id, name: n }], 'Rename'); } },
+			{ label: 'Label', sub: Object.keys(LABELS).map((l) => ({ label: l[0].toUpperCase() + l.slice(1), checked: it.label === l, run: () => void useEd.getState().run((sel.includes(it.id) ? sel : [it.id]).map((id) => ({ op: 'set_item' as const, id, label: l as never })), 'Label') })) },
+			...(it.kind === 'color' ? [{ label: 'Change Color…', run: () => { const c = prompt('Colour (hex)', it.color ?? '#1E88E5'); if (c && /^#[0-9a-f]{6}$/i.test(c)) void useEd.getState().run([{ op: 'set_item', id: it.id, color: c }], 'Matte colour'); } }] : []),
+			{ label: 'Insert into Sequence at Playhead', keys: ',', run: () => void A.editFromSource('insert', { itemId: it.id }) },
+			{ label: 'Overwrite into Sequence at Playhead', keys: '.', run: () => void A.editFromSource('overwrite', { itemId: it.id }) },
+			{ sep: true },
+			{ label: `Used ${used.get(it.id) ?? 0} time${used.get(it.id) === 1 ? '' : 's'}`, disabled: true },
+			{ label: 'Clear', keys: 'Backspace', run: del },
+		];
+	};
 	const newSeqFrom = async (it: Item) => {
 		const st = useEd.getState();
 		const notes = await st.run([{ op: 'new_sequence', name: it.name.replace(/\.[^.]+$/, ''), width: it.width ?? undefined, height: it.height ?? undefined, fps: it.fps ? Math.round(it.fps) : undefined }], 'New Sequence From Clip');
@@ -122,16 +133,20 @@ export const ProjectPanel: React.FC = () => {
 				</React.Fragment>
 			);
 		}),
-		...itemsIn(binId).map((it) => (
-			<tr key={it.id} className={`pp-item${sel.includes(it.id) ? ' sel' : ''}${used.has(it.id) ? '' : ' unused'}`} draggable onDragStart={dragItem(it)}
-				onClick={(e) => selectItem(it.id, e)} onDoubleClick={() => open(it)} onContextMenu={(e) => { if (!sel.includes(it.id)) set({ itemSelection: [it.id] }); openMenu(e, itemMenu(it)); }}>
-				<td style={{ paddingLeft: 20 + depth * 14 }}><span className="pp-label" style={{ background: LABELS[it.label ?? KIND_LABEL[it.kind]] }} /><Icon name={KIND_ICON[it.kind]} size={14} /> {it.name}</td>
-				<td>{it.fps ? `${Math.round(it.fps * 100) / 100} fps` : ''}</td>
-				<td>{fmtDur(it, fps)}</td>
-				<td>{it.width && it.height ? `${it.width} × ${it.height}` : it.kind === 'audio' ? 'audio' : ''}</td>
-				<td className="dim">{used.get(it.id) ?? ''}</td>
-			</tr>
-		)),
+		...itemsIn(binId).map((it) => {
+			const off = offlineSet.has(it.id);
+			return (
+				<tr key={it.id} className={`pp-item${sel.includes(it.id) ? ' sel' : ''}${used.has(it.id) ? '' : ' unused'}${off ? ' offline' : ''}`} draggable onDragStart={dragItem(it)}
+					title={off ? `Media file missing (${it.path}) — right-click › Link Media…` : it.path ?? it.name}
+					onClick={(e) => selectItem(it.id, e)} onDoubleClick={() => (off ? startRelink(it.id) : open(it))} onContextMenu={(e) => { if (!sel.includes(it.id)) set({ itemSelection: [it.id] }); openMenu(e, itemMenu(it)); }}>
+					<td style={{ paddingLeft: 20 + depth * 14 }}><span className="pp-label" style={{ background: off ? 'var(--red)' : LABELS[it.label ?? KIND_LABEL[it.kind]] }} /><Icon name={KIND_ICON[it.kind]} size={14} /> {it.name}{off ? <span className="pp-offline">Offline</span> : null}</td>
+					<td>{it.fps ? `${Math.round(it.fps * 100) / 100} fps` : ''}</td>
+					<td>{fmtDur(it, fps)}</td>
+					<td>{off ? <span className="err">Missing file</span> : it.width && it.height ? `${it.width} × ${it.height}` : it.kind === 'audio' ? 'audio' : ''}</td>
+					<td className="dim">{used.get(it.id) ?? ''}</td>
+				</tr>
+			);
+		}),
 	];
 	const head = (col: typeof sort.col, label: string) => <th onClick={() => setSort({ col, dir: sort.col === col ? (sort.dir === 1 ? -1 : 1) : 1 })}>{label}{sort.col === col ? (sort.dir === 1 ? ' ▴' : ' ▾') : ''}</th>;
 
@@ -149,6 +164,12 @@ export const ProjectPanel: React.FC = () => {
 				<span className="pp-name" title={project.name}>{project.name}</span>
 				<div className="pp-search"><Icon name="search" size={13} /><input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /></div>
 			</div>
+			{offlineItems.length > 0 ? (
+				<div className="pp-offline-bar">
+					<span>{offlineItems.length} offline media item{offlineItems.length > 1 ? 's' : ''}</span>
+					<button className="btn" onClick={() => startRelink(offlineItems[0])}>Link Media…</button>
+				</div>
+			) : null}
 			{view === 'icon' && bin ? <div className="pp-crumb"><button className="mbtn" onClick={() => setBin(project.bins.find((b) => b.id === bin)?.parent ?? null)}><Icon name="chevLeft" size={13} /></button> {project.bins.find((b) => b.id === bin)?.name}</div> : null}
 			<div className="pp-body" onClick={(e) => { if (e.target === e.currentTarget) set({ itemSelection: [] }); }}>
 				{project.items.length === 0 && !project.bins.length ? (
@@ -166,7 +187,7 @@ export const ProjectPanel: React.FC = () => {
 								<div className="pp-card-name">{b.name}</div>
 							</div>
 						))}
-						{itemsIn(bin).map((it) => <ItemCard key={it.id} it={it} size={size} sel={sel.includes(it.id)} thumb={thumbOf(it, assetBase)} fps={fps} onClick={(e) => selectItem(it.id, e)} onOpen={() => open(it)} onDrag={dragItem(it)} onMenu={(e) => { if (!sel.includes(it.id)) set({ itemSelection: [it.id] }); openMenu(e, itemMenu(it)); }} />)}
+						{itemsIn(bin).map((it) => <ItemCard key={it.id} it={it} size={size} sel={sel.includes(it.id)} offline={offlineSet.has(it.id)} thumb={thumbOf(it, assetBase)} fps={fps} onClick={(e) => selectItem(it.id, e)} onOpen={() => (offlineSet.has(it.id) ? startRelink(it.id) : open(it))} onDrag={dragItem(it)} onMenu={(e) => { if (!sel.includes(it.id)) set({ itemSelection: [it.id] }); openMenu(e, itemMenu(it)); }} />)}
 					</div>
 				)}
 				{uploads.length ? <div className="pp-uploads">{uploads.map((u) => <div key={u.id} className={u.error ? 'err' : ''}>{u.name} {u.error ? `— ${u.error}` : `${u.pct}%`}<div className="bar" style={{ width: `${u.pct}%` }} /></div>)}</div> : null}
@@ -181,35 +202,37 @@ export const ProjectPanel: React.FC = () => {
 				<button className="mbtn" title="New Item" onClick={(e) => openMenu(e, newItemMenu)}><Icon name="newItem" size={14} /></button>
 				<button className="mbtn" title="Clear (Backspace)" onClick={del} disabled={!sel.length}><Icon name="trash" size={14} /></button>
 				<input ref={fileInput} type="file" multiple accept="video/*,audio/*,image/*" style={{ display: 'none' }} onChange={(e) => { if (e.target.files?.length) void useEd.getState().importFiles(Array.from(e.target.files), bin); e.target.value = ''; }} />
+				<input ref={relinkInput} type="file" accept="video/*,audio/*,image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; const id = relinkTarget.current; relinkTarget.current = null; e.target.value = ''; if (f && id) void useEd.getState().relinkItem(id, f); }} />
 			</div>
 		</div>
 	);
 };
 
 /** A thumbnail card. Hovering over a video scrubs through it (Premiere's hover scrub). */
-const ItemCard: React.FC<{ it: Item; size: number; sel: boolean; thumb: string | null; fps: number; onClick: (e: React.MouseEvent) => void; onOpen: () => void; onDrag: (e: React.DragEvent) => void; onMenu: (e: React.MouseEvent) => void }> = ({ it, size, sel, thumb, fps, onClick, onOpen, onDrag, onMenu }) => {
+const ItemCard: React.FC<{ it: Item; size: number; sel: boolean; offline?: boolean; thumb: string | null; fps: number; onClick: (e: React.MouseEvent) => void; onOpen: () => void; onDrag: (e: React.DragEvent) => void; onMenu: (e: React.MouseEvent) => void }> = ({ it, size, sel, offline, thumb, fps, onClick, onOpen, onDrag, onMenu }) => {
 	const dir = useEd((s) => s.dir);
 	const assetBase = useEd((s) => s.assetBase);
 	const [hover, setHover] = useState<number | null>(null);
-	const strip = useStrip(dir, hover !== null && it.kind === 'video' ? it.path : undefined);
+	const strip = useStrip(dir, hover !== null && !offline && it.kind === 'video' ? it.path : undefined);
 	const h = size * 0.5625;
-	let bg: React.CSSProperties = thumb ? { backgroundImage: `url("${thumb}")` } : {};
-	if (hover !== null && strip?.url) {
+	let bg: React.CSSProperties = thumb && !offline ? { backgroundImage: `url("${thumb}")` } : {};
+	if (hover !== null && strip?.url && !offline) {
 		const n = strip.n;
 		const k = Math.min(n - 1, Math.floor(hover * n));
 		bg = { backgroundImage: `url("${assetBase}${strip.url.split('/').map(encodeURIComponent).join('/')}")`, backgroundSize: `${n * 100}% 100%`, backgroundPosition: `${(k / Math.max(1, n - 1)) * 100}% 0` };
 	}
 	if (it.kind === 'color') bg = { background: it.color };
+	if (offline) bg = { background: '#3a1414' };
 	return (
-		<div className={`pp-card${sel ? ' sel' : ''}`} style={{ width: size }} draggable onDragStart={onDrag} onClick={onClick} onDoubleClick={onOpen} onContextMenu={onMenu}>
+		<div className={`pp-card${sel ? ' sel' : ''}${offline ? ' offline' : ''}`} style={{ width: size }} draggable onDragStart={onDrag} onClick={onClick} onDoubleClick={onOpen} onContextMenu={onMenu}>
 			<div className={`pp-thumb ${it.kind}`} style={{ height: h, ...bg }}
-				onPointerMove={(e) => { if (it.kind !== 'video') return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setHover(Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width))); }}
+				onPointerMove={(e) => { if (it.kind !== 'video' || offline) return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setHover(Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width))); }}
 				onPointerLeave={() => setHover(null)}>
-				{!thumb && it.kind !== 'color' ? <Icon name={KIND_ICON[it.kind]} size={30} /> : null}
+				{offline ? <span className="pp-offline">Media Offline</span> : !thumb && it.kind !== 'color' ? <Icon name={KIND_ICON[it.kind]} size={30} /> : null}
 				{it.duration ? <span className="pp-dur">{tc(it.duration, Math.round(it.fps ?? fps) || fps)}</span> : null}
 				{hover !== null && it.duration ? <div className="pp-scrub" style={{ left: `${hover * 100}%` }} /> : null}
 			</div>
-			<div className="pp-card-name"><span className="pp-label" style={{ background: LABELS[it.label ?? KIND_LABEL[it.kind]] }} />{it.name}</div>
+			<div className="pp-card-name"><span className="pp-label" style={{ background: offline ? 'var(--red)' : LABELS[it.label ?? KIND_LABEL[it.kind]] }} />{it.name}</div>
 		</div>
 	);
 };

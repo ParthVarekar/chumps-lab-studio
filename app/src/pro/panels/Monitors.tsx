@@ -137,6 +137,7 @@ export const ProgramMonitor: React.FC = () => {
 	const trimMode = useEd((s) => s.trimMode);
 	const safe = useEd((s) => s.safeMargins);
 	const playbackRes = useEd((s) => s.playbackRes);
+	const offlineItems = useEd((s) => s.offlineItems);
 	const set = useEd((s) => s.set);
 	const [zoom, setZoom] = useState<number | 'fit'>('fit');
 	const box = useRef<HTMLDivElement>(null);
@@ -170,6 +171,11 @@ export const ProgramMonitor: React.FC = () => {
 
 	// Live Web Audio playback engine renders all clip audio effects, panner, reverse, and pitch in real time.
 	useLiveAudioPreview(project, seq, assetBase, playing && !trimMode, time, rate, trimMode);
+	const offlineNow = useMemo(() => {
+		if (!seq || !offlineItems.length) return false;
+		const off = new Set(offlineItems);
+		return allTracks(seq).some((tr) => !tr.hidden && !tr.muted && tr.clips.some((c) => c.enabled && c.itemId && off.has(c.itemId) && time >= c.start && time < c.start + c.duration));
+	}, [seq, offlineItems, time]);
 	const inputProps = useMemo(() => (project ? { project, assetBase, noAudio: true } : null), [project, assetBase]);
 	if (!project || !seq || !inputProps) return <div className="panel-empty">No sequence</div>;
 	const onSeek = (t: number) => useEd.getState().seek(t);
@@ -205,6 +211,7 @@ export const ProgramMonitor: React.FC = () => {
 							/>
 						</div>
 						<ProgramOverlay seq={seq} w={size.w} h={size.h} />
+						{offlineNow ? <div className="mon-offline">MEDIA OFFLINE — relink missing file in Project panel</div> : null}
 						{buffering ? <div className="mon-buffering"><span className="mon-spin" /> Buffering…</div> : null}
 						{safe ? <div className="safe-margins"><div className="safe-action" /><div className="safe-title" /></div> : null}
 					</div>
