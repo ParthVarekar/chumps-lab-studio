@@ -62,6 +62,24 @@ export function transitionWindows(track: Track, c: Clip): Windows {
 	return { pre, post, headWin, tailWin, prev, next };
 }
 
+/** Check whether a clip transition has enough source media handles on both sides of a two-sided cut (Premiere warning). */
+export function transitionHandleStatus(track: Track, c: Clip, items: Map<string, Item>, side: 'in' | 'out'): { insufficient: boolean; headShort: number; tailShort: number } {
+	if (side !== 'in' || !c.tIn) return { insufficient: false, headShort: 0, tailShort: 0 };
+	const prev = track.clips.find((o) => o !== c && Math.abs(o.start + o.duration - c.start) < EPS);
+	if (!prev) return { insufficient: false, headShort: 0, tailShort: 0 };
+	const d = c.tIn.duration;
+	const pre = c.tIn.align === 'center' ? d / 2 : c.tIn.align === 'end' ? d : 0;
+	const post = d - pre;
+	const inItem = c.itemId ? items.get(c.itemId) : undefined;
+	const prevItem = prev.itemId ? items.get(prev.itemId) : undefined;
+	const inTimed = inItem && (inItem.kind === 'video' || inItem.kind === 'audio') && !!inItem.duration;
+	const prevTimed = prevItem && (prevItem.kind === 'video' || prevItem.kind === 'audio') && !!prevItem.duration;
+	const headShort = inTimed ? Math.max(0, pre - c.srcIn / c.speed) : 0;
+	const availTail = prevTimed ? Math.max(0, (prevItem.duration! - prev.srcIn) / prev.speed - prev.duration) : Infinity;
+	const tailShort = prevTimed ? Math.max(0, post - availTail) : 0;
+	return { insufficient: headShort > 0.01 || tailShort > 0.01, headShort, tailShort };
+}
+
 interface TStyle { style: React.CSSProperties; overlay?: string; overlayOpacity?: number }
 
 /** Styles for the outgoing (A) or incoming (B) side of a transition at progress p (0..1). `single` = no other clip. */
@@ -610,7 +628,7 @@ function remappedSourceSec(clip: Clip, lt: number, fps: number): { srcSec: numbe
 	return { srcSec: clip.srcIn + (clip.reverse ? Math.max(0, total - offset) : offset), instSpeed: speedAt(lt) };
 }
 
-const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number }> = ({ item, clip, pre }) => {
+const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number; post: number }> = ({ item, clip, pre, post }) => {
 	const frame = useCurrentFrame();
 	const { fps, width: W, height: H } = useVideoConfig();
 	const src = useAsset(item.path ?? '');
@@ -621,13 +639,44 @@ const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number }> = ({ item,
 	if (item.kind === 'video') {
 		const hasRemap = clip.effects.some((e) => e.type === 'time_remapping' && e.enabled);
 		const blend = (clip.timeInterp === 'frame_blending' || clip.timeInterp === 'optical_flow') && (clip.speed < 0.99 || hasRemap);
+		const maxSec = item.duration ? Math.max(0, item.duration - 1 / fps) : 1e6;
+		const headDeficit = Math.max(0, pre - clip.srcIn / clip.speed);
+		const availTail = item.duration ? Math.max(0, (maxSec - clip.srcIn) / clip.speed) : Infinity;
+		const tailNeed = clip.duration + post;
+		const tailExceeded = item.duration ? tailNeed > availTail + 0.005 : false;
 		if (!clip.reverse && !hasRemap && !blend) {
-			const startSrc = Math.max(0, clip.srcIn - pre * clip.speed);
-			return <OffthreadVideo src={src} muted trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />;
+			if (headDeficit <= 0.005 && !tailExceeded) {
+				const startSrc = Math.max(0, clip.srcIn - pre * clip.speed);
+				return <OffthreadVideo src={src} muted trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />;
+			}
+			// Insufficient media handles on a transition: repeat first/last source frame outside media bounds so video never slips out of sync or flashes black.
+			const headF = fr(headDeficit, fps);
+			const totalF = Math.max(1, fr(pre + clip.duration + post, fps));
+			const mainStartSrc = Math.max(0, clip.srcIn - Math.max(0, pre - headDeficit) * clip.speed);
+			const mainEndF = tailExceeded ? Math.min(totalF, Math.max(headF + 1, fr(pre + availTail, fps))) : totalF;
+			const lastSrcF = Math.max(0, Math.floor(maxSec * fps));
+			return (
+				<>
+					{headF > 0 ? (
+						<RSequence from={0} durationInFrames={headF} layout="absolute-fill">
+							<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={0} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
+						</RSequence>
+					) : null}
+					{mainEndF > headF ? (
+						<RSequence from={headF} durationInFrames={mainEndF - headF} layout="absolute-fill">
+							<OffthreadVideo src={src} muted trimBefore={fr(mainStartSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />
+						</RSequence>
+					) : null}
+					{totalF > mainEndF ? (
+						<RSequence from={mainEndF} durationInFrames={totalF - mainEndF} layout="absolute-fill">
+							<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={lastSrcF} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
+						</RSequence>
+					) : null}
+				</>
+			);
 		}
 		const lt = frame / fps - pre;
 		const { srcSec, instSpeed } = remappedSourceSec(clip, lt, fps);
-		const maxSec = item.duration ? Math.max(0, item.duration - 1 / fps) : 1e6;
 		const clampedSec = clamp(srcSec, 0, maxSec);
 		const exactF = clampedSec * fps;
 		if (blend && instSpeed < 0.99) {
@@ -774,7 +823,7 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 	if (clip.component) content = <ComponentClip clip={clip} lt={ltc} />;
 	else if (clip.graphic) content = <GraphicContent layers={clip.graphic.layers} />;
 	else if (item) {
-		if (item.kind === 'video' || item.kind === 'image') content = <MediaContent item={item} clip={clip} pre={w.pre} />;
+		if (item.kind === 'video' || item.kind === 'image') content = <MediaContent item={item} clip={clip} pre={w.pre} post={w.post} />;
 		else if (item.kind === 'color') content = <Fill style={{ background: item.color ?? '#000' }} />;
 		else if (item.kind === 'black') content = <Fill style={{ background: '#000' }} />;
 		else if (item.kind === 'sequence' && item.sequenceId && depth < 4) {
@@ -915,8 +964,12 @@ export function audioGainAt(track: Track, c: Clip, w: Windows, lt: number): numb
 const AudioClip: React.FC<{ clip: Clip; track: Track; item: Item; w: Windows; audible: boolean }> = ({ clip, track, item, w, audible }) => {
 	const { fps } = useVideoConfig();
 	const src = useAsset(item.path ?? '');
-	const startSrc = Math.max(0, clip.srcIn - w.pre * clip.speed);
-	return <Audio src={src} trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} pauseWhenBuffering={false} volume={(f) => (audible ? Math.min(1, audioGainAt(track, clip, w, f / fps - w.pre)) : 0)} />;
+	// Clamp transition pre-roll to available head handle so audio never shifts early when srcIn is near 0.
+	const headDeficit = Math.max(0, w.pre - clip.srcIn / clip.speed);
+	const effPre = w.pre - headDeficit;
+	const startSrc = Math.max(0, clip.srcIn - effPre * clip.speed);
+	const inner = <Audio src={src} trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} pauseWhenBuffering={false} volume={(f) => (audible ? Math.min(1, audioGainAt(track, clip, w, f / fps - effPre)) : 0)} />;
+	return headDeficit > 0.005 ? <RSequence from={fr(headDeficit, fps)} layout="none">{inner}</RSequence> : inner;
 };
 
 export const AudioTracks: React.FC<{ seq: Sequence; muteAll?: boolean }> = ({ seq, muteAll }) => {

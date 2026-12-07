@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
 import { EFFECT_BY_TYPE, TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
+import { transitionHandleStatus } from '@cls/engine/src/seq/render';
 import { allTracks, type Clip, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../../shared/seqops';
 import * as A from '../actions';
@@ -45,6 +46,7 @@ type Drag =
 	| { kind: 'scrub' }
 	| { kind: 'marker'; id: string; x0: number; at0: number }
 	| { kind: 'kf'; id: string; effect: string; param: string; t: number; y0: number; v0: number; min: number; max: number; h: number; animated: boolean }
+	| { kind: 'trans'; clipId: string; side: 'in' | 'out'; type: string; mode: 'l' | 'r' | 'move'; x0: number; dur0: number; align0: 'center' | 'start' | 'end'; hasPrev: boolean; maxDur: number }
 	| { kind: 'theight'; id: string; y0: number; h0: number };
 
 export const TimelinePanel: React.FC = () => {
@@ -209,6 +211,19 @@ export const TimelinePanel: React.FC = () => {
 			const r = Math.round(v * 10) / 10;
 			return { ops: [d.animated ? { op: 'keyframe', id: d.id, effect: d.effect, param: d.param, action: 'add', t: d.t, value: r } : { op: 'set_param', id: d.id, effect: d.effect, param: d.param, value: r }], note: 'Keyframe' };
 		}
+		if (d.kind === 'trans') {
+			const dt = (p.x - d.x0) / zoom;
+			if (d.mode === 'move') {
+				if (!d.hasPrev || d.side !== 'in') return null;
+				const thresh = Math.max(0.12, d.dur0 * 0.25);
+				const nextAlign: 'center' | 'start' | 'end' = dt < -thresh ? 'end' : dt > thresh ? 'start' : 'center';
+				return { ops: [{ op: 'set_transition', id: d.clipId, side: 'in', type: d.type, align: nextAlign }], note: `Transition alignment (${nextAlign})` };
+			}
+			const sym = d.side === 'in' && d.hasPrev && d.align0 === 'center';
+			const delta = d.mode === 'r' ? (sym ? dt * 2 : dt) : (sym ? -dt * 2 : -dt);
+			const nextDur = Math.max(1 / fps, Math.min(d.maxDur, frame(d.dur0 + delta)));
+			return { ops: [{ op: 'set_transition', id: d.clipId, side: d.side, type: d.type, duration: nextDur }], note: `Transition duration (${nextDur.toFixed(2)} s)` };
+		}
 		if (d.kind === 'theight') return { ops: [{ op: 'set_track', id: d.id, height: Math.round(Math.min(220, Math.max(24, d.h0 + (e.clientY - d.y0)))) }], note: 'Track height' };
 		return null;
 	};
@@ -359,7 +374,13 @@ export const TimelinePanel: React.FC = () => {
 										<ClipView key={c.id} clip={c} row={r} project={project} seq={seq} zoom={zoom} scrollX={scrollX} width={width} selected={selection.includes(c.id)} prefs={prefs}
 											onKfDown={(info, t, v, e) => { e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); drag.current = { kind: 'kf', id: c.id, effect: info.effect, param: info.param, t, y0: local(e).y, v0: v, min: info.min, max: info.max, h: Math.max(10, r.h - 18), animated: info.animated }; }} />
 									))}
-									<TransitionBars track={r.track} zoom={zoom} scrollX={scrollX} viewT0={viewT0} viewT1={viewT1} />
+									<TransitionBars track={r.track} project={project} zoom={zoom} scrollX={scrollX} viewT0={viewT0} viewT1={viewT1}
+										onTransDown={(info, e) => {
+											e.stopPropagation();
+											lanes.current?.setPointerCapture(e.pointerId);
+											useEd.setState({ selectedTransition: { clipId: info.clipId, side: info.side }, selection: [], focus: 'timeline' });
+											drag.current = { kind: 'trans', ...info, x0: local(e).x };
+										}} />
 								</div>
 							))}
 							<div className="tl-divider-lane" style={{ top: layout.divider }} />
@@ -542,25 +563,47 @@ const RubberBand: React.FC<{ clip: Clip; band: Band; zoom: number; h: number; ki
 	);
 };
 
-/** Transition bars over cuts and clip ends; click to select (Effect Controls then shows them). */
-const TransitionBars: React.FC<{ track: Track; zoom: number; scrollX: number; viewT0: number; viewT1: number }> = ({ track, zoom, scrollX, viewT0, viewT1 }) => {
+/** Transition bars over cuts and clip ends: click to select, drag edges to resize duration, drag body to shift alignment. */
+const TransitionBars: React.FC<{
+	track: Track; project: Project; zoom: number; scrollX: number; viewT0: number; viewT1: number;
+	onTransDown: (info: { clipId: string; side: 'in' | 'out'; type: string; mode: 'l' | 'r' | 'move'; dur0: number; align0: 'center' | 'start' | 'end'; hasPrev: boolean; maxDur: number }, e: React.PointerEvent) => void;
+}> = ({ track, project, zoom, scrollX, viewT0, viewT1, onTransDown }) => {
 	const sel = useEd((s) => s.selectedTransition);
+	const itemsMap = useMemo(() => new Map(project.items.map((i) => [i.id, i])), [project.items]);
 	const bars: React.ReactNode[] = [];
 	for (const c of track.clips) {
 		if (c.start > viewT1 + 2 || c.start + c.duration < viewT0 - 2) continue;
 		for (const side of ['in', 'out'] as const) {
 			const t = side === 'in' ? c.tIn : c.tOut;
 			if (!t) continue;
-			const prev = side === 'in' && track.clips.some((k) => Math.abs(k.start + k.duration - c.start) < 1e-3);
+			const prev = side === 'in' ? track.clips.find((k) => Math.abs(k.start + k.duration - c.start) < 1e-3) : undefined;
+			const hasPrev = !!prev;
 			let s0: number;
 			if (side === 'in') s0 = prev ? c.start - (t.align === 'center' ? t.duration / 2 : t.align === 'end' ? t.duration : 0) : c.start;
 			else s0 = c.start + c.duration - t.duration;
 			const on = sel?.clipId === c.id && sel.side === side;
+			const hs = transitionHandleStatus(track, c, itemsMap, side);
+			const maxDur = Math.min(30, prev ? Math.min(c.duration, prev.duration) * 2 : c.duration);
+			const baseInfo = { clipId: c.id, side, type: t.type, dur0: t.duration, align0: t.align, hasPrev, maxDur };
+			const label = TRANSITION_BY_TYPE[t.type]?.name ?? t.type;
+			const tip = `${label} · ${t.duration.toFixed(2)} s${hasPrev ? ` · ${t.align} at cut` : ''}${hs.insufficient ? '\nWarning: insufficient media handles — boundary frames repeated' : ''}\nDrag edges to adjust duration${hasPrev ? '; drag body to change alignment' : ''}`;
+			const showL = side === 'out' || (hasPrev && t.align !== 'start');
+			const showR = side === 'in' && (!hasPrev || t.align !== 'end');
 			bars.push(
-				<div key={`${c.id}${side}`} className={`tl-trans${on ? ' sel' : ''}`} style={{ left: s0 * zoom - scrollX, width: Math.max(4, t.duration * zoom) }} title={`${TRANSITION_BY_TYPE[t.type]?.name ?? t.type} · ${t.duration.toFixed(2)} s`}
-					onPointerDown={(e) => { e.stopPropagation(); useEd.setState({ selectedTransition: { clipId: c.id, side }, selection: [], focus: 'timeline' }); }}
-					onContextMenu={(e) => openMenu(e, [{ label: 'Clear', run: () => void useEd.getState().run([{ op: 'set_transition', id: c.id, side, type: null }], 'Remove transition') }, ...[0.5, 1, 1.5, 2].map((d) => ({ label: `Duration ${d} s`, run: () => void useEd.getState().run([{ op: 'set_transition', id: c.id, side, type: t.type, duration: d }], 'Transition duration') }))])}>
-					<span>{TRANSITION_BY_TYPE[t.type]?.name ?? t.type}</span>
+				<div key={`${c.id}${side}`} className={`tl-trans${on ? ' sel' : ''}${hs.insufficient ? ' repeat' : ''}`} style={{ left: s0 * zoom - scrollX, width: Math.max(10, t.duration * zoom) }} title={tip}
+					onPointerDown={(e) => { if (e.button === 0) onTransDown({ ...baseInfo, mode: 'move' }, e); }}
+					onContextMenu={(e) => openMenu(e, [
+						{ label: 'Clear', run: () => void useEd.getState().run([{ op: 'set_transition', id: c.id, side, type: null }], 'Remove transition') },
+						{ sep: true },
+						...[0.5, 1, 1.5, 2].map((d) => ({ label: `Duration ${d} s`, run: () => void useEd.getState().run([{ op: 'set_transition', id: c.id, side, type: t.type, duration: d }], 'Transition duration') })),
+						...(hasPrev ? [
+							{ sep: true as const },
+							...(['center', 'start', 'end'] as const).map((al) => ({ label: al === 'center' ? 'Center at Cut' : al === 'start' ? 'Start at Cut' : 'End at Cut', checked: t.align === al, run: () => void useEd.getState().run([{ op: 'set_transition', id: c.id, side: 'in', type: t.type, align: al }], `Transition alignment (${al})`) })),
+						] : []),
+					])}>
+					{showL ? <span className="tr-edge l" onPointerDown={(e) => { if (e.button === 0) onTransDown({ ...baseInfo, mode: 'l' }, e); }} /> : null}
+					<span>{label}</span>
+					{showR ? <span className="tr-edge r" onPointerDown={(e) => { if (e.button === 0) onTransDown({ ...baseInfo, mode: 'r' }, e); }} /> : null}
 				</div>,
 			);
 		}

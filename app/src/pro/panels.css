@@ -278,3 +278,11 @@
 .cg-fx { position: absolute; left: 4px; bottom: 3px; border: 1px solid #555; background: rgba(0,0,0,0.72); color: #999; font-size: 9.5px; padding: 0 4px; border-radius: 2px; cursor: pointer; }
 .cg-fx.on { border-color: #ffd23a; color: #ffd23a; }
 .cg-name { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Transition edge resize handles & insufficient-handle diagonal hatching (QA-009) */
+.tl-trans { display: flex; align-items: center; }
+.tl-trans.repeat { background-image: repeating-linear-gradient(135deg, rgba(232, 163, 60, 0.34) 0 4px, rgba(255, 255, 255, 0.14) 4px 8px); border-color: var(--warn); }
+.tr-edge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 2; }
+.tr-edge.l { left: -2px; }
+.tr-edge.r { right: -2px; }
+.tr-edge:hover { background: rgba(74, 163, 255, 0.6); }

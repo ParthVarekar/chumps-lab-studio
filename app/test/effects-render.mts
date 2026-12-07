@@ -204,6 +204,12 @@ for (const [name, ops] of fixed) {
 for (const tr of TRANSITIONS.filter((x) => x.kind === 'video')) {
 	cases.push({ group: 'transition', name: tr.name, t: LEN / 2 - 0.15, differ: true, base: { key: 'cut', make: () => baseV2(true) }, project: () => { const b = baseV2(true); const s = activeSequence(b); return v2([{ op: 'set_transition', id: s.videoTracks[0].clips[1].id, side: 'in', type: tr.type, duration: 1 }], b); } });
 }
+// zero-handle cut transition: incoming clip starts at srcIn=0 (insufficient head handle); must dissolve smoothly via repeated frame without error/black
+cases.push({
+	group: 'transition', name: 'Cross Dissolve (zero head handle)', t: LEN / 2 - 0.2, differ: true,
+	base: { key: 'cut-zero', make: () => { const b = baseV2(true); activeSequence(b).videoTracks[0].clips[1].srcIn = 0; return b; } },
+	project: () => { const b = baseV2(true); const s = activeSequence(b); s.videoTracks[0].clips[1].srcIn = 0; return v2([{ op: 'set_transition', id: s.videoTracks[0].clips[1].id, side: 'in', type: 'cross_dissolve', duration: 1, align: 'center' }], b); },
+});
 
 // the same transitions single-sided: on the first clip's head and the last clip's tail (nothing on the other side)
 for (const tr of TRANSITIONS.filter((x) => x.kind === 'video')) {

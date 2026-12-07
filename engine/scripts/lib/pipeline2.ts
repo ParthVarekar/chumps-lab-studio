@@ -122,11 +122,14 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 			const file = join(projectDir, it.path);
 			if (!existsSync(file)) continue;
 			const w = transitionWindows(track, c);
-			const pre = w.pre, post = w.post;
+			const headDeficit = Math.max(0, w.pre - c.srcIn / c.speed);
+			const pre = w.pre - headDeficit;
+			const post = w.post;
 			const srcStart = Math.max(0, c.srcIn - pre * c.speed);
-			const srcEnd = srcStart + (c.duration + pre + post) * c.speed;
+			const maxEnd = it.duration ? it.duration : Infinity;
+			const srcEnd = Math.min(maxEnd, srcStart + (c.duration + pre + post) * c.speed);
 			const startAt = c.start - pre;
-			if (startAt >= total) continue;
+			if (startAt >= total || srcEnd <= srcStart + 1e-4) continue;
 			inputs.push('-i', file);
 			const speedFilters = Math.abs(c.speed - 1) <= 1e-3
 				? []

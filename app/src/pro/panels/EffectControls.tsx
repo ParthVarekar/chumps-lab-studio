@@ -6,6 +6,7 @@
 import React, { useRef, useState } from 'react';
 import { BLEND_LABELS, EFFECT_BY_TYPE, TRANSITION_BY_TYPE, TRANSITIONS, type ParamDef } from '@cls/engine/src/seq/defs';
 import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
+import { transitionHandleStatus } from '@cls/engine/src/seq/render';
 import type { Clip, Effect, GraphicLayer, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import { Icon } from '../icons';
@@ -330,9 +331,12 @@ const KeyDiamond: React.FC<{ x: number; k: { t: number; i: string }; clip: Clip;
 };
 
 const TransitionControls: React.FC<{ clip: Clip; track: Track; side: 'in' | 'out'; seq: Sequence }> = ({ clip, track, side, seq }) => {
+	const project = useProject();
 	const tr = side === 'in' ? clip.tIn : clip.tOut;
 	if (!tr) return <div className="panel-empty">No transition</div>;
 	const def = TRANSITION_BY_TYPE[tr.type];
+	const itemsMap = new Map((project?.items ?? []).map((i) => [i.id, i]));
+	const hs = transitionHandleStatus(track, clip, itemsMap, side);
 	const set = (patch: Partial<{ type: string; duration: number; align: 'center' | 'start' | 'end'; params: Record<string, string | number | boolean> }>, done = true) => {
 		const op: SeqOp = { op: 'set_transition', id: clip.id, side, type: patch.type ?? tr.type, duration: patch.duration, align: patch.align, params: patch.params };
 		if (done) run([op], 'Transition settings'); else preview([op]);
@@ -341,6 +345,9 @@ const TransitionControls: React.FC<{ clip: Clip; track: Track; side: 'in' | 'out
 		<div className="effect-controls" onPointerDown={() => useEd.setState({ focus: 'effectControls' })}>
 			<div className="ec-top"><span className="dim">{seq.name}</span> › <b>{def?.name ?? tr.type}</b></div>
 			<div className="ec-scroll">
+				{hs.insufficient ? (
+					<div className="ec-note-warn">Insufficient media handles ({hs.headShort > 0.01 && hs.tailShort > 0.01 ? 'head and tail' : hs.headShort > 0.01 ? 'incoming head' : 'outgoing tail'}): boundary frames are repeated during part of this transition.</div>
+				) : null}
 				<div className="ec-row ec-param"><span className="ec-label">Transition</span><span className="ec-value"><select value={tr.type} onChange={(e) => set({ type: e.target.value })}>{TRANSITIONS.filter((t) => t.kind === track.kind).map((t) => <option key={t.type} value={t.type}>{t.category} › {t.name}</option>)}</select></span></div>
 				<div className="ec-row ec-param"><span className="ec-label">Duration</span><span className="ec-value"><Scrub value={Math.round(tr.duration * seq.fps)} step={1} min={1} max={clip.duration * seq.fps} unit=" fr" onChange={(n, d) => set({ duration: n / seq.fps }, d)} /> <span className="dim">{tc(tr.duration, seq.fps)}</span></span></div>
 				{side === 'in' ? <div className="ec-row ec-param"><span className="ec-label">Alignment</span><span className="ec-value"><select value={tr.align} onChange={(e) => set({ align: e.target.value as 'center' })}><option value="center">Center at Cut</option><option value="start">Start at Cut</option><option value="end">End at Cut</option></select></span></div> : null}

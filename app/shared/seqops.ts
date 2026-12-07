@@ -704,8 +704,22 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			if (def.kind !== track.kind) fail(`${def.name} is a ${def.kind} transition`);
 			const prev = clip[key];
 			const dur = sn(x, Math.min(op.duration ?? prev?.duration ?? 1, clip.duration));
-			clip[key] = TransitionZ.parse({ type: op.type, duration: Math.max(1 / x.fps, dur), align: op.align ?? prev?.align ?? (op.side === 'in' ? 'center' : 'end'), params: { ...(prev?.type === op.type ? prev.params : {}), ...(op.params ?? {}) } });
-			return { message: `${def.name} (${dur.toFixed(2)} s)`, id: op.id };
+			const align = op.align ?? prev?.align ?? (op.side === 'in' ? 'center' : 'end');
+			clip[key] = TransitionZ.parse({ type: op.type, duration: Math.max(1 / x.fps, dur), align, params: { ...(prev?.type === op.type ? prev.params : {}), ...(op.params ?? {}) } });
+			let warn = '';
+			if (op.side === 'in') {
+				const prevClip = track.clips.find((o) => o !== clip && Math.abs(endOf(o) - clip.start) < EPS);
+				if (prevClip) {
+					const pre = align === 'center' ? dur / 2 : align === 'end' ? dur : 0;
+					const post = dur - pre;
+					const inLim = mediaLimit(x, clip);
+					const prevLim = mediaLimit(x, prevClip);
+					const headShort = Number.isFinite(inLim) && clip.srcIn / clip.speed < pre - 0.01;
+					const tailShort = Number.isFinite(prevLim) && (prevLim - prevClip.srcIn) / prevClip.speed - prevClip.duration < post - 0.01;
+					if (headShort || tailShort) warn = ' · Insufficient media — boundary frames repeated';
+				}
+			}
+			return { message: `${def.name} (${dur.toFixed(2)} s)${warn}`, id: op.id };
 		}
 		case 'add_track': {
 			const P = op.kind === 'video' ? 'V' : 'A';
