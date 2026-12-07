@@ -34,7 +34,7 @@ export const PANELS: { id: PanelId; title: string; key?: string }[] = [
 	{ id: 'program', title: 'Program', key: 'Shift+4' }, { id: 'effectControls', title: 'Effect Controls', key: 'Shift+5' }, { id: 'mixer', title: 'Audio Track Mixer', key: 'Shift+6' },
 	{ id: 'effects', title: 'Effects', key: 'Shift+7' }, { id: 'media', title: 'Media Browser', key: 'Shift+8' }, { id: 'essentialSound', title: 'Essential Sound', key: 'Shift+9' },
 	{ id: 'properties', title: 'Properties' }, { id: 'tools', title: 'Tools' }, { id: 'history', title: 'History' }, { id: 'info', title: 'Info' }, { id: 'markers', title: 'Markers' },
-	{ id: 'meters', title: 'Audio Meters' }, { id: 'text', title: 'Text' }, { id: 'graphics', title: 'Graphics Templates' }, { id: 'scopes', title: 'Lumetri Scopes' }, { id: 'assistant', title: 'AI Assistant' },
+	{ id: 'meters', title: 'Audio Meters' }, { id: 'text', title: 'Text' }, { id: 'graphics', title: 'Graphics Templates' }, { id: 'scopes', title: 'Lumetri Scopes' }, { id: 'colorGrid', title: 'Color Clip Grid' }, { id: 'assistant', title: 'AI Assistant' },
 ];
 
 /** Shuttle (J K L): each press of J or L doubles the speed in that direction, K stops. */

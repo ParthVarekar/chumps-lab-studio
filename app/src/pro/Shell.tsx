@@ -19,19 +19,19 @@ import { HistoryPanel, InfoPanel, MarkersPanel } from './panels/InfoPanels';
 import { EffectsPanel, ToolsPanel } from './panels/Library';
 import { ProgramMonitor, SourceMonitor } from './panels/Monitors';
 import { ProjectPanel } from './panels/ProjectPanel';
+import { ColorClipGrid, ScopesPanel } from './panels/Scopes';
 import { TextPanel } from './panels/TextPanel';
 import { TimelinePanel } from './panels/Timeline';
 import { savePref, useEd, useProject, useSeq, type PanelId } from './store';
 import { ContextMenuHost, openMenu, type MenuItem } from './ui';
 
 // ------------------------------------------------------------------ panels
-const ScopesPanel: React.FC = () => <div className="panel-empty">Lumetri Scopes are coming: grade with Lumetri Color in Effect Controls for now.</div>;
 const MediaBrowser: React.FC = () => <div className="panel-empty">Import files with File &gt; Import (Ctrl+I), the Import button in the Project panel, or by dropping them on the Project panel or the Timeline.</div>;
 
 const PANEL_COMPONENTS: Record<PanelId, React.FC> = {
 	project: ProjectPanel, source: SourceMonitor, program: ProgramMonitor, timeline: TimelinePanel, tools: ToolsPanel, effects: EffectsPanel,
 	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, meters: AudioMeters,
-	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, media: MediaBrowser,
+	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser,
 };
 const TITLE: Record<string, string> = Object.fromEntries(PANELS.map((p) => [p.id, p.title]));
 TITLE.media = 'Media Browser';
@@ -105,9 +105,10 @@ export const WORKSPACES: { name: string; key?: string; build: (dv: DockviewApi, 
 		add(dv, 'program');
 		add(dv, 'effectControls', { referencePanel: 'program', direction: 'right' }, { w: W * 0.3 });
 		add(dv, 'properties', { referencePanel: 'effectControls', direction: 'within' }, undefined, true);
-		add(dv, 'scopes', { referencePanel: 'program', direction: 'left' }, { w: W * 0.24 });
-		add(dv, 'timeline', { direction: 'below' }, { h: H * 0.34 });
-		add(dv, 'project', { referencePanel: 'timeline', direction: 'left' }, { w: W * 0.24 });
+		add(dv, 'scopes', { referencePanel: 'program', direction: 'left' }, { w: W * 0.26 });
+		add(dv, 'timeline', { direction: 'below' }, { h: H * 0.36 });
+		add(dv, 'colorGrid', { referencePanel: 'timeline', direction: 'within' }, undefined, false);
+		add(dv, 'project', { referencePanel: 'timeline', direction: 'left' }, { w: W * 0.22 });
 		dv.getPanel('effectControls')?.api.setActive();
 	} },
 	{ name: 'Captions and Graphics', key: 'Alt+Shift+4', build: (dv, W, H) => {
