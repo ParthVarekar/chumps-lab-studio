@@ -1,0 +1,77 @@
+/* Panel & dialog styles owned by Antigravity (docs/premiere/handoff-antigravity.md).
+   Premiere Pro dark theme: bg #232323, input #1b1b1b, border #333, text #c8c8c8, dim #8a8a8a, accent #2d8ceb, blue numbers #4aa3ff. */
+
+/* ============================================================================
+   Dialogs (.dlg-*)
+   ============================================================================ */
+.dlg-form { display: flex; flex-direction: column; gap: 8px; font: 12px/1.35 var(--font); color: #c8c8c8; }
+.dlg-grid { display: grid; grid-template-columns: 126px 1fr; gap: 7px 10px; align-items: center; }
+.dlg-lbl { color: #8a8a8a; font-size: 11.5px; text-align: right; }
+.dlg-val { color: #e2e2e2; font-size: 12px; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dlg-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dlg-form input[type='text'],
+.dlg-form input[type='number'],
+.dlg-form select,
+.dlg-form textarea {
+	background: #1b1b1b; border: 1px solid #333; color: #e2e2e2; border-radius: 3px;
+	padding: 3px 6px; font: 12px var(--font); min-width: 0;
+}
+.dlg-form input:focus,
+.dlg-form select:focus,
+.dlg-form textarea:focus { border-color: #2d8ceb; }
+.dlg-wfull { width: 100%; }
+.dlg-num { width: 78px; color: #4aa3ff !important; font-variant-numeric: tabular-nums; }
+.dlg-tc { width: 112px; color: #4aa3ff !important; font: 600 12px 'JetBrains Mono', ui-monospace, monospace !important; }
+.dlg-check { display: flex; align-items: center; gap: 6px; cursor: pointer; color: #c8c8c8; font-size: 12px; }
+.dlg-radio { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px solid #333; border-radius: 4px; background: #1d1d1d; cursor: pointer; }
+.dlg-radio.on { border-color: #2d8ceb; background: rgba(45, 140, 235, 0.14); }
+.dlg-radio input { margin-top: 2px; accent-color: #2d8ceb; }
+.dlg-radio-title { font-weight: 600; color: #ececec; }
+.dlg-radio-sub { font-size: 11px; color: #8a8a8a; margin-top: 2px; }
+.dlg-sep { height: 1px; background: #333; margin: 2px 0; }
+.dlg-note { font-size: 11px; color: #8a8a8a; line-height: 1.4; }
+.dlg-error { font-size: 11.5px; color: #ff7676; background: rgba(224, 80, 80, 0.14); border: 1px solid rgba(224, 80, 80, 0.4); padding: 5px 8px; border-radius: 3px; }
+.dlg-meta { display: flex; gap: 12px; flex-wrap: wrap; padding: 6px 8px; background: #1b1b1b; border: 1px solid #333; border-radius: 3px; font-size: 11px; color: #8a8a8a; }
+.dlg-meta b { color: #4aa3ff; font-weight: 600; }
+
+.dlg-chain { background: #1b1b1b; border: 1px solid #333; border-radius: 3px; color: #8a8a8a; padding: 3px 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.dlg-chain.on { border-color: #2d8ceb; color: #4aa3ff; background: rgba(45, 140, 235, 0.15); }
+
+.dlg-colors { display: flex; gap: 6px; flex-wrap: wrap; }
+.dlg-color-chip { width: 20px; height: 20px; border-radius: 3px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.dlg-color-chip.on { border-color: #fff; box-shadow: 0 0 0 1px #2d8ceb; }
+
+.dlg-foot-split { display: flex; align-items: center; width: 100%; gap: 8px; }
+.dlg-btn-danger { background: #3b2020; border: 1px solid #6b3030; color: #ff9a9a; border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; }
+.dlg-btn-danger:hover { background: #522929; }
+
+/* Keyboard Shortcuts dialog */
+.dlg-kb-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dlg-kb-search { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 5px; background: #1b1b1b; border: 1px solid #333; border-radius: 3px; padding: 0 7px; }
+.dlg-kb-search input { border: 0 !important; background: transparent !important; width: 100%; padding: 4px 0 !important; }
+.dlg-kb-mods { display: flex; gap: 4px; }
+.dlg-mod { background: #1b1b1b; border: 1px solid #333; color: #8a8a8a; border-radius: 3px; padding: 3px 8px; cursor: pointer; font: 600 11px var(--font); }
+.dlg-mod.on { background: #2d8ceb; border-color: #2d8ceb; color: #fff; }
+.dlg-kbd { background: #171717; border: 1px solid #333; border-radius: 4px; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+.dlg-kbd-row { display: flex; gap: 3px; }
+.dlg-key {
+	height: 24px; min-width: 24px; padding: 0 5px; border-radius: 3px; border: 1px solid #353535;
+	background: #222; color: #8a8a8a; font: 600 10px var(--font); display: inline-flex; align-items: center; justify-content: center;
+	cursor: pointer; white-space: nowrap;
+}
+.dlg-key:hover { border-color: #555; color: #e2e2e2; }
+.dlg-key.mapped { background: #26384b; border-color: #365a80; color: #cce4ff; }
+.dlg-key.active { background: #2d8ceb; border-color: #4aa3ff; color: #fff; }
+.dlg-kb-list { max-height: 290px; overflow-y: auto; border: 1px solid #333; border-radius: 4px; background: #1b1b1b; }
+.dlg-kb-group { background: #262626; color: #ececec; font-weight: 600; font-size: 11px; padding: 4px 8px; position: sticky; top: 0; border-bottom: 1px solid #333; }
+.dlg-kb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 22px; padding: 0 10px; border-bottom: 1px solid #232323; font-size: 11.5px; }
+.dlg-kb-row:hover { background: #262c35; }
+.dlg-kb-keys { display: flex; gap: 4px; flex: none; }
+.dlg-kbd-pill { background: #2c2c2c; border: 1px solid #3d3d3d; border-radius: 3px; padding: 1px 6px; font: 600 10.5px 'JetBrains Mono', monospace; color: #4aa3ff; }
+
+/* About dialog */
+.dlg-about { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.dlg-about-head { display: flex; align-items: center; gap: 12px; }
+.dlg-about-badge { width: 42px; height: 42px; border-radius: 8px; background: linear-gradient(135deg, #2d8ceb, #7b5cff); display: flex; align-items: center; justify-content: center; font: 800 16px var(--font); color: #fff; flex: none; }
+.dlg-about-title { font-size: 15px; font-weight: 700; color: #fff; }
+.dlg-about-ver { font-size: 11.5px; color: #4aa3ff; }
