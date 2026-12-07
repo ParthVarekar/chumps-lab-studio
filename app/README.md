@@ -1,5 +1,7 @@
 # @cls/app: the editor
 
+> **This page describes the original (v1) editor**, still reachable at `http://localhost:4173/?v1`, and the element designer. The default editor is now the Premiere-style one in `src/pro/`: see the [documentation index](../docs/README.md), especially the [editor guide](../docs/guide/editor-guide.md) and [architecture](../docs/dev/architecture.md).
+
 A video editor for the AI-planned edits, in the browser at **http://localhost:4173**. The preview is the Remotion
 Player running the engine's own compositions, so what you see is what renders.
 

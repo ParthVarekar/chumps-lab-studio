@@ -6,88 +6,108 @@
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-5-f5c400?style=flat-square&labelColor=eef1f5&logo=typescript&logoColor=3178c6">
   <img alt="Remotion" src="https://img.shields.io/badge/remotion-4-f5c400?style=flat-square&labelColor=eef1f5">
   <img alt="React 18" src="https://img.shields.io/badge/react-18-f5c400?style=flat-square&labelColor=eef1f5&logo=react&logoColor=149eca">
-  <img alt="Python 3.11" src="https://img.shields.io/badge/python-3.11-f5c400?style=flat-square&labelColor=eef1f5&logo=python&logoColor=3776ab">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-f5c400?style=flat-square&labelColor=eef1f5&logo=python&logoColor=3776ab">
   <img alt="Runs locally" src="https://img.shields.io/badge/AI-runs%20locally-12a26a?style=flat-square&labelColor=eef1f5">
-  <img alt="Browser e2e: 26 of 26" src="https://img.shields.io/badge/e2e-26%20of%2026%20pass-12a26a?style=flat-square&labelColor=eef1f5">
+  <img alt="Effects harness: 140 of 140" src="https://img.shields.io/badge/effects-140%20of%20140%20render%20checks-12a26a?style=flat-square&labelColor=eef1f5">
 </p>
 
 <p align="center">
-  <b>An AI video editor for screen-recording tutorials.</b><br>
-  It turns a raw recording into an edited video (zooms, labels, captions, sound effects, animated graphics),<br>
-  then hands you a real editor, and an assistant, to change any of it.
+  <b>A Premiere-style video editor with AI built in, made for screen-recording tutorials.</b><br>
+  Same panels, tools and keys as Adobe Premiere, plus one-click Quick Effects, an assistant that edits,<br>
+  and an AI that can make the first cut. Runs on your own PC, on a GPU or a CPU-only laptop.
 </p>
 
 <p align="center">
   <a href="#features"><b>Features</b></a> ·
-  <a href="#how-it-works"><b>How it works</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
-  <a href="docs/assets/showcase.mp4"><b>Watch with sound</b></a>
+  <a href="docs/README.md"><b>Documentation</b></a> ·
+  <a href="docs/assets/showcase.mp4"><b>Watch an edit with sound</b></a>
 </p>
 
 <br>
+
+<p align="center">
+  <img alt="The Editing workspace: Project, Source, Program, Timeline, Tools, AI Assistant" src="docs/assets/pro-editing.jpg" width="100%">
+</p>
+<p align="center">
+  <sub><b>The editor.</b> Premiere's Editing workspace: Source and Program monitors, Project panel, Tools, a track timeline, audio meters and the AI Assistant.</sub>
+</p>
+
+<p align="center">
+  <img alt="The Effects workspace: Quick Effects tiles and a highlight's settings in Effect Controls" src="docs/assets/pro-effects.jpg" width="100%">
+</p>
+<p align="center">
+  <sub><b>Effects.</b> Quick Effects at the top of the Effects panel; a highlight's colour, shape, thickness and box in Effect Controls.</sub>
+</p>
+
+## Features
+
+- **Works like Premiere.**
+  - **Workspaces:** Editing, Assembly, Effects, Audio, Color, Captions and Graphics, Essentials, AI.
+  - **Panels:** Project, Source and Program monitors, Timeline, Tools, Effects, Effect Controls, Properties, Lumetri
+    Scopes, audio mixer and Essential Sound, Text, History, Markers.
+  - **Editing:** insert/overwrite, three- and four-point edits, ripple, roll, slip, slide, rate stretch, razor, trim
+    mode, nesting, speed/duration with reverse and time remapping.
+  - **Keys:** Premiere's default shortcuts.
+- **A full effects stack:**
+  - Motion and Opacity with keyframes;
+  - blurs, colour (Lumetri with curves, wheels and looks, plus scopes), keying (Ultra Key, Track Matte Key), masks
+    with tracking, transforms, stylize and more;
+  - 18 video transitions with duration handles, one-sided at sequence edges;
+  - audio effects that play live in the preview.
+- **Quick Effects:** the tutorial-maker's one-click effects.
+  - Drag a box on the picture to zoom, highlight, circle, underline, spotlight, blur or label.
+  - Drag an arrow from tail to tip. Click for titles, badges and click ripples.
+  - One click for flashes, dips, irises, wipes, glitches, punch-ins and moods.
+  - Highlights follow the zoom; titles never do.
+  - Every setting (colour, size, shape, text) is editable afterwards.
+- **Captions** from the transcript: pop words, subtitle lines or karaoke, burned in or exported as SRT. Delete words
+  in the transcript to cut the video.
+- **An assistant that edits.** *"zoom into the code at 0:12 and add a whoosh"*. It answers with the same commands the
+  editor uses, previewed live until you Apply.
+- **AI-designed animated elements.** *"a speedometer at 78%"*: the model writes a checked spec (never code) that you
+  can tune with sliders.
+- **Exports that match the monitor:**
+  - chunked, cached rendering (re-exports only redo what changed);
+  - an ffmpeg fast path for plain footage;
+  - loudness normalisation;
+  - NVENC/QSV/AMF on a GPU, x264 on a CPU, chosen automatically with a safe CPU retry.
+- **Free and local.** Free cloud models first, then Bonsai 2 27B on your own GPU. Parakeet transcription, Kokoro
+  TTS, CC0 sound library, CC-BY animated stickers.
 
 <p align="center">
   <img alt="An edited clip: an AI-designed counter, karaoke captions, a zoom with a kinetic word, a colour wipe, a highlight, an arrow and blur" src="docs/assets/showcase.webp" width="100%">
 </p>
 <p align="center">
-  <sub><b>What it makes.</b> 18 s from a raw recording: AI-designed counter, karaoke captions, auto zoom + kinetic word, blur over third-party thumbnails, colour wipe, highlight and arrow.</sub>
+  <sub><b>What it makes.</b> 18 s from a raw recording: AI-designed counter, karaoke captions, zoom + kinetic word, blur over third-party thumbnails, colour wipe, highlight and arrow.</sub>
 </p>
 
-<br>
+## Quick start
 
-<p align="center">
-  <img alt="Using the editor: draw a zoom, draw effects, add transitions and captions, place and tune an animated element, design one with AI, ask the assistant" src="docs/assets/editor-demo.webp" width="100%">
-</p>
-<p align="center">
-  <sub><b>How you edit it.</b> Draw a zoom, draw effects, one-click transitions and captions, tune an element, have the AI design one, ask the assistant. <a href="docs/assets/editor-demo.mp4">MP4</a></sub>
-</p>
+**Windows:** double-click `startup.bat`. It installs on first run, builds the editor, starts it and opens
+http://localhost:4173.
 
-## Features
+**By hand:**
 
-- **Edits the raw recording for you.** Transcript + OCR + screen-motion analysis drive zooms, UI labels, titles, kinetic words, moods, memes and sound effects, timed to the speech and to what moves on screen.
-- **Point at it, and it's done.** Every effect is placed by drawing on the picture: drag a box to zoom, highlight, blur or spotlight; drag an arrow from tail to tip; drop a tile on the preview.
-- **Projects and a media bin, like Premiere.** *New project* asks for a name, sequence size and frame rate (YouTube, 4K, vertical, square, custom) and your first footage; the **Media** tab is the project bin: drag files in, see thumbnails and durations, press *+ Timeline* to append a clip, *Overlay* to put a video or image on top of the picture, or use audio as a sound or the main track.
-- **A real editor.** Timeline with drag, trim, snap, split, lock and undo; on-canvas handles; an inspector for every setting; ten transitions (flash, dip, wipe, iris, clock, slats, whip blur…) and karaoke / pop / subtitle captions from the transcript.
-- **Linked items.** Group a zoom with its spotlight, highlight or sound and they move, copy, lock and delete as one. *Zoom + spotlight* is a single drag. Switch anything off without deleting it, drop markers, ripple-delete to close a gap, copy and paste at the playhead.
-- **AI-designed animated elements.** Ask for *"a speedometer at 78%"* or *"a waving plant"*. The model writes a safe, checked spec (never code), chooses its own settings (needle time, flicker rate, sway…), and fits it to the colours and text around it. Tune it with sliders or in words.
-- **An assistant that edits.** *"zoom into Test Condition and add a whoosh"*. Every change arrives as a draft you Apply or Discard; the AI uses the same command layer you do.
-- **Free and local.** Free cloud models first, then Bonsai 2 27B on your own GPU (~40 tokens/s on 8 GB). Kokoro TTS, CC0 sound library, CC-BY animated stickers.
+```bash
+npm install
+cd app && npx vite build && node ../node_modules/tsx/dist/cli.mjs server/main.ts
+```
 
-## Gallery
+- **Optional:** put `CLS_OPENROUTER_API_KEY=...` in `.env` for the free cloud models.
+- Projects, caches and logs live under `D:\ChumpsLabStudio` (set `CLS_STUDIO_ROOT` to move them).
+- Full setup and your first edit: [Getting started](docs/guide/getting-started.md).
 
-<table>
-  <tr>
-    <td width="50%"><img alt="Editor overview" src="docs/assets/shot-editor.jpg"></td>
-    <td width="50%"><img alt="Effects drawn on the preview" src="docs/assets/shot-effects.jpg"></td>
-  </tr>
-  <tr>
-    <td><sub><b>Editor.</b> Library rail, live preview, lanes for camera, overlays, UI labels and sound.</sub></td>
-    <td><sub><b>Effects.</b> Highlight and arrow drawn straight onto the recording; they follow the camera.</sub></td>
-  </tr>
-  <tr>
-    <td><img alt="Animated elements and their settings" src="docs/assets/shot-elements.jpg"></td>
-    <td><img alt="Assistant draft" src="docs/assets/shot-assistant.jpg"></td>
-  </tr>
-  <tr>
-    <td><sub><b>Elements.</b> Gallery, AI designer and the element's own settings.</sub></td>
-    <td><sub><b>Assistant.</b> A request becomes a previewed draft: Apply or Discard.</sub></td>
-  </tr>
-</table>
+## Documentation
 
-## Shortcuts (Premiere Pro keys)
+| | |
+|---|---|
+| **Use it** | [Getting started](docs/guide/getting-started.md) · [Editor guide](docs/guide/editor-guide.md) · [Quick Effects](docs/guide/quick-effects.md) · [Shortcuts](docs/reference/shortcuts.md) |
+| **Change it** | [Architecture](docs/dev/architecture.md) · [Server API](docs/dev/server-api.md) · [Operations](docs/dev/operations.md) · [Testing](docs/dev/testing.md) |
+| **Look it up** | [Project format](docs/reference/project-format.md) · [Ops](docs/reference/ops.md) · [Effects](docs/reference/effects.md) · [Components](docs/reference/components.md) (generated from the code) |
+| **Background** | [Premiere reference](docs/premiere/README.md) · [Changelog](docs/progress/README.md) · [Original blueprint](docs/blueprint/README.md) |
 
-Press **?** in the editor for the full sheet. The ones you will use most:
-
-| Key | Does | Key | Does |
-|---|---|---|---|
-| Space · J K L | play · shuttle back / stop / forward (tap again for 2×, 4×) | Ctrl+K | add edit (cut at the playhead) |
-| ← → · Shift+← → | one frame · five frames | C · V | razor tool · selection tool |
-| ↑ ↓ | previous / next edit point | Q · W | trim start / end to the playhead |
-| I · O · X | mark In · Out · mark the selected item | ; · ' | lift · extract between In and Out |
-| M · Shift+M · Ctrl+Shift+M | add marker · next · previous | Delete · Shift+Delete | remove · ripple delete |
-| Ctrl+C / X / V | copy / cut / paste at the playhead | Ctrl+G · Ctrl+Shift+G | group · ungroup |
-| A | select everything from the playhead | E · Ctrl+L | disable · lock |
-| S · = · - · \ | snapping · zoom in · out · fit | Alt+← → | nudge a frame |
+Everything is indexed in [docs/README.md](docs/README.md).
 
 ## How it works
 
@@ -95,37 +115,35 @@ Press **?** in the editor for the full sheet. The ones you will use most:
 flowchart LR
   A[Raw recording] --> B[Sidecar<br>ASR · OCR · motion · TTS]
   B --> C[AI planner]
-  C --> D[(Edit Decision Document<br>typed JSON)]
+  C --> D[(studio.json<br>tracks · clips · effects)]
   D <--> E[Editor + assistant<br>one command layer]
-  D --> F[Remotion renderer<br>cached per beat]
+  D --> F[Remotion renderer<br>same code for preview and export]
   F --> G[Final MP4<br>−14 LUFS]
 ```
 
-The AI never writes code: it writes a typed **Edit Decision Document** that you can inspect, edit, lock and re-plan around. Locked and hand-edited items survive an AI re-plan.
+- Every change, from the UI, the assistant or a script, is a list of typed **ops** applied by one function. Each batch
+  is one undo step, and AI passes never touch clips you locked.
+- The project file is plain JSON: a Premiere-style project with sequences, tracks, clips and effect stacks.
 
 | Folder | What |
 |---|---|
-| `engine/` | Remotion compositions, components, element renderer, render pipeline |
-| `app/` | Editor (React) + server: command layer, assistant, element designer |
+| `app/` | The editor (React, in `src/pro/`), the server, the command layer, the assistant, the element designer |
+| `engine/` | Remotion compositions and renderer, motion components, export pipeline |
 | `sidecar/` | Python: ingest, transcription, OCR, planning, compiler, TTS |
-| `docs/` | Blueprint, progress notes, and the [Premiere reference](docs/premiere/) the editor is being remade to match |
+| `docs/` | Guides, developer docs, generated references, the Premiere reference, the changelog |
 
-## Quick start
+## The original editor
 
-**Windows:** double-click `startup.bat`. It installs on first run, builds the editor, starts it and opens http://localhost:4173.
+The first version of the editor (a beat-based timeline with lanes for camera, overlays and sound) is still at
+`http://localhost:4173/?v1`, and its projects open in the new editor automatically.
 
-```bash
-npm install
-cd app && npm run web          # editor at http://localhost:4173
-```
-
-Optional: put `CLS_OPENROUTER_API_KEY=...` in `.env` for the free cloud models. Without it, the local model is used (see [app/README.md](app/README.md#elements-graphics-the-ai-invents) for the Bonsai setup). Pipeline commands are in the [blueprint](docs/blueprint/).
-
-**Verify it:** `npm test` (command layer) · `npx tsx test/element.test.ts` in `engine/` · `node ../node_modules/tsx/dist/cli.mjs test/e2e.mts` in `app/` (26 browser checks) · `pytest` in `sidecar/`.
-The README media is reproducible: `test/showcase-edit.mts` and `test/demo-record.mts`.
+<p align="center">
+  <img alt="The original editor: draw a zoom, draw effects, add transitions and captions, place and tune an animated element, ask the assistant" src="docs/assets/editor-demo.webp" width="100%">
+</p>
 
 ## Built with
 
-[Remotion](https://www.remotion.dev) · React · Zustand · react-moveable · @xzdarcy/react-timeline-editor · FFmpeg · llama.cpp ([PrismML](https://github.com/PrismML-Eng/llama.cpp)) · Kokoro TTS · Parakeet ASR · RapidOCR
+[Remotion](https://www.remotion.dev) · React · zustand · dockview · FFmpeg · llama.cpp
+([PrismML](https://github.com/PrismML-Eng/llama.cpp)) · Kokoro TTS · Parakeet ASR · RapidOCR
 
 <p align="right"><a href="#top">Back to top ↑</a></p>

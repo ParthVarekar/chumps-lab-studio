@@ -1,0 +1,162 @@
+# Architecture
+
+How the studio is put together: what runs where, how an edit flows from a click to a pixel and to an exported file,
+and where each piece of code lives.
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[Editor UI<br>React · zustand · dockview]
+    PL[Remotion Player<br>live preview]
+  end
+  subgraph Server[Node server :4173]
+    API[HTTP routes<br>routes2.ts · main.ts]
+    CMD[Command layer<br>applySeqOps]
+    EXP[Export pipeline<br>pipeline2.ts]
+    AI[AI router<br>llm.ts · assistant2.ts]
+    HW[Hardware probe<br>hw.ts]
+  end
+  subgraph Engine[engine/ · Remotion]
+    R[SequenceVideo<br>render.tsx]
+    C[Components<br>Quick Effects, titles…]
+  end
+  PY[Python sidecar<br>ASR · OCR · planner · TTS]
+  D[(D:\ChumpsLabStudio<br>projects · cache · logs)]
+  UI -- ops --> API --> CMD --> D
+  CMD -- SSE /api/events --> UI
+  UI --> PL --> R --> C
+  API --> EXP --> R
+  EXP --> FF[ffmpeg<br>audio mix · encode]
+  API --> AI
+  API --> PY
+  HW --> EXP
+```
+
+## The pieces
+
+| Piece | Where | Runs in | Job |
+|---|---|---|---|
+| **Editor UI** | `app/src/pro/` | browser | The Premiere-style interface. Never edits a project directly: it sends ops. |
+| **Old editor** | `app/src/App.tsx`, `app/src/ui/` | browser | The v1 editor, still at `?v1`. |
+| **Server** | `app/server/` | Node | Serves the UI, opens/saves projects, applies ops, export, AI, media, library. |
+| **Command layer** | `app/shared/seqops.ts` (v2), `app/shared/ops.ts` (v1) | both | The only way a project changes. Pure functions, shared by the UI (for live previews), the server, the AI and tests. |
+| **Engine** | `engine/src/` | browser + headless Chrome | Remotion compositions that draw a project. The same code draws the live preview and the export. |
+| **Export pipeline** | `engine/scripts/lib/pipeline2.ts`, `hw.ts` | Node | Chunked, cached rendering + ffmpeg audio mix, loudness and encode. |
+| **Sidecar** | `sidecar/src/cls_sidecar/` | Python | Transcription (Parakeet), OCR (RapidOCR), footage analysis, the auto-edit planner and compiler, TTS (Kokoro), sound/sticker libraries, model gateway. |
+
+## Data model
+
+A project is a folder: `studio.json` + `media/` + `history2/` (+ `words.json`, the transcript, when there is one).
+
+- **v2 (`studio.json`)** is Premiere's model, defined in `engine/src/seq/schema.ts`:
+  - a **Project** has items, bins and sequences;
+  - a **Sequence** has video tracks (V1 at the bottom, composited upwards), audio tracks, caption tracks and
+    markers;
+  - a **Clip** shows a project item, a motion component or a graphic, from `srcIn` at `speed`, and carries an
+    effect stack;
+  - every parameter can be keyframed (`{ kf: [{ t, v, i }] }`).
+  Field-by-field reference: [reference/project-format.md](../reference/project-format.md).
+- **v1 (`edd.json`)** was the original Edit Decision Document: beats, each with base footage, camera moves, layers
+  and moods. `engine/src/seq/migrate.ts` converts it on first open:
+  - footage goes to V1;
+  - overlays become component clips (stage-space ones under the zoom track, screen-space ones above);
+  - camera moves become adjustment clips with the Zoom effect;
+  - moods become adjustment clips with the Mood effect;
+  - the voice goes to A1 and SFX to A2 and up.
+  `engine/scripts/compare-v2.ts` checks that migrated projects render like the originals.
+
+## How an edit happens
+
+1. The UI (or the assistant, or a script) builds a list of **ops**, e.g.
+   `[{ op: 'add_effect', ids: ['c3'], type: 'gaussian_blur' }]`. Every op is a zod-validated object; the full list is
+   [reference/ops.md](../reference/ops.md).
+2. While you drag, the UI applies the ops locally to a **ghost** copy (`useEd.preview(ops)`). The monitors render the
+   ghost, so edits are live before they're committed.
+3. On release, `POST /api/v2/ops` sends them to the server. `applySeqOps` applies them to a clone of the project in
+   order, collects a note per op (ok or the reason it failed), and saves `studio.json` and a JSON patch in
+   `history2/` (the undo/redo stack).
+4. The server pushes the new project to every open editor over **server-sent events** (`/api/events`), so the UI and
+   any other tab stay in sync. One batch is one undo step; `POST /api/v2/undo` and `redo` walk the patches.
+
+AI changes go through the same path with `author: 'ai'`. Clips the user locked (`meta.locked`) are never changed by
+an AI pass.
+
+## How a frame is drawn (`engine/src/seq/render.tsx`)
+
+`SequenceVideo` draws the active sequence. The same component runs in the browser's Remotion Player (preview) and in
+headless Chrome (export), which is why the preview and the export match.
+
+- **Tracks** are drawn from V1 upwards. A track holding adjustment clips wraps everything below it in an
+  `AdjustmentWrap`. Its shape never changes when no adjustment clip is active, so React doesn't remount the video.
+  - **Zoom (camera):** a scale + translate of everything below, with the centre clamped so the picture's edge never
+    shows. A motion blur, applied outside the scale, is added only while the camera moves.
+  - **Mood:** colour, overlays and shake.
+- **Clips** (`ClipView`) nest their effects as wrappers:
+  - content (media, component or graphic);
+  - then the added effects in order (`applyEffect`: CSS filters, SVG filters for Lumetri, masks, keys…);
+  - then Motion and Opacity;
+  - then the transition style.
+- **Transitions** (`transitionWindows`) are resolved per clip. A cut with `tIn` gives the incoming clip a head window
+  and the outgoing clip a tail window. With nothing on the other side, the transition plays against black.
+- **Components** (`engine/src/components/`, registry in `registry.ts`) are the motion building blocks: Quick Effects,
+  titles, callouts, code, charts, stickers, AI-designed elements (`engine/src/element/`). Reference:
+  [reference/components.md](../reference/components.md).
+- **Caption tracks** are drawn on top.
+
+## Export (`engine/scripts/lib/pipeline2.ts`)
+
+1. **Hardware** (`hw.ts`): working encoders (NVENC, QSV, AMF, x264, each tested with a real 1-second encode), cores,
+   free RAM and disk, and Chrome GL. Render concurrency is sized from cores and RAM.
+2. **Video in chunks** (~10 s). Each chunk is keyed by what it contains, so unchanged chunks come from the cache on
+   re-export.
+   - Plain chunks (footage without effects, optionally with burned captions) take an ffmpeg **smart-render** fast
+     path.
+   - The rest render through Remotion in headless Chrome, with GPU GL, or software GL (`swangle`) when there's no
+     GPU.
+   - Chunks are normalised to one stream format and concatenated without re-encoding.
+3. **Audio:**
+   - one ffmpeg filter graph mixes every audio clip with its gain envelope (volume keyframes, crossfades, track
+     volume, ducking);
+   - two-pass loudness normalisation brings it to the sequence target;
+   - long timelines use `-filter_complex_script`.
+4. **Mux** to MP4, plus an SRT when captions are exported as a file.
+5. On a render failure on the GPU path, it retries once on the safe CPU path (x264, software GL, low concurrency).
+   Progress and an ETA stream to the Export screen. Cancel stops it cleanly.
+
+The engine bundle used by Remotion is built once per engine version and cached under `cache/bundles/<hash>`; a change
+to `engine/src` makes a new hash and rebuilds it.
+
+## The editor UI (`app/src/pro/`)
+
+| File | Job |
+|---|---|
+| `store.ts` | The zustand store `useEd`: project, ghost, selection, playhead, history (`historyAll` / `historyIndex`), panels' shared state. `run(ops, note)` sends ops; `preview(ops)` updates the ghost. Exposed as `window.__ed` for tests. |
+| `commands.ts` | The command table behind every menu item and key ([reference/shortcuts.md](../reference/shortcuts.md)), focus-scoped keys, the keyboard handler. |
+| `Shell.tsx` | Menu bar, header, workspaces (dockview layouts saved in localStorage), Home screen, Quick Export, status bar. |
+| `actions.ts` | Editing commands that need several ops (three-/four-point edits, lift/extract, add edit, trims, nudges, paste, nest, default transitions…). |
+| `quick.ts` | Quick Effects: builds the ops for each tile and picks tracks (stage effects under the zoom, screen effects above, zooms in between). |
+| `panels/` | One file per panel group. `ComponentEditor.tsx` builds the settings of any component from its props schema. |
+| `Dialogs.tsx`, `ExportMode.tsx` | Dialogs (new project/sequence, speed/duration, markers…) and Export mode. |
+| `audioPreview.ts`, `maskTrack.ts` | Live Web Audio effects in playback; mask tracking. |
+| `pro.css`, `panels.css` | Styles. |
+
+## AI (`app/server/llm.ts`, `assistant2.ts`, `elements.ts`)
+
+- **Router:**
+  1. free OpenRouter models first (Inkling 2 Small; Nemotron 3.5 Super VL as backup when the free endpoint refuses
+     or the answer isn't valid JSON);
+  2. then the local **Bonsai 2 27B** through PrismML's llama.cpp build, started on demand on port 8089, when the GPU
+     can hold it.
+  Every request is logged (metadata only) to `logs/llm-requests.jsonl`.
+- **Assistant** (`assistant2.ts`): gets the sequence summary, playhead, selection, nearby transcript and the current
+  frame. It must answer with ops, which are validated and dry-run before the UI previews them.
+- **Element designer** (`elements.ts`, `engine/src/element/`): the model writes a checked **spec** for an animated
+  element (shapes, motion, settings), never code. The spec renders through the `Generated` component.
+
+## Conventions
+
+- Times are seconds (sequence seconds on the timeline, clip-local seconds for keyframes). Component boxes are % of
+  the frame; graphic layers are px of the sequence frame.
+- Ids are short strings (`c12`, `V3`, `m4`). Track ids are stable even when names are renumbered.
+- `meta.origin` says who made a clip (`ai`, `user`, `template`); `meta.locked` protects it from AI passes.
+- Heavy files never go on C:. Everything runtime lives under the studio root ([operations](operations.md)).

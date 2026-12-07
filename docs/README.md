@@ -1,0 +1,54 @@
+# Chumps Lab Studio documentation
+
+Start with **Getting started**, then the **Editor guide**. Developers: **Architecture**, then the references.
+
+## For editors (using the app)
+
+| Doc | What's in it |
+|---|---|
+| [guide/getting-started.md](guide/getting-started.md) | Install, start, where files go, your first edit, troubleshooting |
+| [guide/editor-guide.md](guide/editor-guide.md) | The whole interface: workspaces, every panel, editing, effects and keyframes, audio, captions, graphics, the AI assistant, export |
+| [guide/quick-effects.md](guide/quick-effects.md) | The one-click effects: placing, editing their settings, what follows the zoom, every tile |
+| [reference/shortcuts.md](reference/shortcuts.md) | Every menu command and keyboard shortcut |
+
+## For developers (changing the app)
+
+| Doc | What's in it |
+|---|---|
+| [dev/architecture.md](dev/architecture.md) | What runs where, the data model, how an edit flows, how a frame is drawn, the export pipeline, the UI code, the AI |
+| [dev/server-api.md](dev/server-api.md) | Every HTTP route, with its body and answer |
+| [dev/operations.md](dev/operations.md) | Environment variables, CPU vs GPU paths, files on disk, logs |
+| [dev/testing.md](dev/testing.md) | Every test and script, and what to run before pushing |
+
+## Reference (generated from the code)
+
+These are written by `app/scripts/gen-docs.mts` and are always complete. Re-run it after changing a schema, op,
+effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs scripts/gen-docs.mts`.
+
+| Doc | What's in it |
+|---|---|
+| [reference/project-format.md](reference/project-format.md) | `studio.json`, field by field |
+| [reference/ops.md](reference/ops.md) | Every command the editor, the AI and scripts use (v2 and v1) |
+| [reference/effects.md](reference/effects.md) | Every effect and transition with its parameters |
+| [reference/components.md](reference/components.md) | Every motion component (Quick Effects, titles, callouts…) with its settings |
+| [reference/shortcuts.md](reference/shortcuts.md) | Menus and keyboard shortcuts |
+
+## Premiere reference and the remake
+
+| Doc | What's in it |
+|---|---|
+| [premiere/README.md](premiere/README.md) | How Adobe Premiere 27 works (interface, panels, tools, effects, export, every shortcut) and the gap analysis that drove the remake |
+| [premiere/effects-status.md](premiere/effects-status.md) | Effects test harness, results, everything fixed |
+| [premiere/qa-report.md](premiere/qa-report.md), [premiere/perf.md](premiere/perf.md) | Results of the full QA pass, and GPU vs CPU-laptop timings |
+| [premiere/qa-brief-antigravity.md](premiere/qa-brief-antigravity.md), [premiere/qa-log.md](premiere/qa-log.md) | The QA pass's brief and its issue-by-issue log |
+| [premiere/handoff-antigravity.md](premiere/handoff-antigravity.md) | Work split between Claude and Antigravity |
+
+## History
+
+| Doc | What's in it |
+|---|---|
+| [progress/README.md](progress/README.md) | Changelog: every progress note, newest first |
+| [blueprint/README.md](blueprint/README.md) | The original research and design blueprint (5 Nov 2026): style study, architecture, stack and models, pipeline, costs and licences, roadmap. Historical: the editor has since become the Premiere-style one. |
+
+Component READMEs: [app/README.md](../app/README.md) (v1 editor and elements), [engine/README.md](../engine/README.md)
+(renderer), [sidecar/README.md](../sidecar/README.md) (Python side).

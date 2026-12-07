@@ -89,3 +89,50 @@ The old editor's sidebar effects had no place in the Premiere layout, so they ha
 - **Dual-Mode Test & 10-Minute 4K Verification (all passing post-`5e54a2e`):**
   - `seq.test.mts` **28/28**, `effects-render.mts` **140/140 renders + 7/7 placement**, `export-verify.mts` **ALL PASSED** (`40.76 dB` GPU / `40.06 dB` CPU Monitor parity, `45.41 dB` GPU-vs-CPU parity, `0.0 ms` max A/V sync offset across 7 pulses), `e2e-pro.mts` **25/25** in both GPU mode and `CLS_FORCE_CPU=1` mode.
   - 10-minute 4K real edit (`Showcase 10m 4K`, 66 ducked audio clips, keyframed effects, transitions, titles, 99 rippled captions): cold GPU export `~21m 22s` (warm cache `49.7 s`), `42.88 dB` average 4K Monitor-vs-Export PSNR across 8 timestamps, exact `600.0 s` A/V match. Full GPU vs CPU timings in [perf.md](../premiere/perf.md).
+
+## 8. Quick effects done properly, and the documentation put in order (7 Dec 2026)
+
+The user's report: the timeline had disappeared, zooms looked soft and blurry, Zoom + spotlight / highlight blurred
+the whole picture, and highlight colours (and most quick-effect settings) couldn't be changed.
+
+- **Timeline ruler:**
+  - The ruler and the playhead head are `position: sticky`, but their container had `overflow: hidden`, which made
+    it the sticky box. They scrolled away with the tracks, and since the timeline opens centred on the V/A divider,
+    they started off-screen.
+  - Now `overflow: clip`, so they stick to the scrolling body.
+- **Blurred zooms:**
+  - The camera's motion blur measured speed by comparing this frame's centre, clamped so the frame stays inside the
+    picture, with the previous frame's unclamped centre.
+  - For any zoom near an edge (the user's spotlight region, most "Zoom +" boxes) that read as constant motion, so
+    the whole frame was blurred for the entire hold.
+  - Both centres now go through the same clamp; blur only happens while the camera moves.
+- **Soft zooms:**
+  - The blur filter sat on the same element as the zoom's scale, so Chrome rasterised the picture at 1× and enlarged
+    it.
+  - The filter now sits outside the scale. Measured against an ideal bicubic crop-and-scale of the same frame, a
+    centred 2.5× zoom is at 98% of the ideal sharpness.
+- **Editable quick effects:**
+  - New `ComponentEditor` in Effect Controls and Properties builds each component's settings from its own prop
+    schema: colours (theme colours that follow the look, or any colour, with live preview), numbers, options,
+    switches, text, lines, number lists, plus position, size and rotation.
+  - It works for every Quick Effect, title, callout, sticker and AI element, and each change is one undo step.
+  - Spotlight gained an outline colour (it was hardwired).
+- **Monitor:**
+  - Drag boxes of highlights, spotlights and arrows now follow the zoom (they were drawn in unzoomed coordinates and
+    dragged at the wrong speed).
+  - Drawing a Zoom box previews the frame the camera will land on, with the zoom factor.
+- **Checked:**
+  - quick-effect and mood renders 41/41, placement 7/7, `seq.test` 28/28;
+  - live, on `showcase`: the ruler stays visible while scrolled; colour chips and the picker change a highlight (one
+    undo step each);
+  - Zoom + spotlight near the bottom edge has no blur filter during its hold, and its drag box sits exactly where the
+    zoomed spotlight is drawn.
+- **Documentation:**
+  - `docs/README.md` indexes everything.
+  - New guides: getting started, the editor guide, Quick Effects.
+  - New developer docs: architecture, server API, operations (env vars, CPU/GPU paths, files, logs), testing.
+  - `app/scripts/gen-docs.mts` generates complete references from the code: the `studio.json` format, every op (v2
+    and v1), every effect and transition, every component's settings, every menu command and shortcut.
+  - Rewrote the root README for the Premiere-style editor with new screenshots; banners on the v1-era READMEs and
+    the blueprint; a changelog index.
+

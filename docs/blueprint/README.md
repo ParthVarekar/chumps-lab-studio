@@ -1,5 +1,7 @@
 # Chumps Lab Studio — Research & Implementation Blueprint
 
+> **Historical.** This is the original research and design blueprint (5 Nov 2026). The product has since become a Premiere-style editor on a track model; for how things work now, see [docs/README.md](../README.md). The research (style study, models, costs, licences) still applies.
+
 *Research date: 5 November 2026. Every version, price and licence below was checked on that date unless marked otherwise.*
 
 This folder is the Phase 1 deliverable: research, repository audit, architecture decision and build plan for a personal, AI-assisted desktop video editor. **No application code has been written yet**, as requested.

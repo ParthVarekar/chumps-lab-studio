@@ -91,6 +91,21 @@ zoom. Both of those are covered below.
   - Glitch is compared only against the baseline: its noise steps on the clip-local frame, v1's on the beat frame.
     Cosmetic; the glitch still plays.
 
+## Fixed in the third pass (7 Dec 2026)
+
+From the user's screenshots (qwen project):
+
+- **Zooms blurred for their whole hold** (`engine/src/seq/render.tsx`, `cameraFrom`).
+  - Motion-blur speed compared a clamped centre with an unclamped one, so zooms near an edge (and Zoom +
+    spotlight/highlight) were blurred the whole time.
+  - Both centres now go through the same clamp.
+- **Soft zooms:** the blur filter moved outside the scale, so the zoom is rasterised at full size.
+- **Quick-effect settings weren't editable** (colour, thickness, shape, text…). New `app/src/pro/panels/ComponentEditor.tsx`
+  in Effect Controls and Properties; Spotlight gained an outline colour.
+- **Drag boxes under a zoom** were in unzoomed coordinates. Now mapped through the camera (`cameraViewAt`).
+- **Timeline ruler hidden** when scrolled: `overflow: clip` on `.tl-lanes`.
+- Renders after the fix: quick + moods 41/41, placement 7/7.
+
 ## Open items
 
 1. ~~Full harness run after the second pass~~ done: **129/129 renders and 7/7 placement checks pass**

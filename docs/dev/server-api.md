@@ -1,0 +1,55 @@
+# Server API
+
+The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) listens on **http://localhost:4173**
+(`CLS_WEB_PORT`). Bodies and answers are JSON. `dir` is a project folder (absolute path, e.g.
+`D:\ChumpsLabStudio\projects\showcase`). The server only binds to localhost.
+
+## v2: the Premiere-style editor (`studio.json`)
+
+| Method and path | Body / query | What it does |
+|---|---|---|
+| `POST /api/v2/open` | `{ dir, reload? }` | Opens a project: loads `studio.json` (migrating `edd.json` on first open), returns the project, items' probes and the transcript. `reload` re-reads from disk. |
+| `POST /api/v2/ops` | `{ dir, ops, note?, author?, dryRun? }` | Applies a batch of [ops](../reference/ops.md) as one undo step. Returns the new project and one note per op (`ok`, `message`, new `id`). `dryRun` validates without saving. `author` is `user` (default) or `ai`. |
+| `POST /api/v2/undo`, `POST /api/v2/redo` | `{ dir }` | Walks the `history2/` patches. |
+| `GET /api/v2/offline` | `?dir` | Items whose media file is missing (shown as Offline). |
+| `GET /api/v2/schema` | | The ops schema as JSON Schema (for the AI and tools). |
+| `GET /api/v2/system` | `?refresh=1` | Hardware probe: GPU and VRAM, CPU cores and RAM, free disk, working encoders, Chrome GL, the recommended export settings, and whether `CLS_FORCE_CPU` is on. Cached; `refresh` re-probes. |
+| `POST /api/v2/import` | `{ dir, paths, binId? }` | Imports files (copied into `media/`, probed, proxied when the browser can't play them) as Project items. Uploads from the browser go through `POST /api/media/upload` first. |
+| `POST /api/v2/export` | `{ dir, seq, name, range, scale, crf, preset, captions, loudness, encoder, useCache }` | Exports a sequence to MP4. `range`: `entire`, `inout` or `{from, to}`; `captions`: `burn`, `srt` or `none`; `encoder`: `auto`, `gpu` or `cpu`. Progress and the ETA stream as events; the answer has the output path and a report. |
+| `POST /api/v2/export/cancel` | | Stops the running export. |
+| `GET /api/v2/peaks` | `?dir&path` | Audio waveform peaks of a media file (cached). |
+| `GET /api/v2/loudness` | `?dir&path&from&to` | Integrated loudness of a range (LUFS). |
+| `GET /api/v2/strip` | `?dir&path&n` | Filmstrip thumbnails of a video (cached). |
+| `POST /api/v2/library` | `{ dir, kind, id }` | Library assets for Quick Effects. `kind` `icon` / `sticker` returns component content to place; `sfx` copies the sound into `media/` and returns its path, duration and role. |
+| `POST /api/v2/assistant` | `{ dir, message, time, selection, history }` | Asks the assistant. The answer is text plus validated, dry-run ops, which the UI previews until you Apply. |
+| `POST /api/v2/transcribe` | `{ dir }` | Transcribes the project's audio (GPU or CPU, chosen from the probe) into `words.json`. |
+| `POST /api/v2/replan` | `{ dir }` | Re-runs the AI auto-edit over the project, keeping locked and hand-made clips. |
+
+## Shared
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/events` | Server-sent events: project changes after every op/undo/redo (so all open tabs stay in sync), export and transcription progress. |
+| `POST /api/media/upload` | Raw file upload from the browser into a project's `media/` (the drop-files path). |
+| `GET /api/projects` | The project list for the Home screen. |
+| `POST /api/projects/new` | Creates a project folder (name, sequence size, frame rate, optional footage). |
+| `GET /api/media`, `POST /api/media/delete` | A project's media folder: list, delete a file. |
+| `GET /api/library`, `GET /api/icons?q` | Sound/sticker library, icon search (about 3,000 icons). |
+| `GET /api/components`, `GET /api/elements` | Component catalogue, saved AI elements. |
+| `POST /api/elements/design`, `/refine`, `/save` | The AI element designer: design from a brief, refine with an instruction, save to the gallery. |
+
+## v1: the old editor (`edd.json`, at `?v1`)
+
+`POST /api/open`, `POST /api/ops` (v1 [ops](../reference/ops.md#v1-ops)), `POST /api/undo`, `POST /api/redo`,
+`GET /api/ops-schema`, `GET /api/items`, `GET /api/waveform`, `POST /api/library/add`, `POST /api/render` (beat
+render to MP4), `POST /api/replan`, `POST /api/assistant`. Same shapes as v2, on the old document model.
+
+## Calling it from a script
+
+```powershell
+$dir = 'D:\ChumpsLabStudio\projects\_qa-showcase'
+$body = @{ dir = $dir; note = 'Add a marker'; ops = @(@{ op = 'add_marker'; at = 3; name = 'Intro' }) } | ConvertTo-Json -Depth 6
+Invoke-RestMethod -Method Post -Uri http://localhost:4173/api/v2/ops -ContentType 'application/json' -Body $body
+```
+
+`app/test/ask.mts` talks to the assistant from the command line the same way the editor does.

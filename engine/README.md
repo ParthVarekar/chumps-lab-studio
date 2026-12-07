@@ -1,5 +1,7 @@
 # @cls/engine
 
+> The v1 Edit Decision Document below is the original model. Projects now use the v2 track model (`src/seq/`: `schema.ts`, `render.tsx`, `defs.ts`, `migrate.ts`), described in [architecture](../docs/dev/architecture.md) and [project-format](../docs/reference/project-format.md). Index of all docs: [docs/README.md](../docs/README.md).
+
 Edit Decision Document (EDD) schema, the motion component library, and the render pipeline.
 
 ```
