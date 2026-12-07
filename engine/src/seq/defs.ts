@@ -121,6 +121,14 @@ export const EFFECTS: EffectDef[] = [
 			num('spill', 'Spill Suppression', 50, 0, 100, 1, '%', 'Spill Suppression'),
 		],
 	},
+	{
+		type: 'track_matte_key', name: 'Track Matte Key', kind: 'video', category: 'Keying', description: 'Masks this clip using another video track (alpha or luminance).',
+		params: [
+			sel('matte', 'Matte', ['None', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7', 'V8']),
+			sel('composite', 'Composite Using', ['Matte Alpha', 'Matte Luma']),
+			{ key: 'reverse', label: 'Reverse', type: 'bool', default: false, animatable: false },
+		],
+	},
 	{ type: 'linear_wipe', name: 'Linear Wipe', kind: 'video', category: 'Transition', description: 'Wipes the clip away along an angle (keyframe Transition Completion).', params: [pct('completion', 'Transition Completion', 0), { key: 'angle', label: 'Wipe Angle', type: 'angle', default: 90 }, num('feather', 'Feather', 0, 0, 500)] },
 	{ type: 'vignette', name: 'Vignette', kind: 'video', category: 'Stylize', description: 'Darkens the corners.', params: [num('amount', 'Amount', 50, -100, 100), num('midpoint', 'Midpoint', 50, 0, 100), num('roundness', 'Roundness', 0, -100, 100), num('feather', 'Feather', 50, 0, 100)] },
 	{ type: 'noise', name: 'Noise', kind: 'video', category: 'Noise & Grain', description: 'Film grain.', params: [pct('amount', 'Amount of Noise', 20), { key: 'color', label: 'Use Color Noise', type: 'bool', default: false, animatable: false }] },

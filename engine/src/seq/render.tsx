@@ -18,7 +18,7 @@ import { valueAt } from './keyframes';
 import { activeSequence, type CaptionTrack, type Clip, type Effect, type GraphicLayer, type Item, type Project, type Sequence, type Track, type Transition } from './schema';
 
 // ------------------------------------------------------------------ context
-interface SeqCtx { project: Project; items: Map<string, Item>; depth: number }
+interface SeqCtx { project: Project; items: Map<string, Item>; seq: Sequence; depth: number }
 const Ctx = createContext<SeqCtx | null>(null);
 const useSeq = () => useContext(Ctx)!;
 
@@ -648,11 +648,72 @@ export const GraphicContent: React.FC<{ layers: GraphicLayer[] }> = ({ layers })
 	</>
 );
 
+/** Renders a matte track's clips as native SVG primitives (Blink skips <foreignObject> inside <mask>). */
+const MatteTrackSvg: React.FC<{ track: Track; seqTime: number; W: number; H: number }> = ({ track, seqTime, W, H }) => {
+	const { items } = useSeq();
+	const assetBase = useAsset('');
+	const enc = (p: string) => assetBase + p.split('/').map(encodeURIComponent).join('/');
+	return (
+		<>
+			{track.clips.filter((c) => c.enabled && !isAdjustment(c, items) && seqTime >= c.start - EPS && seqTime < c.start + c.duration - EPS).map((c) => {
+				const lt = clamp(seqTime - c.start, 0, c.duration);
+				const mo = fixedEffect(c, 'motion');
+				let tf: string | undefined;
+				if (mo && mo.enabled) {
+					const [px, py] = param<number[]>(mo, 'position', lt, W, H);
+					const [ax, ay] = param<number[]>(mo, 'anchor', lt, W, H);
+					const s = param<number>(mo, 'scale', lt, W, H) / 100;
+					const sw = param<boolean>(mo, 'uniform', lt, W, H) ? s : param<number>(mo, 'scaleWidth', lt, W, H) / 100;
+					const rot = param<number>(mo, 'rotation', lt, W, H);
+					if (Math.abs(px - ax) > 0.01 || Math.abs(py - ay) > 0.01 || Math.abs(s - 1) > 1e-4 || Math.abs(sw - 1) > 1e-4 || Math.abs(rot) > 1e-3) {
+						tf = `translate(${px} ${py}) rotate(${rot}) scale(${sw} ${s}) translate(${-ax} ${-ay})`;
+					}
+				}
+				const op = fixedEffect(c, 'opacity');
+				const opacity = op && op.enabled ? param<number>(op, 'opacity', lt, W, H) / 100 : 1;
+				const item = c.itemId ? items.get(c.itemId) : undefined;
+				let inner: React.ReactNode = null;
+				if (c.graphic) {
+					inner = c.graphic.layers.filter((l) => !l.hidden).map((l) => {
+						if (l.type !== 'text') {
+							return l.type === 'rect'
+								? <rect key={l.id} x={l.x} y={l.y} width={l.w} height={l.h} rx={l.radius} ry={l.radius} fill={l.fill} opacity={l.opacity} stroke={l.stroke?.width ? l.stroke.color : undefined} strokeWidth={l.stroke?.width} />
+								: <ellipse key={l.id} cx={l.x + l.w / 2} cy={l.y + l.h / 2} rx={l.w / 2} ry={l.h / 2} fill={l.fill} opacity={l.opacity} stroke={l.stroke?.width ? l.stroke.color : undefined} strokeWidth={l.stroke?.width} />;
+						}
+						const anchor = l.style.align === 'left' ? 'start' : l.style.align === 'right' ? 'end' : 'middle';
+						const lines = (l.style.caps ? l.text.toUpperCase() : l.text).split('\n');
+						const lh = l.style.size * (l.style.leading ?? 1.15);
+						const startY = l.y - ((lines.length - 1) * lh) / 2;
+						return (
+							<text key={l.id} x={l.x} y={startY} textAnchor={anchor} dominantBaseline="central" fill={l.style.color}
+								fontFamily={`'${l.style.font ?? 'Inter'}', Inter, sans-serif`} fontSize={l.style.size} fontWeight={l.style.weight}
+								fontStyle={l.style.italic ? 'italic' : 'normal'} letterSpacing={`${(l.style.tracking ?? 0) / 1000}em`}
+								stroke={l.style.stroke?.width ? l.style.stroke.color : undefined} strokeWidth={l.style.stroke?.width} paintOrder="stroke fill">
+								{lines.map((ln, idx) => <tspan key={idx} x={l.x} dy={idx === 0 ? 0 : lh}>{ln}</tspan>)}
+							</text>
+						);
+					});
+				} else if (item?.kind === 'image' && item.path) {
+					const par = c.fit === 'fill' ? 'xMidYMid slice' : c.fit === 'stretch' ? 'none' : 'xMidYMid meet';
+					const iw = c.fit === 'none' && item.width ? item.width : W;
+					const ih = c.fit === 'none' && item.height ? item.height : H;
+					inner = <image href={enc(item.path)} x={(W - iw) / 2} y={(H - ih) / 2} width={iw} height={ih} preserveAspectRatio={par} />;
+				} else if (item?.kind === 'color') {
+					inner = <rect x={0} y={0} width={W} height={H} fill={item.color ?? '#000'} />;
+				} else if (item?.kind === 'black') {
+					inner = <rect x={0} y={0} width={W} height={H} fill="#000" />;
+				}
+				return <g key={`tmc-${track.id}-${c.id}`} transform={tf} opacity={opacity}>{inner}</g>;
+			})}
+		</>
+	);
+};
+
 /** One clip inside its Remotion Sequence (local frame 0 = the clip start minus its transition pre-roll). */
-const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }> = ({ clip, w, depth }) => {
+const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }> = ({ clip, track, w, depth }) => {
 	const frame = useCurrentFrame();
 	const { fps, width: W, height: H } = useVideoConfig();
-	const { items, project } = useSeq();
+	const { items, project, seq } = useSeq();
 	const lt = frame / fps - w.pre; // seconds from the clip start
 	const ltc = clamp(lt, 0, clip.duration);
 	const item = clip.itemId ? items.get(clip.itemId) : undefined;
@@ -670,7 +731,7 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 	}
 	const fx: FxCtx = { W, H, lt: ltc, frame, fps, clip, uid: `${depth}-${clip.id}`, seqTime: clip.start + lt };
 	let node: React.ReactNode = <Fill>{content}</Fill>;
-	for (const e of clip.effects) if (e.type !== 'motion' && e.type !== 'opacity') node = applyEffect(e, node, fx);
+	for (const e of clip.effects) if (e.type !== 'motion' && e.type !== 'opacity' && e.type !== 'track_matte_key') node = applyEffect(e, node, fx);
 	const mo = fixedEffect(clip, 'motion');
 	if (mo && mo.enabled) {
 		const [px, py] = param<number[]>(mo, 'position', ltc, W, H), [ax, ay] = param<number[]>(mo, 'anchor', ltc, W, H);
@@ -678,6 +739,52 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 		const rot = param<number>(mo, 'rotation', ltc, W, H);
 		if (Math.abs(px - ax) > 0.01 || Math.abs(py - ay) > 0.01 || Math.abs(s - 1) > 1e-4 || Math.abs(sw - 1) > 1e-4 || Math.abs(rot) > 1e-3)
 			node = <Fill style={{ transformOrigin: `${ax}px ${ay}px`, transform: `translate(${px - ax}px, ${py - ay}px) rotate(${rot}deg) scale(${sw}, ${s})` }}>{node}</Fill>;
+	}
+	// Track Matte Key composites in sequence coordinates after Motion so moving the fill slides inside a stationary matte (Premiere behavior).
+	const tm = clip.effects.find((e) => e.type === 'track_matte_key' && e.enabled);
+	if (tm && depth < 4) {
+		const matteName = String(param(tm, 'matte', ltc, W, H));
+		const matteTrack = matteName !== 'None' && matteName !== track.id ? seq.videoTracks.find((t) => t.id === matteName) : undefined;
+		if (matteTrack) {
+			const luma = String(param(tm, 'composite', ltc, W, H)) === 'Matte Luma';
+			const rev = Boolean(param(tm, 'reverse', ltc, W, H));
+			const mid = `tm-${depth}-${clip.id}-${tm.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+			const matteSvg = <MatteTrackSvg track={matteTrack} seqTime={clip.start + lt} W={W} H={H} />;
+			node = (
+				<svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'hidden' }}>
+					<defs>
+						{rev ? (
+							<filter id={`${mid}-inv`} filterUnits="userSpaceOnUse" x={0} y={0} width={W} height={H} colorInterpolationFilters="sRGB">
+								{luma ? (
+									<feComponentTransfer>
+										<feFuncR type="table" tableValues="1 0" /><feFuncG type="table" tableValues="1 0" /><feFuncB type="table" tableValues="1 0" />
+									</feComponentTransfer>
+								) : (
+									<>
+										<feFlood floodColor="white" floodOpacity="1" result="bg" />
+										<feComposite in="bg" in2="SourceAlpha" operator="out" />
+									</>
+								)}
+							</filter>
+						) : null}
+						<mask id={mid} maskUnits="userSpaceOnUse" x={0} y={0} width={W} height={H} style={{ maskType: luma ? 'luminance' : 'alpha' }}>
+							{rev ? (
+								<g filter={`url(#${mid}-inv)`}>
+									{luma ? <rect width={W} height={H} fill="black" /> : null}
+									{matteSvg}
+								</g>
+							) : (
+								<>
+									{luma ? <rect width={W} height={H} fill="black" /> : null}
+									{matteSvg}
+								</>
+							)}
+						</mask>
+					</defs>
+					<foreignObject x={0} y={0} width={W} height={H} mask={`url(#${mid})`}>{node}</foreignObject>
+				</svg>
+			);
+		}
 	}
 	const op = fixedEffect(clip, 'opacity');
 	const opacity = op && op.enabled ? param<number>(op, 'opacity', ltc, W, H) / 100 : 1;
@@ -695,12 +802,26 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 // ------------------------------------------------------------------ the stack
 export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, depth = 0 }) => {
 	const { fps } = useVideoConfig();
-	const { items } = useSeq();
+	const { items, project } = useSeq();
+	// Tracks actively referenced by a Track Matte Key act solely as mattes instead of drawing on top of the sequence.
+	const matteTrackIds = new Set<string>();
+	for (const tr of seq.videoTracks) {
+		if (tr.hidden) continue;
+		for (const c of tr.clips) {
+			if (!c.enabled) continue;
+			for (const e of c.effects) {
+				if (e.type === 'track_matte_key' && e.enabled) {
+					const m = typeof e.params.matte === 'string' ? e.params.matte : 'None';
+					if (m !== 'None' && m !== tr.id) matteTrackIds.add(m);
+				}
+			}
+		}
+	}
 	let stack: React.ReactNode[] = [];
 	seq.videoTracks.forEach((track, ti) => {
 		const hasAdj = track.clips.some((c) => isAdjustment(c, items));
 		if (hasAdj) stack = [<AdjustmentWrap key={`adj-${track.id}`} track={track}>{stack}</AdjustmentWrap>];
-		if (track.hidden) return;
+		if (track.hidden || matteTrackIds.has(track.id)) return;
 		for (const c of track.clips) {
 			if (!c.enabled || isAdjustment(c, items)) continue;
 			const w = transitionWindows(track, c);
@@ -713,7 +834,7 @@ export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, d
 			);
 		}
 	});
-	return <Fill>{stack}</Fill>;
+	return <Ctx.Provider value={{ project, items, seq, depth }}><Fill>{stack}</Fill></Ctx.Provider>;
 };
 
 // ------------------------------------------------------------------ audio (preview)
@@ -802,7 +923,7 @@ export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceI
 	const seq = project.sequences.find((s) => s.id === sequenceId) ?? activeSequence(project);
 	const items = new Map(project.items.map((i) => [i.id, i]));
 	return (
-		<Ctx.Provider value={{ project, items, depth: 0 }}>
+		<Ctx.Provider value={{ project, items, seq, depth: 0 }}>
 			<StudioProvider look={seq.look} assetBase={assetBase}>
 				<AbsoluteFill style={{ backgroundColor: '#000', overflow: 'hidden' }}>
 					{ready ? <VideoStack seq={seq} /> : null}

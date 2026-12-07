@@ -44,8 +44,12 @@ export const ParamEditor: React.FC<{ seq: Sequence; clip: Clip; e: Effect; p: Pa
 		}
 		case 'bool':
 			return <input type="checkbox" checked={!!v} onChange={(ev) => send(ev.target.checked, true)} />;
-		case 'select':
-			return <select value={String(v)} onChange={(ev) => send(ev.target.value, true)}>{(p.options ?? []).map((o) => <option key={o} value={o}>{p.key === 'blend' ? BLEND_LABELS[o] ?? o : o}</option>)}</select>;
+		case 'select': {
+			const opts = e.type === 'track_matte_key' && p.key === 'matte'
+				? ['None', ...seq.videoTracks.map((t) => t.id)]
+				: (p.options ?? []);
+			return <select value={String(v)} onChange={(ev) => send(ev.target.value, true)}>{opts.map((o) => <option key={o} value={o}>{p.key === 'blend' ? BLEND_LABELS[o] ?? o : o}</option>)}</select>;
+		}
 		case 'color':
 			return <Swatch value={String(v)} onChange={(c) => send(c, true)} />;
 		case 'rect': {

@@ -92,6 +92,20 @@ const VIS: Record<string, Record<string, unknown>> = {
 const scaled = () => { const b = baseV2(); return v2([{ op: 'set_param', id: activeSequence(b).videoTracks[0].clips[0].id, effect: 'motion', param: 'scale', value: 60 }], b); };
 for (const e of EFFECTS.filter((x) => x.kind === 'video' && !x.fixed && !x.adjustment)) {
 	if (e.type === 'drop_shadow') { cases.push({ group: 'effect', name: e.name, t: 3, differ: true, base: { key: 'scaled', make: scaled }, project: () => { const b = scaled(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: e.type, params: VIS[e.type] as never }], b); } }); continue; }
+	if (e.type === 'track_matte_key') {
+		cases.push({
+			group: 'effect', name: e.name, t: 3, differ: true,
+			project: () => {
+				const b = baseV2();
+				const cId = activeSequence(b).videoTracks[0].clips[0].id;
+				return v2([
+					{ op: 'add_clip', track: 'V2', at: 0, duration: LEN, name: 'Matte Circle', graphic: { layers: [{ id: 'mc', type: 'ellipse', name: 'Circle', x: 560, y: 140, w: 800, h: 800, fill: '#ffffff', radius: 0, opacity: 1 }] } },
+					{ op: 'add_effect', ids: [cId], type: 'track_matte_key', params: { matte: 'V2', composite: 'Matte Alpha', reverse: false } },
+				], b);
+			},
+		});
+		continue;
+	}
 	cases.push({ group: 'effect', name: e.name, t: 3, differ: true, project: () => { const b = baseV2(); const id = activeSequence(b).videoTracks[0].clips[0].id; return v2([{ op: 'add_effect', ids: [id], type: e.type, params: (VIS[e.type] ?? {}) as never }], b); } });
 }
 // Repeat Edge Pixels regression: Repeat Edge on must visibly differ from Repeat Edge off on a bright solid matte
@@ -132,6 +146,17 @@ cases.push({
 	group: 'effect', name: 'Ultra Key (Green Screen + Spill)', t: 3, differ: true,
 	base: { key: 'greenscreen-raw', make: greenScreenBase },
 	project: () => { const b = greenScreenBase(); const gsClip = activeSequence(b).videoTracks[1].clips[0]; return v2([{ op: 'add_effect', ids: [gsClip.id], type: 'color_key', params: { keyColor: 'Green', threshold: 50, pedestal: 10, softness: 20, spill: 80 } }], b); },
+});
+cases.push({
+	group: 'effect', name: 'Track Matte Key (Luma + Reverse)', t: 3, differ: true,
+	project: () => {
+		const b = baseV2();
+		const cId = activeSequence(b).videoTracks[0].clips[0].id;
+		return v2([
+			{ op: 'add_clip', track: 'V2', at: 0, duration: LEN, name: 'Luma Bar', graphic: { layers: [{ id: 'lb', type: 'rect', name: 'Bar', x: 400, y: 200, w: 1120, h: 680, fill: '#ffffff', radius: 0, opacity: 1 }] } },
+			{ op: 'add_effect', ids: [cId], type: 'track_matte_key', params: { matte: 'V2', composite: 'Matte Luma', reverse: true } },
+		], b);
+	},
 });
 // adjustment-layer effects on an adjustment layer
 cases.push({ group: 'effect', name: 'Lumetri on adjustment layer', t: 3, differ: true, project: () => { const b = baseV2(); const s = activeSequence(b); return v2([{ op: 'add_item', item: { id: 'adj', name: 'Adjustment Layer', kind: 'adjustment' } }, { op: 'add_clip', track: s.videoTracks[1].id, at: 0, duration: 6, itemId: 'adj', effects: [{ type: 'lumetri', params: { saturation: 0, contrast: 40 } }] }], b); } });
