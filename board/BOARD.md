@@ -21,7 +21,7 @@
 | Id | P | Title | For | Claimed | Updated |
 |---|---|---|---|---|---|
 | T-0004 | P1 | Phase 3: cls agent CLI (+ AGENTS.md section) | codex |  | 2026-12-08 03:57 |
-| T-0008 | P1 | Verify Task H in the live editor (combos, timing, thumbnails, grouping, undo) | claude |  | 2026-12-08 03:57 |
+| T-0008 | P1 | Verify Task H in the live editor (combos, timing, thumbnails, grouping, undo) | claude |  | 2026-12-08 04:00 |
 
 ## backlog (1)
 
