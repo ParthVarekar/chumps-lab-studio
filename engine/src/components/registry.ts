@@ -4,6 +4,7 @@ import { ColorChip, ColorChipProps, EvidenceCard, EvidenceCardProps, MemeCut, Me
 import { BarChart, BarChartProps, Gauge, GaugeProps } from './tech/Charts';
 import { CodeBlock, CodeBlockProps, Terminal, TerminalProps } from './tech/Code';
 import { NeuralNet, NeuralNetProps } from './tech/NeuralNet';
+import { SlideTitle, SlideTitleProps, Stamp, StampProps, StrikeReplace, StrikeReplaceProps, TiltedLabel, TiltedLabelProps, TypewriterTitle, TypewriterTitleProps } from './CreatorTitles';
 import { TextBlock, TextProps } from './TextBlock';
 import type { ComponentDef } from './types';
 import { UILabel, UILabelProps } from './UILabel';
@@ -48,4 +49,9 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	Letterbox: { description: 'Cinematic black bars', props: LetterboxProps, Component: Letterbox, space: 'screen' },
 	Captions: { description: 'Subtitles from the transcript: pop-word, line or karaoke style', props: CaptionsProps, Component: Captions, space: 'screen' },
 	Generated: { description: 'An animated element defined by a spec (speedometer, wifi pulse, plant…), with its own settings', props: GeneratedProps, Component: Generated, space: 'screen' },
+	SlideTitle: { description: 'Bold display section title that slides in with directional motion blur and crisp dark stroke', props: SlideTitleProps, Component: SlideTitle, space: 'screen' },
+	TiltedLabel: { description: 'Energetic rotated keyword label with thick outline ("Variables", "Operators")', props: TiltedLabelProps, Component: TiltedLabel, space: 'stage' },
+	TypewriterTitle: { description: 'Typed-on title with blinking cursor (exact duration scales from text length / charsPerSecond)', props: TypewriterTitleProps, Component: TypewriterTitle, space: 'screen' },
+	Stamp: { description: 'Verdict stamp ("FAILED" / "WORKS") that slams onto screen at an angle with double border', props: StampProps, Component: Stamp, space: 'screen' },
+	StrikeReplace: { description: 'Strikes through oldText and pops newText cleanly below', props: StrikeReplaceProps, Component: StrikeReplace, space: 'screen' },
 };
