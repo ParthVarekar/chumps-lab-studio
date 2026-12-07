@@ -100,7 +100,7 @@ interface State {
 	dialog: Dialog;
 	fitClip: FitClip | null;
 	exportOpen: boolean;
-	exporting: { done: number; total: number; output?: string | null; failed?: string } | null;
+	exporting: { done: number; total: number; startedAt?: number; output?: string | null; failed?: string; notice?: string; cancelled?: boolean } | null;
 	mode: 'edit' | 'color';
 	workspace: string;
 	safeMargins: boolean;
@@ -151,9 +151,11 @@ export const useEd = create<State>((set, get) => ({
 		subscribe((e) => {
 			if (e.type === 'log') set((s) => ({ log: (s.log + e.text).slice(-6000) }));
 			if (e.type === 'export') {
-				if (e.state === 'start') set({ exporting: { done: 0, total: 1 } });
-				if (e.state === 'progress') set({ exporting: { done: e.done, total: e.total } });
-				if (e.state === 'done') set({ exporting: { done: 1, total: 1, output: e.output }, status: `Exported ${e.output}` });
+				if (e.state === 'start') set({ exporting: { done: 0, total: 1, startedAt: Date.now() } });
+				if (e.state === 'progress') set((s) => ({ exporting: { ...(s.exporting ?? { startedAt: Date.now() }), done: e.done, total: e.total } }));
+				if (e.state === 'notice') set((s) => ({ exporting: s.exporting ? { ...s.exporting, notice: (e as unknown as { notice?: string }).notice } : s.exporting }));
+				if (e.state === 'cancelled') set((s) => ({ exporting: { ...(s.exporting ?? { done: 0, total: 1 }), cancelled: true, failed: undefined }, status: 'Export cancelled' }));
+				if (e.state === 'done') set((s) => ({ exporting: { ...(s.exporting ?? { done: 1, total: 1 }), done: 1, total: 1, output: e.output }, status: `Exported ${e.output}` }));
 				if (e.state === 'failed') set((s) => ({ exporting: { ...(s.exporting ?? { done: 0, total: 1 }), failed: 'Export failed (see the log)' } }));
 			}
 			if (e.type === 'doc2' && e.dir === get().dir && e.rev > get().rev) {

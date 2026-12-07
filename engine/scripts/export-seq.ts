@@ -1,6 +1,7 @@
 // Export a v2 sequence (studio.json) to MP4.
 //   npx tsx scripts/export-seq.ts <project-dir> [--seq id] [--out file.mp4] [--range entire|inout|workarea|<from>-<to>]
-//        [--scale 1] [--crf 18] [--preset veryfast] [--captions burn|srt|none] [--loudness -14|off] [--no-cache]
+//        [--scale 1] [--crf 18] [--preset veryfast] [--encoder auto|gpu|cpu] [--concurrency N]
+//        [--captions burn|srt|none] [--loudness -14|off] [--no-cache]
 // The last line printed is the output path.
 import { exportSequence } from './lib/pipeline2';
 
@@ -15,10 +16,12 @@ try {
 	const r = await exportSequence({
 		projectDir: dir, sequenceId: flag('--seq'), out: flag('--out'), range,
 		scale: flag('--scale') ? Number(flag('--scale')) : undefined, crf: flag('--crf') ? Number(flag('--crf')) : undefined,
-		preset: flag('--preset') as never, captions: flag('--captions') as never, loudness: loud === 'off' ? null : loud ? Number(loud) : undefined,
+		preset: flag('--preset') as never, encoder: (flag('--encoder') as 'auto' | 'gpu' | 'cpu' | undefined) ?? 'auto',
+		concurrency: flag('--concurrency') ? Number(flag('--concurrency')) : undefined,
+		captions: flag('--captions') as never, loudness: loud === 'off' ? null : loud ? Number(loud) : undefined,
 		useCache: !args.includes('--no-cache'),
 	});
-	console.log(`exported ${r.frames} frames (${r.renderedFrames} rendered, ${r.chunks} chunks, ${r.audioClips} audio clips) in ${r.seconds.toFixed(1)} s`);
+	console.log(`exported ${r.frames} frames (${r.renderedFrames} rendered, ${r.chunks} chunks, ${r.audioClips} audio clips, ${r.encoder}, ${r.gl}, ${r.concurrency} threads) in ${r.seconds.toFixed(1)} s`);
 	console.log(r.output);
 	process.exit(0);
 } catch (e) {

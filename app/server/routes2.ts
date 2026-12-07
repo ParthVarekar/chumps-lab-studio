@@ -29,6 +29,7 @@ interface Deps { safeDir: (d: string) => string; serve: (dir: string) => Promise
 
 const ENGINE = path.resolve(import.meta.dirname, '..', '..', 'engine');
 let exportJob: ReturnType<typeof spawn> | null = null;
+let exportCancelled = false;
 
 export function openDoc2(dir: string): Doc2 {
 	let d = docs2.get(dir);
@@ -108,33 +109,65 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		'POST /api/v2/export': async (b) => {
 			const dir = safeDir(b.dir);
 			if (exportJob) return { error: 'an export is already running' };
+			exportCancelled = false;
 			const args = ['../node_modules/tsx/dist/cli.mjs', 'scripts/export-seq.ts', dir];
 			if (b.seq) args.push('--seq', String(b.seq));
 			if (b.range) args.push('--range', typeof b.range === 'string' ? b.range : `${Number(b.range.from)}-${Number(b.range.to)}`);
 			if (b.scale) args.push('--scale', String(Number(b.scale)));
 			if (b.crf) args.push('--crf', String(Number(b.crf)));
 			if (b.preset) args.push('--preset', String(b.preset).replace(/[^a-z]/g, ''));
+			if (b.encoder && ['auto', 'gpu', 'cpu'].includes(String(b.encoder))) args.push('--encoder', String(b.encoder));
 			if (b.captions) args.push('--captions', String(b.captions).replace(/[^a-z]/g, ''));
 			if (b.loudness !== undefined) args.push('--loudness', b.loudness === null ? 'off' : String(Number(b.loudness)));
+			if (b.useCache === false) args.push('--no-cache');
 			if (b.name) {
 				const safe = String(b.name).replace(/[^\p{L}\p{N} _.()-]+/gu, '_').replace(/\.mp4$/i, '').slice(0, 100) || 'export';
 				args.push('--out', path.join(dir, 'renders', `${safe}.mp4`));
 			}
-			emit({ type: 'export', state: 'start' });
+			emit({ type: 'export', state: 'start', startedAt: Date.now() });
 			const r = await new Promise<{ code: number; out: string }>((resolve) => {
 				exportJob = spawn(process.execPath, args, { cwd: ENGINE });
 				let out = '';
-				const fwd = (buf: Buffer) => { const s = buf.toString(); out += s; emit({ type: 'log', text: s }); const m = /chunk (\d+)\/(\d+)/.exec(s); if (m) emit({ type: 'export', state: 'progress', done: Number(m[1]), total: Number(m[2]) }); };
+				const fwd = (buf: Buffer) => {
+					const s = buf.toString();
+					out += s;
+					emit({ type: 'log', text: s });
+					const m = /chunk (\d+)\/(\d+)/.exec(s);
+					if (m) emit({ type: 'export', state: 'progress', done: Number(m[1]), total: Number(m[2]) });
+					const n = /notice:\s*(.+)/.exec(s);
+					if (n) emit({ type: 'export', state: 'notice', notice: n[1].trim() });
+				};
 				exportJob.stdout!.on('data', fwd);
 				exportJob.stderr!.on('data', fwd);
 				exportJob.on('close', (code) => { exportJob = null; resolve({ code: code ?? 1, out }); });
 			});
 			const lines = r.out.trim().split(/\r?\n/);
+			const notices = lines.map((l) => /^notice:\s*(.+)/.exec(l)?.[1]).filter(Boolean);
+			if (exportCancelled) {
+				emit({ type: 'export', state: 'cancelled' });
+				return { code: 130, cancelled: true, output: null, message: 'Export cancelled' };
+			}
 			const output = r.code === 0 ? lines[lines.length - 1].trim() : null;
 			emit({ type: 'export', state: r.code === 0 ? 'done' : 'failed', output });
-			return { code: r.code, output, message: r.code === 0 ? lines[lines.length - 2] : lines.filter((l) => /fail|error/i.test(l)).slice(-1)[0] ?? 'export failed' };
+			return {
+				code: r.code,
+				output,
+				notice: notices[notices.length - 1] ?? null,
+				message: r.code === 0 ? lines[lines.length - 2] : lines.filter((l) => /fail|error|not enough|missing/i.test(l)).slice(-1)[0] ?? 'export failed',
+			};
 		},
-		'POST /api/v2/export/cancel': () => { if (exportJob) { exportJob.kill(); return { ok: true }; } return { ok: false }; },
+		'POST /api/v2/export/cancel': () => {
+			if (!exportJob) return { ok: false };
+			exportCancelled = true;
+			const pid = exportJob.pid;
+			if (process.platform === 'win32' && pid) {
+				// Kill the full child tree (tsx -> node -> chrome / ffmpeg) so cancelled exports leave no orphans.
+				spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+			} else {
+				exportJob.kill();
+			}
+			return { ok: true };
+		},
 
 		'GET /api/v2/peaks': (_b, url) => {
 			const dir = safeDir(url.searchParams.get('dir') ?? '');

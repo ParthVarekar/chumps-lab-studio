@@ -13,6 +13,7 @@ import { isAnimated, valueAt } from '../../src/seq/keyframes';
 import { dbToGain, transitionWindows } from '../../src/seq/render';
 import { Project, sequenceDuration, type Clip, type Effect, type Sequence, type Track } from '../../src/seq/schema';
 import { fileFingerprint, sha256, stableStringify } from './hash';
+import { concurrencyFor, encoderLabel, findRemotionBrowser, freeDiskSpaceGb, probeHardware, resolveEncoder, type EncoderMode, type EncoderName } from './hw';
 import { startMediaServer } from './media-server';
 import { getBundle } from './pipeline';
 
@@ -26,6 +27,7 @@ export interface ExportOptions {
 	scale?: number;
 	crf?: number;
 	preset?: 'ultrafast' | 'superfast' | 'veryfast' | 'faster' | 'fast' | 'medium' | 'slow';
+	encoder?: EncoderMode;
 	captions?: 'burn' | 'srt' | 'none';
 	loudness?: number | null;
 	audioBitrate?: string;
@@ -188,6 +190,31 @@ export async function exportSequence(o: ExportOptions) {
 	const cacheDir = join(projectDir, 'cache', 'seq-chunks');
 	mkdirSync(cacheDir, { recursive: true });
 
+	// Hardware probe + preflight checks (missing ffmpeg, low disk space)
+	const hw = await probeHardware({ outputDir: dirname(out), skipChromeGl: true });
+	if (!hw.ffmpegOk) throw new Error('ffmpeg was not found on PATH. Install ffmpeg and try again.');
+	const spanSec = to - from;
+	const is4k = W * H > 1920 * 1080 * 1.25;
+	const estGb = Math.max(0.25, (spanSec / 60) * (is4k ? 0.12 : 0.04) + 0.15);
+	const disk = freeDiskSpaceGb(dirname(out));
+	if (disk.freeGb !== null && disk.freeGb < estGb) {
+		throw new Error(`Not enough free disk space on ${disk.mount} (${disk.freeGb.toFixed(1)} GB free, need ~${estGb.toFixed(1)} GB). Free up space and retry.`);
+	}
+
+	const encPick = resolveEncoder(hw, o.encoder ?? 'auto');
+	let activeEncoder: EncoderName = encPick.encoder;
+	let useHwEncode = encPick.hardware;
+	let glMode: 'angle' | 'swangle' = hw.forceCpu ? 'swangle' : hw.chromeGl;
+	let concurrency = o.concurrency ?? concurrencyFor(hw.cores, hw.freeRamGb, hw.forceCpu, W, H);
+	let fallbackNotice: string | undefined = encPick.note;
+	if (fallbackNotice) log(`notice: ${fallbackNotice}`);
+	log(`hardware: ${encoderLabel(activeEncoder, hw.gpu)} · ${concurrency} render threads · ${glMode === 'angle' ? 'GPU GL' : 'software GL'}${hw.forceCpu ? ' (CLS_FORCE_CPU=1)' : ''}`);
+
+	const bitrateForHw = () => {
+		if (is4k) return crf <= 16 ? '48M' : crf <= 19 ? '36M' : crf <= 22 ? '26M' : '16M';
+		return crf <= 16 ? '22M' : crf <= 19 ? '16M' : crf <= 22 ? '11M' : '6M';
+	};
+
 	const { serveUrl, engineHash } = await getBundle(true);
 	// Pre-render cached Optical Flow clips for slow-motion video clips requesting timeInterp === 'optical_flow'.
 	let renderProject = project;
@@ -231,14 +258,29 @@ export async function exportSequence(o: ExportOptions) {
 		}
 	}
 	const media = await startMediaServer(projectDir);
-	const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
+	const browserExecutable = findRemotionBrowser();
+	const launchBrowser = async (gl: 'angle' | 'swangle') =>
+		openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions: { gl } });
+
+	let browser: Awaited<ReturnType<typeof openBrowser>>;
+	try {
+		browser = await launchBrowser(glMode);
+	} catch (e) {
+		if (glMode === 'angle') {
+			glMode = 'swangle';
+			fallbackNotice = `Chrome GPU GL failed (${e instanceof Error ? e.message.slice(0, 80) : e}); switched to software GL.`;
+			log(`notice: ${fallbackNotice}`);
+			browser = await launchBrowser('swangle');
+		} else throw e;
+	}
 	const inputProps = { project: renderProject, sequenceId: seq.id, assetBase: media.url, noAudio: true, hideCaptions: captions !== 'burn' };
 	const chunks: string[] = [];
 	const step = CHUNK_SECONDS * fps;
 	const nChunks = Math.ceil((fb - fa) / step);
 	let rendered = 0;
+	let retriedSafeCpu = false;
 	try {
-		const composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
+		let composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
 		for (let i = 0; i < nChunks; i++) {
 			const a = fa + i * step, b = Math.min(fb, a + step);
 			const ta = a / fps - 2, tb = b / fps + 2; // a margin for transitions and pre-rolls
@@ -252,18 +294,41 @@ export async function exportSequence(o: ExportOptions) {
 				tracks: visible.map((t) => ({ hidden: t.hidden, clips: t.clips })), nested: project.sequences.filter((s) => nestedIds.has(s.id)),
 				items: usedItems.map((it) => ({ ...it, fp: it.path ? fileFingerprint(join(projectDir, it.path)) : null })),
 			})).slice(0, 24);
-			const file = join(cacheDir, `${key}-${W}x${H}-crf${crf}-${preset}.mp4`);
-			if (o.useCache !== false && existsSync(file)) { chunks.push(file); log(`chunk ${i + 1}/${nChunks} cached`); continue; }
-			const tr = performance.now();
-			await renderMedia({
-				composition, serveUrl, codec: 'h264', outputLocation: `${file}.part.mp4`, inputProps, muted: true, scale, frameRange: [a, b - 1],
-				concurrency: o.concurrency ?? 6, imageFormat: 'jpeg', jpegQuality: 92, pixelFormat: 'yuv420p', crf, x264Preset: preset,
-				chromiumOptions: { gl: 'angle' }, puppeteerInstance: browser, logLevel: 'error',
-			});
-			renameSync(`${file}.part.mp4`, file);
-			chunks.push(file);
-			rendered += b - a;
-			log(`chunk ${i + 1}/${nChunks} rendered (${((b - a) / ((performance.now() - tr) / 1000)).toFixed(1)} fps)`);
+			const renderChunk = async () => {
+				const encTag = useHwEncode ? `${activeEncoder}-${bitrateForHw()}` : `x264-crf${crf}-${preset}`;
+				const file = join(cacheDir, `${key}-${W}x${H}-${encTag}.mp4`);
+				if (o.useCache !== false && existsSync(file)) { chunks.push(file); log(`chunk ${i + 1}/${nChunks} cached`); return; }
+				const tr = performance.now();
+				await renderMedia({
+					composition, serveUrl, codec: 'h264', outputLocation: `${file}.part.mp4`, inputProps, muted: true, scale, frameRange: [a, b - 1],
+					concurrency, imageFormat: 'jpeg', jpegQuality: 92, pixelFormat: 'yuv420p',
+					hardwareAcceleration: useHwEncode ? 'required' : 'disable',
+					...(useHwEncode ? { videoBitrate: bitrateForHw() } : { crf, x264Preset: preset }),
+					chromiumOptions: { gl: glMode }, puppeteerInstance: browser, logLevel: 'error',
+				});
+				renameSync(`${file}.part.mp4`, file);
+				chunks.push(file);
+				rendered += b - a;
+				log(`chunk ${i + 1}/${nChunks} rendered (${((b - a) / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${useHwEncode ? activeEncoder : 'libx264'})`);
+			};
+			try {
+				await renderChunk();
+			} catch (err) {
+				const canFallback = !retriedSafeCpu && (useHwEncode || glMode !== 'swangle' || concurrency > 2);
+				if (!canFallback) throw err;
+				retriedSafeCpu = true;
+				const reason = err instanceof Error ? err.message.slice(0, 120) : String(err);
+				useHwEncode = false;
+				activeEncoder = 'libx264';
+				glMode = 'swangle';
+				concurrency = Math.min(2, concurrency);
+				fallbackNotice = `Hardware render failed (${reason}). Retried on safe CPU path (x264, software GL, ${concurrency} threads).`;
+				log(`notice: ${fallbackNotice}`);
+				try { await browser.close({ silent: true }); } catch { /* ignore */ }
+				browser = await launchBrowser('swangle');
+				composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
+				await renderChunk();
+			}
 		}
 	} finally {
 		await browser.close({ silent: true });
@@ -302,7 +367,12 @@ export async function exportSequence(o: ExportOptions) {
 		const segs = seq.captionTracks.filter((c) => c.enabled).flatMap((c) => c.segments).filter((g) => g.end > from && g.start < to).sort((a, b) => a.start - b.start);
 		writeFileSync(out.replace(/\.mp4$/, '.srt'), segs.map((g, i) => `${i + 1}\n${fmtSrt(Math.max(0, g.start - from))} --> ${fmtSrt(g.end - from)}\n${g.text}\n`).join('\n'));
 	}
-	const report = { output: out, width: W, height: H, from, to, frames: fb - fa, renderedFrames: rendered, chunks: nChunks, audioClips: count, seconds: (performance.now() - t0) / 1000 };
+	const report = {
+		output: out, width: W, height: H, from, to, frames: fb - fa, renderedFrames: rendered, chunks: nChunks,
+		audioClips: count, seconds: (performance.now() - t0) / 1000,
+		encoder: activeEncoder, hardware: useHwEncode, gl: glMode, concurrency, forceCpu: hw.forceCpu,
+		...(fallbackNotice ? { notice: fallbackNotice } : {}),
+	};
 	writeFileSync(`${out}.report.json`, JSON.stringify(report, null, 1));
 	return report;
 }

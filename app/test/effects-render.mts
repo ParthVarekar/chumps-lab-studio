@@ -12,6 +12,7 @@ import { EFFECTS, TRANSITIONS } from '@cls/engine/src/seq/defs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
 import { getBundle } from '@cls/engine/scripts/lib/pipeline';
+import { findRemotionBrowser, isForceCpu } from '@cls/engine/scripts/lib/hw';
 import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
 import { applyOps, type Op } from '../shared/ops';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
@@ -250,7 +251,9 @@ const placementFails: string[] = [];
 const psnr = (a: string, b: string) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' }); const m = /average:([\d.]+|inf)/.exec(r.stderr ?? ''); return m ? (m[1] === 'inf' ? 99 : Number(m[1])) : 0; };
 const { serveUrl } = await getBundle(true);
 const media = await startMediaServer(DIR);
-const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
+const glMode = isForceCpu() ? 'swangle' : 'angle';
+const browserExecutable = findRemotionBrowser();
+const browser = await openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions: { gl: glMode } });
 const SCALE = 0.5;
 const still = async (id: string, props: Record<string, unknown>, frame: number, out: string) => {
 	const comp = await selectComposition({ serveUrl, id, inputProps: props, puppeteerInstance: browser, logLevel: 'error' });

@@ -17,10 +17,17 @@ export const PRESETS = [
 	{ id: 'draft', name: 'Draft (half size, fast)', scale: 0.5, crf: 26, preset: 'ultrafast', note: 'For checking the cut' },
 ] as const;
 
-export function exportBody(dir: string, seqId: string, opts: { name: string; presetId: string; range: 'entire' | 'inout'; captions: 'burn' | 'srt' | 'none'; loudness: number | null; height: number }) {
+export function exportBody(dir: string, seqId: string, opts: { name: string; presetId: string; range: 'entire' | 'inout'; captions: 'burn' | 'srt' | 'none'; loudness: number | null; height: number; encoder?: 'auto' | 'gpu' | 'cpu' }) {
 	const p = PRESETS.find((x) => x.id === opts.presetId) ?? PRESETS[0];
 	const scale = 'height' in p ? Math.min(1, p.height / opts.height) : p.scale;
-	return { dir, seq: seqId, name: opts.name, range: opts.range, scale, crf: p.crf, preset: p.preset, captions: opts.captions, loudness: opts.loudness };
+	return { dir, seq: seqId, name: opts.name, range: opts.range, scale, crf: p.crf, preset: p.preset, encoder: opts.encoder ?? 'auto', captions: opts.captions, loudness: opts.loudness };
+}
+
+function fmtEta(startedAt: number | undefined, done: number, total: number): string {
+	if (!startedAt || done <= 0 || done >= total) return '';
+	const elapsed = (Date.now() - startedAt) / 1000;
+	const rem = Math.max(1, Math.round((elapsed / done) * (total - done)));
+	return rem >= 60 ? ` · ~${Math.floor(rem / 60)}m ${rem % 60}s left` : ` · ~${rem}s left`;
 }
 
 export const ExportMode: React.FC = () => {
@@ -30,8 +37,10 @@ export const ExportMode: React.FC = () => {
 	const dir = useEd((s) => s.dir);
 	const assetBase = useEd((s) => s.assetBase);
 	const exporting = useEd((s) => s.exporting);
+	const system = useEd((s) => s.system);
 	const [name, setName] = useState('');
 	const [presetId, setPreset] = useState<string>('match-high');
+	const [encoder, setEncoder] = useState<'auto' | 'gpu' | 'cpu'>('auto');
 	const [range, setRange] = useState<'entire' | 'inout'>('entire');
 	const [captions, setCaptions] = useState<'burn' | 'srt' | 'none'>('burn');
 	const [loud, setLoud] = useState<string>('seq');
@@ -44,20 +53,31 @@ export const ExportMode: React.FC = () => {
 	const p = PRESETS.find((x) => x.id === presetId) ?? PRESETS[0];
 	const scale = 'height' in p ? Math.min(1, p.height / seq.height) : p.scale;
 	const outW = Math.round((seq.width * scale) / 2) * 2, outH = Math.round((seq.height * scale) / 2) * 2;
+	const is4k = outW * outH > 1920 * 1080 * 1.25;
 	const span = range === 'inout' ? (seq.outPoint ?? dur) - (seq.inPoint ?? 0) : dur;
 	const loudness = loud === 'seq' ? seq.loudness : loud === 'off' ? null : Number(loud);
-	const running = !!exporting && exporting.done < exporting.total && !exporting.failed && started.current;
+	const running = !!exporting && !exporting.output && !exporting.failed && !exporting.cancelled && started.current;
+	const hasHwEnc = system ? (system.encoders.h264_nvenc || system.encoders.h264_qsv || system.encoders.h264_amf) : false;
+	const resolvedEnc = !system ? 'Detecting…'
+		: encoder === 'cpu' || system.forceCpu ? `x264 on CPU, ${is4k ? system.recommendedConcurrency.uhd4k : system.recommendedConcurrency.hd} render threads${system.chromeGl === 'swangle' ? ', software GL' : ''}`
+		: hasHwEnc ? `${system.preferredEncoder === 'h264_nvenc' ? `NVENC (${system.gpu?.name.replace(/^NVIDIA GeForce\s+/i, '') ?? 'GPU'})` : system.preferredEncoder === 'h264_qsv' ? 'Intel QSV' : 'AMD AMF'}, ${is4k ? system.recommendedConcurrency.uhd4k : system.recommendedConcurrency.hd} render threads`
+		: `x264 on CPU, ${is4k ? system.recommendedConcurrency.uhd4k : system.recommendedConcurrency.hd} render threads`;
+
 	const go = async () => {
 		setMsg(null);
 		started.current = true;
-		useEd.setState({ exporting: { done: 0, total: 1 } });
+		useEd.setState({ exporting: { done: 0, total: 1, startedAt: Date.now() } });
 		try {
-			const r = await fetch('/api/v2/export', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(exportBody(dir, seq.id, { name: fileName, presetId, range, captions, loudness, height: seq.height })) }).then((x) => x.json());
-			if (r.error) setMsg(r.error);
+			const r = await fetch('/api/v2/export', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(exportBody(dir, seq.id, { name: fileName, presetId, range, captions, loudness, height: seq.height, encoder })) }).then((x) => x.json());
+			if (r.cancelled) { setMsg('Export cancelled.'); useEd.setState({ exporting: { done: 0, total: 1, cancelled: true } }); }
+			else if (r.error) { setMsg(r.error); useEd.setState({ exporting: { done: 0, total: 1, failed: r.error } }); }
 			else if (r.code !== 0) { setMsg(r.message ?? 'Export failed'); useEd.setState({ exporting: { done: 0, total: 1, failed: r.message } }); }
-			else { setMsg(r.message); useEd.setState({ exporting: { done: 1, total: 1, output: r.output } }); }
+			else { setMsg(r.notice ? `${r.message} — ${r.notice}` : r.message); useEd.setState({ exporting: { done: 1, total: 1, output: r.output, notice: r.notice ?? undefined } }); }
 		} catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
 		started.current = false;
+	};
+	const cancel = async () => {
+		await fetch('/api/v2/export/cancel', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: '{}' }).catch(() => undefined);
 	};
 	const out = exporting?.output;
 	const rel = out ? out.replace(/\\/g, '/').split('/').slice(-2).join('/') : null; // renders/<file>.mp4
@@ -72,6 +92,14 @@ export const ExportMode: React.FC = () => {
 					<div className="ex-label">Destination</div>
 					<div className="ex-destrow on"><Icon name="export" size={14} /> Media File</div>
 					<div className="dim ex-small">Publishing straight to YouTube or TikTok isn't available. Export the file and upload it.</div>
+					{system ? (
+						<div className="ex-hw-box">
+							<div className="ex-label" style={{ marginTop: 14 }}>Hardware</div>
+							<div className="dim ex-small"><b>Encoder:</b> {resolvedEnc}</div>
+							<div className="dim ex-small"><b>Drive ({system.outputDrive}):</b> {system.freeDiskGb !== null ? `${system.freeDiskGb} GB free` : '—'}</div>
+							{!system.ffmpegOk ? <div className="err ex-small">ffmpeg missing on PATH</div> : null}
+						</div>
+					) : null}
 				</div>
 				<div className="ex-settings">
 					<div className="ex-label">Settings</div>
@@ -80,6 +108,13 @@ export const ExportMode: React.FC = () => {
 					<label>Preset<select value={presetId} onChange={(e) => setPreset(e.target.value)}>{PRESETS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
 					<div className="dim ex-small">{p.note}</div>
 					<label>Format<span>H.264 (MP4), AAC 192 kbps</span></label>
+					<label>Encoder
+						<select value={encoder} onChange={(e) => setEncoder(e.target.value as 'auto' | 'gpu' | 'cpu')}>
+							<option value="auto">Auto ({system?.forceCpu ? 'CPU x264' : hasHwEnc ? system?.preferredEncoder : 'CPU x264'})</option>
+							<option value="gpu" disabled={!hasHwEnc || !!system?.forceCpu}>Hardware GPU ({hasHwEnc && !system?.forceCpu ? system?.preferredEncoder : 'unavailable'})</option>
+							<option value="cpu">Software CPU (x264)</option>
+						</select>
+					</label>
 					<div className="ex-label">Video</div>
 					<label>Frame Size<span>{outW} × {outH}</span></label>
 					<label>Frame Rate<span>{seq.fps} fps</span></label>
@@ -90,9 +125,9 @@ export const ExportMode: React.FC = () => {
 					{!seq.captionTracks.length ? <div className="dim ex-small">This sequence has no caption tracks.</div> : null}
 					<div className="ex-label">Summary</div>
 					<div className="ex-summary">
-						<div>Output: {outW}×{outH}, {seq.fps} fps, H.264 CRF {p.crf}, AAC 48 kHz stereo</div>
+						<div>Output: {outW}×{outH}, {seq.fps} fps, {resolvedEnc}</div>
 						<div>Duration: {tc(span, seq.fps)} ({range === 'inout' ? 'Source In/Out' : 'Entire sequence'})</div>
-						<div>Audio effects (EQ, noise reduction, compression…) and loudness are applied in this export.</div>
+						<div>Audio effects, loudness normalization, and track mix are applied cleanly.</div>
 					</div>
 				</div>
 				<div className="ex-preview">
@@ -100,19 +135,21 @@ export const ExportMode: React.FC = () => {
 						<Player component={SequenceVideo} inputProps={props} durationInFrames={Math.max(1, Math.round(dur * seq.fps) + 1)} fps={seq.fps} compositionWidth={seq.width} compositionHeight={seq.height} style={{ width: '100%', aspectRatio: `${seq.width} / ${seq.height}`, background: '#000' }} controls acknowledgeRemotionLicense />
 					</div>
 					<label className="ex-range">Range<select value={range} onChange={(e) => setRange(e.target.value as 'entire')}><option value="entire">Entire Source</option><option value="inout" disabled={seq.inPoint === null && seq.outPoint === null}>Source In/Out</option></select></label>
-					{exporting && (running || exporting.output || exporting.failed) ? (
+					{exporting && (running || exporting.output || exporting.failed || exporting.cancelled) ? (
 						<div className="ex-progress">
 							<div className="bar"><div style={{ width: `${Math.round((exporting.done / Math.max(1, exporting.total)) * 100)}%` }} /></div>
-							<span>{exporting.failed ? exporting.failed : exporting.output ? 'Done' : `Rendering chunk ${exporting.done} of ${exporting.total}…`}</span>
+							<span>{exporting.cancelled ? 'Cancelled' : exporting.failed ? exporting.failed : exporting.output ? 'Done' : `Rendering chunk ${exporting.done} of ${exporting.total}${fmtEta(exporting.startedAt, exporting.done, exporting.total)}…`}</span>
 						</div>
 					) : null}
+					{exporting?.notice ? <div className="ec-note-warn" style={{ margin: '8px 0 0' }}>{exporting.notice}</div> : null}
 					{msg ? <div className="dim ex-small">{msg}</div> : null}
 					{out && rel ? <div className="ex-done"><div>Saved to <code>{out}</code></div><video src={assetBase + rel.split('/').map(encodeURIComponent).join('/')} controls style={{ width: '100%', marginTop: 6 }} /></div> : null}
 				</div>
 			</div>
 			<div className="ex-foot">
-				<span className="dim">Est. render: the first export renders every 10-second chunk; later exports only re-render what changed.</span>
+				<span className="dim">Hardware path: {resolvedEnc}</span>
 				<span className="grow" />
+				{running ? <button className="btn" style={{ marginRight: 8 }} onClick={() => void cancel()}>Cancel Export</button> : null}
 				<button className="btn primary big" disabled={running} onClick={() => void go()}>{running ? 'Exporting…' : 'Export'}</button>
 			</div>
 		</div>
