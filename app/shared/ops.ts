@@ -187,6 +187,8 @@ const DEFAULTS: Record<string, { len: number; box: Layer['box']; space: Layer['s
 	Terminal: { len: 3, box: { x: 14, y: 62, w: 72, h: 24, rotation: 0 }, space: 'screen', z: 22, enter: { at: 0, preset: 'slide', direction: 'up', durationFrames: 8 }, props: { prompt: '$', command: 'echo hello', output: [], title: 'Terminal' }, exitPreset: 'fade' },
 };
 const FALLBACK = DEFAULTS.Title;
+/** Per-component defaults (length, box, space, entrance, exit), shared with the v2 quick effects. */
+export const LAYER_DEFAULTS = DEFAULTS;
 
 // ------------------------------------------------------------------ layer placement across beats
 

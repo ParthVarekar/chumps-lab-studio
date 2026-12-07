@@ -177,6 +177,22 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { url: existsSync(path.join(dir, out)) ? out : null, n };
 		},
 
+		// Quick effects' library (logos, stickers, sounds): put the asset in the project and say what to add.
+		'POST /api/v2/library': async (b) => {
+			const dir = safeDir(b.dir);
+			const lib = await import('./library');
+			const id = String(b.id ?? '');
+			if (b.kind === 'icon') { const op = lib.iconOp(dir, id, 0) as { props: Record<string, unknown> }; return { component: 'PopImage', props: op.props, name: id }; }
+			if (b.kind === 'sticker') { const m = lib.memeCatalog().memes.find((x) => x.id === id); if (!m) throw new Error('unknown sticker'); const op = lib.stickerOp(dir, m, 0) as { props: Record<string, unknown> }; return { component: 'MemeSticker', props: op.props, name: id }; }
+			if (b.kind === 'sfx') {
+				const c = lib.sfxCatalog().find((x) => x.id === id);
+				if (!c) throw new Error('unknown sound');
+				const rel = lib.copyInto(dir, path.join(lib.LIB, 'sfx', c.file), 'media/sfx');
+				return { path: rel, duration: c.duration, name: path.basename(rel), role: c.role };
+			}
+			throw new Error('unknown library kind');
+		},
+
 		'POST /api/v2/assistant': async (b) => {
 			const dir = safeDir(b.dir);
 			const d = openDoc2(dir);

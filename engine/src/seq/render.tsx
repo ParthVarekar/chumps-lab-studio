@@ -478,6 +478,18 @@ const AdjustmentWrap: React.FC<{ track: Track; children: React.ReactNode }> = ({
 	);
 };
 
+/** The camera view (in % of the frame) at sequence time t, from the active Zoom adjustment clips. FULL when not zoomed. */
+export function cameraViewAt(seq: Sequence, items: Map<string, Item>, t: number): { x: number; y: number; w: number; h: number } {
+	const fps = seq.fps;
+	for (const track of [...seq.videoTracks].reverse()) {
+		if (track.hidden) continue;
+		const c = track.clips.find((k) => k.enabled && isAdjustment(k, items) && t >= k.start - EPS && t < k.start + k.duration - EPS);
+		const z = c?.effects.find((e) => e.type === 'zoom' && e.enabled);
+		if (c && z) return zoomView(z, Math.round((t - c.start) * fps), Math.round(c.duration * fps), seq.width, seq.height, t - c.start).view;
+	}
+	return { ...FULL };
+}
+
 export const isAdjustment = (c: Clip, items: Map<string, Item>) => !!c.itemId && items.get(c.itemId)?.kind === 'adjustment';
 
 // ------------------------------------------------------------------ clip content

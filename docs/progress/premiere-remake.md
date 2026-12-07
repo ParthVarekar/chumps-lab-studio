@@ -36,3 +36,17 @@ New direction (7 Dec 2026): remake the browser editor to work like Adobe Premier
 - **Antigravity** is building History/Info/Markers, Audio Meters/Mixer/Essential Sound, the Text panel and the dialogs from `docs/premiere/handoff-antigravity.md`; the first ones already show up in the app.
 - **Checked in the browser on the showcase project:** panels and tabs render; playhead scrubbing; clicking a clip selects it and shows its Motion box in the Program Monitor; Add Edit cuts V1 at the playhead; undo restores; the Effects panel search and double-click apply Gaussian Blur, which appears in Effect Controls; opening footage in the Source Monitor brings it forward and shows source patching; a three-point insert (source 10–12 s at 5 s) splits V1, shifts the tail, opens a matching gap in sync-locked A1 and parks the playhead after the new clip; Effects workspace switch; Export mode; a 4 s export through the editor's endpoint. Bugs found and fixed on the way: panels drawing over their tab bars, timeline clicks counting the vertical scroll twice, every History entry appearing twice.
 - Requested by Antigravity and added: `historyAll` / `historyIndex` in the store.
+
+## 5. Quick Effects: the old one-click effects are back (8 Dec 2026)
+
+The old editor's sidebar effects had no place in the Premiere layout, so they had gone missing. They're back as a **Quick Effects** folder at the top of the Effects panel, as tile grids, working the way they did:
+
+- **Zoom & Focus:** Zoom (drag the region), Zoom + spotlight and Zoom + highlight (one box makes both, grouped; the effect sits under the zoom so it follows the camera), Label (drag around a UI element, type the text), Zoom punch.
+- **Highlights & Callouts:** highlight box, circle, underline, spotlight, blur, blackout (drag a box), arrow (drag tail to tip), click ripple (click).
+- **Text & Graphics:** title, big word, step header, lower third, step badge, colour chip (click where), code, terminal (drag a box).
+- **Transitions & Moments:** flash, dip to black, iris, clock wipe, slats, whip blur, colour wipe, glitch, shake, vignette, letterbox: one click, centred on the playhead.
+- **Moods** (shock, anger, sad, happy, confusion), **Captions** (pop words, subtitle line, karaoke over the whole video, from the playhead or the next 10 s), **Logos** (search 3,000 in the panel's search box), **Stickers**, **Sounds** (audition, then add; tagged SFX).
+- Clicking a box/point/arrow tile arms it: the Program Monitor shows a hint and takes the drag (Esc cancels). Tiles can also be dragged onto the Program Monitor (placed under the pointer) or onto a timeline track (placed at that time).
+- On the track model: "stage" effects go on a free track below the zoom adjustment layer so they follow zooms; screen effects go above everything; zooms and moods are adjustment-layer clips; boxes drawn while zoomed are converted to the unzoomed frame, like v1.
+- Verified in the browser on the showcase project (and undone afterwards): Flash at the playhead, a spotlight drawn on the monitor (landed on V3 under the zoom track), Zoom + highlight (two grouped clips, zoom above the highlight), the Python logo from search, the skull sticker, a whoosh sound on a free audio track tagged SFX.
+- Fixed on the way: a fast drag on the Program Monitor (box tools, Rectangle/Ellipse) could end before React re-rendered and be ignored.

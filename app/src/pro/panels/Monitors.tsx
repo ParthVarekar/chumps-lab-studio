@@ -12,6 +12,8 @@ import { seqDuration, type SeqOp } from '../../../shared/seqops';
 import * as A from '../actions';
 import { Icon } from '../icons';
 import { findClip, itemById, parseTc, seqNow, tc, useEd, useProject, useSeq } from '../store';
+import { finishPick } from '../quick';
+import { dropQuick } from './Library';
 
 // ------------------------------------------------------------------ shared bits
 function useFit(ref: React.RefObject<HTMLDivElement | null>, ratio: number, zoom: number | 'fit') {
@@ -217,20 +219,48 @@ const ProgramOverlay: React.FC<{ seq: Sequence; w: number; h: number }> = ({ seq
 			}
 		}
 	}
+	const quickPick = useEd((s) => s.quickPick);
+	const [qd, setQdState] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+	// the live box is kept in a ref too: a fast drag can end before React has re-rendered with the new state
+	const qdRef = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+	const setQd = (v: { x0: number; y0: number; x1: number; y1: number } | null) => { qdRef.current = v; setQdState(v); };
+	const drawRef = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+	const pct = (e: { clientX: number; clientY: number }) => { const r = ref.current!.getBoundingClientRect(); return { x: Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100)), y: Math.max(0, Math.min(100, ((e.clientY - r.top) / r.height) * 100)) }; };
 	const drawing = tool === 'type' || tool === 'rect' || tool === 'ellipse';
+	if (quickPick) {
+		const vector = quickPick.kind === 'tile' && quickPick.tile.placement === 'vector';
+		const label = quickPick.kind === 'tile' ? quickPick.tile.label : quickPick.kind === 'zoom' ? 'the zoom' : quickPick.kind === 'label' ? 'the label target' : 'the focus';
+		return (
+			<div ref={ref} className="mon-overlay drawing picking"
+				onPointerDown={(e) => { try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } const p = pct(e); setQd({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}
+				onPointerMove={(e) => { const cur = qdRef.current; if (cur) { const p = pct(e); setQd({ ...cur, x1: p.x, y1: p.y }); } }}
+				onPointerUp={(e) => { const cur = qdRef.current; if (!cur) return; const p = pct(e); const d = { ...cur, x1: p.x, y1: p.y }; setQd(null); void finishPick(quickPick, d); }}>
+				<div className="pick-hint">{vector ? `Drag from the tail to the tip (${label})` : quickPick.kind === 'tile' && quickPick.tile.placement === 'point' ? `Click where ${label} goes, or drag a box` : `Drag a box for ${label}`} · Esc to cancel</div>
+				{qd && vector ? <svg className="pick-vector" width="100%" height="100%"><line x1={`${qd.x0}%`} y1={`${qd.y0}%`} x2={`${qd.x1}%`} y2={`${qd.y1}%`} /></svg> : null}
+				{qd && !vector ? <div className="draw-box" style={{ left: `${Math.min(qd.x0, qd.x1)}%`, top: `${Math.min(qd.y0, qd.y1)}%`, width: `${Math.abs(qd.x1 - qd.x0)}%`, height: `${Math.abs(qd.y1 - qd.y0)}%` }} /> : null}
+			</div>
+		);
+	}
 	return (
 		<div ref={ref} className={`mon-overlay${drawing ? ' drawing' : ''}`}
+			onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-cls-quick')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+			onDrop={(e) => { const raw = e.dataTransfer.getData('application/x-cls-quick'); if (!raw) return; e.preventDefault(); void dropQuick(raw, useEd.getState().time, pct(e)); }}
 			onPointerDown={(e) => {
 				if (!drawing) return;
 				const p = toSeq(e);
-				(e.target as HTMLElement).setPointerCapture(e.pointerId);
+				try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
 				if (tool === 'type') { void addGraphicAt(seq, 'text', p.x, p.y); return; }
-				setDraw({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+				drawRef.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+				setDraw(drawRef.current);
 			}}
-			onPointerMove={(e) => { if (draw) { const p = toSeq(e); setDraw({ ...draw, x1: p.x, y1: p.y }); } }}
-			onPointerUp={() => {
-				if (!draw) return;
-				const x = Math.min(draw.x0, draw.x1), y = Math.min(draw.y0, draw.y1), ww = Math.abs(draw.x1 - draw.x0), hh = Math.abs(draw.y1 - draw.y0);
+			onPointerMove={(e) => { const cur = drawRef.current; if (cur) { const p = toSeq(e); drawRef.current = { ...cur, x1: p.x, y1: p.y }; setDraw(drawRef.current); } }}
+			onPointerUp={(e) => {
+				const cur = drawRef.current;
+				if (!cur) return;
+				const end = toSeq(e);
+				const d = { ...cur, x1: end.x, y1: end.y };
+				drawRef.current = null;
+				const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1), ww = Math.abs(d.x1 - d.x0), hh = Math.abs(d.y1 - d.y0);
 				setDraw(null);
 				if (ww > 6 && hh > 6) void addGraphicAt(seq, tool as 'rect' | 'ellipse', x, y, ww, hh);
 			}}>

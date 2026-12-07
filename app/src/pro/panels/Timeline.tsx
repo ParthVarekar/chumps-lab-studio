@@ -12,6 +12,7 @@ import { Icon } from '../icons';
 import { clipColor, findClip, itemById, LABELS, savePref, tc, useEd, useProject, useSeq, type Tool } from '../store';
 import { openMenu, type MenuItem } from '../ui';
 import { usePeaks, useStrip } from './Monitors';
+import { dropQuick } from './Library';
 
 const HEADER_W = 168;
 const RULER_H = 26;
@@ -283,7 +284,7 @@ export const TimelinePanel: React.FC = () => {
 	// ---------------------------------------------------------------- drops (media, effects, transitions, elements)
 	const onDragOver = (e: React.DragEvent) => {
 		const types = e.dataTransfer.types;
-		if (types.includes('application/x-cls-item') || types.includes('application/x-cls-effect') || types.includes('application/x-cls-transition') || types.includes('application/x-cls-element') || types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
+		if (types.includes('application/x-cls-quick') || types.includes('application/x-cls-item') || types.includes('application/x-cls-effect') || types.includes('application/x-cls-transition') || types.includes('application/x-cls-element') || types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
 	};
 	const onDrop = async (e: React.DragEvent) => {
 		e.preventDefault();
@@ -299,6 +300,8 @@ export const TimelinePanel: React.FC = () => {
 			for (const id of ids) { const notes = await useEd.getState().run([placeOp(id, at, row, e.ctrlKey)], 'Drop'); const c = notes[0]?.id ? findClip(useEd.getState().project!.sequences.find((s) => s.id === seq.id)!, notes[0].id) : null; if (c) at = c.clip.start + c.clip.duration; }
 			return;
 		}
+		const quick = e.dataTransfer.getData('application/x-cls-quick');
+		if (quick) { await dropQuick(quick, t); return; }
 		const raw = e.dataTransfer.getData('application/x-cls-item');
 		if (raw) { const { itemId, only, ids } = JSON.parse(raw) as { itemId: string; only?: 'video' | 'audio'; ids?: string[] }; let at = t; for (const id of ids ?? [itemId]) { const notes = await useEd.getState().run([placeOp(id, at, row, e.ctrlKey, only)], e.ctrlKey ? 'Insert' : 'Overwrite'); const made = notes[0]?.id; const s2 = useEd.getState().project; const c = made && s2 ? findClip(s2.sequences.find((s) => s.id === seq.id)!, made) : null; if (c) at = c.clip.start + c.clip.duration; } return; }
 		const hit = clipAt(p.x, p.y);

@@ -383,3 +383,34 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .home-proj:hover { border-color: var(--blue); background: #232a33; }
 .hp-name { color: #fff; font-weight: 600; margin-bottom: 2px; }
 .home-tip { margin-top: 18px; font-size: 11px; }
+
+/* ---------------------------------------------------------------- quick effects */
+.qe-root { border-bottom: 1px solid #1a1a1a; margin-bottom: 4px; padding-bottom: 4px; }
+.qe-top { color: #fff; font-weight: 600; }
+.qe-top svg { color: #ffd23a; }
+.qe-sub { padding-left: 20px; }
+.qe-body { padding-bottom: 2px; }
+.qe-armed { margin: 4px 8px; padding: 5px 8px; border-radius: 4px; background: #24476e; color: #fff; display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
+.qe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 5px; padding: 4px 8px 8px 34px; }
+.qe-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; background: #2a2a2a; border: 1px solid #353535; border-radius: 5px; padding: 6px 7px; color: var(--text); cursor: pointer; font: inherit; min-height: 52px; }
+.qe-tile:hover { background: #313131; border-color: #4a4a4a; }
+.qe-tile.armed { border-color: var(--blue2); background: #23374d; box-shadow: 0 0 0 1px var(--blue2) inset; }
+.qe-tile svg { color: var(--blue2); margin-bottom: 2px; }
+.qe-tile b { font-weight: 600; color: var(--bright); font-size: 11.5px; }
+.qe-tile small { font-size: 10px; color: var(--dim); line-height: 1.25; }
+.qe-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.qe-chip { padding: 2px 8px; border-radius: 10px; background: #2a2a2a; border: 1px solid #3a3a3a; font-size: 11px; cursor: pointer; }
+.qe-chip.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.qe-note { grid-column: 1 / -1; font-size: 11px; line-height: 1.5; }
+.qe-thumb { display: flex; flex-direction: column; align-items: center; gap: 3px; background: #2a2a2a; border: 1px solid #353535; border-radius: 5px; padding: 6px 4px; cursor: pointer; color: var(--text); font: inherit; }
+.qe-thumb:hover { border-color: var(--blue2); }
+.qe-thumb span, .qe-thumb img { width: 34px; height: 34px; display: block; }
+.qe-thumb span svg { width: 100%; height: 100%; }
+.qe-thumb small { font-size: 9.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qe-sound { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 1px 2px; border-radius: 3px; font-size: 11px; cursor: grab; }
+.qe-sound:hover { background: #2c2c2c; }
+.qe-sound i { font-style: normal; }
+.mon-overlay.picking { cursor: crosshair; background: rgba(45, 140, 235, 0.06); }
+.pick-hint { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(20, 20, 20, 0.85); color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 11px; white-space: nowrap; pointer-events: none; border: 1px solid var(--blue); }
+.pick-vector { position: absolute; inset: 0; pointer-events: none; }
+.pick-vector line { stroke: var(--blue2); stroke-width: 2; stroke-dasharray: 5 3; }

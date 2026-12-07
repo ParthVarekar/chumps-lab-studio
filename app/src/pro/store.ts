@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import { applySeqOps, type SeqNote, type SeqOp } from '../../shared/seqops';
 import { api, subscribe, type MediaItem, type ProjectInfo, type Word } from '../api';
+import type { QuickPick } from './quick';
 
 export type Tool = 'select' | 'track-fwd' | 'track-back' | 'ripple' | 'roll' | 'rate' | 'razor' | 'slip' | 'slide' | 'pen' | 'hand' | 'zoom' | 'type' | 'rect' | 'ellipse';
 export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'media';
@@ -80,6 +81,8 @@ interface State {
 	safeMargins: boolean;
 	uploads: { id: number; name: string; pct: number; error?: string }[];
 	trimMode: boolean;
+	/** A quick effect waiting for a box / point / arrow on the Program Monitor. */
+	quickPick: QuickPick | null;
 	// actions
 	set: (p: Partial<State>) => void;
 	init: () => Promise<void>;
@@ -112,7 +115,7 @@ export const useEd = create<State>((set, get) => ({
 	tool: 'select', snap: pref('snap', true), linkedSelection: pref('linked', true), zoom: 40, scrollX: 0,
 	targets: [], patchV: 'V1', patchA: 'A1', patchOffV: false, patchOffA: false,
 	focus: 'timeline', clipboard: null, dialog: null, fitClip: null, exportOpen: false, exporting: null,
-	mode: 'edit', workspace: pref('workspace', 'Editing'), safeMargins: false, uploads: [], trimMode: false,
+	mode: 'edit', workspace: pref('workspace', 'Editing'), safeMargins: false, uploads: [], trimMode: false, quickPick: null,
 
 	set: (p) => set(p),
 	seek: () => {}, playPause: () => {}, seekSource: () => {}, playPauseSource: () => {},

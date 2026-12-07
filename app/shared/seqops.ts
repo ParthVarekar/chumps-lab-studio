@@ -23,7 +23,7 @@ const AnyValue = z.union([z.number(), z.string(), z.boolean(), z.array(z.number(
 export const SeqOp = z.discriminatedUnion('op', [
 	// ---- putting clips into a sequence
 	z.object({ op: z.literal('place'), ...seqRef, itemId: Id, at: Sec.describe('sequence time where the clip starts'), mode: z.enum(['overwrite', 'insert']).default('overwrite'), srcIn: Sec.optional(), srcOut: Sec.optional(), duration: Sec.optional().describe('for stills and synthetic items (default 5 s)'), video: z.string().nullable().optional().describe('video track id (e.g. V1); null = no video'), audio: z.string().nullable().optional().describe('audio track id (e.g. A1); null = no audio'), speed: z.number().positive().optional(), targetsOnly: z.boolean().optional().describe('insert: shift only the destination tracks') }),
-	z.object({ op: z.literal('add_clip'), ...seqRef, track: Id, at: Sec, duration: Sec.positive(), mode: z.enum(['overwrite', 'insert']).default('overwrite'), name: z.string().optional(), itemId: z.string().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), component: z.record(z.string(), z.unknown()).optional(), effects: z.array(z.object({ type: z.string(), params: z.record(z.string(), ParamValue).optional() })).optional(), why: z.string().optional() }),
+	z.object({ op: z.literal('add_clip'), ...seqRef, track: Id, at: Sec, duration: Sec.positive(), mode: z.enum(['overwrite', 'insert']).default('overwrite'), name: z.string().optional(), itemId: z.string().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), component: z.record(z.string(), z.unknown()).optional(), effects: z.array(z.object({ type: z.string(), params: z.record(z.string(), ParamValue).optional() })).optional(), group: z.string().optional().describe('group tag: clips created with the same tag select and move together'), why: z.string().optional() }),
 	z.object({ op: z.literal('add_clips'), ...seqRef, mode: z.enum(['overwrite', 'insert']).default('overwrite'), clips: z.array(z.object({ track: Id, clip: z.record(z.string(), z.unknown()) })).min(1).describe('pasted / duplicated clips (new ids are assigned)') }),
 	z.object({ op: z.literal('replace'), ...seqRef, id: Id, itemId: Id, srcIn: Sec.optional() }),
 	// ---- arranging
@@ -292,7 +292,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			for (const e of op.effects ?? []) { if (!EFFECT_BY_TYPE[e.type]) fail(`unknown effect ${e.type}`); effects.push({ id: `e${effects.length}`, type: e.type, enabled: true, params: e.params ?? {} }); }
 			const c = ClipZ.parse({
 				id: newId(x), name: op.name ?? it?.name ?? (op.graphic ? 'Graphic' : op.component ? String(op.component.component ?? 'Component') : 'Clip'), start: at, duration: sn(x, op.duration), srcIn: 0, speed: 1,
-				itemId: it?.id, graphic: op.graphic, component: op.component, enabled: true, fit: 'fit', effects, meta: { origin: x.author, reason: op.why },
+				itemId: it?.id, graphic: op.graphic, component: op.component, enabled: true, fit: 'fit', effects, groupId: op.group, meta: { origin: x.author, reason: op.why },
 			});
 			placeClip(x, t, c, op.mode, op.mode === 'insert' ? rippleTracks(s, [t]) : []);
 			return { message: `Added ${c.name} on ${t.name}`, id: c.id, ids: [c.id] };

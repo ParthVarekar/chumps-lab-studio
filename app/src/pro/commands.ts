@@ -223,7 +223,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'tl.vh-', label: 'Decrease Video Tracks Height', keys: ['Ctrl+-'], hidden: true, panels: ['timeline'], run: () => trackHeights('video', -12) },
 	{ id: 'tl.ah+', label: 'Increase Audio Tracks Height', keys: ['Alt+='], hidden: true, panels: ['timeline'], run: () => trackHeights('audio', 12) },
 	{ id: 'tl.ah-', label: 'Decrease Audio Tracks Height', keys: ['Alt+-'], hidden: true, panels: ['timeline'], run: () => trackHeights('audio', -12) },
-	{ id: 'esc', label: 'Cancel', keys: ['Esc'], hidden: true, run: () => { const st = S(); if (st.exportOpen) useEd.setState({ exportOpen: false }); else if (st.dialog) useEd.setState({ dialog: null }); else if (st.trimMode) useEd.setState({ trimMode: false }); else if (st.tool !== 'select') useEd.setState({ tool: 'select' }); else useEd.setState({ selection: [], edits: [], selectedTransition: null }); } },
+	{ id: 'esc', label: 'Cancel', keys: ['Esc'], hidden: true, run: () => { const st = S(); if (st.quickPick) useEd.setState({ quickPick: null, status: 'Cancelled' }); else if (st.exportOpen) useEd.setState({ exportOpen: false }); else if (st.dialog) useEd.setState({ dialog: null }); else if (st.trimMode) useEd.setState({ trimMode: false }); else if (st.tool !== 'select') useEd.setState({ tool: 'select' }); else useEd.setState({ selection: [], edits: [], selectedTransition: null }); } },
 
 	// ---- Help
 	{ id: 'help.keys', label: 'Keyboard Shortcuts', menu: 'Help', keys: ['F1'], run: () => useEd.setState({ dialog: 'shortcuts' }) },
