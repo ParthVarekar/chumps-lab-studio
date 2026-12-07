@@ -5,7 +5,7 @@
 // Writes PNGs + side-by-side sheets to <out>.   node ../node_modules/tsx/dist/cli.mjs test/effects-render.mts <out> [filter]
 import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { Edd, type Edd as EddT } from '@cls/engine/src/edd/schema';
 import { EFFECTS, TRANSITIONS } from '@cls/engine/src/seq/defs';
@@ -20,6 +20,7 @@ import { loadContext } from '../server/context';
 import { probeFor } from '../server/studio';
 import { placeOp, ADD_TILES, EFFECT_TILES, TRANSITION_TILES, CAPTION_STYLES, type Tile } from '../src/ui/tiles';
 import * as Q from '../src/pro/quick';
+import { COMBOS, compileComboOps, pickCatalogSfx, type CatalogSfxItem, type SfxResolver } from '../src/pro/combos';
 import { useEd } from '../src/pro/store';
 
 const OUT = path.resolve(process.argv[2] ?? 'D:/ChumpsLabStudio/cache/effects-check');
@@ -245,6 +246,119 @@ const placementFails: string[] = [];
 {
 	const titleTile = ADD_TILES.find((x) => x.id === 'title')!;
 	cases.push({ group: 'quick', name: 'Zoom under a title', t: T0 + 1, project: () => { const b = baseV2(); const t = v2(Q.tileOps(b, activeSequence(b), titleTile, { time: T0 - 1, point: POINT }), b); return v2(Q.zoomOps(t, activeSequence(t), T0, 2.5, REGION), t); }, edd: () => v1([placeOp(titleTile, { time: T0 - 1, point: POINT }), { op: 'add_zoom', at: T0, until: T0 + 2.5, to: REGION }]) });
+}
+
+// ------------------------------------------------------------------ Task H: creator solo tiles, combo renders & sound-timing checks
+{
+	const sfxCatalog = JSON.parse(readFileSync('D:/ChumpsLabStudio/library/sfx/catalog.json', 'utf8')) as CatalogSfxItem[];
+	const localSfxResolver: SfxResolver = (role, key) => {
+		const hit = pickCatalogSfx(sfxCatalog, role, key);
+		return hit ? { path: `media/sfx/${path.basename(hit.file)}`, duration: hit.duration, name: path.basename(hit.file), role: hit.role } : null;
+	};
+
+	// 1) All 14 new solo components (sampled mid-animation / settled)
+	const soloTimes: Record<string, number> = {
+		'slide-title': T0 + 0.15,
+		'tilted-label': T0 + 0.5,
+		'typewriter-title': T0 + 0.4,
+		stamp: T0 + 0.45,
+		'strike-replace': T0 + 1.0,
+		'counter-roll': T0 + 0.6,
+		'toast-card': T0 + 0.7,
+		'diagram-flow': T0 + 1.15,
+		'doc-highlight': T0 + 0.95,
+		'progress-bar': T0 + 0.8,
+		'chapter-card': T0,
+		'cursor-glide': T0 + 0.65,
+		'bracket-callout': T0 + 0.7,
+		'before-after': T0 + 0.1,
+	};
+	for (const id of Object.keys(soloTimes)) {
+		const tile = [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES].find((x) => x.id === id)!;
+		cases.push({
+			group: 'creator', name: tile.label, t: soloTimes[id], differ: true,
+			project: () => { const b = baseV2(); return v2(Q.tileOps(b, activeSequence(b), tile, { time: T0, ...geom(tile) }), b); },
+		});
+	}
+
+	// 2) Combo renders at exact multi-part moments (including mid-typing vs post-push, click vs toast)
+	const comboSamples: { id: string; label: string; t: number }[] = [
+		{ id: 'zoom-whoosh', label: 'Zoom + Whoosh', t: T0 + 1.0 },
+		{ id: 'zoom-spot-sfx', label: 'Zoom + Spotlight + SFX', t: T0 + 1.0 },
+		{ id: 'zoom-hl-sfx', label: 'Zoom + Highlight + SFX', t: T0 + 1.0 },
+		{ id: 'zoom-3d-tilt', label: '3D Perspective Zoom', t: T0 + 1.0 },
+		{ id: 'section-slide-sfx', label: 'Slide Title + Whoosh (mid-slide)', t: T0 + 0.15 },
+		{ id: 'tilted-label-pop', label: 'Tilted Label + Pop', t: T0 + 0.5 },
+		{ id: 'title-slam', label: 'Title Slam + Thud', t: T0 + 0.4 },
+		{ id: 'type-then-push', label: 'Typewriter -> Push (mid-typing)', t: T0 + 0.4 },
+		{ id: 'type-then-push', label: 'Typewriter -> Push (pushed in)', t: T0 + 1.25 },
+		{ id: 'terminal-type-run', label: 'Terminal Type & Chime', t: T0 + 1.3 },
+		{ id: 'cursor-click-toast', label: 'Cursor -> Click -> Toast (click)', t: T0 + 0.65 },
+		{ id: 'cursor-click-toast', label: 'Cursor -> Click -> Toast (toast)', t: T0 + 1.0 },
+		{ id: 'stamp-verdict', label: 'Verdict Stamp + Slam', t: T0 + 0.45 },
+		{ id: 'strike-replace-sfx', label: 'Strike Old -> New', t: T0 + 1.0 },
+		{ id: 'evidence-callout', label: 'Evidence Card + Sweep', t: T0 + 1.0 },
+		{ id: 'bracket-annotate', label: 'Bracket + Knock', t: T0 + 0.7 },
+		{ id: 'diagram-build', label: 'Diagram Flow + Chime', t: T0 + 1.15 },
+		{ id: 'counter-roll-chime', label: 'Counter Roll + Chime', t: T0 + 0.65 },
+		{ id: 'chapter-riser', label: 'Chapter + Riser Hit', t: T0 },
+		{ id: 'before-after-wipe', label: 'Before / After + Swish', t: T0 + 0.1 },
+		{ id: 'progress-milestone', label: 'Progress Bar + Chime', t: T0 + 0.8 },
+	];
+	for (const cs of comboSamples) {
+		const combo = COMBOS.find((x) => x.id === cs.id)!;
+		const g: Q.Geometry = combo.placement === 'region' ? { time: T0, region: REGION } : combo.placement === 'point' ? { time: T0, point: POINT } : { time: T0 };
+		cases.push({
+			group: 'combo', name: cs.label, t: cs.t, differ: true,
+			project: () => { const b = baseV2(); return v2(compileComboOps(b, activeSequence(b), combo, g, localSfxResolver).ops, b); },
+		});
+	}
+
+	// 3) Placement, grouping & 1-frame sound-timing verification across all 21 combos
+	const titleTile = ADD_TILES.find((x) => x.id === 'title')!;
+	for (const combo of COMBOS) {
+		const b0 = baseV2();
+		const b1 = v2(Q.tileOps(b0, activeSequence(b0), titleTile, { time: T0 - 0.5, point: POINT }), b0);
+		const seq0 = activeSequence(b1);
+		const g: Q.Geometry = combo.placement === 'region' ? { time: T0, region: REGION } : combo.placement === 'point' ? { time: T0, point: POINT } : { time: T0 };
+		const compiled = compileComboOps(b1, seq0, combo, g, localSfxResolver);
+		const res = applySeqOps(b1, compiled.ops);
+		const allOk = res.notes.every((n) => n.ok);
+		const seq1 = activeSequence(res.project);
+		const groupVid = seq1.videoTracks.flatMap((t, ti) => t.clips.filter((c) => c.groupId === compiled.groupId).map((c) => ({ ti, c })));
+		const groupAud = seq1.audioTracks.flatMap((t, ti) => t.clips.filter((c) => c.groupId === compiled.groupId).map((c) => ({ ti, c })));
+		const zoomEntries = groupVid.filter((x) => x.c.effects.some((e) => e.type === 'zoom'));
+		const titleEntry = seq1.videoTracks.flatMap((t, ti) => t.clips.filter((c) => c.component?.component === 'Title').map((c) => ({ ti, c })))[0];
+		const stageBad = zoomEntries.length
+			? groupVid.filter((x) => x.c.component?.space === 'stage' && x.ti >= zoomEntries[0].ti)
+			: [];
+		const screenBad = zoomEntries.length
+			? groupVid.filter((x) => (x.c.component && x.c.component.space !== 'stage') && x.ti <= zoomEntries[0].ti)
+			: [];
+		const existingTitleBad = zoomEntries.length && titleEntry ? titleEntry.ti <= zoomEntries[0].ti : false;
+		const sfxTrackBad = groupAud.some((x) => x.ti < 1 || x.c.meta?.audioType !== 'sfx');
+		const sfxVolBad = groupAud.some((x) => {
+			const v = x.c.effects.find((e) => e.type === 'volume');
+			return !v || Number(v.params.level ?? 0) >= 0;
+		});
+		const maxTimingErr = compiled.cues.reduce((mx, cue, i) => {
+			const a = groupAud[i]?.c;
+			return a ? Math.max(mx, Math.abs(a.start - cue.at)) : 99;
+		}, 0);
+		const ok = allOk
+			&& groupAud.length === compiled.cues.length
+			&& groupVid.length + groupAud.length >= 1
+			&& stageBad.length === 0
+			&& screenBad.length === 0
+			&& !existingTitleBad
+			&& !sfxTrackBad
+			&& !sfxVolBad
+			&& maxTimingErr <= 1 / seq1.fps + 1e-4;
+		const detail = `v=${groupVid.length} a=${groupAud.length}/${compiled.cues.length} err=${(maxTimingErr * 1000).toFixed(1)}ms` +
+			(existingTitleBad ? ' titleUnderZoom!' : '') + (sfxTrackBad ? ' sfxTrackBad!' : '') + (sfxVolBad ? ' sfxVolBad!' : '');
+		console.log(`${ok ? 'ok  ' : 'FAIL'} placement  ${`combo:${combo.id}`.padEnd(34)} ${detail}`);
+		if (!ok) placementFails.push(`combo ${combo.id}: ${detail}`);
+	}
 }
 
 // ------------------------------------------------------------------ render + compare

@@ -444,21 +444,21 @@ export const DocHighlightCard: React.FC<ComponentProps<z.infer<typeof DocHighlig
 						<div style={{ fontFamily: look.fontBody, fontWeight: 500, fontSize: Math.max(11, cardH * 0.095), lineHeight: 1.45, color: '#272a30' }}>
 							{pre}
 							{mid ? (
-								<span style={{ position: 'relative', display: 'inline', fontWeight: 700, color: '#0c0d10' }}>
-									<span style={{ position: 'relative', zIndex: 1 }}>{mid}</span>
-									<span
-										style={{
-											position: 'absolute',
-											left: -2,
-											right: undefined,
-											width: `${sweep * 100}%`,
-											top: '8%',
-											bottom: '5%',
-											background: hlCol,
-											opacity: 0.55,
-											borderRadius: 3,
-										}}
-									/>
+								<span
+									style={{
+										fontWeight: 800,
+										color: '#0c0d10',
+										padding: '0 4px',
+										borderRadius: 3,
+										boxDecorationBreak: 'clone',
+										WebkitBoxDecorationBreak: 'clone',
+										backgroundImage: `linear-gradient(90deg, ${hlCol}, ${hlCol})`,
+										backgroundRepeat: 'no-repeat',
+										backgroundPosition: '0 85%',
+										backgroundSize: `${(sweep * 100).toFixed(1)}% 88%`,
+									}}
+								>
+									{mid}
 								</span>
 							) : null}
 							{post}

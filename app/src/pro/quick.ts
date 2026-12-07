@@ -270,8 +270,9 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 	useEd.setState({ quickPick: null });
 	if (ops) {
 		const notes = await st.run(ops, note);
+		const comp = notes.find((n) => n.ok && n.id && (n.op as { component?: unknown }).component)?.id;
 		const vid = notes.find((n) => n.ok && n.id && (n.op as { op: string; track?: string }).op === 'add_clip' && !String((n.op as { track?: string }).track).startsWith('A'))?.id;
-		const id = vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
+		const id = comp ?? vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
 		if (id) useEd.setState({ selection: [id] });
 	}
 }
@@ -411,8 +412,9 @@ export async function comboClick(combo: Combo) {
 		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
 		const { ops } = compileComboOps(p, seq, combo, { time: st.time }, (role) => sfxMap.get(role) ?? null);
 		const notes = await st.run(ops, combo.label);
+		const comp = notes.find((n) => n.ok && n.id && (n.op as { component?: unknown }).component)?.id;
 		const vid = notes.find((n) => n.ok && n.id && (n.op as { op: string; track?: string }).op === 'add_clip' && !String((n.op as { track?: string }).track).startsWith('A'))?.id;
-		const id = vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
+		const id = comp ?? vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
 		if (id) useEd.setState({ selection: [id] });
 		return;
 	}
@@ -439,7 +441,8 @@ export async function dropCombo(combo: Combo, at: number, point?: { x: number; y
 	const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
 	const { ops } = compileComboOps(p, seq, combo, { time: at, region, point: pt }, (role) => sfxMap.get(role) ?? null);
 	const notes = await st.run(ops, combo.label);
+	const comp = notes.find((n) => n.ok && n.id && (n.op as { component?: unknown }).component)?.id;
 	const vid = notes.find((n) => n.ok && n.id && (n.op as { op: string; track?: string }).op === 'add_clip' && !String((n.op as { track?: string }).track).startsWith('A'))?.id;
-	const id = vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
+	const id = comp ?? vid ?? notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
 	if (id) useEd.setState({ selection: [id] });
 }
