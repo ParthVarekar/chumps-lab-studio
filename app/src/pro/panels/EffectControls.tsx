@@ -9,12 +9,60 @@ import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
 import type { Clip, Effect, GraphicLayer, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import { Icon } from '../icons';
+import { trackMaskPath } from '../maskTrack';
 import { findClip, itemById, tc, useEd, useProject, useSeq } from '../store';
 import { openMenu, Scrub, Swatch } from '../ui';
 
 const run = (ops: SeqOp[], note: string) => void useEd.getState().run(ops, note);
 const preview = (ops: SeqOp[]) => useEd.getState().preview(ops);
 const defaultOf = (p: ParamDef, seq: Sequence) => (p.type === 'point' && Array.isArray(p.default) ? [(p.default[0] as number) * seq.width, (p.default[1] as number) * seq.height] : p.default);
+
+/** Single-effect clipboard for Effect Controls Copy / Paste (matches Premiere's effect-level copy/paste). */
+let copiedEffect: { type: string; enabled: boolean; params: Effect['params'] } | null = null;
+
+function pasteCopiedEffect(clip: Clip, track: Track) {
+	if (!copiedEffect) return;
+	const def = EFFECT_BY_TYPE[copiedEffect.type];
+	if (!def || def.kind !== track.kind) {
+		useEd.setState({ status: `Cannot paste ${def?.name ?? copiedEffect.type} onto a ${track.kind} clip` });
+		return;
+	}
+	const sel = useEd.getState().selection;
+	const targets = sel.includes(clip.id) ? sel : [clip.id];
+	if (def.fixed) {
+		const ops: SeqOp[] = [];
+		for (const id of targets) {
+			ops.push({ op: 'set_effect', id, effect: copiedEffect.type, enabled: copiedEffect.enabled });
+			for (const [param, raw] of Object.entries(copiedEffect.params)) {
+				if (isAnimated(raw)) ops.push({ op: 'set_keyframes', id, effect: copiedEffect.type, param, keyframes: structuredClone(raw.kf) });
+				else ops.push({ op: 'set_param', id, effect: copiedEffect.type, param, value: structuredClone(raw) });
+			}
+		}
+		run(ops, `Paste ${def.name}`);
+	} else {
+		run([{ op: 'add_effect', ids: targets, type: copiedEffect.type, params: structuredClone(copiedEffect.params) }], `Paste ${def.name}`);
+	}
+}
+
+/** True when a video clip fills the entire sequence frame with no crop/key/mask, so Drop Shadow falls outside the canvas. */
+function isFullFrameClip(clip: Clip, lt: number, hasMediaItem: boolean): boolean {
+	if (!hasMediaItem || clip.graphic || clip.component) return false;
+	const mo = clip.effects.find((e) => e.type === 'motion');
+	const scale = mo && mo.enabled ? Number(valueAt(mo.params.scale, lt, 100)) : 100;
+	const uniform = mo && mo.enabled ? Boolean(valueAt(mo.params.uniform, lt, true)) : true;
+	const scaleW = uniform ? scale : (mo && mo.enabled ? Number(valueAt(mo.params.scaleWidth, lt, 100)) : 100);
+	if (scale < 99.5 || scaleW < 99.5) return false;
+	const hasCutout = clip.effects.some((e) => {
+		if (!e.enabled) return false;
+		if (e.type === 'mask' || e.type === 'color_key' || e.type === 'track_matte_key') return true;
+		if (e.type === 'crop') {
+			const sum = ['left', 'top', 'right', 'bottom'].reduce((acc, k) => acc + Number(valueAt(e.params[k], lt, 0)), 0);
+			return sum > 0.1;
+		}
+		return false;
+	});
+	return !hasCutout;
+}
 
 function useTarget(): { seq: Sequence; track: Track; clip: Clip } | null {
 	const seq = useSeq();
@@ -114,6 +162,8 @@ export const EffectControls: React.FC = () => {
 	const seq = useSeq();
 	const [open, setOpen] = useState<Record<string, boolean>>({});
 	const [showTl, setShowTl] = useState(true);
+	const [trackingId, setTrackingId] = useState<string | null>(null);
+	const trackAbort = useRef<AbortController | null>(null);
 	if (selT && seq) {
 		const f = findClip(seq, selT.clipId);
 		if (f) return <TransitionControls clip={f.clip} track={f.track} side={selT.side} seq={seq} />;
@@ -124,31 +174,92 @@ export const EffectControls: React.FC = () => {
 	const fixed = clip.effects.filter((e) => EFFECT_BY_TYPE[e.type]?.fixed);
 	const added = clip.effects.filter((e) => !EFFECT_BY_TYPE[e.type]?.fixed);
 	const it = itemById(project, clip.itemId);
+	const assetBase = useEd.getState().assetBase;
 	const W = 160; // mini timeline width
 	const xOf = (sec: number) => (sec / Math.max(0.01, clip.duration)) * W;
 	const isOpen = (e: Effect) => open[e.id] ?? (EFFECT_BY_TYPE[e.type]?.fixed ? e.type === 'motion' || e.type === 'volume' : true);
+
+	const startMaskTrack = async (e: Effect, direction: 1 | -1, maxFrames?: number) => {
+		if (!it || it.kind !== 'video' || !it.path) {
+			useEd.setState({ status: 'Mask tracking requires a video clip' });
+			return;
+		}
+		if (trackingId) {
+			trackAbort.current?.abort();
+			return;
+		}
+		const ctl = new AbortController();
+		trackAbort.current = ctl;
+		setTrackingId(e.id);
+		const rawRect = e.params.rect;
+		const curRect = valueAt(rawRect, lt, [0.3, 0.3, 0.4, 0.4]) as [number, number, number, number];
+		const existing = isAnimated(rawRect) ? rawRect.kf : [];
+		const videoUrl = assetBase + it.path.split('/').map(encodeURIComponent).join('/');
+		useEd.setState({ status: `Tracking mask ${direction > 0 ? 'forward' : 'backward'}…` });
+		try {
+			const keyframes = await trackMaskPath({
+				videoUrl, clip, item: it, fps: s.fps, startLt: lt, startRect: curRect, direction, maxFrames, existingKeyframes: existing, signal: ctl.signal,
+				onProgress: (pct, tNow) => { useEd.setState({ status: `Tracking mask… ${pct}%` }); useEd.getState().seek(clip.start + tNow); },
+			});
+			await useEd.getState().run([{ op: 'set_keyframes', id: clip.id, effect: e.id, param: 'rect', keyframes }], `Track Mask ${direction > 0 ? 'Forward' : 'Backward'}`);
+			useEd.setState({ status: `Mask tracked (${keyframes.length} keyframes)` });
+		} catch (err) {
+			useEd.setState({ status: `Mask tracking failed: ${err instanceof Error ? err.message : String(err)}` });
+		} finally {
+			trackAbort.current = null;
+			setTrackingId(null);
+		}
+	};
+
+	const canPasteHere = !!copiedEffect && EFFECT_BY_TYPE[copiedEffect.type]?.kind === track.kind;
 	const effectBlock = (e: Effect, i: number, list: Effect[]) => {
 		const def = EFFECT_BY_TYPE[e.type];
 		const params = (def?.params ?? []).filter((p) => !p.hidden);
 		const groups = [...new Set(params.map((p) => p.group ?? ''))];
+		const effectMenu = [
+			{ label: `Copy ${def?.name ?? e.type}`, run: () => { copiedEffect = { type: e.type, enabled: e.enabled, params: structuredClone(e.params) }; useEd.setState({ status: `Copied ${def?.name ?? e.type}` }); } },
+			...(canPasteHere ? [{ label: `Paste ${EFFECT_BY_TYPE[copiedEffect!.type]?.name ?? copiedEffect!.type}`, run: () => pasteCopiedEffect(clip, track) }] : []),
+			...(!def?.fixed ? [
+				{ sep: true as const },
+				{ label: 'Move Up', disabled: i === 0, run: () => run([{ op: 'move_effect', id: clip.id, effect: e.id, index: clip.effects.indexOf(e) - 1 }], 'Move effect up') },
+				{ label: 'Move Down', disabled: i === list.length - 1, run: () => run([{ op: 'move_effect', id: clip.id, effect: e.id, index: clip.effects.indexOf(e) + 1 }], 'Move effect down') },
+				{ label: 'Clear', run: () => run([{ op: 'remove_effect', id: clip.id, effect: e.id }], `Remove ${def?.name}`) },
+			] : []),
+		];
+		const fullFrameShadowHint = e.type === 'drop_shadow' && isFullFrameClip(clip, lt, !!it && it.kind !== 'adjustment' && it.kind !== 'transparent');
 		return (
 			<div key={e.id} className={`ec-effect${e.enabled ? '' : ' bypassed'}`} draggable={!def?.fixed}
 				onDragStart={(ev) => ev.dataTransfer.setData('application/x-cls-fx-move', JSON.stringify({ clip: clip.id, effect: e.id }))}
 				onDragOver={(ev) => { if (ev.dataTransfer.types.includes('application/x-cls-fx-move')) ev.preventDefault(); }}
 				onDrop={(ev) => { const raw = ev.dataTransfer.getData('application/x-cls-fx-move'); if (!raw) return; const m = JSON.parse(raw); if (m.clip === clip.id && m.effect !== e.id) run([{ op: 'move_effect', id: clip.id, effect: m.effect, index: clip.effects.indexOf(e) }], 'Reorder effects'); }}>
-				<div className="ec-row ec-head">
+				<div className="ec-row ec-head" onContextMenu={(ev) => openMenu(ev, effectMenu)}>
 					<button className={`ec-fx${e.enabled ? ' on' : ''}`} title="Toggle the effect on or off" onClick={() => run([{ op: 'set_effect', id: clip.id, effect: e.id, enabled: !e.enabled }], `${def?.name}: ${e.enabled ? 'off' : 'on'}`)}>fx</button>
 					<span className="fx-twisty" onClick={() => setOpen({ ...open, [e.id]: !isOpen(e) })}>{isOpen(e) ? '▾' : '▸'}</span>
 					<span className="ec-name" onClick={() => setOpen({ ...open, [e.id]: !isOpen(e) })}>{def?.name ?? e.type}</span>
 					{def?.exportOnly ? <span className="fx-tag">export</span> : null}
 					<span className="grow" />
 					<button className="mbtn" title="Reset" onClick={() => run([{ op: 'set_effect', id: clip.id, effect: e.id, reset: true }], `Reset ${def?.name}`)}><Icon name="reset" size={13} /></button>
-					{!def?.fixed ? <button className="mbtn" title="Effect menu" onClick={(ev) => openMenu(ev, [
-						{ label: 'Move Up', disabled: i === 0, run: () => run([{ op: 'move_effect', id: clip.id, effect: e.id, index: clip.effects.indexOf(e) - 1 }], 'Move effect up') },
-						{ label: 'Move Down', disabled: i === list.length - 1, run: () => run([{ op: 'move_effect', id: clip.id, effect: e.id, index: clip.effects.indexOf(e) + 1 }], 'Move effect down') },
-						{ label: 'Clear', run: () => run([{ op: 'remove_effect', id: clip.id, effect: e.id }], `Remove ${def?.name}`) },
-					])}><Icon name="chevDown" size={13} /></button> : null}
+					<button className="mbtn" title="Effect menu (Copy / Paste / Reorder)" onClick={(ev) => openMenu(ev, effectMenu)}><Icon name="chevDown" size={13} /></button>
 				</div>
+				{isOpen(e) && fullFrameShadowHint ? (
+					<div className="ec-note-warn">Full-frame clip: shadow falls outside the frame. Lower Motion Scale or apply Crop/Mask to see the drop shadow.</div>
+				) : null}
+				{isOpen(e) && e.type === 'mask' ? (
+					<div className="ec-row ec-track-bar">
+						<span className="dim">Mask Path Track</span>
+						<span className="grow" />
+						{trackingId === e.id ? (
+							<button className="btn" onClick={() => trackAbort.current?.abort()}>Stop Tracking</button>
+						) : (
+							<>
+								<button className="mbtn" title="Track selected mask backward" disabled={it?.kind !== 'video'} onClick={() => void startMaskTrack(e, -1)}>◀◀</button>
+								<button className="mbtn" title="Track selected mask backward 1 frame" disabled={it?.kind !== 'video'} onClick={() => void startMaskTrack(e, -1, 1)}>◀|</button>
+								<button className="mbtn" title="Track selected mask forward 1 frame" disabled={it?.kind !== 'video'} onClick={() => void startMaskTrack(e, 1, 1)}>|▶</button>
+								<button className="mbtn" title="Track selected mask forward" disabled={it?.kind !== 'video'} onClick={() => void startMaskTrack(e, 1)}>▶▶</button>
+							</>
+						)}
+					</div>
+				) : null}
 				{isOpen(e) ? groups.map((g) => (
 					<div key={g} className="ec-group">
 						{g && groups.length > 1 ? <div className="ec-row ec-groupname">{g}</div> : null}
@@ -187,6 +298,7 @@ export const EffectControls: React.FC = () => {
 			<div className="ec-top">
 				<span className="dim">{s.name}</span> › <b>{clip.name || it?.name}</b>
 				<span className="grow" />
+				{canPasteHere ? <button className="btn" title={`Paste ${EFFECT_BY_TYPE[copiedEffect!.type]?.name ?? copiedEffect!.type}`} onClick={() => pasteCopiedEffect(clip, track)}>Paste Effect</button> : null}
 				<button className={`mbtn${showTl ? ' on' : ''}`} title="Show/Hide Timeline View" onClick={() => setShowTl(!showTl)}><Icon name="sequence" size={13} /></button>
 			</div>
 			{showTl ? <div className="ec-ruler" style={{ marginLeft: 'auto', width: W }}><span>{tc(clip.start, s.fps)}</span><span>{tc(clip.start + clip.duration, s.fps)}</span><div className="ec-ph" style={{ left: xOf(lt) }} /></div> : null}

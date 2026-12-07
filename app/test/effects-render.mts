@@ -158,6 +158,17 @@ cases.push({
 		], b);
 	},
 });
+cases.push({
+	group: 'effect', name: 'Mask (Inverted + Feather + Expansion + Keyframed)', t: 3, differ: true,
+	project: () => {
+		const b = baseV2();
+		const cId = activeSequence(b).videoTracks[0].clips[0].id;
+		return v2([
+			{ op: 'add_effect', ids: [cId], type: 'mask', params: { shape: 'Rectangle', feather: 40, expansion: 30, opacity: 80, inverted: true } },
+			{ op: 'set_keyframes', id: cId, effect: 'mask', param: 'rect', keyframes: [{ t: 0, v: [0.1, 0.1, 0.3, 0.3] }, { t: 6, v: [0.5, 0.4, 0.35, 0.35] }] },
+		], b);
+	},
+});
 // adjustment-layer effects on an adjustment layer
 cases.push({ group: 'effect', name: 'Lumetri on adjustment layer', t: 3, differ: true, project: () => { const b = baseV2(); const s = activeSequence(b); return v2([{ op: 'add_item', item: { id: 'adj', name: 'Adjustment Layer', kind: 'adjustment' } }, { op: 'add_clip', track: s.videoTracks[1].id, at: 0, duration: 6, itemId: 'adj', effects: [{ type: 'lumetri', params: { saturation: 0, contrast: 40 } }] }], b); } });
 // fixed effects and keyframes
