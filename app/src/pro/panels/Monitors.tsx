@@ -330,16 +330,18 @@ const ProgramOverlay: React.FC<{ seq: Sequence; w: number; h: number }> = ({ seq
 	const drawing = tool === 'type' || tool === 'rect' || tool === 'ellipse';
 	if (quickPick) {
 		const vector = quickPick.kind === 'tile' && quickPick.tile.placement === 'vector';
-		const label = quickPick.kind === 'tile' ? quickPick.tile.label : quickPick.kind === 'zoom' ? 'the zoom' : quickPick.kind === 'label' ? 'the label target' : 'the focus';
+		const label = quickPick.kind === 'tile' ? quickPick.tile.label : quickPick.kind === 'combo' ? quickPick.combo.label : quickPick.kind === 'zoom' ? 'the zoom' : quickPick.kind === 'label' ? 'the label target' : 'the focus';
+		const pointMode = (quickPick.kind === 'tile' && quickPick.tile.placement === 'point') || (quickPick.kind === 'combo' && quickPick.combo.placement === 'point');
+		const zoomBox = quickPick.kind === 'zoom' || quickPick.kind === 'focus' || (quickPick.kind === 'combo' && quickPick.combo.steps.some((s) => s.kind === 'zoom' && (!s.to || s.to === 'anchor')));
 		return (
 			<div ref={ref} className="mon-overlay drawing picking"
 				onPointerDown={(e) => { try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } const p = pct(e); setQd({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}
 				onPointerMove={(e) => { const cur = qdRef.current; if (cur) { const p = pct(e); setQd({ ...cur, x1: p.x, y1: p.y }); } }}
 				onPointerUp={(e) => { const cur = qdRef.current; if (!cur) return; const p = pct(e); const d = { ...cur, x1: p.x, y1: p.y }; setQd(null); void finishPick(quickPick, d); }}>
-				<div className="pick-hint">{vector ? `Drag from the tail to the tip (${label})` : quickPick.kind === 'tile' && quickPick.tile.placement === 'point' ? `Click where ${label} goes, or drag a box` : `Drag a box for ${label}`} · Esc to cancel</div>
+				<div className="pick-hint">{vector ? `Drag from the tail to the tip (${label})` : pointMode ? `Click where ${label} goes, or drag a box` : `Drag a box for ${label}`} · Esc to cancel</div>
 				{qd && vector ? <svg className="pick-vector" width="100%" height="100%"><line x1={`${qd.x0}%`} y1={`${qd.y0}%`} x2={`${qd.x1}%`} y2={`${qd.y1}%`} /></svg> : null}
 				{qd && !vector ? <div className="draw-box" style={{ left: `${Math.min(qd.x0, qd.x1)}%`, top: `${Math.min(qd.y0, qd.y1)}%`, width: `${Math.abs(qd.x1 - qd.x0)}%`, height: `${Math.abs(qd.y1 - qd.y0)}%` }} /> : null}
-				{qd && (quickPick.kind === 'zoom' || quickPick.kind === 'focus') ? (() => {
+				{qd && zoomBox ? (() => {
 					// what the screen will show: the box fitted into a frame-shaped view, kept inside the picture
 					const w = Math.abs(qd.x1 - qd.x0), h = Math.abs(qd.y1 - qd.y0);
 					if (w < 1.5 || h < 1.5) return null;

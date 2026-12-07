@@ -16,10 +16,11 @@ import type { Project, Sequence } from '@cls/engine/src/seq/schema';
 import { LAYER_DEFAULTS } from '../../shared/ops';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../ui/tiles';
+import { compileComboOps, resolveComboSfxBrowser, type Combo, type ResolvedSfx } from './combos';
 import { useEd } from './store';
 
 export type Region = { x: number; y: number; w: number; h: number };
-export type QuickPick = { kind: 'tile'; tile: Tile } | { kind: 'zoom' } | { kind: 'focus'; effect: 'spotlight' | 'hl-box' } | { kind: 'label' };
+export type QuickPick = { kind: 'tile'; tile: Tile } | { kind: 'zoom' } | { kind: 'focus'; effect: 'spotlight' | 'hl-box' } | { kind: 'label' } | { kind: 'combo'; combo: Combo };
 
 export const MOODS = ['shock', 'anger', 'sad', 'happy', 'confusion'] as const;
 export const ZOOM_TILES: { id: string; label: string; hint: string; pick: QuickPick }[] = [
@@ -109,9 +110,27 @@ function adjustmentItem(p: Project, seq: Sequence): { ops: SeqOp[]; id: string }
 	return { ops: [{ op: 'add_item', item: { id: `adj${n}`, name: 'Adjustment Layer', kind: 'adjustment', width: seq.width, height: seq.height, fps: seq.fps, hasVideo: true, binId: null } }], id: `adj${n}` };
 }
 
+/** Default geometry & entrance presets for Task H creator components (additive so shared/ops.ts stays untouched). */
+const NEW_COMPONENT_DEFAULTS: Record<string, { len: number; box: Region & { rotation?: number }; space: 'stage' | 'screen'; enter: { preset: string; direction?: string; durationFrames: number }; exitPreset: string; props: Record<string, unknown> }> = {
+	SlideTitle: { len: 2.0, box: { x: 10, y: 74, w: 80, h: 18, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'Section Title', direction: 'left', color: 'white', blurAmount: 24, inFrames: 9, uppercase: false, align: 'center' } },
+	TiltedLabel: { len: 2.0, box: { x: 22, y: 36, w: 56, h: 28, rotation: 0 }, space: 'stage', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'Operators', angle: -26, color: 'white', outlineColor: 'black', uppercase: false } },
+	TypewriterTitle: { len: 2.8, box: { x: 16, y: 40, w: 68, h: 16, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'Wait for it...', charsPerSecond: 18, color: 'white', cursorColor: 'accent', showCursor: true, mono: false, backdrop: false } },
+	Stamp: { len: 1.8, box: { x: 28, y: 38, w: 44, h: 22, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'FAILED', color: '#FF453A', angle: -14, slamFrames: 5, bordered: true } },
+	StrikeReplace: { len: 2.6, box: { x: 20, y: 36, w: 60, h: 26, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { oldText: 'SLOW WAY', newText: 'FAST WAY', strikeColor: '#FF453A', newColor: 'accent', color: 'white', delay: 0.45 } },
+	CounterRoll: { len: 2.6, box: { x: 33, y: 36, w: 34, h: 24, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { from: 0, to: 100, prefix: '', suffix: '%', decimals: 0, label: 'FASTER', rollDuration: 1.1, color: 'accent', textColor: 'white', card: true } },
+	CursorGlide: { len: 2.2, box: { x: 35, y: 32, w: 30, h: 26, rotation: 0 }, space: 'stage', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { startX: 15, startY: 78, endX: 74, endY: 28, clickAt: 0.55, color: 'accent', rings: 2, halo: true } },
+	ToastCard: { len: 2.4, box: { x: 54, y: 78, w: 40, h: 13, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { kind: 'success', title: 'Action complete', subtitle: 'Saved to project', color: '#30D158', background: '#12161f' } },
+	BracketCallout: { len: 2.8, box: { x: 32, y: 38, w: 36, h: 16, rotation: 0 }, space: 'stage', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'KEY POINT', side: 'top', color: 'accent2', textColor: 'white', uppercase: true } },
+	DiagramFlow: { len: 3.2, box: { x: 17, y: 34, w: 66, h: 28, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { fromLabel: 'CLIENT', arrowLabel: 'PROMPTS', toLabel: 'CLAUDE', fromColor: 'accent2', toColor: '#FF6A13', color: 'white' } },
+	DocHighlightCard: { len: 3.4, box: { x: 21, y: 28, w: 58, h: 42, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { headline: 'Documentation', quote: 'Every change is applied cleanly through typed ops.', highlightText: 'through typed ops', badge: 'VERIFIED', highlightColor: 'accent', highlightDelay: 0.45, src: '' } },
+	ProgressBar: { len: 2.5, box: { x: 27, y: 42, w: 46, h: 16, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { label: 'INSTALLING', fromPct: 0, toPct: 100, color: 'accent', background: '#141821', showPercent: true } },
+	BeforeAfter: { len: 2.4, box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'cut', props: { beforeLabel: 'BEFORE', afterLabel: 'AFTER', startPct: 10, endPct: 85, sweepDuration: 1.2, color: 'accent', dimBefore: 0.35 } },
+	ChapterCard: { len: 2.2, box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'cut', props: { number: '01', title: 'The Setup', subtitle: 'Why standard tools fall short', color: 'accent', background: '#0c0f16' } },
+};
+
 /** A v1 component as v2 clip content, with that component's own entrance and exit. */
-function componentContent(component: string, props: Record<string, unknown>, box: Region & { rotation?: number }, space: 'stage' | 'screen') {
-	const d = LAYER_DEFAULTS[component] ?? LAYER_DEFAULTS.Title;
+export function componentContent(component: string, props: Record<string, unknown>, box: Region & { rotation?: number }, space: 'stage' | 'screen') {
+	const d = NEW_COMPONENT_DEFAULTS[component] ?? LAYER_DEFAULTS[component] ?? LAYER_DEFAULTS.Title;
 	const exitPreset = String(d.exitPreset ?? 'fade');
 	return {
 		component, props: { ...d.props, ...props }, box: { x: r2(box.x), y: r2(box.y), w: r2(box.w), h: r2(box.h), rotation: r2(box.rotation ?? 0) }, space,
@@ -120,18 +139,22 @@ function componentContent(component: string, props: Record<string, unknown>, box
 	} as Record<string, unknown>;
 }
 
+export const defaultBoxFor = (component: string): Region => NEW_COMPONENT_DEFAULTS[component]?.box ?? LAYER_DEFAULTS[component]?.box ?? { x: 20, y: 35, w: 60, h: 24 };
+export const defaultSpaceFor = (component: string): 'stage' | 'screen' => NEW_COMPONENT_DEFAULTS[component]?.space ?? ((LAYER_DEFAULTS[component]?.space as 'stage' | 'screen' | undefined) ?? 'screen');
+export const defaultLenFor = (component: string): number => NEW_COMPONENT_DEFAULTS[component]?.len ?? LAYER_DEFAULTS[component]?.len ?? 3;
+
 export interface Geometry { time: number; region?: Region; point?: { x: number; y: number }; vector?: { x0: number; y0: number; x1: number; y1: number } }
 
 /** The ops for one tile at the given geometry (times in sequence seconds; geometry in % of the frame, stage-space already converted). */
 export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[] {
-	const len = t.len ?? LAYER_DEFAULTS[t.component ?? '']?.len ?? 3;
+	const len = t.len ?? defaultLenFor(t.component ?? '');
 	// v1's punch: 6-frame push in, 0.37 s hold, 10-frame pull out (its add_zoom ran the pull-out past `until`)
 	if (t.special === 'zoom-punch') return zoomOps(p, seq, Math.max(0, g.time - 0.12), 6 / seq.fps + 0.37 + 10 / seq.fps, { x: 11, y: 11, w: 78, h: 78 }, 'Zoom punch', 6, 10);
 	if (t.special === 'shake') return moodOps(p, seq, 'shake', Math.max(0, g.time - 0.1), 0.5);
-	const space = t.space ?? (LAYER_DEFAULTS[t.component!]?.space as 'stage' | 'screen' | undefined) ?? 'screen';
+	const space = t.space ?? (t.component ? defaultSpaceFor(t.component) : 'screen');
 	let at = g.time;
 	let box: Region & { rotation?: number };
-	if (t.placement === 'moment') { at = Math.max(0, g.time - len / 2); box = LAYER_DEFAULTS[t.component!]?.box ?? { x: 0, y: 0, w: 100, h: 100 }; }
+	if (t.placement === 'moment') { at = Math.max(0, g.time - len / 2); box = t.component ? defaultBoxFor(t.component) : { x: 0, y: 0, w: 100, h: 100 }; }
 	else if (t.placement === 'vector') {
 		const v = g.vector ?? { x0: (g.point?.x ?? 40) - 8, y0: g.point?.y ?? 50, x1: (g.point?.x ?? 40) + 8, y1: g.point?.y ?? 50 };
 		const dx = (v.x1 - v.x0) * ASPECT, dy = v.y1 - v.y0;
@@ -224,6 +247,19 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 			ops = tileOps(p, seq, tile, { time: t, point: { x: pt.x, y: pt.y } });
 		} else ops = tileOps(p, seq, tile, { time: t, region: stage ? toStage(p, seq, region, t) : region });
 		note = tile.label;
+	} else if (pick.kind === 'combo') {
+		const combo = pick.combo;
+		if (combo.placement === 'region' && (region.w < 1.5 || region.h < 1.5)) { useEd.setState({ status: `Drag a box for ${combo.label}` }); return; }
+		const stageNeeded = combo.steps.some((s) => s.kind === 'zoom' || (s.kind === 'component' && (s.space ?? defaultSpaceFor(s.component)) === 'stage'));
+		const pt = combo.placement === 'point'
+			? (stageNeeded ? toStage(p, seq, { x: raw.x0, y: raw.y0, w: 0, h: 0 }, t) : { x: raw.x0, y: raw.y0 })
+			: undefined;
+		const rgn = combo.placement === 'region'
+			? (stageNeeded ? toStage(p, seq, region, t) : region)
+			: undefined;
+		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
+		ops = compileComboOps(p, seq, combo, { time: t, region: rgn, point: pt }, (role) => sfxMap.get(role) ?? null).ops;
+		note = combo.label;
 	} else {
 		if (region.w < 1.5 || region.h < 1.5) { useEd.setState({ status: 'Drag a box on the Program Monitor' }); return; }
 		const r = toStage(p, seq, region, t);
@@ -292,4 +328,111 @@ export async function addLibrary(kind: 'icon' | 'sticker' | 'sfx', id: string, a
 	const notes = await st.run([...tr.ops, { op: 'add_clip', track: tr.track, at: time, duration: len, name: `${kind === 'icon' ? 'Logo' : 'Sticker'} · ${r.name}`, component: componentContent(r.component, r.props, box, 'screen'), why: `${r.name} (quick effect)` }], `Add ${r.name}`);
 	const made = notes.find((n) => n.ok && n.id)?.id;
 	if (made) useEd.setState({ selection: [made] });
+}
+
+// ------------------------------------------------------------------ additive helpers for combos (keep existing exports unchanged)
+/** A free unlocked audio track above A1 (`index > 0`), adding a new track when none is free. */
+export function pickAudioTrack(seq: Sequence, at: number, len: number): { ops: SeqOp[]; track: string; index: number } {
+	const free = seq.audioTracks.findIndex((t, i) => i > 0 && !t.locked && !t.clips.some((c) => overlaps(c, at, at + len)));
+	if (free >= 0) return { ops: [], track: seq.audioTracks[free].id, index: free };
+	const taken = new Set([...seq.videoTracks, ...seq.audioTracks].map((t) => t.id));
+	let n = seq.audioTracks.length + 1;
+	while (taken.has(`A${n}`)) n++;
+	return { ops: [{ op: 'add_track', kind: 'audio' }], track: `A${n}`, index: seq.audioTracks.length };
+}
+
+/** Add an SFX audio clip in one step (tagged `audioType: 'sfx'`, optional groupId and volume dB). */
+export function sfxClipOps(
+	p: Project, seq: Sequence, sfx: ResolvedSfx, at: number,
+	opts: { duration?: number; volumeDb?: number; group?: string; name?: string; why?: string; knownItemIds?: Map<string, string> } = {},
+): { ops: SeqOp[]; itemId: string } {
+	const start = Math.max(0, at);
+	const dur = Math.max(1 / seq.fps, Math.min(sfx.duration || 1, opts.duration ?? (sfx.duration || 1)));
+	const existing = p.items.find((i) => i.path === sfx.path);
+	const known = opts.knownItemIds?.get(sfx.path);
+	const ops: SeqOp[] = [];
+	let itemId = existing?.id ?? known;
+	if (!itemId) {
+		let n = p.items.length + 1 + (opts.knownItemIds?.size ?? 0);
+		while (p.items.some((i) => i.id === `i${n}`)) n++;
+		itemId = `i${n}`;
+		opts.knownItemIds?.set(sfx.path, itemId);
+		ops.push({ op: 'add_item', item: { id: itemId, name: sfx.name, kind: 'audio', path: sfx.path, duration: sfx.duration, hasAudio: true, binId: null } });
+	}
+	const tr = pickAudioTrack(seq, start, dur);
+	ops.push(...tr.ops);
+	const vol = opts.volumeDb ?? -11;
+	ops.push({
+		op: 'add_clip', track: tr.track, at: start, duration: dur, itemId,
+		name: opts.name ?? `${sfx.role.replace(/_/g, ' ')}`,
+		effects: [{ type: 'volume', params: { level: vol } }],
+		group: opts.group, audioType: 'sfx', why: opts.why ?? `SFX ${sfx.role} (combo)`,
+	});
+	return { ops, itemId };
+}
+
+/** Camera zoom + optional 3D perspective tilt adjustment clip inside the zoom band. */
+export function cameraTiltOps(
+	p: Project, seq: Sequence,
+	opts: { at: number; len: number; to: Region; name?: string; inFrames?: number; outFrames?: number; tilt?: number; group?: string; minIndex?: number },
+): SeqOp[] {
+	const adj = adjustmentItem(p, seq);
+	const tr = zoomTrack(p, seq, opts.at, opts.len, opts.minIndex);
+	return [
+		...adj.ops, ...tr.ops,
+		{
+			op: 'add_clip', track: tr.track, at: opts.at, duration: opts.len, name: opts.name ?? 'Zoom',
+			itemId: adj.id, group: opts.group,
+			effects: [{ type: 'zoom', params: { to: [opts.to.x / 100, opts.to.y / 100, opts.to.w / 100, opts.to.h / 100], inFrames: opts.inFrames ?? 6, outFrames: opts.outFrames ?? 10, tilt: opts.tilt ?? 0 } }],
+			why: `${opts.name ?? 'Zoom'} (combo)`,
+		},
+	];
+}
+
+/** Mood adjustment clip that supports groupId and custom intensity. */
+export function moodGroupOps(p: Project, seq: Sequence, kind: string, at: number, len = 1.2, intensity = 0.6, group?: string): SeqOp[] {
+	const adj = adjustmentItem(p, seq);
+	const tr = pickTrack(p, seq, at, len, 'screen');
+	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at: Math.max(0, at), duration: len, name: `Mood · ${kind}`, itemId: adj.id, group, effects: [{ type: 'mood', params: { kind, intensity } }], why: `${kind} (combo)` }];
+}
+
+/** Place a combo at the playhead (moment combos run immediately; point/region combos arm the Program Monitor). */
+export async function comboClick(combo: Combo) {
+	const st = useEd.getState();
+	const p = st.project;
+	const seq = p ? p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0] : null;
+	if (!p || !seq) return;
+	if (combo.placement === 'moment') {
+		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
+		const { ops } = compileComboOps(p, seq, combo, { time: st.time }, (role) => sfxMap.get(role) ?? null);
+		const notes = await st.run(ops, combo.label);
+		const id = notes.find((n) => n.ok && n.id)?.id;
+		if (id) useEd.setState({ selection: [id] });
+		return;
+	}
+	useEd.setState({
+		quickPick: { kind: 'combo', combo },
+		status: combo.placement === 'point'
+			? `Click on the Program Monitor where ${combo.label} goes (or drag a box)`
+			: `Drag a box on the Program Monitor for ${combo.label}`,
+	});
+}
+
+/** Drop a combo onto the Program Monitor or Timeline at a given sequence time and optional % point. */
+export async function dropCombo(combo: Combo, at: number, point?: { x: number; y: number }) {
+	const st = useEd.getState();
+	const p = st.project;
+	const seq = p ? p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0] : null;
+	if (!p || !seq) return;
+	const stageNeeded = combo.steps.some((s) => s.kind === 'zoom' || (s.kind === 'component' && (s.space ?? defaultSpaceFor(s.component)) === 'stage'));
+	const pt = point ? (stageNeeded ? toStage(p, seq, { ...point, w: 0, h: 0 }, at) : point) : undefined;
+	const size = combo.defaultSize ?? { w: 28, h: 16 };
+	const region = combo.placement === 'region' && pt
+		? { x: Math.max(0, Math.min(100 - size.w, pt.x - size.w / 2)), y: Math.max(0, Math.min(100 - size.h, pt.y - size.h / 2)), ...size }
+		: undefined;
+	const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
+	const { ops } = compileComboOps(p, seq, combo, { time: at, region, point: pt }, (role) => sfxMap.get(role) ?? null);
+	const notes = await st.run(ops, combo.label);
+	const id = notes.find((n) => n.ok && n.id)?.id;
+	if (id) useEd.setState({ selection: [id] });
 }
