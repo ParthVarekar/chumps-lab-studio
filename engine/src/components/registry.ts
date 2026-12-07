@@ -5,6 +5,7 @@ import { BarChart, BarChartProps, Gauge, GaugeProps } from './tech/Charts';
 import { CodeBlock, CodeBlockProps, Terminal, TerminalProps } from './tech/Code';
 import { NeuralNet, NeuralNetProps } from './tech/NeuralNet';
 import { SlideTitle, SlideTitleProps, Stamp, StampProps, StrikeReplace, StrikeReplaceProps, TiltedLabel, TiltedLabelProps, TypewriterTitle, TypewriterTitleProps } from './CreatorTitles';
+import { BeforeAfter, BeforeAfterProps, BracketCallout, BracketCalloutProps, ChapterCard, ChapterCardProps, CounterRoll, CounterRollProps, CursorGlide, CursorGlideProps, DiagramFlow, DiagramFlowProps, DocHighlightCard, DocHighlightCardProps, ProgressBar, ProgressBarProps, ToastCard, ToastCardProps } from './CreatorGraphics';
 import { TextBlock, TextProps } from './TextBlock';
 import type { ComponentDef } from './types';
 import { UILabel, UILabelProps } from './UILabel';
@@ -54,4 +55,13 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	TypewriterTitle: { description: 'Typed-on title with blinking cursor (exact duration scales from text length / charsPerSecond)', props: TypewriterTitleProps, Component: TypewriterTitle, space: 'screen' },
 	Stamp: { description: 'Verdict stamp ("FAILED" / "WORKS") that slams onto screen at an angle with double border', props: StampProps, Component: Stamp, space: 'screen' },
 	StrikeReplace: { description: 'Strikes through oldText and pops newText cleanly below', props: StrikeReplaceProps, Component: StrikeReplace, space: 'screen' },
+	CounterRoll: { description: 'Animated numerical stat counter rolling cleanly from start to end with prefix/suffix/label', props: CounterRollProps, Component: CounterRoll, space: 'screen' },
+	CursorGlide: { description: 'Eased cursor gliding between coordinates on the picture, clicking with expanding ripple rings', props: CursorGlideProps, Component: CursorGlide, space: 'stage' },
+	ToastCard: { description: 'Slide-in notification toast card with status badge, title and subtitle', props: ToastCardProps, Component: ToastCard, space: 'screen' },
+	BracketCallout: { description: 'Progressive bracket drawing along one edge with bold uppercase label', props: BracketCalloutProps, Component: BracketCallout, space: 'stage' },
+	DiagramFlow: { description: 'Two-node architecture diagram with animated labelled arrow connecting boxes', props: DiagramFlowProps, Component: DiagramFlow, space: 'screen' },
+	DocHighlightCard: { description: 'Evidence quote or document card with corner badge and animated highlighter sweep', props: DocHighlightCardProps, Component: DocHighlightCard, space: 'screen' },
+	ProgressBar: { description: 'Smooth animated percentage progress meter', props: ProgressBarProps, Component: ProgressBar, space: 'screen' },
+	BeforeAfter: { description: 'Animated vertical comparison divider sweeping across before/after tags', props: BeforeAfterProps, Component: BeforeAfter, space: 'screen' },
+	ChapterCard: { description: 'Numbered section or chapter opener card', props: ChapterCardProps, Component: ChapterCard, space: 'screen' },
 };
