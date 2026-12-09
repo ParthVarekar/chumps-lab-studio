@@ -19,18 +19,32 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import wave
 from pathlib import Path
 
 import numpy as np
 
+import cls_sidecar  # noqa: F401
 from cls_sidecar.paths import MODELS_DIR
 from cls_sidecar.vocab import load_pronunciations, prepare_for_tts
 
 KOKORO_DIR = MODELS_DIR / "kokoro"
+KOKORO_REQUIRED_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
 SR = 48000
 GAP = 0.35  # minimum silence between two lines when one overruns
+
+
+class CreatorPackRequiredError(RuntimeError):
+    """Raised when Kokoro TTS is requested in core builds or without the optional creator pack."""
+
+    code = "CREATOR_PACK_EXCLUDED"
+    pack_id = "kokoro-creator"
+
+
+def _is_truthy_env(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 _KOKORO = None
@@ -38,9 +52,22 @@ _KOKORO = None
 
 def _kokoro_speak(text: str, out: Path, voice: str, speed: float) -> None:
     global _KOKORO
+    if _is_truthy_env("CLS_PACKAGED") and not _is_truthy_env("CLS_ENABLE_CREATOR_TTS"):
+        raise CreatorPackRequiredError(
+            "Kokoro TTS is excluded from core builds (GPL-3.0 phonemizer/espeak-ng). Use --engine sapi or install the optional creator pack."
+        )
+    if not all((KOKORO_DIR / f).is_file() for f in KOKORO_REQUIRED_FILES):
+        raise CreatorPackRequiredError(
+            f"Kokoro TTS weights are not installed in {KOKORO_DIR}. Kokoro is an optional creator-only pack; use --engine sapi or install the creator pack."
+        )
     if _KOKORO is None:
         os.environ.setdefault("ONNX_PROVIDER", "CPUExecutionProvider")  # the GPU build can't find cuDNN here, and the CPU is fast enough
-        from kokoro_onnx import Kokoro
+        try:
+            from kokoro_onnx import Kokoro
+        except ImportError as exc:
+            raise CreatorPackRequiredError(
+                "Kokoro TTS runtime is not installed in this core environment (excluded due to GPL dependencies). Use --engine sapi."
+            ) from exc
         _KOKORO = Kokoro(str(KOKORO_DIR / "kokoro-v1.0.onnx"), str(KOKORO_DIR / "voices-v1.0.bin"))
     audio, sr = _KOKORO.create(text, voice=voice, speed=speed, lang="en-us")
     pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16)
@@ -124,6 +151,15 @@ def build(
     return placed
 
 
+def _emit_cli_error(exc: BaseException) -> None:
+    payload = {
+        "code": getattr(exc, "code", type(exc).__name__),
+        "packId": getattr(exc, "pack_id", None),
+        "message": str(exc).strip() or type(exc).__name__,
+    }
+    print(f"CLS_ERROR_JSON:{json.dumps(payload, ensure_ascii=False)}", file=sys.stderr)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("script", type=Path)
@@ -133,14 +169,20 @@ def main() -> None:
     ap.add_argument("--rate", type=float, default=1.05, help="Kokoro speed (1.0 = normal); SAPI -10 … 10")
     ap.add_argument("--pronunciations", type=Path, help="Optional JSON file extending code-token pronunciations")
     args = ap.parse_args()
-    placed = build(
-        json.loads(args.script.read_text(encoding="utf-8")),
-        args.out_dir,
-        args.voice,
-        args.rate,
-        args.engine,
-        args.pronunciations,
-    )
+    try:
+        placed = build(
+            json.loads(args.script.read_text(encoding="utf-8")),
+            args.out_dir,
+            args.voice,
+            args.rate,
+            args.engine,
+            args.pronunciations,
+        )
+    except Exception as exc:
+        if _is_truthy_env("CLS_DEBUG_TRACEBACK"):
+            raise
+        _emit_cli_error(exc)
+        sys.exit(2)
     late = [p for p in placed if p["late_by"] > 0.5]
     end_s = placed[-1]["end"] if placed else 0.0
     print(f"{len(placed)} lines, {end_s:.1f} s; {len(late)} started more than 0.5 s late: {[p['text'][:30] for p in late]}")

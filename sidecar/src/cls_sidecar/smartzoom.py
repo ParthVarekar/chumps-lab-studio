@@ -17,7 +17,9 @@ import argparse
 import difflib
 import json
 import math
+import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -666,6 +668,15 @@ def run_project(
     )
 
 
+def _emit_cli_error(exc: BaseException) -> None:
+    payload = {
+        "code": getattr(exc, "code", type(exc).__name__),
+        "packId": getattr(exc, "pack_id", None),
+        "message": str(exc).strip() or type(exc).__name__,
+    }
+    print(f"CLS_ERROR_JSON:{json.dumps(payload, ensure_ascii=False)}", file=sys.stderr)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Deterministic offline speech-to-OCR smart zoom engine")
     ap.add_argument("--project", required=True, help="Project directory containing words.json and ocr.json")
@@ -675,13 +686,19 @@ def main() -> None:
     ap.add_argument("--min-gap", type=float, default=2.5)
     args = ap.parse_args()
 
-    res = run_project(
-        Path(args.project),
-        video_path=Path(args.video) if args.video else None,
-        max_proposals=args.max_proposals,
-        min_score=args.min_score,
-        min_gap=args.min_gap,
-    )
+    try:
+        res = run_project(
+            Path(args.project),
+            video_path=Path(args.video) if args.video else None,
+            max_proposals=args.max_proposals,
+            min_score=args.min_score,
+            min_gap=args.min_gap,
+        )
+    except Exception as exc:
+        if os.environ.get("CLS_DEBUG_TRACEBACK", "").strip().lower() in ("1", "true", "yes", "on"):
+            raise
+        _emit_cli_error(exc)
+        sys.exit(2)
     print(json.dumps(res, ensure_ascii=False))
 
 

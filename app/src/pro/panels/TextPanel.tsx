@@ -2,12 +2,13 @@
  * OWNED BY ANTIGRAVITY (see docs/premiere/handoff-antigravity.md, task D).
  * Text panel: Transcript / Captions / Graphics tabs.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CaptionTrack, Clip, GraphicLayer, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import type { Word } from '../../api';
 import '../panels.css';
 import { Icon } from '../icons';
+import { fetchPacksSnapshot, PackPrompt } from '../PackPrompt';
 import { parseTc, tc, useEd, useSeq } from '../store';
 import { Scrub, Swatch } from '../ui';
 
@@ -88,6 +89,35 @@ function fmtSrt(sec: number): string {
 	return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(r).padStart(3, '0')}`;
 }
 
+function parseSrtTime(raw: string): number | null {
+	const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[,.](\d{1,3}))?$/.exec(raw.trim());
+	if (!m) return null;
+	const h = m[1] ? Number(m[1]) : 0;
+	const min = Number(m[2]);
+	const sec = Number(m[3]);
+	const ms = m[4] ? Number(m[4].padEnd(3, '0')) : 0;
+	if (![h, min, sec, ms].every(Number.isFinite)) return null;
+	return h * 3600 + min * 60 + sec + ms / 1000;
+}
+
+/** Parse standard .srt or .vtt caption text into timed caption segments. */
+export function parseSrt(text: string): { start: number; end: number; text: string }[] {
+	const blocks = text.replace(/^\uFEFF/, '').replace(/^WEBVTT[^\r\n]*\r?\n+/i, '').trim().split(/\r?\n\r?\n+/);
+	const out: { start: number; end: number; text: string }[] = [];
+	for (const blk of blocks) {
+		const lines = blk.split(/\r?\n/).map((l) => l.trimEnd());
+		const tcIdx = lines.findIndex((l) => l.includes('-->'));
+		if (tcIdx < 0) continue;
+		const [rawStart, rawEndRest] = lines[tcIdx].split('-->');
+		const start = parseSrtTime(rawStart ?? '');
+		const end = parseSrtTime((rawEndRest ?? '').trim().split(/\s+/)[0] ?? '');
+		if (start === null || end === null || end <= start) continue;
+		const body = lines.slice(tcIdx + 1).join('\n').trim();
+		if (body) out.push({ start, end, text: body });
+	}
+	return out;
+}
+
 function escapeRegExp(s: string): string {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -105,7 +135,7 @@ export const TextPanel: React.FC = () => {
 				<button type="button" className={`txt-tab${tab === 'graphics' ? ' on' : ''}`} onClick={() => setTab('graphics')}>Graphics</button>
 			</div>
 			{tab === 'transcript' ? (
-				<TranscriptTab onCreateCaptions={() => { setOpenGen(true); setTab('captions'); }} />
+				<TranscriptTab onCreateCaptions={() => { setOpenGen(true); setTab('captions'); }} onImportedCaptions={() => setTab('captions')} />
 			) : tab === 'captions' ? (
 				<CaptionsTab openGen={openGen} setOpenGen={setOpenGen} />
 			) : (
@@ -118,7 +148,7 @@ export const TextPanel: React.FC = () => {
 // ------------------------------------------------------------------ 1. Transcript Tab
 interface WordEntry { w: Word; idx: number }
 
-const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCaptions }) => {
+const TranscriptTab: React.FC<{ onCreateCaptions: () => void; onImportedCaptions: () => void }> = ({ onCreateCaptions, onImportedCaptions }) => {
 	const words = useEd((s) => s.words);
 	const time = useEd((s) => s.time);
 	const dir = useEd((s) => s.dir);
@@ -133,12 +163,43 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCap
 	const [matchCursor, setMatchCursor] = useState(0);
 	const [transcribing, setTranscribing] = useState(false);
 	const [transcribeErr, setTranscribeErr] = useState('');
+	const [speechMissingMsg, setSpeechMissingMsg] = useState<string | null>(null);
+	const [speechPackMissing, setSpeechPackMissing] = useState(false);
+	const srtInputRef = useRef<HTMLInputElement>(null);
 	const dragging = useRef(false);
+
+	useEffect(() => {
+		let cancelled = false;
+		void fetchPacksSnapshot()
+			.then((snap) => {
+				if (cancelled) return;
+				const sp = snap.packs.find((p) => p.packId === 'speech');
+				setSpeechPackMissing(!!sp && !sp.ready);
+			})
+			.catch(() => undefined);
+		return () => { cancelled = true; };
+	}, []);
+
+	const handleImportSrtFile = async (file: File | undefined) => {
+		if (!file) return;
+		const parsed = parseSrt(await file.text());
+		if (!parsed.length) {
+			setTranscribeErr('No valid .srt or .vtt cue timings found in that file.');
+			return;
+		}
+		const ct = seq?.captionTracks[0];
+		const op: SeqOp = ct?.id ? { op: 'set_captions', track: ct.id, segments: parsed } : { op: 'set_captions', segments: parsed };
+		await useEd.getState().run([op], `Import ${parsed.length} captions from ${file.name}`);
+		setTranscribeErr('');
+		setSpeechMissingMsg(null);
+		onImportedCaptions();
+	};
 
 	const runTranscribe = async () => {
 		if (!dir || transcribing) return;
 		setTranscribing(true);
 		setTranscribeErr('');
+		setSpeechMissingMsg(null);
 		const modeLabel = system?.asrMode === 'cpu-int8' ? 'CPU (int8)' : 'GPU';
 		useEd.setState({ status: `Transcribing sequence on ${modeLabel}…` });
 		try {
@@ -147,12 +208,21 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCap
 				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
 				body: JSON.stringify({ dir }),
 			}).then((x) => x.json());
+			if (res.code === 'PACK_MISSING' && res.packId === 'speech') {
+				setSpeechPackMissing(true);
+				setSpeechMissingMsg(res.error ?? 'Speech-to-Text AI pack is not installed yet.');
+				useEd.setState({ status: 'Transcription needs the Speech-to-Text pack (or import an .srt file).' });
+				return;
+			}
 			if (res.error) throw new Error(res.error);
 			useEd.setState({ words: res.words ?? [], status: `Transcribed ${res.count ?? 0} words (${res.device ?? modeLabel})` });
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e);
-			setTranscribeErr(msg);
-			useEd.setState({ status: `Transcribe failed: ${msg}` });
+			const rawMsg = e instanceof Error ? e.message : String(e);
+			const cleanMsg = /Traceback \(most recent call last\)/i.test(rawMsg)
+				? 'Transcription could not complete. See sidecar.log for technical details.'
+				: rawMsg;
+			setTranscribeErr(cleanMsg);
+			useEd.setState({ status: `Transcribe failed: ${cleanMsg}` });
 		} finally {
 			setTranscribing(false);
 		}
@@ -242,7 +312,33 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCap
 					onClick={() => setConfirmExtract(true)}>Extract Selection</button>
 				<button type="button" className="btn primary" disabled={!words.length} onClick={onCreateCaptions}>Create Captions…</button>
 			</div>
+			{speechMissingMsg !== null ? (
+				<PackPrompt
+					packId="speech"
+					initialMessage={speechMissingMsg}
+					compact
+					secondaryLabel="Import SRT Manually"
+					onSecondary={() => srtInputRef.current?.click()}
+					onInstalled={() => {
+						setSpeechPackMissing(false);
+						setSpeechMissingMsg(null);
+					}}
+					onClose={() => setSpeechMissingMsg(null)}
+				/>
+			) : null}
 			{transcribeErr ? <div className="txt-confirm"><span className="txt-confirm-msg" style={{ color: '#f87171' }}>{transcribeErr}</span></div> : null}
+
+			<input
+				ref={srtInputRef}
+				type="file"
+				accept=".srt,.vtt,text/plain"
+				style={{ display: 'none' }}
+				onChange={(e) => {
+					const f = e.target.files?.[0];
+					e.target.value = '';
+					void handleImportSrtFile(f);
+				}}
+			/>
 
 			{confirmExtract && selRange ? (
 				<div className="txt-confirm">
@@ -258,9 +354,19 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void }> = ({ onCreateCap
 				{words.length === 0 ? (
 					<div className="panel-empty">
 						<div>No transcript loaded for this project.</div>
-						<button type="button" className="btn primary" style={{ marginTop: 8 }} disabled={!dir || transcribing} onClick={() => void runTranscribe()}>
-							{transcribing ? 'Transcribing sequence…' : 'Transcribe Sequence'}
-						</button>
+						{speechPackMissing ? (
+							<div className="dim" style={{ fontSize: 11, marginTop: 4 }}>
+								Speech-to-Text AI pack is not installed yet — click Transcribe to install it (~640 MB, CC-BY-4.0) or import an .srt file.
+							</div>
+						) : null}
+						<div style={{ display: 'flex', gap: 6, marginTop: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+							<button type="button" className="btn primary" disabled={!dir || transcribing} onClick={() => void runTranscribe()}>
+								{transcribing ? 'Transcribing sequence…' : 'Transcribe Sequence'}
+							</button>
+							<button type="button" className="btn" onClick={() => srtInputRef.current?.click()}>
+								Import SRT Manually
+							</button>
+						</div>
 					</div>
 				) : paragraphs.map((para, pi) => (
 					<div key={pi} className="txt-para">
@@ -308,6 +414,7 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 	const [lines, setLines] = useState<1 | 2>(2);
 	const [err, setErr] = useState<string | null>(null);
 	const [generating, setGenerating] = useState(false);
+	const capSrtInputRef = useRef<HTMLInputElement>(null);
 
 	if (!seq) return <div className="panel-empty">Open a sequence to edit captions.</div>;
 	const fps = seq.fps;
@@ -395,6 +502,16 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 		URL.revokeObjectURL(url);
 	};
 
+	const importSrt = async (file: File | undefined) => {
+		if (!file) return;
+		const parsed = parseSrt(await file.text());
+		if (!parsed.length) {
+			setErr('Could not find valid timestamps in that .srt / .vtt file.');
+			return;
+		}
+		await saveSegments(parsed, `Import ${parsed.length} captions from ${file.name}`);
+	};
+
 	const fontSize = style?.size ?? Math.round(seq.height * 0.05);
 	const textColor = style?.color ?? '#ffffff';
 	const bgColor = style?.background?.color ?? '#000000';
@@ -411,6 +528,18 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 					Visible
 				</label>
 				<span className="grow" />
+				<input
+					ref={capSrtInputRef}
+					type="file"
+					accept=".srt,.vtt,text/plain"
+					style={{ display: 'none' }}
+					onChange={(e) => {
+						const f = e.target.files?.[0];
+						e.target.value = '';
+						void importSrt(f);
+					}}
+				/>
+				<button type="button" className="btn" onClick={() => capSrtInputRef.current?.click()}>Import SRT</button>
 				<button type="button" className="btn" disabled={!segments.length} onClick={exportSrt}>Export SRT</button>
 			</div>
 

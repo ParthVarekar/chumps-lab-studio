@@ -9,9 +9,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence } from '@cls/engine/src/seq/schema';
-import { getTmpDir, resolveAppPaths } from '../shared/app-paths';
+import { resolveAppPaths } from '../shared/app-paths';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 import { componentContent, pickTrack, zoomOps } from '../src/pro/quick';
+import { buildSidecarEnv, formatSidecarError, PackMissingError, preflightPack, resolveSidecarRunner } from './packs';
 
 export interface PctRect {
 	x: number;
@@ -86,22 +87,31 @@ function runSidecarSmartZoom(dir: string, videoPath: string | null, opts: SmartZ
 	motionSegments: number;
 	proposals: SidecarSmartZoomProposal[];
 } {
-	const tmpDir = getTmpDir();
-	const args = ['run', '--no-sync', 'python', '-m', 'cls_sidecar.smartzoom', '--project', dir];
+	if (!existsSync(path.join(dir, 'words.json'))) {
+		throw new Error('Smart Zoom needs a transcript first. Click Transcribe in the Text panel (or import an .srt file).');
+	}
+	if (!existsSync(path.join(dir, 'ocr.json'))) {
+		throw new Error('Smart Zoom needs on-screen text (OCR) analysis for this project first.');
+	}
+	const paths = resolveAppPaths();
+	const runner = resolveSidecarRunner();
+	if (!runner.available) {
+		const pre = preflightPack('ocr');
+		throw new PackMissingError(pre);
+	}
+
+	const args = [...runner.baseArgs, '-m', 'cls_sidecar.smartzoom', '--project', dir];
 	if (videoPath) args.push('--video', videoPath);
 	if (opts.maxProposals && opts.maxProposals > 0) args.push('--max-proposals', String(opts.maxProposals));
 	if (opts.minScore && opts.minScore > 0) args.push('--min-score', String(opts.minScore));
 	if (opts.minGap && opts.minGap > 0) args.push('--min-gap', String(opts.minGap));
 
-	const env = {
-		...process.env,
+	const env = buildSidecarEnv(runner, paths, {
 		CLS_OFFLINE: '1',
 		HF_HUB_OFFLINE: '1',
-		TEMP: tmpDir,
-		TMP: tmpDir,
-	};
-	const res = spawnSync('uv', args, {
-		cwd: SIDECAR_DIR,
+	});
+	const res = spawnSync(runner.command, args, {
+		cwd: runner.cwd || SIDECAR_DIR,
 		env,
 		encoding: 'utf8',
 		maxBuffer: 8e6,
@@ -109,8 +119,8 @@ function runSidecarSmartZoom(dir: string, videoPath: string | null, opts: SmartZ
 		windowsHide: true,
 	});
 	if (res.status !== 0) {
-		const tail = (res.stderr || res.stdout || '').trim().split(/\r?\n/).slice(-5).join(' ');
-		throw new Error(`Smart zoom analysis failed: ${tail || `exit ${res.status}`}`);
+		const mapped = formatSidecarError(`${res.stderr || ''}\n${res.stdout || ''}`, 'Smart zoom');
+		throw new Error(mapped.error);
 	}
 	return JSON.parse(res.stdout) as {
 		ok: boolean;

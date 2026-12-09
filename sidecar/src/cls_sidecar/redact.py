@@ -15,7 +15,9 @@ import argparse
 import difflib
 import json
 import math
+import os
 import re
+import sys
 import time
 from collections import Counter
 from dataclasses import asdict, dataclass
@@ -706,6 +708,15 @@ def scan_video(
     }
 
 
+def _emit_cli_error(exc: BaseException) -> None:
+    payload = {
+        "code": getattr(exc, "code", type(exc).__name__),
+        "packId": getattr(exc, "pack_id", None),
+        "message": str(exc).strip() or type(exc).__name__,
+    }
+    print(f"CLS_ERROR_JSON:{json.dumps(payload, ensure_ascii=False)}", file=sys.stderr)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--video", type=Path, required=True)
@@ -716,7 +727,13 @@ def main() -> None:
     ap.add_argument("--rescan", action="store_true")
     args = ap.parse_args()
     terms = [t.strip() for t in args.blocklist.split(",") if t.strip()] if args.blocklist else None
-    result = scan_video(args.video, ocr_path=args.ocr, step=args.step, blocklist=terms, rescan=args.rescan)
+    try:
+        result = scan_video(args.video, ocr_path=args.ocr, step=args.step, blocklist=terms, rescan=args.rescan)
+    except Exception as exc:
+        if os.environ.get("CLS_DEBUG_TRACEBACK", "").strip().lower() in ("1", "true", "yes", "on"):
+            raise
+        _emit_cli_error(exc)
+        sys.exit(2)
     payload = json.dumps(result, indent=1, ensure_ascii=False)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

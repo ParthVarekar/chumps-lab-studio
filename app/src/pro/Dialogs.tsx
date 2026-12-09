@@ -10,6 +10,7 @@ import { editFromSource, newSyntheticItem } from './actions';
 import { COMMANDS, PANELS, type Command } from './commands';
 import { Icon } from './icons';
 import { usePeaks } from './panels/Monitors';
+import { fetchPacksSnapshot, fmtPackBytes, PackPrompt, type PackIdUi, type PacksSnapshotUi } from './PackPrompt';
 import { findClip, itemById, parseTc, tc, useEd, useProject, useSeq, type FitClip } from './store';
 import { Modal, Swatch } from './ui';
 
@@ -974,6 +975,8 @@ const SettingsDialog: React.FC = () => {
 	const [cloudBaseUrl, setCloudBaseUrl] = useState('');
 	const [cloudModel, setCloudModel] = useState('');
 	const [offlineMode, setOfflineMode] = useState(false);
+	const [packsSnap, setPacksSnap] = useState<PacksSnapshotUi | null>(null);
+	const [expandedPack, setExpandedPack] = useState<PackIdUi | null>(null);
 	const [secretInput, setSecretInput] = useState('');
 	const [electronSec, setElectronSec] = useState<Record<CloudProv, boolean> | null>(null);
 	const [probeMsg, setProbeMsg] = useState<string | null>(null);
@@ -1009,6 +1012,7 @@ const SettingsDialog: React.FC = () => {
 	};
 
 	useEffect(() => { void load(); }, []);
+	useEffect(() => { void fetchPacksSnapshot().then(setPacksSnap).catch(() => undefined); }, []);
 
 	const pickDir = async () => {
 		const bridge = getBridge();
@@ -1279,6 +1283,57 @@ const SettingsDialog: React.FC = () => {
 								/>
 								<span>Strict Offline Mode (blocks all non-local network connections; AI uses local server only)</span>
 							</label>
+						</div>
+
+						<div className="dlg-sep" />
+
+						<div className="set-section" data-testid="settings-packs-section">
+							<div className="set-sec-title">Optional AI Packs (Explicit Opt-In Downloads)</div>
+							<div className="dlg-note">
+								Core timeline, effects, graphics, captions, and export work with zero AI packs. Optional packs require consent, verify SHA-256 checksums, and credit licences.
+							</div>
+							{packsSnap ? (
+								<div className="pack-settings-list">
+									{packsSnap.packs.map((p) => {
+										const excluded = p.status === 'excluded' || !p.pack.commercialAllowed;
+										return (
+											<div key={p.packId} className="pack-settings-row" data-testid={`settings-pack-${p.packId}`}>
+												<div className="pack-head">
+													<span>
+														<b>{p.pack.name}</b>{' '}
+														<span className="dim">({fmtPackBytes(p.pack.downloadBytes)} · {p.pack.license.spdx} · SHA-256)</span>
+													</span>
+													<span className={`pack-badge ${p.status}`}>
+														{p.ready ? 'Ready' : excluded ? 'Excluded from core' : 'Missing'}
+													</span>
+												</div>
+												{excluded ? (
+													<div className="dim" style={{ fontSize: 11 }}>{p.pack.excludedReason ?? p.message}</div>
+												) : !p.ready ? (
+													<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+														<span className="dim" style={{ fontSize: 11 }}>{p.pack.tagline}</span>
+														<button type="button" className="btn" onClick={() => setExpandedPack(expandedPack === p.packId ? null : p.packId)}>
+															{expandedPack === p.packId ? 'Hide' : 'Install…'}
+														</button>
+													</div>
+												) : (
+													<div className="dim" style={{ fontSize: 11 }}>{p.message}</div>
+												)}
+												{expandedPack === p.packId && !p.ready && !excluded ? (
+													<PackPrompt
+														packId={p.packId}
+														compact
+														onInstalled={() => void fetchPacksSnapshot().then(setPacksSnap)}
+														onClose={() => setExpandedPack(null)}
+													/>
+												) : null}
+											</div>
+										);
+									})}
+								</div>
+							) : (
+								<div className="dim">Checking installed AI packs…</div>
+							)}
 						</div>
 					</>
 				) : null}

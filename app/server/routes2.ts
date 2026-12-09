@@ -24,6 +24,17 @@ import { invalidateContext, loadContext } from './context';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
 import { kindOf, listMedia } from './media';
 import { loadStudio, restoreStudioHistory, saveStudio, stepStudioHistory, studioHistoryEntries, studioRevision, updateStudioHistory, type StudioHistory } from './studio';
+import {
+	buildSidecarEnv,
+	cancelPackInstall,
+	formatSidecarError,
+	getPacksSnapshot,
+	getPacksSummary,
+	PackMissingError,
+	preflightPack,
+	resolveSidecarRunner,
+	startPackInstall,
+} from './packs';
 
 interface Doc2 { dir: string; project: Project; rev: number; diskVersion: string; history: StudioHistory }
 export const docs2 = new Map<string, Doc2>();
@@ -207,7 +218,28 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		},
 		'GET /api/v2/offline': (_b, url) => { const dir = safeDir(url.searchParams.get('dir') ?? ''); const d = openDoc2(dir); return { offlineItems: findOfflineItems(dir, d.project) }; },
 		'GET /api/v2/schema': () => z.toJSONSchema(SeqOp, { target: 'draft-7', unrepresentable: 'any' }),
-		'GET /api/v2/system': (_b, url) => probeHardware({ refresh: url.searchParams.get('refresh') === '1' }),
+		'GET /api/v2/system': async (_b, url) => ({
+			...(await probeHardware({ refresh: url.searchParams.get('refresh') === '1' })),
+			packs: getPacksSummary(),
+		}),
+		'GET /api/v2/packs': () => getPacksSnapshot(),
+		'POST /api/v2/packs/install': async (b) => {
+			const input = z.object({
+				packId: z.enum(['speech', 'ocr', 'cuda', 'kokoro-creator']),
+				acceptedLicense: z.boolean(),
+				downloadUrl: z.string().optional(),
+				sha256: z.string().optional(),
+				manifestUrl: z.string().optional(),
+				version: z.string().optional(),
+			}).parse(b);
+			return startPackInstall(input, { emit });
+		},
+		'POST /api/v2/packs/cancel': (b) => {
+			const input = z.object({
+				packId: z.enum(['speech', 'ocr', 'cuda', 'kokoro-creator']),
+			}).parse(b);
+			return cancelPackInstall(input.packId);
+		},
 
 		// Files already in media/ (uploads, subfolders, or the pipeline's footage) that are not project items yet → items.
 		'POST /api/v2/import': (b) => {
@@ -352,13 +384,41 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const dir = safeDir(b.dir);
 			const d = openDoc2(dir);
 			const rev = d.rev;
-			const { assistant2 } = await import('./assistant2');
-			const result = await assistant2({ dir, project: d.project, message: String(b.message ?? ''), time: z.number().nonnegative().parse(b.time ?? 0), selection: Array.isArray(b.selection) ? b.selection : [], history: Array.isArray(b.history) ? b.history : [], route: b.route === 'local' || b.route === 'cloud' ? b.route : undefined, vision: typeof b.vision === 'boolean' ? b.vision : undefined });
-			return { ...result, rev };
+			try {
+				const { assistant2 } = await import('./assistant2');
+				const result = await assistant2({ dir, project: d.project, message: String(b.message ?? ''), time: z.number().nonnegative().parse(b.time ?? 0), selection: Array.isArray(b.selection) ? b.selection : [], history: Array.isArray(b.history) ? b.history : [], route: b.route === 'local' || b.route === 'cloud' ? b.route : undefined, vision: typeof b.vision === 'boolean' ? b.vision : undefined });
+				return { ...result, rev };
+			} catch (err) {
+				const rawErr = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+				return { error: formatSidecarError(rawErr, 'Assistant').error, rev };
+			}
 		},
 
 		'POST /api/v2/transcribe': async (b) => {
 			const dir = safeDir(b.dir);
+			const pre = preflightPack('speech');
+			if (!pre.ready) {
+				return {
+					error: pre.message,
+					code: 'PACK_MISSING',
+					packId: 'speech',
+					pack: pre.pack,
+					freeDiskBytes: pre.freeDiskBytes,
+					offlineMode: pre.offlineMode,
+				};
+			}
+			const runner = resolveSidecarRunner();
+			if (!runner.available) {
+				return {
+					error: pre.message,
+					code: 'PACK_MISSING',
+					packId: 'speech',
+					pack: pre.pack,
+					freeDiskBytes: pre.freeDiskBytes,
+					offlineMode: pre.offlineMode,
+				};
+			}
+
 			const d = openDoc2(dir);
 			const seq = activeSequence(d.project);
 			const total = sequenceDuration(seq);
@@ -378,18 +438,34 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}
 			const hw = await probeHardware();
 			const outJson = path.join(dir, 'words.json');
-			const args = ['run', 'python', '-m', 'cls_sidecar.asr', wavPath, '--out', outJson, ...(hw.asrMode === 'cpu-int8' ? ['--cpu', '--int8'] : [])];
-			const env = { ...process.env, ...(hw.forceCpu ? { CLS_FORCE_CPU: '1', CUDA_VISIBLE_DEVICES: '-1' } : {}) };
+			const args = [
+				...runner.baseArgs,
+				'-m',
+				'cls_sidecar.asr',
+				wavPath,
+				'--out',
+				outJson,
+				'--no-download',
+				...(hw.asrMode === 'cpu-int8' ? ['--cpu', '--int8'] : []),
+			];
+			const env = buildSidecarEnv(runner, resolveAppPaths(), hw.forceCpu ? { CLS_FORCE_CPU: '1', CUDA_VISIBLE_DEVICES: '-1' } : undefined);
 			const run = await new Promise<{ code: number; out: string }>((resolve) => {
-				const child = spawn('uv', args, { cwd: SIDECAR, env, windowsHide: true });
+				const child = spawn(runner.command, args, { cwd: runner.cwd || SIDECAR, env, windowsHide: true });
 				let out = '';
-				const grab = (buf: Buffer) => { const s = buf.toString(); out += s; emit({ type: 'log', text: s }); };
+				const grab = (buf: Buffer) => { const str = buf.toString(); out += str; emit({ type: 'log', text: str }); };
 				child.stdout?.on('data', grab);
 				child.stderr?.on('data', grab);
 				child.on('error', (err) => resolve({ code: 1, out: err.message }));
 				child.on('close', (code) => resolve({ code: code ?? 1, out }));
 			});
-			if (run.code !== 0) return { error: `Transcription failed: ${run.out.trim().split(/\r?\n/).slice(-3).join(' ')}` };
+			if (run.code !== 0) {
+				const mapped = formatSidecarError(run.out, 'Transcription');
+				return {
+					error: mapped.error,
+					...(mapped.code ? { code: mapped.code } : {}),
+					...(mapped.packId ? { packId: mapped.packId, pack: preflightPack(mapped.packId).pack } : {}),
+				};
+			}
 			invalidateContext(dir);
 			const words = loadContext(dir).words;
 			return { words, device: hw.asrMode, count: words.length };
@@ -406,14 +482,29 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}).parse(b);
 			const dir = safeDir(input.dir);
 			const d = openDoc2(dir);
-			const { scanProjectSecrets } = await import('./redact');
-			return scanProjectSecrets(dir, d.project, {
-				seq: input.seq,
-				blocklist: input.blocklist,
-				rescan: input.rescan,
-				step: input.step,
-				thumbnails: input.thumbnails,
-			});
+			try {
+				const { scanProjectSecrets } = await import('./redact');
+				return scanProjectSecrets(dir, d.project, {
+					seq: input.seq,
+					blocklist: input.blocklist,
+					rescan: input.rescan,
+					step: input.step,
+					thumbnails: input.thumbnails,
+				});
+			} catch (err) {
+				if (err instanceof PackMissingError) {
+					return {
+						error: err.message,
+						code: 'PACK_MISSING',
+						packId: err.packId,
+						pack: err.preflight.pack,
+						freeDiskBytes: err.preflight.freeDiskBytes,
+						offlineMode: err.preflight.offlineMode,
+					};
+				}
+				const rawErr = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+				return { error: formatSidecarError(rawErr, 'Secret scan').error };
+			}
 		},
 
 		'POST /api/v2/smartzoom/propose': async (b) => {
@@ -427,18 +518,61 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}).parse(b);
 			const dir = safeDir(input.dir);
 			const d = openDoc2(dir);
-			const { proposeSmartZoom } = await import('./smartzoom');
-			return proposeSmartZoom(dir, d.project, {
-				seq: input.seq,
-				maxProposals: input.maxProposals,
-				minScore: input.minScore,
-				minGap: input.minGap,
-				includeHighlights: input.includeHighlights,
-			});
+			try {
+				const { proposeSmartZoom } = await import('./smartzoom');
+				return proposeSmartZoom(dir, d.project, {
+					seq: input.seq,
+					maxProposals: input.maxProposals,
+					minScore: input.minScore,
+					minGap: input.minGap,
+					includeHighlights: input.includeHighlights,
+				});
+			} catch (err) {
+				if (err instanceof PackMissingError) {
+					return {
+						error: err.message,
+						code: 'PACK_MISSING',
+						packId: err.packId,
+						pack: err.preflight.pack,
+						freeDiskBytes: err.preflight.freeDiskBytes,
+						offlineMode: err.preflight.offlineMode,
+					};
+				}
+				const rawErr = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+				return { error: formatSidecarError(rawErr, 'Smart zoom').error };
+			}
 		},
 
 		'POST /api/v2/replan': async (b) => {
 			const dir = safeDir(b.dir);
+			if (!existsSync(path.join(dir, 'words.json'))) {
+				const speechPre = preflightPack('speech');
+				if (!speechPre.ready) {
+					return {
+						code: 1,
+						error: speechPre.message,
+						errorCode: 'PACK_MISSING',
+						packId: 'speech',
+						pack: speechPre.pack,
+						freeDiskBytes: speechPre.freeDiskBytes,
+						offlineMode: speechPre.offlineMode,
+					};
+				}
+			}
+			if (!existsSync(path.join(dir, 'ocr.json'))) {
+				const ocrPre = preflightPack('ocr');
+				if (!ocrPre.ready) {
+					return {
+						code: 1,
+						error: ocrPre.message,
+						errorCode: 'PACK_MISSING',
+						packId: 'ocr',
+						pack: ocrPre.pack,
+						freeDiskBytes: ocrPre.freeDiskBytes,
+						offlineMode: ocrPre.offlineMode,
+					};
+				}
+			}
 			const version = openDoc2(dir).diskVersion;
 			const r = await deps.replan(dir);
 			if (r.code === 0) {

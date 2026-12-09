@@ -130,11 +130,49 @@ def tokens_to_words(tokens: list[str], times: list[float], offset: float, chunk_
     return [w for w in words if w.text]
 
 
-def ensure_model(quantization: str | None = None) -> Path:
-    """Download the model variant as plain files into MODEL_DIR (once)."""
+class ModelMissingError(RuntimeError):
+    """Raised when Parakeet weights are absent and silent auto-downloading is disabled."""
+
+    code = "MODEL_MISSING"
+    pack_id = "speech"
+
+    def __init__(self, message: str, missing_files: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.missing_files = missing_files or []
+
+
+def _is_truthy_env(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def auto_download_allowed(explicit: bool | None = None) -> bool:
+    """Return True only when silent/CLI Hugging Face downloads are permitted."""
+    if explicit is not None:
+        return explicit
+    return not any(
+        _is_truthy_env(k)
+        for k in ("CLS_NO_AUTO_DOWNLOAD", "CLS_OFFLINE", "HF_HUB_OFFLINE", "CLS_PACKAGED")
+    )
+
+
+def has_local_model(quantization: str | None = None) -> bool:
     files = COMMON_FILES + MODEL_FILES[quantization]
-    if all((MODEL_DIR / f).is_file() for f in files):
+    return all((MODEL_DIR / f).is_file() for f in files)
+
+
+def ensure_model(quantization: str | None = None, *, allow_download: bool | None = None) -> Path:
+    """Return MODEL_DIR when present locally, or fail fast unless explicit downloads are permitted."""
+    files = COMMON_FILES + MODEL_FILES[quantization]
+    missing = [f for f in files if not (MODEL_DIR / f).is_file()]
+    if not missing:
         return MODEL_DIR
+    if not auto_download_allowed(allow_download):
+        variant = "int8 (~640 MB)" if quantization == "int8" else "fp32 (~2.5 GB)"
+        raise ModelMissingError(
+            f"Speech-to-Text model weights ({MODEL_NAME} {variant}) are not installed in {MODEL_DIR}. "
+            "Install the Speech-to-Text pack first instead of downloading silently.",
+            missing_files=missing,
+        )
     from huggingface_hub import snapshot_download
 
     snapshot_download(MODEL_REPO, local_dir=MODEL_DIR, allow_patterns=files)
@@ -175,25 +213,30 @@ def resolve_device(use_gpu: bool | None = None, quantization: str | None = None)
     return False, q, ("cpu-int8" if q == "int8" else "cpu-fp32")
 
 
-def load_model(use_gpu: bool | None = None, quantization: str | None = None):
+def load_model(use_gpu: bool | None = None, quantization: str | None = None, *, allow_download: bool | None = None):
     import onnx_asr
     import onnxruntime as ort
 
     want_gpu, eff_quant, device = resolve_device(use_gpu, quantization)
+    if eff_quant is None and not has_local_model(None) and has_local_model("int8"):
+        eff_quant = "int8"
+        device = "gpu-int8" if want_gpu else "cpu-int8"
+    model_dir = ensure_model(eff_quant, allow_download=allow_download)
     if want_gpu:
         try:
             if hasattr(ort, "preload_dlls"):
                 ort.preload_dlls()
             # Grow the GPU memory pool only as needed instead of in doubling chunks.
             providers: list = [("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested"}), "CPUExecutionProvider"]
-            model = onnx_asr.load_model(MODEL_NAME, ensure_model(eff_quant), quantization=eff_quant, providers=providers)
+            model = onnx_asr.load_model(MODEL_NAME, model_dir, quantization=eff_quant, providers=providers)
             return model.with_timestamps(), [p if isinstance(p, str) else p[0] for p in providers], eff_quant, device
         except Exception as exc:
             print(f"[asr] CUDA load failed ({exc}); falling back to CPU int8", file=sys.stderr)
             eff_quant = eff_quant or "int8"
             device = "cpu-int8" if eff_quant == "int8" else "cpu-fp32"
+            model_dir = ensure_model(eff_quant, allow_download=allow_download)
     providers = ["CPUExecutionProvider"]
-    model = onnx_asr.load_model(MODEL_NAME, ensure_model(eff_quant), quantization=eff_quant, providers=providers)
+    model = onnx_asr.load_model(MODEL_NAME, model_dir, quantization=eff_quant, providers=providers)
     return model.with_timestamps(), providers, eff_quant, device
 
 
@@ -205,6 +248,7 @@ def transcribe(
     script: list[dict] | str | None = None,
     ocr: list[dict] | None = None,
     project_dir: Path | None = None,
+    allow_download: bool | None = None,
 ) -> dict:
     audio = read_wav_mono16k(path)
     if len(audio) == 0:
@@ -213,7 +257,7 @@ def transcribe(
             "audio_seconds": 0.0, "chunks": 0, "inference_seconds": 0.0,
             "real_time_factor": 0.0, "text": "", "words": [],
         }
-    model, providers, eff_quant, device = load_model(use_gpu, quantization)
+    model, providers, eff_quant, device = load_model(use_gpu, quantization, allow_download=allow_download)
     cuts = find_cuts(audio)
     words: list[Word] = []
     t0 = time.perf_counter()
@@ -250,6 +294,15 @@ def peak_commit_gb() -> float | None:
     return round(peak / 1024**3, 2) if peak else None
 
 
+def _emit_cli_error(exc: BaseException) -> None:
+    payload = {
+        "code": getattr(exc, "code", type(exc).__name__),
+        "packId": getattr(exc, "pack_id", None),
+        "message": str(exc).strip() or type(exc).__name__,
+    }
+    print(f"CLS_ERROR_JSON:{json.dumps(payload, ensure_ascii=False)}", file=sys.stderr)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("wav", type=Path)
@@ -258,11 +311,19 @@ def main() -> None:
     ap.add_argument("--gpu", action="store_true", help="prefer CUDA GPU inference")
     ap.add_argument("--int8", action="store_true", help="use the int8-quantized model (~4x smaller)")
     ap.add_argument("--fp32", action="store_true", help="force the fp32 model even on CPU")
+    ap.add_argument("--no-download", action="store_true", help="refuse downloading missing weights from Hugging Face")
     args = ap.parse_args()
     use_gpu: bool | None = False if args.cpu else (True if args.gpu else None)
     quant: str | None = "int8" if args.int8 else ("fp32" if args.fp32 else None)
     proj_dir = args.out.parent if args.out else (args.wav.parent.parent if args.wav.parent.name in ("media", "analysis") else None)
-    result = transcribe(args.wav, use_gpu=use_gpu, quantization=quant, project_dir=proj_dir)
+    allow_dl = False if args.no_download else None
+    try:
+        result = transcribe(args.wav, use_gpu=use_gpu, quantization=quant, project_dir=proj_dir, allow_download=allow_dl)
+    except Exception as exc:
+        if _is_truthy_env("CLS_DEBUG_TRACEBACK"):
+            raise
+        _emit_cli_error(exc)
+        sys.exit(2)
     result["peak_commit_gb"] = peak_commit_gb()
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

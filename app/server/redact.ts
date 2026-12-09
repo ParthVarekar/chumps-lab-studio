@@ -10,8 +10,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence } from '@cls/engine/src/seq/schema';
-import { getTmpDir, resolveAppPaths } from '../shared/app-paths';
+import { resolveAppPaths } from '../shared/app-paths';
 import type { SeqOp } from '../shared/seqops';
+import { buildSidecarEnv, formatSidecarError, PackMissingError, preflightPack, resolveSidecarRunner } from './packs';
 
 export type RedactGroup = 'likely_secret' | 'possible_pii';
 export type MaskStyle = 'blur' | 'pixelate' | 'solid' | 'lookalike';
@@ -195,24 +196,34 @@ function matchingOcrPath(dir: string, videoAbs: string): string | null {
 }
 
 function runSidecarRedact(videoAbs: string, ocrFile: string | null, opts: RedactScanOptions): { duration: number; width: number; height: number; disclaimer?: string; hits: SidecarRedactHit[] } {
-	const tmpDir = getTmpDir();
-	const args = ['run', '--no-sync', 'python', '-m', 'cls_sidecar.redact', '--video', videoAbs];
+	const paths = resolveAppPaths();
+	const runner = resolveSidecarRunner();
+	if (!runner.available || !ocrFile || opts.rescan) {
+		const pre = preflightPack('ocr');
+		if (!pre.ready) throw new PackMissingError(pre);
+	}
+
+	const args = [...runner.baseArgs, '-m', 'cls_sidecar.redact', '--video', videoAbs];
 	if (ocrFile) args.push('--ocr', ocrFile);
 	if (opts.step && opts.step > 0) args.push('--step', String(opts.step));
 	if (opts.blocklist?.length) args.push('--blocklist', opts.blocklist.join(','));
 	if (opts.rescan) args.push('--rescan');
 
-	const env = {
-		...process.env,
+	const env = buildSidecarEnv(runner, paths, {
 		CLS_OFFLINE: '1',
 		HF_HUB_OFFLINE: '1',
-		TEMP: tmpDir,
-		TMP: tmpDir,
-	};
-	const res = spawnSync('uv', args, { cwd: SIDECAR_DIR, env, encoding: 'utf8', maxBuffer: 16e6, timeout: 300000, windowsHide: true });
+	});
+	const res = spawnSync(runner.command, args, {
+		cwd: runner.cwd || SIDECAR_DIR,
+		env,
+		encoding: 'utf8',
+		maxBuffer: 16e6,
+		timeout: 300000,
+		windowsHide: true,
+	});
 	if (res.status !== 0) {
-		const tail = (res.stderr || res.stdout || '').trim().split(/\r?\n/).slice(-5).join(' ');
-		throw new Error(`Secret scan failed: ${tail || `exit ${res.status}`}`);
+		const mapped = formatSidecarError(`${res.stderr || ''}\n${res.stdout || ''}`, 'Secret scan');
+		throw new Error(mapped.error);
 	}
 	return JSON.parse(res.stdout) as { duration: number; width: number; height: number; disclaimer?: string; hits: SidecarRedactHit[] };
 }

@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import sys
 import time
 from pathlib import Path
 
 import cv2
 
 import cls_sidecar  # noqa: F401
+from cls_sidecar.paths import MODELS_DIR
 
 
 def _rect_pct(box, w: int, h: int) -> dict:
@@ -37,11 +40,66 @@ def _close(a: dict, b: dict, tol: float = 2.5) -> bool:
 _ENGINE = None
 
 
+class OcrPackMissingError(RuntimeError):
+    """Raised when RapidOCR model weights are unavailable locally and auto-downloading is off."""
+
+    code = "PACK_MISSING"
+    pack_id = "ocr"
+
+
+def _is_truthy_env(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def auto_download_allowed() -> bool:
+    return not any(
+        _is_truthy_env(k)
+        for k in ("CLS_NO_AUTO_DOWNLOAD", "CLS_OFFLINE", "HF_HUB_OFFLINE", "CLS_PACKAGED")
+    )
+
+
+def find_local_ocr_models() -> list[Path]:
+    """Return local RapidOCR `.onnx` model files without making any network calls."""
+    override = (os.environ.get("CLS_OCR_MODELS_DIR") or "").strip()
+    if override:
+        custom = Path(override)
+        return sorted(custom.rglob("*.onnx")) if custom.is_dir() else []
+
+    studio_ocr = MODELS_DIR / "rapidocr"
+    if studio_ocr.is_dir():
+        found = sorted(studio_ocr.rglob("*.onnx"))
+        if found:
+            return found
+
+    if not (_is_truthy_env("CLS_PACKAGED") or _is_truthy_env("CLS_IGNORE_DEV_SIDECAR")):
+        try:
+            import rapidocr
+
+            pkg_models = Path(rapidocr.__file__).parent / "models"
+            if pkg_models.is_dir():
+                found = sorted(pkg_models.rglob("*.onnx"))
+                if found:
+                    return found
+        except Exception:
+            pass
+    return []
+
+
+def ensure_ocr_ready() -> None:
+    if find_local_ocr_models():
+        return
+    if not auto_download_allowed():
+        raise OcrPackMissingError(
+            "Screen OCR models (RapidOCR) are missing locally. Install the Screen OCR pack before running OCR."
+        )
+
+
 def get_engine():
     """RapidOCR, created once per process. GPU is ~4x faster (0.64 vs 2.61 s per 1080p frame, measured);
     the CUDA DLLs must be preloaded first."""
     global _ENGINE
     if _ENGINE is None:
+        ensure_ocr_ready()
         import onnxruntime as ort
         from rapidocr import RapidOCR
         try:
@@ -175,13 +233,28 @@ def elements_between(ocr: dict, start: float, end: float, limit: int = 40, inclu
     return vis[:limit]
 
 
+def _emit_cli_error(exc: BaseException) -> None:
+    payload = {
+        "code": getattr(exc, "code", type(exc).__name__),
+        "packId": getattr(exc, "pack_id", None),
+        "message": str(exc).strip() or type(exc).__name__,
+    }
+    print(f"CLS_ERROR_JSON:{json.dumps(payload, ensure_ascii=False)}", file=sys.stderr)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("video", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--step", type=float, default=1.5)
     args = ap.parse_args()
-    result = scan(args.video, args.step)
+    try:
+        result = scan(args.video, args.step)
+    except Exception as exc:
+        if _is_truthy_env("CLS_DEBUG_TRACEBACK"):
+            raise
+        _emit_cli_error(exc)
+        sys.exit(2)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"{result['samples']} samples, {len(result['elements'])} text elements in {result['seconds']} s")

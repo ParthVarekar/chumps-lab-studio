@@ -9,6 +9,7 @@ import type { SeqNote, SeqOp } from '../../../shared/seqops';
 import { api, type ElementEntry } from '../../api';
 import { ElementThumb } from '../../ui/ElementThumb';
 import { Icon } from '../icons';
+import { fetchPacksSnapshot, type PacksSnapshotUi } from '../PackPrompt';
 import { pickTrack } from '../quick';
 import { seqNow, useEd } from '../store';
 
@@ -76,10 +77,23 @@ export const AssistantPanel: React.FC = () => {
 	const [text, setText] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [vision, setVision] = useState(false);
+	const [aiReadiness, setAiReadiness] = useState<PacksSnapshotUi['ai'] | null>(null);
+	const [needsSetupHint, setNeedsSetupHint] = useState(false);
 	const dir = useEd((s) => s.dir);
 	const rev = useEd((s) => s.rev);
 	const end = useRef<HTMLDivElement>(null);
 	useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
+	useEffect(() => {
+		let cancelled = false;
+		void fetchPacksSnapshot()
+			.then((snap) => {
+				if (cancelled) return;
+				setAiReadiness(snap.ai);
+				setNeedsSetupHint(!snap.ai.configured || snap.ai.mode === 'off');
+			})
+			.catch(() => undefined);
+		return () => { cancelled = true; };
+	}, []);
 	const submit = async (request: AssistantPayload, route?: 'cloud') => {
 		setBusy(true);
 		try {
@@ -91,8 +105,16 @@ export const AssistantPanel: React.FC = () => {
 				cloudRetry: route === undefined && r.retryRoute === 'cloud' && !stale ? request : undefined };
 			setMsgs((m) => [...m.map((x) => (x.state === 'pending' ? { ...x, state: 'discarded' as const } : x)), msg]);
 			if (r.ops?.length && !stale) current.preview(r.ops);
+			if (typeof r.reply === 'string' && /isn't running|not configured|local model|settings/i.test(r.reply)) {
+				setNeedsSetupHint(true);
+			}
 		} catch (e) {
-			setMsgs((m) => [...m, { id: nextId++, who: 'ai', text: `Something went wrong: ${e instanceof Error ? e.message : e}` }]);
+			const rawMsg = e instanceof Error ? e.message : String(e);
+			const cleanMsg = /Traceback \(most recent call last\)/i.test(rawMsg)
+				? 'The assistant hit an internal error. See sidecar.log for details.'
+				: rawMsg;
+			setMsgs((m) => [...m, { id: nextId++, who: 'ai', text: `Couldn't run assistant: ${cleanMsg}` }]);
+			setNeedsSetupHint(true);
 		}
 		setBusy(false);
 	};
@@ -119,6 +141,22 @@ export const AssistantPanel: React.FC = () => {
 	};
 	return (
 		<div className="assistant-panel" onPointerDown={() => useEd.setState({ focus: 'assistant' })}>
+			{needsSetupHint ? (
+				<div className="as-setup-card" data-testid="assistant-setup-banner">
+					<div>
+						<b>AI setup needed</b>{' '}
+						<span className="dim">
+							{aiReadiness?.mode === 'off'
+								? 'AI mode is set to Off. Editing continues normally without AI.'
+								: 'Connect your local model server (e.g. :8081 / Ollama) or enter an OS-encrypted API key. Editing continues normally without AI.'}
+						</span>
+					</div>
+					<div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+						<button type="button" className="btn" onClick={() => useEd.setState({ dialog: 'settings' })}>Open Settings…</button>
+						<button type="button" className="btn" onClick={() => setNeedsSetupHint(false)}>Dismiss</button>
+					</div>
+				</div>
+			) : null}
 			<div className="as-msgs">
 				{msgs.length === 0 ? <div className="dim as-hint">Describe an edit, such as “Remove the long pauses and add captions.” You can review the preview before applying it.</div> : null}
 				{msgs.map((m) => (
