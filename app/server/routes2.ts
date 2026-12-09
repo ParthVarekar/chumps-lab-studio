@@ -12,7 +12,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { compare } from 'fast-json-patch';
 import { z } from 'zod';
 import { activeSequence, Project, sequenceDuration } from '@cls/engine/src/seq/schema';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
@@ -21,10 +20,11 @@ import { audioGraph } from '@cls/engine/scripts/lib/pipeline2';
 import { IntentPlan, intentDescriptions } from '../shared/intents';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { invalidateContext, loadContext } from './context';
+import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
 import { kindOf, listMedia } from './media';
-import { loadStudio, remigrate, saveStudio } from './studio';
+import { loadStudio, remigrate, restoreStudioHistory, saveStudio, stepStudioHistory, studioHistoryEntries, studioRevision, updateStudioHistory, type StudioHistory } from './studio';
 
-interface Doc2 { dir: string; project: Project; rev: number; undo: Project[]; redo: Project[] }
+interface Doc2 { dir: string; project: Project; rev: number; diskVersion: string; history: StudioHistory }
 export const docs2 = new Map<string, Doc2>();
 
 type Handler = (body: any, url: URL) => unknown | Promise<unknown>;
@@ -32,12 +32,14 @@ interface Deps { safeDir: (d: string) => string; serve: (dir: string) => Promise
 
 const ENGINE = path.resolve(import.meta.dirname, '..', '..', 'engine');
 const SIDECAR = path.resolve(import.meta.dirname, '..', '..', 'sidecar');
-let exportJob: ReturnType<typeof spawn> | null = null;
-let exportCancelled = false;
 
 export function openDoc2(dir: string): Doc2 {
 	let d = docs2.get(dir);
-	if (!d) { d = { dir, project: loadStudio(dir).project, rev: 1, undo: [], redo: [] }; docs2.set(dir, d); }
+	if (!d || d.diskVersion !== studioRevision(dir)) {
+		const loaded = loadStudio(dir);
+		d = { dir, project: loaded.project, diskVersion: loaded.version, rev: (d?.rev ?? 0) + 1, history: restoreStudioHistory(dir) };
+		docs2.set(dir, d);
+	}
 	return d;
 }
 
@@ -56,45 +58,46 @@ export function routes2(deps: Deps): Record<string, Handler> {
 	const { safeDir, emit } = deps;
 	// Warm the hardware probe once at server startup so GET /api/v2/system and AI/export routes answer immediately.
 	void probeHardware().then((hw) => console.log(`[hw] ${hw.summary}`)).catch(() => undefined);
-	const commit = (d: Doc2, next: Project, author: 'user' | 'ai', note: string) => {
-		const patch = compare(d.project, next);
-		if (!patch.length) return;
-		d.undo.push(d.project);
-		if (d.undo.length > 300) d.undo.shift();
-		d.redo = [];
-		saveStudio(d.dir, next, patch, author, note);
+	const commit = (d: Doc2, next: Project, author: 'user' | 'ai', note: string, action: 'edit' | 'undo' | 'redo' = 'edit') => {
+		const { version, entry } = saveStudio(d.dir, next, d.project, d.diskVersion, author, note, action);
+		if (!entry) return;
+		updateStudioHistory(d.history, entry);
 		d.project = next;
+		d.diskVersion = version;
 		d.rev++;
 		emit({ type: 'doc2', dir: d.dir, rev: d.rev, project: next, by: author, note });
 		void import('./assistant2').then((m) => m.warmAssistant(d.dir, next)).catch(() => undefined); // re-cache the project for the local AI
 	};
 	const step = (d: Doc2, which: 'undo' | 'redo') => {
-		const from = which === 'undo' ? d.undo : d.redo, to = which === 'undo' ? d.redo : d.undo;
-		const target = from.pop();
+		const target = stepStudioHistory(d.project, d.history, which);
 		if (!target) return false;
-		to.push(d.project);
-		saveStudio(d.dir, target, compare(d.project, target), 'user', which);
-		d.project = target;
-		d.rev++;
-		emit({ type: 'doc2', dir: d.dir, rev: d.rev, project: target, by: 'user', note: which });
-		void import('./assistant2').then((m) => m.warmAssistant(d.dir, target)).catch(() => undefined);
+		commit(d, target, 'user', which, which);
 		return true;
 	};
+	const counts = (d: Doc2) => ({ canUndo: d.history.undo.length, canRedo: d.history.redo.length });
 	const applyAndCommit = (d: Doc2, ops: SeqOp[], author: 'user' | 'ai', note?: string, dryRun = false, atomic = false) => {
 		const res = applySeqOps(d.project, ops, author);
 		const ok = res.notes.filter((n: SeqNote) => n.ok);
 		if (atomic && ok.length !== res.notes.length) throw new Error(res.notes.find((entry) => !entry.ok)!.message);
 		if (!dryRun && ok.length) commit(d, res.project, author, note ?? ok.map((n) => n.message).join('; '));
-		return { project: res.project, notes: res.notes, rev: d.rev, applied: ok.length, dryRun, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, res.project) };
+		return { project: res.project, notes: res.notes, rev: d.rev, version: d.diskVersion, applied: ok.length, dryRun, ...counts(d), offlineItems: findOfflineItems(d.dir, res.project) };
+	};
+	const historyStep = (b: { dir: string; expectedRev?: number }, which: 'undo' | 'redo') => {
+		const d = openDoc2(safeDir(b.dir));
+		if (b.expectedRev !== undefined && b.expectedRev !== d.rev) throw new Error('The project changed before it could be edited. Inspect it again.');
+		return { ok: step(d, which), rev: d.rev, version: d.diskVersion, project: d.project, ...counts(d), offlineItems: findOfflineItems(d.dir, d.project) };
 	};
 
 	return {
 		'POST /api/v2/open': async (b) => {
 			const dir = safeDir(b.dir);
 			const d = openDoc2(dir);
-			if (b.reload) { d.project = loadStudio(dir).project; d.rev++; }
+			if (b.reload) {
+				const loaded = loadStudio(dir);
+				d.project = loaded.project; d.diskVersion = loaded.version; d.history = restoreStudioHistory(dir); d.rev++;
+			}
 			const ctx = loadContext(dir);
-			return { dir, project: d.project, rev: d.rev, assetBase: await deps.serve(dir), words: ctx.words, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(dir, d.project) };
+			return { dir, project: d.project, rev: d.rev, version: d.diskVersion, assetBase: await deps.serve(dir), words: ctx.words, ...counts(d), offlineItems: findOfflineItems(dir, d.project) };
 		},
 		'POST /api/v2/ops': (b) => {
 			const d = openDoc2(safeDir(b.dir));
@@ -111,10 +114,23 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const preview = await previewIntentPlan(d.project, { steps: input.steps }, { dir: d.dir, time: input.time });
 			if (d.rev !== rev) throw new Error('The project changed while the intents were being checked. Try again.');
 			if (!input.dryRun) commit(d, preview.project, 'ai', input.note ?? preview.summaries.join(' · '));
-			return { ...preview, rev: d.rev, dryRun: input.dryRun, applied: input.dryRun ? 0 : preview.ops.length, canUndo: d.undo.length, canRedo: d.redo.length };
+			return { ...preview, rev: d.rev, version: d.diskVersion, dryRun: input.dryRun, applied: input.dryRun ? 0 : preview.ops.length, ...counts(d) };
 		},
-		'POST /api/v2/undo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'undo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, d.project) }; },
-		'POST /api/v2/redo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'redo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, d.project) }; },
+		'POST /api/v2/undo': (b) => historyStep(b, 'undo'),
+		'POST /api/v2/redo': (b) => historyStep(b, 'redo'),
+		'POST /api/v2/history': (b) => {
+			const d = openDoc2(safeDir(b.dir));
+			const limit = z.number().int().min(1).max(300).default(20).parse(b.limit);
+			const entries = studioHistoryEntries(d.dir, limit).map(({ n, ts, author, note, action }) => ({ n, ts, author, note, action: action ?? 'edit' }));
+			return { entries, ...counts(d) };
+		},
+		'POST /api/v2/frame': async (b) => {
+			const d = openDoc2(safeDir(b.dir));
+			const time = z.number().nonnegative().parse(b.time);
+			const width = z.number().int().min(160).max(1920).default(640).parse(b.width);
+			const { intentFrame } = await import('./intent-frame');
+			return { dataUri: await intentFrame(d.dir, d.project, time, width), rev: d.rev };
+		},
 		'GET /api/v2/offline': (_b, url) => { const dir = safeDir(url.searchParams.get('dir') ?? ''); const d = openDoc2(dir); return { offlineItems: findOfflineItems(dir, d.project) }; },
 		'GET /api/v2/schema': () => z.toJSONSchema(SeqOp, { target: 'draft-7', unrepresentable: 'any' }),
 		'GET /api/v2/system': (_b, url) => probeHardware({ refresh: url.searchParams.get('refresh') === '1' }),
@@ -139,8 +155,6 @@ export function routes2(deps: Deps): Record<string, Handler> {
 
 		'POST /api/v2/export': async (b) => {
 			const dir = safeDir(b.dir);
-			if (exportJob) return { error: 'an export is already running' };
-			exportCancelled = false;
 			const args = ['../node_modules/tsx/dist/cli.mjs', 'scripts/export-seq.ts', dir];
 			if (b.seq) args.push('--seq', String(b.seq));
 			if (b.range) args.push('--range', typeof b.range === 'string' ? b.range : `${Number(b.range.from)}-${Number(b.range.to)}`);
@@ -155,54 +169,11 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				const safe = String(b.name).replace(/[^\p{L}\p{N} _.()-]+/gu, '_').replace(/\.mp4$/i, '').slice(0, 100) || 'export';
 				args.push('--out', path.join(dir, 'renders', `${safe}.mp4`));
 			}
-			emit({ type: 'export', state: 'start', startedAt: Date.now() });
-			const r = await new Promise<{ code: number; out: string }>((resolve) => {
-				exportJob = spawn(process.execPath, args, { cwd: ENGINE });
-				let out = '';
-				const fwd = (buf: Buffer) => {
-					const s = buf.toString();
-					out += s;
-					emit({ type: 'log', text: s });
-					const p = /progress:\s*(\d+)\/(\d+)/.exec(s);
-					if (p) emit({ type: 'export', state: 'progress', done: Number(p[1]), total: Number(p[2]) });
-					else {
-						const m = /chunk (\d+)\/(\d+)/.exec(s);
-						if (m) emit({ type: 'export', state: 'progress', done: Number(m[1]), total: Number(m[2]) });
-					}
-					const n = /notice:\s*(.+)/.exec(s);
-					if (n) emit({ type: 'export', state: 'notice', notice: n[1].trim() });
-				};
-				exportJob.stdout!.on('data', fwd);
-				exportJob.stderr!.on('data', fwd);
-				exportJob.on('close', (code) => { exportJob = null; resolve({ code: code ?? 1, out }); });
-			});
-			const lines = r.out.trim().split(/\r?\n/);
-			const notices = lines.map((l) => /^notice:\s*(.+)/.exec(l)?.[1]).filter(Boolean);
-			if (exportCancelled) {
-				emit({ type: 'export', state: 'cancelled' });
-				return { code: 130, cancelled: true, output: null, message: 'Export cancelled' };
-			}
-			const output = r.code === 0 ? lines[lines.length - 1].trim() : null;
-			emit({ type: 'export', state: r.code === 0 ? 'done' : 'failed', output });
-			return {
-				code: r.code,
-				output,
-				notice: notices[notices.length - 1] ?? null,
-				message: r.code === 0 ? lines[lines.length - 2] : lines.filter((l) => /fail|error|not enough|missing/i.test(l)).slice(-1)[0] ?? 'export failed',
-			};
+			const job = startExportJob(ENGINE, args, emit);
+			return b.async === true ? { ...job.status } : job.completion;
 		},
-		'POST /api/v2/export/cancel': () => {
-			if (!exportJob) return { ok: false };
-			exportCancelled = true;
-			const pid = exportJob.pid;
-			if (process.platform === 'win32' && pid) {
-				// Kill the full child tree (tsx -> node -> chrome / ffmpeg) so cancelled exports leave no orphans.
-				spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
-			} else {
-				exportJob.kill();
-			}
-			return { ok: true };
-		},
+		'GET /api/v2/export/:id': (_b, url) => exportJobStatus(url.pathname.split('/').at(-1)!),
+		'POST /api/v2/export/cancel': (b) => cancelExportJob(typeof b.jobId === 'string' ? b.jobId : undefined),
 
 		'GET /api/v2/peaks': (_b, url) => {
 			const dir = safeDir(url.searchParams.get('dir') ?? '');
@@ -314,8 +285,14 @@ export function routes2(deps: Deps): Record<string, Handler> {
 
 		'POST /api/v2/replan': async (b) => {
 			const dir = safeDir(b.dir);
+			const d = openDoc2(dir), version = d.diskVersion;
 			const r = await deps.replan(dir);
-			if (r.code === 0) { const d = openDoc2(dir); d.undo.push(d.project); d.project = remigrate(dir); d.rev++; emit({ type: 'doc2', dir, rev: d.rev, project: d.project, by: 'ai', note: 're-plan' }); }
+			if (r.code === 0) {
+				if (studioRevision(dir) !== version) throw new Error('The project changed during the re-plan. Create a new preview.');
+				remigrate(dir, { project: d.project, version });
+				const fresh = openDoc2(dir);
+				emit({ type: 'doc2', dir, rev: fresh.rev, project: fresh.project, by: 'ai', note: 're-plan' });
+			}
 			return r;
 		},
 	};

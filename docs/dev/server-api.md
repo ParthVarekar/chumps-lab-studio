@@ -8,17 +8,21 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 
 | Method and path | Body / query | What it does |
 |---|---|---|
-| `POST /api/v2/open` | `{ dir, reload? }` | Opens a project: loads `studio.json` (migrating `edd.json` on first open), returns the project, items' probes and the transcript. `reload` re-reads from disk. |
-| `POST /api/v2/ops` | `{ dir, ops, note?, author?, dryRun? }` | Applies a batch of [ops](../reference/ops.md) as one undo step. Returns the new project and one note per op (`ok`, `message`, new `id`). `dryRun` validates without saving. `author` is `user` (default) or `ai`. |
-| `POST /api/v2/undo`, `POST /api/v2/redo` | `{ dir }` | Walks the `history2/` patches. |
+| `GET /api/v2/cli`, `GET /api/v2/projects` | | Reports the CLI protocol version and Studio project root, and lists projects with an edit document. |
+| `POST /api/v2/open` | `{ dir, reload? }` | Loads `studio.json` and migrates `edd.json` on first open. Returns the project, transcript, session `rev` and disk `version`. `reload` re-reads from disk. |
+| `POST /api/v2/ops` | `{ dir, ops, note?, author?, dryRun?, expectedRev? }` | Applies a batch of [ops](../reference/ops.md) as one undo step. Returns a note per op. `dryRun` validates without saving. Pass `expectedRev` to apply the whole batch atomically to the previewed revision. |
+| `POST /api/v2/undo`, `POST /api/v2/redo` | `{ dir, expectedRev? }` | Walks the reversible `history2/` entries. |
+| `POST /api/v2/history` | `{ dir, limit? }` | Returns recent history summaries and available undo and redo counts. |
+| `POST /api/v2/frame` | `{ dir, time, width? }` | Renders a program still, returning a JPEG data URI and the session `rev`. |
 | `GET /api/v2/offline` | `?dir` | Items whose media file is missing (shown as Offline). |
 | `GET /api/v2/schema` | | The ops schema as JSON Schema (for the AI and tools). |
 | `GET /api/v2/intents/schema` | | The intent catalogue and plan schema. |
 | `POST /api/v2/intents` | `{ dir, steps, time?, dryRun?, expectedRev?, note? }` | Compiles an ID-based plan to v2 ops. `dryRun` defaults to `true`. A commit applies the checked batch as one undo step. |
 | `GET /api/v2/system` | `?refresh=1` | Hardware probe: GPU and VRAM, CPU cores and RAM, free disk, working encoders, Chrome GL, the recommended export settings, and whether `CLS_FORCE_CPU` is on. Cached; `refresh` re-probes. |
 | `POST /api/v2/import` | `{ dir, paths, binId? }` | Registers media files that are already in the project's `media/` folder as Project items (probed, and proxied when the browser can't play them). It copies nothing: put files in `media/` first, or upload them from the browser with `POST /api/media/upload`. `paths` limits it to those files. |
-| `POST /api/v2/export` | `{ dir, seq, name, range, scale, crf, preset, captions, loudness, encoder, useCache }` | Exports a sequence to MP4. `range`: `entire`, `inout` or `{from, to}`; `captions`: `burn`, `srt` or `none`; `encoder`: `auto`, `gpu` or `cpu`. Progress and the ETA stream as events; the answer has the output path and a report. |
-| `POST /api/v2/export/cancel` | | Stops the running export. |
+| `POST /api/v2/export` | `{ dir, seq, name, range, scale, crf, preset, captions, loudness, encoder, useCache, async? }` | Exports a sequence to MP4. With `async: true` the server immediately returns `jobId` and current status. Calls that omit it wait for completion. Progress events include the job ID in both modes. |
+| `GET /api/v2/export/<id>` | | Returns job status, frame counters and the completed output path or failure message. |
+| `POST /api/v2/export/cancel` | `{ jobId? }` | Stops the running export. A supplied job ID must match the active job. |
 | `POST /api/v2/export/otio` | `{ dir, seq?, name?, overlayMarkers? }` | Writes `renders/<name>.otio` (OpenTimelineIO, for Premiere Pro and DaVinci Resolve), `<name>.otio.manifest.json` and, when the sequence has captions, `<name>.srt`. Returns the manifest: what was exported, what became markers and why, and the media files used. See [guide/otio.md](../guide/otio.md). |
 | `GET /api/v2/peaks` | `?dir&path` | Audio waveform peaks of a media file (cached). |
 | `GET /api/v2/loudness` | `?dir&path&from&to` | Integrated loudness of a range (LUFS). |

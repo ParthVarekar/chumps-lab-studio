@@ -43,3 +43,18 @@ The full rules (file claims, shared files, delegating) are in `board/PROTOCOL.md
   `docs/progress/premiere-remake.md`.
 
 <!-- Codex: add the `cls` agent CLI section (task T-0004) below this line; keep the task-board section above. -->
+
+## Edit through the cls CLI
+
+Run `cls guide --human` for the workflow. In PowerShell use `cls.cmd` from the npm bin directory or run
+`node app/cli/cls.mts guide --human` from this repository.
+
+1. Open a project with `cls open <dir>`, or pass `--project <dir>` to each command.
+2. Use `describe`, `transcript`, `screen`, and `frame` to find clips, word and OCR IDs, and the program picture.
+3. Use `cls intents list` for the schema. Write a JSON plan with an ordered `steps` array.
+4. Run `cls plan apply plan.json --dry-run` and inspect the notes. Apply with `cls plan apply plan.json --rev <rev>`
+   from the preview.
+5. Run `cls check --at <s>` and inspect the stills at affected times. Use another checked plan or `cls undo` to repair.
+6. Run `cls export --preset yt1080 --range <start>-<end> --out result.mp4`. Read progress from stderr.
+
+Use the CLI or Studio API for changes. Never edit `studio.json` by hand. [CLI commands and examples](docs/ai/cli.md)

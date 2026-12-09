@@ -152,3 +152,25 @@ The intent API independently verified dry run, one-step undo, stale revision rej
 multi-step request. The intent regression test covers locked footage, caption timing after a ripple, preservation
 of captions outside the edited range, music ducking, and bounded repair. Typecheck, the sequence tests on QA
 copies, and all Pro browser checks passed.
+
+## Phase 3 CLI verification
+
+The scripted agent workflow passed in both standalone and server modes on separate QA copies. It cut the footage,
+found an OCR target, applied a zoom and title, added captions, and exported two seconds. It also exercised Qwen
+through the CLI, stale previews, journal recovery, undo and redo across processes, and the live editor event stream.
+
+A fresh agent worked from `cls guide` and the command help. Its output probed at 2.000 seconds with 60 decoded
+1920×1080 H.264 video frames at 30 fps and 48 kHz stereo AAC. The agent moved the zoom beyond an existing wipe and
+camera effect and verified the code in two rendered stills. Its earlier undo uncovered an inverse patch containing an
+undefined optional field. The regression test now exercises persisted undo and redo of a four-step intent plan in
+both modes. The CLI also reports overlapping camera clips as a check finding.
+
+| Local Qwen regression | Assistant | Median | Designer | Median |
+|---|---:|---:|---:|---:|
+| Before the CLI | 22/22 | 5.7 s | 5/5 | 13.9 s |
+| With the CLI and shared history | 22/22 | 5.2 s | 5/5 | 13.5 s |
+
+App typecheck, 30 sequence checks, the intent regression, the Vite production build, and an offline npm packaging
+dry run also passed.
+
+The live export test used an asynchronous job and polled until the server reported completion at 60/60 frames.

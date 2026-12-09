@@ -27,6 +27,7 @@ import { loadContext } from './context';
 import { LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { routes2 } from './routes2';
+import { listStudioProjects } from './studio';
 
 const require = createRequire(import.meta.url);
 const handler = require('serve-handler');
@@ -132,6 +133,8 @@ const readBody = (req: http.IncomingMessage) =>
 type Handler = (body: any, url: URL) => unknown | Promise<unknown>;
 const routes: Record<string, Handler> = {
 	'GET /api/projects': () => core.listProjects(),
+	'GET /api/v2/cli': () => ({ api: 1, projects: path.resolve(core.PROJECTS) }),
+	'GET /api/v2/projects': () => listStudioProjects(core.PROJECTS),
 
 	// Premiere-style project setup: a named project with its own sequence settings and an empty timeline.
 	'POST /api/projects/new': (b) => ({ dir: createProject(core.PROJECTS, b) }),
@@ -291,7 +294,8 @@ http
 				}
 				return;
 			}
-			const route = routes[`${req.method} ${url.pathname}`];
+			const exportStatus = req.method === 'GET' && /^\/api\/v2\/export\/[\da-f-]{36}$/i.test(url.pathname);
+			const route = routes[`${req.method} ${url.pathname}`] ?? (exportStatus ? routes['GET /api/v2/export/:id'] : undefined);
 			if (!route) {
 				res.writeHead(404).end('not found');
 				return;

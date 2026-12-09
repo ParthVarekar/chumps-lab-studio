@@ -63,6 +63,7 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [legal/licensing.md](legal/licensing.md), [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Licences we ship, the risks (Remotion, FFmpeg, TTS) and decisions to make; the full dependency inventory |
 | [style/design.md](style/design.md) | **Style-adaptive editing**: any style from words, presets or a reference video. The `StyleProfile`, devices, how a request flows, how we test it, the work split |
 | [ai/intents.md](ai/intents.md) | How the assistant plans, checks, repairs, and previews edits |
+| [ai/cli.md](ai/cli.md) | Edit and export through the cls agent CLI, with or without the Studio server |
 
 ## History
 

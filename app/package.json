@@ -4,6 +4,7 @@
   "private": true,
   "description": "Chumps Lab Studio desktop app (Electron + Remotion Player + react-timeline-editor)",
   "main": "electron/main.cjs",
+  "bin": { "cls": "cli/cls.mts" },
   "scripts": {
     "build": "vite build",
     "dev": "vite",

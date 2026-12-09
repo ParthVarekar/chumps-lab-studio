@@ -7,21 +7,15 @@ import { Player } from '@remotion/player';
 import { SequenceVideo } from '@cls/engine/src/seq/render';
 import { allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration } from '../../shared/seqops';
+import { exportPreset, PRESETS } from '../../shared/export-presets';
 import { Icon } from './icons';
 import { tc, useEd, useProject, useSeq } from './store';
 
-export const PRESETS = [
-	{ id: 'match-high', name: 'Match Source – High bitrate', scale: 1, crf: 16, preset: 'veryfast', note: 'Same size and frame rate as the sequence, best quality' },
-	{ id: 'match-med', name: 'Match Source – Medium bitrate', scale: 1, crf: 21, preset: 'veryfast', note: 'Smaller file, still sharp' },
-	{ id: 'yt1080', name: 'YouTube 1080p', height: 1080, crf: 18, preset: 'veryfast', note: 'Scaled to 1080 lines' },
-	{ id: 'yt720', name: 'YouTube 720p', height: 720, crf: 20, preset: 'veryfast', note: 'Scaled to 720 lines' },
-	{ id: 'draft', name: 'Draft (half size, fast)', scale: 0.5, crf: 26, preset: 'ultrafast', note: 'For checking the cut' },
-] as const;
+export { PRESETS } from '../../shared/export-presets';
 
 export function exportBody(dir: string, seqId: string, opts: { name: string; presetId: string; range: 'entire' | 'inout'; captions: 'burn' | 'srt' | 'none'; loudness: number | null; height: number; encoder?: 'auto' | 'gpu' | 'cpu' }) {
 	const p = PRESETS.find((x) => x.id === opts.presetId) ?? PRESETS[0];
-	const scale = 'height' in p ? Math.min(1, p.height / opts.height) : p.scale;
-	return { dir, seq: seqId, name: opts.name, range: opts.range, scale, crf: p.crf, preset: p.preset, encoder: opts.encoder ?? 'auto', captions: opts.captions, loudness: opts.loudness };
+	return { dir, seq: seqId, name: opts.name, range: opts.range, ...exportPreset(p.id, opts.height), encoder: opts.encoder ?? 'auto', captions: opts.captions, loudness: opts.loudness };
 }
 
 function fmtEta(startedAt: number | undefined, done: number, total: number): string {

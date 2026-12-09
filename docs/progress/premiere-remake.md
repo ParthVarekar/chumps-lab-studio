@@ -358,3 +358,17 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - Produced a 120.2 s C++ Pointers tutorial in `D:\ChumpsLabStudio\projects\_qa-video-pointers` from `E:\c++\11.pointers.mp4` (`00:15–02:15`) using Kokoro TTS (`25.2 s`), `cls_sidecar.ingest` (`104.8 s`), local Qwen `prototype.py` (`1435.4 s`), and Studio UI editing (`8` Pass A Assistant requests, `2` AI Element Designer assets, `4` Quick Effects incl. `2` combos, `18` captions with `12` ASR fixes, ducked BGM, plus `5` Step 8 Assistant fix attempts and `10` manual fixes). All `20/20` completed AI responses used local Qwen4-35B-A3B (zero cloud calls).
 - Fixed a blocker export bug in `engine/scripts/lib/pipeline2.ts` (`envExpr()` balanced binary tree so `47`-keyframe ducked tracks don't hit FFmpeg's `av_expr_parse` recursion limit) with regression test `app/test/env-expr.test.mts`.
 - Exported both GPU (`h264_nvenc` + `angle`, `630.8 s`) and forced-CPU (`h264_mf` + `swangle`, `643.3 s` uncached) 1080p MP4s at `-14.7 LUFS` and `47.09 dB` average parity PSNR (`0.99490` SSIM); full report and curated frames in [ai/test-video-qwen.md](../ai/test-video-qwen.md).
+
+## 21. Edit and export with cls (9 Dec 2026, Codex)
+
+- The `cls` CLI can inspect, plan, apply, check, and export through the Studio server or directly on disk. The CLI
+  emits JSON and sends export progress to stderr. `cls guide` and the repo agent instructions describe the workflow.
+- Live exports use job IDs and status polling, with the existing blocking API still available to current callers.
+- The server and CLI share an exclusive project lock and check the disk revision before saving. Reversible history
+  records support undo and redo between modes. The integration test also verifies recovery of an interrupted record
+  and a live editor event after a CLI edit.
+- The full command suite passed in both modes with local Qwen and a two-second export. A fresh agent followed
+  `cls guide` to cut, title, caption, and zoom on code. Its independent export check found 60 decoded 1080p frames
+  and 2.000 seconds of stereo AAC. The agent shifted its zoom past an existing wipe and camera effect. The CLI now
+  flags overlapping zooms, and a regression covers the guide run's multi-step undo failure.
+  [CLI workflow](../ai/cli.md)
