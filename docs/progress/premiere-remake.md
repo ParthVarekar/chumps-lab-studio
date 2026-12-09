@@ -346,3 +346,10 @@ At the user's request, the style system grows from about 12 presets to **about 4
 
 - Produced the 86.8 s 16:9 launch video and 42.0 s 9:16 vertical cut inside `D:\ChumpsLabStudio\projects\launch-chumps-lab-studio` via `POST /api/v2/ops` (`dryRun` first, 25 `history2/` revisions), headless Chrome Quick Effects/Essential Sound UI passes, procedural CC0 music (`app/scripts/launch-music.mts`), offline Kokoro + Parakeet audio, 4 hand-authored `Generated` specs (`app/scripts/launch-elements.mts`), and `1920×1080` headless captures (`app/scripts/launch-record.mts`) with zero LLM requests.
 - Exported on GPU (`h264_nvenc`, 519.4 s, concurrency 1 with Qwen resident) and CPU (`h264_mf`, 186.6 s uncached, concurrency 6) at `-14.5 LUFS` (`-2.5 dBFS` peak) and `49.21 dB` average GPU-vs-CPU PSNR; extracted 4 poster/thumbnail stills (`docs/assets/launch-*.jpg`) and documented agent-driving feedback for `T-0004`, verified claims, and doc gaps in [launch/launch-video.md](../launch/launch-video.md).
+
+
+## 20. Local Qwen end-to-end video baseline test (9 Dec 2026, Antigravity)
+
+- Produced a 120.2 s C++ Pointers tutorial in `D:\ChumpsLabStudio\projects\_qa-video-pointers` from `E:\c++\11.pointers.mp4` (`00:15–02:15`) using Kokoro TTS (`25.2 s`), `cls_sidecar.ingest` (`104.8 s`), local Qwen `prototype.py` (`1435.4 s`), and Studio UI editing (`8` Pass A Assistant requests, `2` AI Element Designer assets, `4` Quick Effects incl. `2` combos, `18` captions with `12` ASR fixes, ducked BGM, plus `5` Step 8 Assistant fix attempts and `10` manual fixes). All `20/20` completed AI responses used local Qwen4-35B-A3B (zero cloud calls).
+- Fixed a blocker export bug in `engine/scripts/lib/pipeline2.ts` (`envExpr()` balanced binary tree so `47`-keyframe ducked tracks don't hit FFmpeg's `av_expr_parse` recursion limit) with regression test `app/test/env-expr.test.mts`.
+- Exported both GPU (`h264_nvenc` + `angle`, `630.8 s`) and forced-CPU (`h264_mf` + `swangle`, `643.3 s` uncached) 1080p MP4s at `-14.7 LUFS` and `47.09 dB` average parity PSNR (`0.99490` SSIM); full report and curated frames in [ai/test-video-qwen.md](../ai/test-video-qwen.md).
