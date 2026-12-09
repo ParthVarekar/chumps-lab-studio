@@ -9,6 +9,7 @@
  * Only listens on 127.0.0.1. /api requests need the X-Studio header and a localhost Origin/Host, so a web page you
  * happen to have open can't drive it.
  */
+import './offline'; // first: Strict Offline Mode (CLS_OFFLINE=1) must be in place before llm.ts reads CLS_AI
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';

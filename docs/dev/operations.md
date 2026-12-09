@@ -20,6 +20,8 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 | `CLS_STUDIO_ROOT` | `D:\ChumpsLabStudio` | Root of projects, caches, logs, environments and models (Node and Python). |
 | `CLS_WEB_PORT` | `4173` | Port of the editor. |
 | `CLS_AI` | `auto` | `auto` tries local Qwen first and allows cloud fallback. `qwen` uses Qwen exclusively in both services. `cloud` starts with OpenRouter. |
+| `CLS_OFFLINE` | off | `1` turns on **Strict Offline Mode**: the server, the Python sidecar and the Electron window can reach only this computer, enforced at the socket level. It also forces `CLS_AI=qwen` and stops model downloads. See [guide/offline-mode.md](../guide/offline-mode.md). |
+| `CLS_OFFLINE_ALLOW` | none | Extra hosts Strict Offline Mode allows, comma-separated (for example a model server on your LAN). |
 | `CLS_QWEN_URL` | `http://127.0.0.1:8081` | Qwen's llama.cpp endpoint. The origin and OpenAI-compatible `/v1` base are both accepted. |
 | `CLS_QWEN_START` | `D:/llama/qwen4/scripts/start.ps1` | PowerShell script the Node router can use when Qwen is down. The sidecar connects to the running server. |
 | `CLS_QWEN_START_ARGS` | empty | Optional arguments for a separate deployment. Leave empty for the user-managed Qwen installation. |
