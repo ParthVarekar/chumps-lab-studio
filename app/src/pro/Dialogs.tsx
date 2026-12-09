@@ -83,6 +83,9 @@ export const Dialogs: React.FC = () => {
 		case 'new-item': return <NewItemDialog />;
 		case 'shortcuts': return <ShortcutsDialog />;
 		case 'about': return <AboutDialog />;
+		case 'settings': return <SettingsDialog />;
+		case 'first-run': return <FirstRunStorageDialog />;
+		case 'notices': return <NoticesDialog />;
 	}
 };
 
@@ -870,6 +873,7 @@ const AboutDialog: React.FC = () => {
 		<Modal title="About & Hardware" onClose={closeDialog} width={480} footer={
 			<div className="dlg-foot-split">
 				<button className="btn" type="button" disabled={refreshing} onClick={() => void refreshHw()}>{refreshing ? 'Probing…' : 'Re-probe Hardware'}</button>
+				<button className="btn" type="button" onClick={() => useEd.setState({ dialog: 'notices' })}>Notices &amp; Licences…</button>
 				<span className="grow" />
 				<button className="btn primary" type="button" onClick={closeDialog}>Close</button>
 			</div>
@@ -904,6 +908,589 @@ const AboutDialog: React.FC = () => {
 						<span className="dlg-lbl">Output Drive</span><span className="dlg-val">{system.outputDrive} · {system.freeDiskGb !== null ? `${system.freeDiskGb} GB free` : 'unknown'}{system.ffmpegVersion ? ` · ffmpeg ${system.ffmpegVersion}` : ' · ffmpeg MISSING'}</span>
 					</div>
 				) : <div className="dim">Probing hardware…</div>}
+			</div>
+		</Modal>
+	);
+};
+
+// ------------------------------------------------------------------ 9. Settings, First-Run Storage Picker & Legal Notices (T-0063)
+type CloudProv = 'openrouter' | 'openai' | 'anthropic' | 'custom';
+type AiModePref = 'auto' | 'local' | 'cloud' | 'off';
+
+interface StudioBridge {
+	isElectron?: boolean;
+	pickDirectory?: (defaultPath?: string) => Promise<string | null>;
+	secretsStatus?: () => Promise<{ available: boolean; backend: string; configured: Record<CloudProv, boolean> }>;
+	setSecret?: (provider: CloudProv, apiKey: string) => Promise<{ available: boolean; backend: string; configured: Record<CloudProv, boolean> }>;
+	clearSecret?: (provider: CloudProv) => Promise<{ available: boolean; backend: string; configured: Record<CloudProv, boolean> }>;
+}
+
+const getBridge = (): StudioBridge | undefined => (window as unknown as { studio?: StudioBridge }).studio;
+
+interface SettingsSnapshotPayload {
+	settings: {
+		setupCompleted: boolean;
+		studioRoot?: string;
+		localModelUrl: string;
+		localModelName?: string;
+		cloudProvider: CloudProv;
+		cloudBaseUrl?: string;
+		cloudModel?: string;
+		aiMode: AiModePref;
+		offlineMode: boolean;
+	};
+	paths: {
+		studioRoot: string;
+		studioRootSource: 'env' | 'settings' | 'adopted' | 'localappdata';
+		configFile: string;
+		packaged: boolean;
+		projectsDir: string;
+	};
+	drives: Array<{ drive: string; targetPath: string; freeGb: number; totalGb: number; recommended: boolean }>;
+	secrets: {
+		backend: string;
+		dpapiAvailable: boolean;
+		configured: Record<CloudProv, boolean>;
+		envConfigured: Record<CloudProv, boolean>;
+	};
+	runtimeOffline?: boolean;
+	restartRequired?: boolean;
+}
+
+const SOURCE_LABELS: Record<SettingsSnapshotPayload['paths']['studioRootSource'], string> = {
+	env: 'CLS_STUDIO_ROOT env override',
+	settings: 'Saved user setting',
+	adopted: 'Auto-adopted D:\\ChumpsLabStudio',
+	localappdata: 'Default AppData\\Local',
+};
+
+const SettingsDialog: React.FC = () => {
+	const [snap, setSnap] = useState<SettingsSnapshotPayload | null>(null);
+	const [studioRoot, setStudioRoot] = useState('');
+	const [aiMode, setAiMode] = useState<AiModePref>('auto');
+	const [localModelUrl, setLocalModelUrl] = useState('http://127.0.0.1:8081');
+	const [localModelName, setLocalModelName] = useState('');
+	const [cloudProvider, setCloudProvider] = useState<CloudProv>('openrouter');
+	const [cloudBaseUrl, setCloudBaseUrl] = useState('');
+	const [cloudModel, setCloudModel] = useState('');
+	const [offlineMode, setOfflineMode] = useState(false);
+	const [secretInput, setSecretInput] = useState('');
+	const [electronSec, setElectronSec] = useState<Record<CloudProv, boolean> | null>(null);
+	const [probeMsg, setProbeMsg] = useState<string | null>(null);
+	const [secretMsg, setSecretMsg] = useState<string | null>(null);
+	const [statusMsg, setStatusMsg] = useState<string | null>(null);
+	const [err, setErr] = useState<string | null>(null);
+	const [busy, setBusy] = useState(false);
+
+	useDialogKeys(undefined, closeDialog);
+
+	const load = async () => {
+		try {
+			const r = await fetch('/api/v2/settings', { headers: { 'X-Studio': '1' } });
+			if (!r.ok) throw new Error(`Settings load failed (${r.status})`);
+			const d = (await r.json()) as SettingsSnapshotPayload;
+			setSnap(d);
+			setStudioRoot(d.settings.studioRoot || d.paths.studioRoot);
+			setAiMode(d.settings.aiMode);
+			setLocalModelUrl(d.settings.localModelUrl || 'http://127.0.0.1:8081');
+			setLocalModelName(d.settings.localModelName || '');
+			setCloudProvider(d.settings.cloudProvider);
+			setCloudBaseUrl(d.settings.cloudBaseUrl || '');
+			setCloudModel(d.settings.cloudModel || '');
+			setOfflineMode(d.settings.offlineMode);
+			const bridge = getBridge();
+			if (bridge?.secretsStatus) {
+				const st = await bridge.secretsStatus().catch(() => null);
+				if (st?.configured) setElectronSec(st.configured);
+			}
+		} catch (e) {
+			setErr(e instanceof Error ? e.message : String(e));
+		}
+	};
+
+	useEffect(() => { void load(); }, []);
+
+	const pickDir = async () => {
+		const bridge = getBridge();
+		if (!bridge?.pickDirectory) return;
+		const chosen = await bridge.pickDirectory(studioRoot);
+		if (chosen) setStudioRoot(chosen);
+	};
+
+	const testLocal = async () => {
+		setProbeMsg('Checking local server…');
+		try {
+			const r = await fetch('/api/v2/settings/test-local', {
+				method: 'POST',
+				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+				body: JSON.stringify({ url: localModelUrl }),
+			});
+			const j = (await r.json()) as { ok?: boolean; models?: string[]; error?: string | null };
+			setProbeMsg(j.ok ? `Connected (${j.models?.join(', ') || 'ready'})` : `Unavailable: ${j.error ?? 'not responding'}`);
+		} catch (e) {
+			setProbeMsg(e instanceof Error ? e.message : String(e));
+		}
+	};
+
+	const saveKey = async () => {
+		const val = secretInput.trim();
+		if (!val) return;
+		setErr(null);
+		setSecretMsg('Encrypting key…');
+		try {
+			const bridge = getBridge();
+			if (bridge?.setSecret) {
+				const st = await bridge.setSecret(cloudProvider, val);
+				setElectronSec(st.configured);
+				setSecretMsg(`Saved ${cloudProvider} key in Electron safeStorage (DPAPI).`);
+			} else {
+				const r = await fetch('/api/v2/settings/secret', {
+					method: 'POST',
+					headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+					body: JSON.stringify({ provider: cloudProvider, apiKey: val }),
+				});
+				const j = (await r.json()) as { ok?: boolean; secrets?: SettingsSnapshotPayload['secrets']; error?: string };
+				if (!r.ok) throw new Error(j.error || `Failed (${r.status})`);
+				if (j.secrets && snap) setSnap({ ...snap, secrets: j.secrets });
+				setSecretMsg(`Saved ${cloudProvider} key encrypted (${j.secrets?.backend ?? 'dpapi'}).`);
+			}
+			setSecretInput('');
+		} catch (e) {
+			setSecretMsg(null);
+			setErr(e instanceof Error ? e.message : String(e));
+		}
+	};
+
+	const clearKey = async () => {
+		setErr(null);
+		setSecretMsg('Removing key…');
+		try {
+			const bridge = getBridge();
+			if (bridge?.clearSecret) {
+				const st = await bridge.clearSecret(cloudProvider);
+				setElectronSec(st.configured);
+			} else {
+				const r = await fetch('/api/v2/settings/secret', {
+					method: 'POST',
+					headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+					body: JSON.stringify({ provider: cloudProvider, apiKey: null }),
+				});
+				const j = (await r.json()) as { secrets?: SettingsSnapshotPayload['secrets']; error?: string };
+				if (!r.ok) throw new Error(j.error || `Failed (${r.status})`);
+				if (j.secrets && snap) setSnap({ ...snap, secrets: j.secrets });
+			}
+			setSecretMsg(`Cleared saved ${cloudProvider} key.`);
+		} catch (e) {
+			setSecretMsg(null);
+			setErr(e instanceof Error ? e.message : String(e));
+		}
+	};
+
+	const saveAll = async () => {
+		setBusy(true);
+		setErr(null);
+		setStatusMsg(null);
+		try {
+			const r = await fetch('/api/v2/settings', {
+				method: 'POST',
+				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					setupCompleted: true,
+					studioRoot,
+					aiMode,
+					localModelUrl,
+					localModelName,
+					cloudProvider,
+					cloudBaseUrl,
+					cloudModel,
+					offlineMode,
+				}),
+			});
+			const j = (await r.json()) as SettingsSnapshotPayload & { error?: string };
+			if (!r.ok) throw new Error(j.error || `Save failed (${r.status})`);
+			setSnap(j);
+			setStatusMsg(j.restartRequired ? 'Settings saved. Restart the app for storage folder or offline-mode changes to take full effect.' : 'Settings saved.');
+		} catch (e) {
+			setErr(e instanceof Error ? e.message : String(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const keyConfigured = !!(electronSec?.[cloudProvider] || snap?.secrets.configured[cloudProvider]);
+	const envKeyConfigured = !!snap?.secrets.envConfigured[cloudProvider];
+	const canBrowse = !!getBridge()?.pickDirectory;
+
+	return (
+		<Modal
+			title="Settings & Preferences"
+			onClose={closeDialog}
+			width={600}
+			footer={
+				<div className="dlg-foot-split">
+					<button type="button" className="btn" onClick={() => useEd.setState({ dialog: 'notices' })}>Notices &amp; Licences…</button>
+					<span className="grow" />
+					<button type="button" className="btn" onClick={closeDialog}>Close</button>
+					<button type="button" className="btn primary" data-testid="settings-save-btn" disabled={busy || !snap} onClick={() => void saveAll()}>
+						{busy ? 'Saving…' : 'Save Settings'}
+					</button>
+				</div>
+			}
+		>
+			<div className="dlg-form set-dialog" data-testid="settings-dialog">
+				{!snap && !err ? <div className="dim">Loading settings…</div> : null}
+				{snap ? (
+					<>
+						<div className="set-section">
+							<div className="set-sec-title">Storage &amp; Projects Folder</div>
+							<div className="set-row">
+								<input
+									type="text"
+									className="dlg-wfull"
+									data-testid="settings-studio-root"
+									value={studioRoot}
+									onChange={(e) => setStudioRoot(e.target.value)}
+									onKeyDown={(e) => e.stopPropagation()}
+								/>
+								{canBrowse ? <button type="button" className="btn" onClick={() => void pickDir()}>Browse…</button> : null}
+							</div>
+							<div className="dlg-note">
+								Active: <code>{snap.paths.studioRoot}</code> ({SOURCE_LABELS[snap.paths.studioRootSource]})
+							</div>
+							{snap.drives.length ? (
+								<div className="set-drives">
+									{snap.drives.map((d) => (
+										<button
+											key={d.drive}
+											type="button"
+											className={`drive-chip${studioRoot === d.targetPath ? ' on' : ''}`}
+											onClick={() => setStudioRoot(d.targetPath)}
+										>
+											<b>{d.drive}</b> {d.freeGb} GB free{d.recommended ? ' · Recommended' : ''}
+										</button>
+									))}
+								</div>
+							) : null}
+						</div>
+
+						<div className="dlg-sep" />
+
+						<div className="set-section">
+							<div className="set-sec-title">AI Routing &amp; Local Model</div>
+							<div className="dlg-grid">
+								<span className="dlg-lbl">AI Mode</span>
+								<select value={aiMode} onChange={(e) => setAiMode(e.target.value as AiModePref)} data-testid="settings-ai-mode">
+									<option value="auto">Auto (local first, cloud fallback)</option>
+									<option value="local">Local model only</option>
+									<option value="cloud">Cloud API first</option>
+									<option value="off">Off (editing tools only)</option>
+								</select>
+								<span className="dlg-lbl">Local Server URL</span>
+								<div className="set-row">
+									<input
+										type="text"
+										className="dlg-wfull"
+										data-testid="settings-local-url"
+										value={localModelUrl}
+										onChange={(e) => setLocalModelUrl(e.target.value)}
+										onKeyDown={(e) => e.stopPropagation()}
+									/>
+									<button type="button" className="btn" data-testid="settings-test-local" onClick={() => void testLocal()}>Test</button>
+								</div>
+								<span className="dlg-lbl">Local Model ID</span>
+								<input
+									type="text"
+									className="dlg-wfull"
+									placeholder="Auto-detected from /v1/models"
+									value={localModelName}
+									onChange={(e) => setLocalModelName(e.target.value)}
+									onKeyDown={(e) => e.stopPropagation()}
+								/>
+							</div>
+							{probeMsg ? <div className="dlg-note" data-testid="settings-local-status">{probeMsg}</div> : null}
+						</div>
+
+						<div className="dlg-sep" />
+
+						<div className="set-section">
+							<div className="set-sec-title">Cloud BYOK API Key (OS-Encrypted)</div>
+							<div className="dlg-grid">
+								<span className="dlg-lbl">Provider</span>
+								<select value={cloudProvider} onChange={(e) => setCloudProvider(e.target.value as CloudProv)} data-testid="settings-cloud-provider">
+									<option value="openrouter">OpenRouter</option>
+									<option value="openai">OpenAI</option>
+									<option value="anthropic">Anthropic</option>
+									<option value="custom">Custom OpenAI-compatible</option>
+								</select>
+								{cloudProvider === 'custom' ? (
+									<>
+										<span className="dlg-lbl">Base URL</span>
+										<input
+											type="text"
+											className="dlg-wfull"
+											placeholder="https://api.example.com/v1"
+											value={cloudBaseUrl}
+											onChange={(e) => setCloudBaseUrl(e.target.value)}
+											onKeyDown={(e) => e.stopPropagation()}
+										/>
+									</>
+								) : null}
+								<span className="dlg-lbl">Model Name</span>
+								<input
+									type="text"
+									className="dlg-wfull"
+									placeholder="Optional provider default override"
+									value={cloudModel}
+									onChange={(e) => setCloudModel(e.target.value)}
+									onKeyDown={(e) => e.stopPropagation()}
+								/>
+								<span className="dlg-lbl">API Key</span>
+								<div className="set-row">
+									<input
+										type="password"
+										className="dlg-wfull"
+										data-testid="settings-secret-input"
+										placeholder={keyConfigured ? 'Key encrypted & saved (enter new key to replace)' : 'Paste API key (stored encrypted via DPAPI)'}
+										value={secretInput}
+										onChange={(e) => setSecretInput(e.target.value)}
+										onKeyDown={(e) => e.stopPropagation()}
+									/>
+									<button type="button" className="btn" data-testid="settings-secret-save" disabled={!secretInput.trim()} onClick={() => void saveKey()}>Save Key</button>
+									<button type="button" className="btn" data-testid="settings-secret-clear" disabled={!keyConfigured} onClick={() => void clearKey()}>Clear</button>
+								</div>
+							</div>
+							<div className="dlg-note" data-testid="settings-secret-status">
+								Key status for <b>{cloudProvider}</b>: {keyConfigured ? 'Encrypted & configured' : 'Not set'}
+								{envKeyConfigured ? ' (from environment variable)' : ` (backend: ${getBridge()?.setSecret ? 'electron-safestorage' : snap.secrets.backend})`}
+								{secretMsg ? ` — ${secretMsg}` : ''}
+							</div>
+						</div>
+
+						<div className="dlg-sep" />
+
+						<div className="set-section">
+							<div className="set-sec-title">Privacy &amp; Network</div>
+							<label className="dlg-check">
+								<input
+									type="checkbox"
+									data-testid="settings-offline-chk"
+									checked={offlineMode}
+									onChange={(e) => setOfflineMode(e.target.checked)}
+								/>
+								<span>Strict Offline Mode (blocks all non-local network connections; AI uses local server only)</span>
+							</label>
+						</div>
+					</>
+				) : null}
+				{statusMsg ? <div className="set-status-ok" data-testid="settings-status-ok">{statusMsg}</div> : null}
+				{err ? <div className="dlg-error">{err}</div> : null}
+			</div>
+		</Modal>
+	);
+};
+
+const FirstRunStorageDialog: React.FC = () => {
+	const [snap, setSnap] = useState<SettingsSnapshotPayload | null>(null);
+	const [chosen, setChosen] = useState('');
+	const [busy, setBusy] = useState(false);
+	const [err, setErr] = useState<string | null>(null);
+
+	useDialogKeys(undefined, closeDialog);
+
+	useEffect(() => {
+		void fetch('/api/v2/settings', { headers: { 'X-Studio': '1' } })
+			.then((r) => r.json())
+			.then((d: SettingsSnapshotPayload) => {
+				setSnap(d);
+				const rec = d.drives.find((x) => x.recommended);
+				setChosen(rec?.targetPath || d.paths.studioRoot);
+			})
+			.catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+	}, []);
+
+	const confirm = async () => {
+		if (!chosen.trim()) return;
+		setBusy(true);
+		setErr(null);
+		try {
+			const r = await fetch('/api/v2/settings', {
+				method: 'POST',
+				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+				body: JSON.stringify({ studioRoot: chosen, setupCompleted: true }),
+			});
+			const j = (await r.json()) as { error?: string };
+			if (!r.ok) throw new Error(j.error || `Setup failed (${r.status})`);
+			closeDialog();
+		} catch (e) {
+			setErr(e instanceof Error ? e.message : String(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const pickDir = async () => {
+		const bridge = getBridge();
+		if (!bridge?.pickDirectory) return;
+		const res = await bridge.pickDirectory(chosen);
+		if (res) setChosen(res);
+	};
+
+	const cDrive = snap?.drives.find((d) => d.drive === 'C:');
+	const lowC = !!cDrive && cDrive.freeGb < 20;
+
+	return (
+		<Modal
+			title="Welcome to Chumps Lab Studio — Choose Storage Folder"
+			onClose={closeDialog}
+			width={560}
+			footer={
+				<div className="dlg-foot-split">
+					<button type="button" className="btn" onClick={() => useEd.setState({ dialog: 'settings' })}>All Settings…</button>
+					<span className="grow" />
+					<button type="button" className="btn primary" data-testid="first-run-confirm-btn" disabled={busy || !chosen.trim()} onClick={() => void confirm()}>
+						{busy ? 'Saving…' : 'Use This Folder'}
+					</button>
+				</div>
+			}
+		>
+			<div className="dlg-form" data-testid="first-run-dialog">
+				<div className="dlg-note">
+					Projects, render caches, proxies, and optional AI packs are saved inside your Studio folder. Pick a drive with plenty of free space.
+				</div>
+				{lowC ? (
+					<div className="ex-secret-warn">
+						Drive C: has only {cDrive.freeGb} GB free. Storing caches and renders on a secondary drive is recommended.
+					</div>
+				) : null}
+				{snap?.drives.length ? (
+					<div className="set-drives">
+						{snap.drives.map((d) => (
+							<button
+								key={d.drive}
+								type="button"
+								className={`drive-chip${chosen === d.targetPath ? ' on' : ''}`}
+								onClick={() => setChosen(d.targetPath)}
+							>
+								<b>{d.drive}</b> {d.freeGb} GB free / {d.totalGb} GB{d.recommended ? ' · Recommended' : ''}
+							</button>
+						))}
+					</div>
+				) : null}
+				<div className="set-row">
+					<input
+						type="text"
+						className="dlg-wfull"
+						data-testid="first-run-root-input"
+						value={chosen}
+						onChange={(e) => setChosen(e.target.value)}
+						onKeyDown={(e) => e.stopPropagation()}
+					/>
+					{getBridge()?.pickDirectory ? <button type="button" className="btn" onClick={() => void pickDir()}>Browse…</button> : null}
+				</div>
+				{err ? <div className="dlg-error">{err}</div> : null}
+			</div>
+		</Modal>
+	);
+};
+
+interface NoticesData {
+	thirdPartyNotices: { available: boolean; path: string | null; markdown: string };
+	chromium: { available: boolean; sizeBytes: number; url: string; note: string };
+	ccByCredits: { available: boolean; path: string | null; markdown: string; note: string };
+	modelAttributions: Array<{ id: string; name: string; license: string; source: string; attribution: string; notes: string }>;
+}
+
+const NoticesDialog: React.FC = () => {
+	const [tab, setTab] = useState<'thirdparty' | 'models' | 'ccby' | 'chromium'>('thirdparty');
+	const [filter, setFilter] = useState('');
+	const [data, setData] = useState<NoticesData | null>(null);
+	const [err, setErr] = useState<string | null>(null);
+
+	useDialogKeys(closeDialog, closeDialog);
+
+	useEffect(() => {
+		void fetch('/api/v2/notices', { headers: { 'X-Studio': '1' } })
+			.then((r) => r.json())
+			.then((d: NoticesData) => setData(d))
+			.catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+	}, []);
+
+	const filteredNoticeLines = useMemo(() => {
+		if (!data?.thirdPartyNotices.markdown) return '';
+		const q = filter.trim().toLowerCase();
+		if (!q) return data.thirdPartyNotices.markdown;
+		return data.thirdPartyNotices.markdown
+			.split(/\r?\n/)
+			.filter((l) => l.startsWith('#') || l.startsWith('|---') || l.toLowerCase().includes(q))
+			.join('\n');
+	}, [data, filter]);
+
+	return (
+		<Modal
+			title="Third-Party Notices, Model Attributions & Licences"
+			onClose={closeDialog}
+			width={720}
+			footer={<DialogFooter onOk={closeDialog} okLabel="Close" />}
+		>
+			<div className="dlg-form notice-dialog" data-testid="notices-dialog">
+				<div className="notice-tabs">
+					<button type="button" className={`notice-tab${tab === 'thirdparty' ? ' on' : ''}`} data-testid="notices-tab-thirdparty" onClick={() => setTab('thirdparty')}>Third-Party Notices</button>
+					<button type="button" className={`notice-tab${tab === 'models' ? ' on' : ''}`} data-testid="notices-tab-models" onClick={() => setTab('models')}>Parakeet &amp; AI Models</button>
+					<button type="button" className={`notice-tab${tab === 'ccby' ? ' on' : ''}`} data-testid="notices-tab-ccby" onClick={() => setTab('ccby')}>CC-BY Credits</button>
+					<button type="button" className={`notice-tab${tab === 'chromium' ? ' on' : ''}`} data-testid="notices-tab-chromium" onClick={() => setTab('chromium')}>Chromium &amp; Electron</button>
+				</div>
+
+				{err ? <div className="dlg-error">{err}</div> : null}
+				{!data && !err ? <div className="dim">Loading notices…</div> : null}
+
+				{data && tab === 'thirdparty' ? (
+					<>
+						<input
+							type="text"
+							placeholder="Filter THIRD_PARTY_NOTICES.md (e.g. remotion, mpl, mit)…"
+							value={filter}
+							onChange={(e) => setFilter(e.target.value)}
+							onKeyDown={(e) => e.stopPropagation()}
+						/>
+						<pre className="notice-pre" data-testid="notices-thirdparty-body">{filteredNoticeLines}</pre>
+					</>
+				) : null}
+
+				{data && tab === 'models' ? (
+					<div className="notice-cards" data-testid="notices-models-body">
+						{data.modelAttributions.map((m) => (
+							<div key={m.id} className="notice-card">
+								<div className="notice-card-head">
+									<b>{m.name}</b>
+									<span className="notice-badge">{m.license}</span>
+								</div>
+								<div className="dlg-note">{m.attribution}</div>
+								<div className="dlg-note">Source: <code>{m.source}</code></div>
+								<div className="dim" style={{ fontSize: 11 }}>{m.notes}</div>
+							</div>
+						))}
+					</div>
+				) : null}
+
+				{data && tab === 'ccby' ? (
+					<div className="notice-cards" data-testid="notices-ccby-body">
+						<div className="dlg-note">{data.ccByCredits.note}</div>
+						<pre className="notice-pre">{data.ccByCredits.markdown}</pre>
+					</div>
+				) : null}
+
+				{data && tab === 'chromium' ? (
+					<div className="notice-cards" data-testid="notices-chromium-body">
+						<div className="dlg-note">{data.chromium.note}</div>
+						<div className="dlg-note">
+							Status: {data.chromium.available ? `Available (${Math.round(data.chromium.sizeBytes / 1024).toLocaleString()} KB)` : 'Unavailable on disk'} ·{' '}
+							<a href={data.chromium.url} target="_blank" rel="noreferrer" style={{ color: 'var(--blue2)' }}>Open full Chromium licences in new tab</a>
+						</div>
+						{data.chromium.available ? (
+							<iframe title="Chromium third-party licences" src={data.chromium.url} className="notice-iframe" />
+						) : null}
+					</div>
+				) : null}
 			</div>
 		</Modal>
 	);

@@ -28,6 +28,7 @@ import { LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { routes2 } from './routes2';
 import { listStudioProjects } from './studio';
+import { resolveChromiumLicensesPath, setRuntimeSecret, type CloudProvider } from './settings';
 import { errorBody, guardRequests, installProcessGuards, originHost, readJson as readRequestJson, safeDecode, sendJson } from './http-guard';
 
 installProcessGuards();
@@ -304,6 +305,24 @@ http
 				}
 				return;
 			}
+			if (url.pathname === '/api/v2/settings/runtime-secret' && req.method === 'POST') {
+				const expected = process.env.CLS_IPC_TOKEN;
+				const got = req.headers['x-studio-ipc'];
+				if (!expected || got !== expected) {
+					res.writeHead(403).end('forbidden');
+					return;
+				}
+				try {
+					const b = await readBody(req);
+					const prov = z.enum(['openrouter', 'openai', 'anthropic', 'custom']).parse(b.provider) as CloudProvider;
+					const apiKey = b.apiKey === null || b.apiKey === undefined ? null : z.string().parse(b.apiKey);
+					setRuntimeSecret(prov, apiKey);
+					sendJson(res, 200, { ok: true });
+				} catch (e) {
+					sendJson(res, 400, errorBody(e));
+				}
+				return;
+			}
 			const exportStatus = req.method === 'GET' && /^\/api\/v2\/export\/[\da-f-]{36}$/i.test(url.pathname);
 			const route = routes[`${req.method} ${url.pathname}`] ?? (exportStatus ? routes['GET /api/v2/export/:id'] : undefined);
 			if (!route) {
@@ -329,6 +348,24 @@ http
 			}
 			res.writeHead(200, { 'Content-Type': file.endsWith('.wav') ? 'audio/wav' : file.endsWith('.webp') ? 'image/webp' : 'application/octet-stream', 'Cache-Control': 'max-age=3600' });
 			res.end(readFileSync(file));
+			return;
+		}
+		if (url.pathname === '/notices/chromium' && req.method === 'GET') {
+			if (!localhost(req.headers.host)) {
+				res.writeHead(403).end('forbidden');
+				return;
+			}
+			const chrFile = resolveChromiumLicensesPath();
+			if (!chrFile || !existsSync(chrFile)) {
+				res.writeHead(404).end('Chromium license notices not found on disk.');
+				return;
+			}
+			res.writeHead(200, {
+				'Content-Type': 'text/html; charset=utf-8',
+				'X-Content-Type-Options': 'nosniff',
+				'Cache-Control': 'max-age=3600',
+			});
+			res.end(readFileSync(chrFile));
 			return;
 		}
 		// The bare address (what startup.bat and a typed URL open) is the editor.

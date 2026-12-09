@@ -428,6 +428,86 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}
 			return r;
 		},
+
+		'GET /api/v2/settings': async () => {
+			const { buildSettingsSnapshot } = await import('./settings');
+			const { isOfflineMode } = await import('./offline').then((m) => ({
+				isOfflineMode: () => m.offlineGuardInstalled() || m.OFFLINE,
+			}));
+			return { ...buildSettingsSnapshot(), runtimeOffline: isOfflineMode() };
+		},
+
+		'POST /api/v2/settings': async (b) => {
+			const input = z.object({
+				setupCompleted: z.boolean().optional(),
+				studioRoot: z.string().optional(),
+				localModelUrl: z.string().optional(),
+				localModelName: z.string().optional(),
+				cloudProvider: z.enum(['openrouter', 'openai', 'anthropic', 'custom']).optional(),
+				cloudBaseUrl: z.string().optional(),
+				cloudModel: z.string().optional(),
+				aiMode: z.enum(['auto', 'local', 'cloud', 'off']).optional(),
+				offlineMode: z.boolean().optional(),
+			}).parse(b);
+			const { buildSettingsSnapshot, loadSettings, saveSettings } = await import('./settings');
+			const prev = loadSettings();
+			const next = saveSettings(input);
+			const { enableOfflineGuard, offlineGuardInstalled } = await import('./offline');
+			if (input.offlineMode === true && !offlineGuardInstalled()) {
+				enableOfflineGuard();
+			}
+			if (input.localModelUrl !== undefined && input.localModelUrl !== prev.localModelUrl) {
+				const { resetQwenHealth } = await import('./llm');
+				resetQwenHealth();
+			}
+			const restartRequired =
+				(typeof input.studioRoot === 'string' && prev.studioRoot !== next.studioRoot) ||
+				(input.offlineMode === false && offlineGuardInstalled());
+			return { ...buildSettingsSnapshot(), runtimeOffline: offlineGuardInstalled(), restartRequired };
+		},
+
+		'POST /api/v2/settings/secret': async (b) => {
+			const input = z.object({
+				provider: z.enum(['openrouter', 'openai', 'anthropic', 'custom']),
+				apiKey: z.string().nullable(),
+			}).parse(b);
+			const { clearNodeDpapiSecret, getSecretStatus, saveNodeDpapiSecret } = await import('./settings');
+			if (input.apiKey === null || !input.apiKey.trim()) {
+				clearNodeDpapiSecret(input.provider);
+			} else {
+				saveNodeDpapiSecret(input.provider, input.apiKey);
+			}
+			return { ok: true, secrets: getSecretStatus() };
+		},
+
+		'POST /api/v2/settings/test-local': async (b) => {
+			const input = z.object({ url: z.string().min(1) }).parse(b);
+			let parsed: URL;
+			try {
+				parsed = new URL(input.url.trim());
+			} catch {
+				return { ok: false, models: [], error: 'Invalid URL format.' };
+			}
+			const host = parsed.hostname.toLowerCase();
+			if (!(host === '127.0.0.1' || host === 'localhost' || host === '::1')) {
+				return { ok: false, models: [], error: 'Only loopback local model URLs (127.0.0.1 / localhost) are allowed here.' };
+			}
+			const base = parsed.origin.replace(/\/+$/, '');
+			try {
+				const r = await fetch(`${base}/v1/models`, { redirect: 'error', signal: AbortSignal.timeout(1500) });
+				if (!r.ok) return { ok: false, models: [], error: `HTTP ${r.status} from ${base}/v1/models` };
+				const j = (await r.json()) as { data?: Array<{ id?: string }> };
+				const models = (j.data ?? []).map((m) => String(m.id ?? '')).filter(Boolean);
+				return { ok: models.length > 0, models, error: models.length ? null : 'Server responded but reported no loaded models.' };
+			} catch (err) {
+				return { ok: false, models: [], error: err instanceof Error ? err.message : String(err) };
+			}
+		},
+
+		'GET /api/v2/notices': async () => {
+			const { loadNotices } = await import('./settings');
+			return loadNotices();
+		},
 	};
 }
 

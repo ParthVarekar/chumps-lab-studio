@@ -1,13 +1,24 @@
 // Chumps Lab Studio, desktop window. The editor itself is the web app served by server/main.ts at
 // http://localhost:4173 (see `npm run web`); this just starts that server and shows it in a window.
-const { app, BrowserWindow, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { resolveAppPaths, pickFreePort } = require('./paths.cjs');
+const { clearElectronSecret, getElectronSecretStatus, loadElectronSecrets, saveElectronSecret } = require('./secrets.cjs');
 
 const APP = path.resolve(__dirname, '..');
 let server = null;
+let mainWin = null;
+
+const SECRET_ENV_KEYS = {
+	openrouter: 'CLS_OPENROUTER_API_KEY',
+	openai: 'CLS_OPENAI_API_KEY',
+	anthropic: 'CLS_ANTHROPIC_API_KEY',
+	custom: 'CLS_CUSTOM_API_KEY',
+};
 
 /**
  * Probe only authentic Chumps Lab Studio servers on port `port` so foreign apps on 4173 are never attached to.
@@ -24,9 +35,42 @@ const isStudioUp = (port) => new Promise((resolve) => {
 	req.on('error', () => resolve(false));
 });
 
-// Strict Offline Mode (CLS_OFFLINE=1): the window may load only from this computer. The server and the Python
-// sidecar inherit the variable and guard their own sockets (server/offline.ts, cls_sidecar/offline.py).
-const OFFLINE = /^(1|true|yes|on)$/i.test((process.env.CLS_OFFLINE || '').trim());
+const readSavedSettings = (configFile) => {
+	if (!fs.existsSync(configFile)) return {};
+	try {
+		const raw = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+		return raw && typeof raw === 'object' ? raw : {};
+	} catch {
+		return {};
+	}
+};
+
+const pushRuntimeSecret = (port, ipcToken, provider, apiKey) => new Promise((resolve) => {
+	const payload = JSON.stringify({ provider, apiKey });
+	const req = http.request(
+		{
+			host: '127.0.0.1',
+			port,
+			path: '/api/v2/settings/runtime-secret',
+			method: 'POST',
+			headers: {
+				'X-Studio': '1',
+				'X-Studio-Ipc': ipcToken,
+				'Content-Type': 'application/json',
+				'Content-Length': Buffer.byteLength(payload),
+			},
+			timeout: 1500,
+		},
+		(res) => {
+			res.resume();
+			res.on('end', () => resolve(res.statusCode === 200));
+		},
+	);
+	req.on('timeout', () => { req.destroy(); resolve(false); });
+	req.on('error', () => resolve(false));
+	req.end(payload);
+});
+
 const ALLOW = (process.env.CLS_OFFLINE_ALLOW || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const isLocalUrl = (u) => {
 	try {
@@ -36,13 +80,6 @@ const isLocalUrl = (u) => {
 };
 
 app.whenReady().then(async () => {
-	if (OFFLINE) {
-		session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
-			const cancel = !isLocalUrl(d.url);
-			if (cancel) console.warn(`Strict Offline Mode: blocked ${d.url}`);
-			cb({ cancel });
-		});
-	}
 	const paths = resolveAppPaths({
 		env: {
 			...process.env,
@@ -50,6 +87,20 @@ app.whenReady().then(async () => {
 			CLS_RESOURCES_DIR: process.env.CLS_RESOURCES_DIR || (app.isPackaged ? process.resourcesPath : undefined),
 		},
 	});
+	const saved = readSavedSettings(paths.configFile);
+	const OFFLINE = process.env.CLS_OFFLINE !== undefined
+		? /^(1|true|yes|on)$/i.test(process.env.CLS_OFFLINE.trim())
+		: saved.offlineMode === true;
+
+	if (OFFLINE) {
+		session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
+			const cancel = !isLocalUrl(d.url);
+			if (cancel) console.warn(`Strict Offline Mode: blocked ${d.url}`);
+			cb({ cancel });
+		});
+	}
+
+	const ipcToken = crypto.randomBytes(24).toString('hex');
 	const explicitPort = Number(process.env.CLS_WEB_PORT || 0);
 	let port = explicitPort > 0 ? explicitPort : 4173;
 	const alreadyUp = explicitPort > 0 ? await isStudioUp(port) : false;
@@ -60,13 +111,22 @@ app.whenReady().then(async () => {
 		}
 		// tsx runs the TypeScript server in development; T-0064 switches packaged builds to dist-server/main.cjs.
 		const tsx = path.resolve(APP, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs');
+		const decryptedSecrets = loadElectronSecrets(paths.configDir, safeStorage);
 		const env = {
 			...process.env,
 			CLS_WEB_PORT: String(port),
 			CLS_STUDIO_ROOT: paths.studioRoot,
 			CLS_RESOURCES_DIR: paths.resourcesDir,
 			CLS_PACKAGED: paths.packaged ? '1' : '',
+			CLS_IPC_TOKEN: ipcToken,
 		};
+		if (OFFLINE && process.env.CLS_OFFLINE === undefined) env.CLS_OFFLINE = '1';
+		if (saved.localModelUrl && !process.env.CLS_QWEN_URL) env.CLS_QWEN_URL = String(saved.localModelUrl);
+		if (saved.aiMode && !process.env.CLS_AI) env.CLS_AI = String(saved.aiMode);
+		for (const [prov, envVar] of Object.entries(SECRET_ENV_KEYS)) {
+			if (decryptedSecrets[prov] && !env[envVar]) env[envVar] = decryptedSecrets[prov];
+		}
+
 		server = spawn(process.execPath.includes('electron') ? 'node' : process.execPath, [tsx, 'server/main.ts'], {
 			cwd: APP,
 			stdio: 'inherit',
@@ -75,10 +135,47 @@ app.whenReady().then(async () => {
 		});
 		for (let i = 0; i < 60 && !(await isStudioUp(port)); i++) await new Promise((r) => setTimeout(r, 500));
 	}
-	const win = new BrowserWindow({ width: 1680, height: 1000, backgroundColor: '#101114', title: 'Chumps Lab Studio', webPreferences: { sandbox: true } });
-	win.removeMenu();
-	win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-	win.loadURL(`http://127.0.0.1:${port}/index.html`);
+
+	ipcMain.handle('dialog:pickDirectory', async (_e, defaultPath) => {
+		const res = await dialog.showOpenDialog(mainWin || undefined, {
+			title: 'Choose Chumps Lab Studio Storage Folder',
+			defaultPath: typeof defaultPath === 'string' && defaultPath.trim() ? defaultPath : paths.studioRoot,
+			properties: ['openDirectory', 'createDirectory'],
+		});
+		return res.canceled || !res.filePaths.length ? null : res.filePaths[0];
+	});
+
+	ipcMain.handle('secrets:status', () => getElectronSecretStatus(paths.configDir, safeStorage));
+
+	ipcMain.handle('secrets:set', async (_e, args) => {
+		const provider = String(args?.provider || 'openrouter');
+		const apiKey = String(args?.apiKey || '');
+		saveElectronSecret(paths.configDir, safeStorage, provider, apiKey);
+		await pushRuntimeSecret(port, ipcToken, provider, apiKey.trim());
+		return getElectronSecretStatus(paths.configDir, safeStorage);
+	});
+
+	ipcMain.handle('secrets:clear', async (_e, args) => {
+		const provider = String(args?.provider || 'openrouter');
+		clearElectronSecret(paths.configDir, safeStorage, provider);
+		await pushRuntimeSecret(port, ipcToken, provider, null);
+		return getElectronSecretStatus(paths.configDir, safeStorage);
+	});
+
+	mainWin = new BrowserWindow({
+		width: 1680,
+		height: 1000,
+		backgroundColor: '#101114',
+		title: 'Chumps Lab Studio',
+		webPreferences: {
+			preload: path.join(__dirname, 'preload.cjs'),
+			contextIsolation: true,
+			sandbox: true,
+		},
+	});
+	mainWin.removeMenu();
+	mainWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+	mainWin.loadURL(`http://127.0.0.1:${port}/index.html`);
 });
 
 app.on('window-all-closed', () => { if (server) server.kill(); app.quit(); });

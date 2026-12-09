@@ -12,7 +12,7 @@ import type { QuickPick } from './quick';
 
 export type Tool = 'select' | 'track-fwd' | 'track-back' | 'ripple' | 'roll' | 'rate' | 'razor' | 'slip' | 'slide' | 'pen' | 'hand' | 'zoom' | 'type' | 'rect' | 'ellipse';
 export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'colorGrid' | 'media';
-export type Dialog = null | 'new-project' | 'open-project' | 'new-sequence' | 'sequence-settings' | 'speed' | 'shortcuts' | 'about' | 'marker' | 'gain' | 'fit-clip' | 'new-item' | 'add-tracks' | 'new-bin';
+export type Dialog = null | 'new-project' | 'open-project' | 'new-sequence' | 'sequence-settings' | 'speed' | 'shortcuts' | 'about' | 'marker' | 'gain' | 'fit-clip' | 'new-item' | 'add-tracks' | 'new-bin' | 'settings' | 'notices' | 'first-run';
 export interface HistoryEntry { rev: number; note: string; by: 'user' | 'ai'; at: number }
 export interface Clipboard { clips: { trackIndex: number; kind: 'video' | 'audio'; clip: Clip }[]; t0: number }
 export interface FitClip { srcIn: number; srcOut: number; seqIn: number; seqOut: number; itemId: string; mode: 'insert' | 'overwrite' }
@@ -131,6 +131,9 @@ export const useEd = create<State>((set, get) => ({
 	init: async () => {
 		set({ projects: await api.projects() });
 		void get2<SystemHardware>('/api/v2/system').then((system) => set({ system })).catch(() => undefined);
+		void get2<{ needsFirstRun?: boolean }>('/api/v2/settings').then((res) => {
+			if (res.needsFirstRun && !get().dialog) set({ dialog: 'first-run' });
+		}).catch(() => undefined);
 		subscribe((e) => {
 			if (e.type === 'log') set((s) => ({ log: (s.log + e.text).slice(-6000) }));
 			if (e.type === 'export') {

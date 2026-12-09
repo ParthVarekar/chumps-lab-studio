@@ -373,6 +373,10 @@ const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
 					{err ? <div className="err">{err}</div> : null}
 				</div>
 				{overlay ? <button className="btn" onClick={() => useEd.setState({ dialog: null })}>Back to the edit</button> : null}
+				<div className="home-links">
+					<button type="button" className="btn" data-testid="home-settings-btn" onClick={() => useEd.setState({ dialog: 'settings' })}>Settings…</button>
+					<button type="button" className="btn" data-testid="home-notices-btn" onClick={() => useEd.setState({ dialog: 'notices' })}>Notices</button>
+				</div>
 			</div>
 			<div className="home-main">
 				<div className="home-h">Recent projects</div>

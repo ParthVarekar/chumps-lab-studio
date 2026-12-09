@@ -98,6 +98,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'file.import', label: 'Import…', menu: 'File', keys: ['Ctrl+I'], sep: true, enabled: hasProject, run: openFilePicker },
 	{ id: 'file.export', label: 'Export Media…', menu: 'File/Export', keys: ['Ctrl+M'], enabled: hasProject, run: () => useEd.setState({ exportOpen: true }) },
 	{ id: 'file.settings', label: 'Project Settings…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'sequence-settings' }) },
+	{ id: 'file.preferences', label: 'Settings & Preferences…', menu: 'File', keys: ['Ctrl+,'], run: () => useEd.setState({ dialog: 'settings' }) },
 
 	// ---- Edit
 	{ id: 'edit.undo', label: 'Undo', menu: 'Edit', keys: ['Ctrl+Z'], enabled: () => S().canUndo, run: () => S().undo() },
@@ -240,7 +241,8 @@ export const COMMANDS: Command[] = [
 	// ---- Help
 	{ id: 'help.keys', label: 'Keyboard Shortcuts', menu: 'Help', keys: ['F1'], run: () => useEd.setState({ dialog: 'shortcuts' }) },
 	{ id: 'help.ref', label: 'Premiere reference (docs)', menu: 'Help', run: () => { window.open('https://github.com/ParthVarekar/chumps-lab-studio/tree/main/docs/premiere', '_blank'); } },
-	{ id: 'help.about', label: 'About Chumps Lab Studio', menu: 'Help', sep: true, run: () => useEd.setState({ dialog: 'about' }) },
+	{ id: 'help.notices', label: 'Third-Party Notices & Licences…', menu: 'Help', sep: true, run: () => useEd.setState({ dialog: 'notices' }) },
+	{ id: 'help.about', label: 'About Chumps Lab Studio', menu: 'Help', run: () => useEd.setState({ dialog: 'about' }) },
 ];
 
 const H_DEFAULT = 46;

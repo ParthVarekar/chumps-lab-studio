@@ -10,10 +10,27 @@
  * MUST be the first import of server/main.ts: llm.ts reads CLS_AI when it loads.
  * Extra hosts (for example a model server on your LAN): CLS_OFFLINE_ALLOW=host1,host2.
  */
+import { existsSync, readFileSync } from 'node:fs';
 import dns from 'node:dns';
 import net from 'node:net';
+import { resolveAppPaths } from '../shared/app-paths';
 
-export const OFFLINE = /^(1|true|yes|on)$/i.test((process.env.CLS_OFFLINE ?? '').trim());
+function readConfigOfflineMode(): boolean {
+	if (process.env.CLS_OFFLINE !== undefined) return false;
+	try {
+		const cfgFile = resolveAppPaths().configFile;
+		if (!existsSync(cfgFile)) return false;
+		const parsed = JSON.parse(readFileSync(cfgFile, 'utf8')) as { offlineMode?: unknown };
+		return parsed?.offlineMode === true;
+	} catch {
+		return false;
+	}
+}
+
+export const OFFLINE =
+	process.env.CLS_OFFLINE !== undefined
+		? /^(1|true|yes|on)$/i.test(process.env.CLS_OFFLINE.trim())
+		: readConfigOfflineMode();
 const EXTRA = (process.env.CLS_OFFLINE_ALLOW ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 export class OfflineBlocked extends Error {
@@ -93,6 +110,11 @@ function install() {
 		}) as typeof fetch;
 	}
 	console.log(`Strict Offline Mode is on: only this computer is reachable${EXTRA.length ? ` (plus ${EXTRA.join(', ')})` : ''}; AI uses the local model.`);
+}
+
+/** Enable Strict Offline Mode immediately (idempotent). */
+export function enableOfflineGuard(): void {
+	if (!installed) install();
 }
 
 if (OFFLINE) install();

@@ -4,7 +4,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
+import { resolveAppPaths } from '../shared/app-paths';
 import { LIB, ROOT } from './library';
+import { offlineGuardInstalled } from './offline';
+import { getSecretValue, loadSettings, type CloudProvider } from './settings';
 
 // Inkling 2 Small (free, 1M context, a reasoning model) is the primary model for everything: the assistant, the element designer, every attempt.
 // Its FREE endpoint sometimes refuses ordinary API clients (HTTP 403 "only available on agentic harnesses"), and it has no response_format, so it may
@@ -30,12 +33,19 @@ const RESTRICTED_FOR_MS = 60_000; // a refusal costs ~0.1 s, so Inkling gets ano
 const restricted = new Map<string, number>();
 const isRestricted = (m: string) => (restricted.get(m) ?? 0) > Date.now();
 
-export function apiKey(): string | null {
-	if (process.env.CLS_OPENROUTER_API_KEY) return process.env.CLS_OPENROUTER_API_KEY;
-	const f = path.join(ROOT, '.env');
-	if (!existsSync(f)) return null;
-	const m = /^CLS_OPENROUTER_API_KEY\s*=\s*(.+)$/m.exec(readFileSync(f, 'utf8'));
-	return m ? m[1].trim().replace(/^["']|["']$/g, '') : null;
+export function apiKey(provider?: CloudProvider): string | null {
+	const settings = loadSettings();
+	const prov = provider ?? settings.cloudProvider;
+	const stored = getSecretValue(prov);
+	if (stored) return stored;
+	if (resolveAppPaths().packaged) return null; // Never fall back to repo-root .env in packaged builds
+	if (prov === 'openrouter') {
+		const f = path.join(ROOT, '.env');
+		if (!existsSync(f)) return null;
+		const m = /^CLS_OPENROUTER_API_KEY\s*=\s*(.+)$/m.exec(readFileSync(f, 'utf8'));
+		return m ? m[1].trim().replace(/^["']|["']$/g, '') : null;
+	}
+	return null;
 }
 
 export interface ChatOptions {
@@ -189,7 +199,11 @@ async function ollamaJson(messages: ChatMessage[], o: ChatOptions): Promise<stri
 // A 35B mixture-of-experts model with 3B active parameters (Unsloth UD-IQ2_S), set up and tuned outside the studio (D:\llama\qwen4\docs\README.md):
 // ~31 tok/s decode and 100-170 tok/s prefill at 64K context, vision (mmproj), JSON schema → grammar, reasoning effort per request (off/low/high).
 // It holds ~7 GB of the 8 GB GPU, so Bonsai is never started next to it. The local server is started and configured outside Studio.
-const QWEN_URL = (process.env.CLS_QWEN_URL || 'http://127.0.0.1:8081').replace(/\/+$/, '').replace(/\/v1$/, '');
+const normalizeLocalUrl = (raw: string) => raw.replace(/\/+$/, '').replace(/\/v1$/, '');
+export const activeQwenUrl = () => {
+	const s = loadSettings();
+	return normalizeLocalUrl(process.env.CLS_QWEN_URL || s.localModelUrl || 'http://127.0.0.1:8081');
+};
 const QWEN_START = process.env.CLS_QWEN_START || 'D:/llama/qwen4/scripts/start.ps1';
 export const QWEN_NAME = 'Qwen4-35B-A3B';
 const configuredQwenModel = process.env.CLS_QWEN_MODEL;
@@ -199,8 +213,15 @@ const QWEN_PROBE_TTL_MS = 30_000;
 const QWEN_UNAVAILABLE = "The local model isn't running. Start it and try again.";
 let qwenHealth: { up: boolean; expires: number } | undefined;
 let qwenProbe: Promise<boolean> | undefined;
-/** auto (default): local Qwen first, then the free cloud tier. qwen: local Qwen only. cloud: the old order (cloud first, local as fallback). */
-const AI_MODE = (process.env.CLS_AI || 'auto').toLowerCase();
+export function resetQwenHealth(): void {
+	qwenHealth = undefined;
+}
+/** auto (default): local Qwen first when it is set up and the GPU can hold it, then configured cloud tier. */
+export const activeAiMode = () => {
+	if (offlineGuardInstalled()) return 'qwen';
+	const s = loadSettings();
+	return (process.env.CLS_AI || s.aiMode || 'auto').toLowerCase();
+};
 
 export interface ModelProfile {
 	provider: 'qwen' | 'cloud';
@@ -232,20 +253,26 @@ export function modelProfile(route?: ChatOptions['route']): ModelProfile {
 
 async function probeQwen(): Promise<boolean> {
 	try {
-		const r = await fetch(`${QWEN_URL}/v1/models`, { redirect: 'error', signal: AbortSignal.timeout(QWEN_PROBE_TIMEOUT_MS) });
+		const url = activeQwenUrl();
+		const s = loadSettings();
+		const r = await fetch(`${url}/v1/models`, { redirect: 'error', signal: AbortSignal.timeout(QWEN_PROBE_TIMEOUT_MS) });
 		if (!r.ok) return false;
 		const j = (await r.json()) as { data?: { id: string }[] };
 		const advertisedModel = j.data?.[0]?.id;
 		if (!advertisedModel) return false;
-		qwenModelId = configuredQwenModel || advertisedModel;
+		qwenModelId = configuredQwenModel || s.localModelName || advertisedModel;
 		return true;
 	} catch { return false; }
 }
 /** Is Qwen set up on this PC (its start script exists, or a server URL was configured)? */
-export const qwenInstalled = () => !!process.env.CLS_QWEN_URL || existsSync(QWEN_START);
-export const usesQwen = (route?: ChatOptions['route']) => route === 'local' || (route !== 'cloud' && AI_MODE !== 'cloud' && (AI_MODE === 'qwen' || qwenInstalled()));
+export const qwenInstalled = () => !!process.env.CLS_QWEN_URL || loadSettings().localModelUrl !== 'http://127.0.0.1:8081' || existsSync(QWEN_START);
+export const usesQwen = (route?: ChatOptions['route']) => {
+	const mode = activeAiMode();
+	return route === 'local' || (route !== 'cloud' && mode !== 'cloud' && (mode === 'qwen' || mode === 'local' || qwenInstalled()));
+};
 export function cloudRetryAvailable() {
-	if (AI_MODE === 'qwen') return false;
+	const mode = activeAiMode();
+	if (mode === 'qwen' || mode === 'local' || mode === 'off') return false;
 	try { return !!apiKey(); } catch { return false; }
 }
 
@@ -261,9 +288,10 @@ export function qwenAvailable(): Promise<boolean> {
 /** Read a prompt into the local model's cache without generating an answer (1 token), so a request that starts the same way is fast.
  *  Does nothing unless Qwen is already running and local models are allowed: it never starts the server just to warm it. */
 export async function warmLocal(messages: ChatMessage[]): Promise<void> {
-	if (AI_MODE === 'cloud' || !qwenInstalled() || !(await qwenAvailable()) || !(await probeHardware()).localLlmAllowed) return;
+	const mode = activeAiMode();
+	if (mode === 'cloud' || mode === 'off' || !qwenInstalled() || !(await qwenAvailable()) || !(await probeHardware()).localLlmAllowed) return;
 	try {
-		await modelPost(`${QWEN_URL}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', 'warm', {
+		await modelPost(`${activeQwenUrl()}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', 'warm', {
 			headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
 			body: JSON.stringify({ model: qwenModelId, messages, max_tokens: 1, reasoning_effort: 'off', temperature: 0, cache_prompt: true }),
 		});
@@ -272,10 +300,11 @@ export async function warmLocal(messages: ChatMessage[]): Promise<void> {
 
 async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
 	if (!(await qwenAvailable())) throw new Error(QWEN_UNAVAILABLE);
+	const url = activeQwenUrl();
 	const effort = o.localEffort ?? (!o.reasoning || o.reasoning.enabled === false ? 'off' : o.reasoning.effort === 'high' ? 'high' : 'low');
 	const thinking = effort !== 'off';
 	const call = async (strict: boolean) => {
-		const { r, body } = await modelPost(`${QWEN_URL}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', o.schemaName, {
+		const { r, body } = await modelPost(`${url}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', o.schemaName, {
 			signal: modelSignal(Math.max(o.timeoutMs ?? 0, 300000)),
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
@@ -378,7 +407,7 @@ async function llamaJson(messages: ChatMessage[], o: ChatOptions): Promise<strin
 /** Translate raw cloud fetch/HTTP errors into concise editor-facing messages. */
 export function explainCloudError(err: unknown): string {
 	const raw = err instanceof Error ? err.message : String(err);
-	if (/no api key/i.test(raw)) return 'AI Assistant needs an OpenRouter API key (CLS_OPENROUTER_API_KEY in .env).';
+	if (/no api key/i.test(raw)) return resolveAppPaths().packaged ? 'AI Assistant needs an API key in File > Settings.' : 'AI Assistant needs an API key in File > Settings (or CLS_OPENROUTER_API_KEY in .env).';
 	if (/429|rate.?limit|quota|too many requests|free-models-per-day/i.test(raw)) return 'The free cloud AI daily quota has been reached (resets at 05:30 IST).';
 	if (/fetch failed|enotfound|econnrefused|econnreset|etimedout|network|offline|getaddrinfo/i.test(raw)) return 'Cannot reach the cloud AI service — check your internet connection.';
 	if (/took too long|abort/i.test(raw)) return 'The cloud AI request timed out.';
@@ -398,18 +427,20 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 		o.onProvider?.(provider);
 		return text;
 	};
+	const mode = activeAiMode();
+	if (mode === 'off') throw new Error('AI Assistant is turned off in Settings.');
 	if (o.route === 'cloud') {
-		if (AI_MODE === 'qwen') throw new Error('CLS_AI=qwen allows only the local model.');
+		if (mode === 'qwen' || mode === 'local') throw new Error('Local-only AI mode is active (disable it in Settings to use cloud AI).');
 		const { text, model } = await cloudJson(messages, o);
 		return answer(text, model);
 	}
-	if (o.route === 'local' || AI_MODE === 'qwen') {
+	if (o.route === 'local' || mode === 'qwen' || mode === 'local') {
 		if (!(await qwenAvailable())) throw new Error(QWEN_UNAVAILABLE);
 		if ((await probeHardware()).forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
 		return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 	}
 	const hw = await probeHardware();
-	const qwenOk = AI_MODE !== 'cloud' && qwenInstalled() && hw.localLlmAllowed;
+	const qwenOk = mode !== 'cloud' && qwenInstalled() && hw.localLlmAllowed;
 	const why: string[] = [];
 	if (qwenOk) {
 		try {
@@ -435,7 +466,7 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 					: 'no CUDA GPU detected';
 			throw new Error(`${cloudMsg} Local AI fallback skipped (${whyLocal}).`);
 		}
-		if (AI_MODE === 'cloud' && qwenInstalled()) {
+		if (mode === 'cloud' && qwenInstalled()) {
 			try {
 				return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 			} catch (qwenError) {
@@ -461,9 +492,52 @@ export const unfence = (s: string): string => { const m = /^\s*```(?:json)?\s*([
 
 async function cloudJson(messages: ChatMessage[], o: ChatOptions): Promise<{ text: string; model: string }> {
 	assistantSignal()?.throwIfAborted();
-	const key = apiKey();
-	if (!key) throw new Error('no API key (CLS_OPENROUTER_API_KEY in .env)');
-	const wanted = o.model ?? FAST_MODEL;
+	const settings = loadSettings();
+	const prov = settings.cloudProvider;
+	const key = apiKey(prov);
+	if (!key) throw new Error(`no API key for ${prov}`);
+
+	if (prov === 'anthropic') {
+		const model = settings.cloudModel?.trim() || 'claude-sonnet-4-20250514';
+		const sysText = messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : '')).filter(Boolean).join('\n\n');
+		const nonSys = wordsOnly(messages.filter((m) => m.role !== 'system')).map((m) => ({
+			role: m.role === 'assistant' ? 'assistant' : 'user',
+			content: m.content,
+		}));
+		const res = await modelPost('https://api.anthropic.com/v1/messages', model, 'cloud', o.schemaName, {
+			signal: modelSignal(o.timeoutMs ?? 90000),
+			headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
+			body: JSON.stringify({ model, max_tokens: o.maxTokens ?? 4000, ...(sysText ? { system: sysText } : {}), messages: nonSys }),
+		});
+		const rawBody = res.body as unknown as { content?: Array<{ type?: string; text?: string }>; error?: { message?: string } };
+		if (!res.r.ok || rawBody.error) throw new Error(providerError(res.body) ?? `Anthropic returned ${res.r.status}`);
+		const text = rawBody.content?.find((c) => typeof c.text === 'string')?.text ?? '';
+		if (!text) throw new Error('empty answer from Anthropic');
+		return { text: unfence(text), model };
+	}
+
+	if (prov === 'openai' || prov === 'custom') {
+		const baseUrl = prov === 'openai' ? 'https://api.openai.com/v1' : (settings.cloudBaseUrl?.trim().replace(/\/+$/, '') || '');
+		if (!baseUrl) throw new Error('Custom cloud provider requires a Cloud Base URL in Settings.');
+		const model = settings.cloudModel?.trim() || (prov === 'openai' ? 'gpt-4.1-mini' : PRIMARY_MODEL);
+		const res = await modelPost(`${baseUrl}/chat/completions`, model, 'cloud', o.schemaName, {
+			signal: modelSignal(o.timeoutMs ?? 90000),
+			headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				model,
+				messages,
+				temperature: o.temperature ?? 0.3,
+				max_tokens: o.maxTokens ?? 4000,
+				response_format: o.mode === 'json' ? { type: 'json_object' } : { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.schema } },
+			}),
+		});
+		if (!res.r.ok || res.body.error) throw new Error(providerError(res.body) ?? `${prov} returned ${res.r.status}`);
+		const content = res.body.choices?.[0]?.message?.content;
+		if (!content) throw new Error(`empty answer (${res.body.choices?.[0]?.finish_reason ?? 'unknown'})`);
+		return { text: unfence(content), model };
+	}
+
+	const wanted = o.model ?? (settings.cloudModel?.trim() || FAST_MODEL);
 	const backup = o.backup ?? BACKUP_MODEL;
 	const post = async (model: string) => {
 		try {
