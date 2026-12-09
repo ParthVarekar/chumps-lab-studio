@@ -58,6 +58,7 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [ai/results.md](ai/results.md) | Benchmarks and QA measurements for the AI editing paths |
 | [ai/test-video-qwen.md](ai/test-video-qwen.md) | End-to-end local Qwen video baseline test, issues table, and editor review (T-0012) |
 | [launch/launch-video.md](launch/launch-video.md) | Launch video production report (edited in Studio without LLM calls), renders, agent API notes |
+| [launch/launch-video-extended.md](launch/launch-video-extended.md) | Extended 2:50 product-tour launch video (all shipped features, no LLM), GPU/CPU parity, stills |
 | [business/monetization-triage.md](business/monetization-triage.md) | The monetization plan, fact-checked against the code, and who does each part |
 | [legal/licensing.md](legal/licensing.md), [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Licences we ship, the risks (Remotion, FFmpeg, TTS) and decisions to make; the full dependency inventory |
 | [style/design.md](style/design.md) | **Style-adaptive editing**: any style from words, presets or a reference video. The `StyleProfile`, devices, how a request flows, how we test it, the work split |
