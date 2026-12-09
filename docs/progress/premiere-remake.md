@@ -280,3 +280,22 @@ Verified live on `_qa-review-h` (a showcase copy) and with the full render suite
   - Restyle redraws AI-made clips without touching yours.
   - Chumps Lab stays the default, and its preset must reproduce today's edit.
   - Tasks: T-0014 to T-0020 (Antigravity: catalogue, presets, panel, reference probe, evaluation; Codex: core, planner/compiler/restyle). T-0005 is now P1, and the CLI (T-0004) waits for the style core so it ships with `cls style` commands.
+
+## 16. A large style catalogue the AI chooses from (9 Dec 2026, Claude)
+
+At the user's request, the style system grows from about 12 presets to **about 40 presets in 10 families plus about 50 traits**. The AI now chooses the style from the conversation. Design: decisions 9-13 in [docs/style/design.md](../style/design.md).
+
+- **Composition:** a style is built by code from a preset, an optional 2-preset mix, traits and knob changes.
+- **Distinctness:** a preset must differ from its nearest neighbour on 3 or more measured metrics; otherwise it becomes a trait.
+- **Fit metadata:** every preset and trait says when it fits (topics, audiences, platforms, energy, humour, references, avoid-when).
+- **The style director** (new T-0022, Codex):
+  - Qwen extracts a style brief from the conversation;
+  - code shortlists 6 presets and 12 traits;
+  - Qwen picks from that shortlist, or asks one question when the request is unclear;
+  - follow-ups refine the stored choice instead of picking again.
+  This keeps a weak model choosing from short lists even with a big catalogue.
+- **Per-section variation:** sections may vary through "section-safe" traits, but the look, fonts and caption mode stay fixed for the whole video.
+- **New tasks:**
+  - T-0021, the selection benchmark (about 80 conversations, with targets of at least 85 % good picks and at least 80 % questions on ambiguous cases);
+  - T-0023, presets for families 6-10, which can run alongside T-0017 thanks to per-family id prefixes and one data file per preset.
+- **Revised:** T-0014, T-0015, T-0016, T-0017, T-0018 and T-0020. The evaluation now covers 8 styles from 8 families and 5 conversations end to end.

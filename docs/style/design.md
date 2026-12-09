@@ -25,7 +25,7 @@ Goal: **you name a style ("calm documentary", "fast and punchy like a Shorts cha
    - **Resolve the style:** turn words or a preset (or later, a reference video) into a `StyleProfile`.
    - **Plan the style for this video:** the AI decides what the profile means for *this* footage and narration. It writes a short `StylePlan`: per section, the pacing band and main devices, plus the music, captions and transitions. The user sees it as a summary of about five lines ("Calm documentary: slow 1 s pushes instead of snap zooms, no memes, lower-third captions, soft piano ducked to -24 dB, dissolves between sections") and can change knobs before anything is edited. This is the "decide the changes yourself" step.
 4. **Weak models choose, code computes.** Every AI step is shaped so Qwen4-35B only picks from short lists and bounded numbers:
-   - **Resolve the style in two small calls.** Call 1 picks the nearest preset out of 12 or fewer, described in one line each (an enum grammar). Call 2 returns at most 10 knob changes as `{path, value}`. Each `path` is an enum from a whitelist, and each value is validated and clamped per path. Reasoning is off. If either call fails, use the preset alone.
+   - **Choose the style with the style director** (decisions 9-13). Code shortlists at most 6 presets and 12 traits from the conversation. The model picks from that shortlist (an enum grammar), plus at most 10 knob changes as `{path, value}`, each `path` from a whitelist and each value validated and clamped. Reasoning is off. If a call fails, the top-scored shortlist entry is used.
    - **The `StylePlan`:** code splits the video into sections (intro, body, demo, outro) from the transcript. The model picks an enum per section.
    - **The planner prompt is generated from the profile:** it lists only the allowed devices with their caps. Fewer choices means better accuracy on weak models. Pacing caps and gaps are enforced by code, never left to the model.
 5. **The style is stored with the project and is undoable.** `studio.json` gets `project.style`: the resolved profile, its `basedOn` preset, and the last `StylePlan`. It changes only through a new `set_style` op, so it's in history, undo and the agent CLI.
@@ -36,11 +36,68 @@ Goal: **you name a style ("calm documentary", "fast and punchy like a Shorts cha
 7. **Generic preset names.** Presets describe a style ("Fast tech explainer", "Calm educator", "Documentary", "High-retention Shorts"), not a person. People can still type "like Fireship": the resolver maps that to traits, and the research catalogue records which creators each preset was measured from.
 8. **Footage scope: screen recordings first** (confirmed by the user, 9 Dec 2026). The schema can describe any footage (`footage: screen | talking-head | gameplay | broll | mixed`). The first version implements styles for what the pipeline handles today: screen recordings with a voiceover. Talking-head devices (jump cuts, silence trims, face punch-ins, B-roll cut-aways) are kept in the device catalogue as `planned` and come in a later epic.
 
+### A large catalogue the AI chooses from (added 9 Dec 2026, at the user's request)
+
+The user wants the AI to have real freedom: **many** styles, chosen from the conversation, not one fixed look. Five more decisions make that work without overwhelming a weak model.
+
+9. **About 40 presets in 10 families, plus about 50 traits.**
+   - **A family** groups presets that share an audience and purpose (taxonomy below).
+   - **A preset** is a complete `StyleProfile`.
+   - **A trait** is a small, validated patch over whitelisted fields: "no memes", "karaoke captions", "slow camera", "film grain", "lo-fi bed", "vertical-safe"… Each trait lists the traits it conflicts with.
+   - Combined, they give thousands of distinct, valid styles from data the agents can check.
+   - **The distinctness rule:** a preset must differ from its nearest neighbour on at least 3 measured metrics. If it differs on fewer, it is a trait, not a preset. This keeps the catalogue meaningful instead of padded.
+10. **A style is composed by code.** The final profile is built in this order: base preset, then an optional mix with one other preset, then traits in order, then knob changes.
+    - **Mix:** at most 2 presets, the dominant one at 60 % or more, both for the same footage type. Numbers interpolate; categories (look, fonts, caption mode) come from the dominant preset.
+    - **Traits:** conflicting traits are refused.
+    - **Knob changes:** clamped.
+    - The same inputs always give the same profile, and `project.style` stores the *inputs* as well as the result, so the style can be explained and edited later.
+11. **Every preset and trait says when it fits.** It carries `fit` metadata:
+    - topics, audiences and moods;
+    - platforms (YouTube, Shorts/TikTok, LinkedIn, course) and aspect ratios;
+    - energy and humour (0-1) and a length range;
+    - keywords, the reference creators it resembles, and `avoidWhen`.
+    This is what lets code shortlist styles for a conversation.
+12. **The style director picks a style from the conversation.** It works the same from the assistant chat, the Style panel and the CLI:
+    1. **Brief:** one grammar call reads the conversation and the project facts and extracts a `StyleBrief`: platform, aspect, audience, topic, mood words, energy, humour, must-have, must-avoid, named references, and an explicitly named style if any. Code adds what it can measure: duration, aspect, speech rate, topic keywords from the transcript.
+    2. **Shortlist:** code scores every preset and trait against the brief using filters, keyword and reference matches, energy/humour distance and `avoidWhen` penalties. It keeps the top 6 presets (at most 3 from one family, so the options really differ) and the top 12 traits.
+    3. **Pick:** one grammar call chooses 1 preset (or a 2-preset mix), up to 4 traits and up to 10 knob changes from the shortlist, with a one-sentence reason for each.
+    4. **Ask or propose:**
+       - If the brief is thin, or the top two candidates are close, the director asks **one** clarifying question with 2-4 options instead of guessing (for example "Calm and explanatory, or fast and funny?"). Each option maps to brief fields, so the answer is applied by code. At most 2 questions per conversation.
+       - Otherwise it proposes the style with 2 alternatives, each with a reason and a sample frame.
+    5. **Refine:** later messages ("more energy", "drop the memes", "make it feel like a documentary") become trait or knob changes on the stored inputs, not a fresh pick.
+    6. **"You decide":** with no style talk at all, it chooses from the project facts alone, says why in one line, and proceeds.
+13. **The style can vary by section, within limits.** The `StylePlan` may give a section extra traits from a "section-safe" subset (for example a punchier intro, a calmer demo, a hype outro). The look, fonts, palette and caption mode never change mid-video, so it still reads as one video.
+
+#### Starting taxonomy (the research task refines it)
+
+| Family | Presets |
+|---|---|
+| Tech explainer | Chumps Lab (default), fast tech explainer, deep dive, tech news recap |
+| Tutorial and course | minimal tutorial, step-by-step course, quick tip, chill live-coding |
+| Calm educator | calm educator, whiteboard explainer, study lo-fi, kid-friendly |
+| Documentary and story | documentary, investigative mystery, narrative story, history retrospective |
+| Comedy and entertainment | meme chaos, deadpan, reaction commentary, roast/takedown |
+| Gaming and hype | hype gaming, speedrun/strategy analysis, esports recap |
+| Short-form vertical | retention Shorts, quick facts, TikTok-native captions |
+| Professional | product demo, SaaS launch, conference recap, LinkedIn explainer |
+| Review and comparison | product review, versus/benchmark, tier ranking |
+| Aesthetic | retro VHS/glitch, synthwave neon, terminal hacker, editorial minimal, brutalist bold |
+
+Trait groups: energy, humour, captions, camera, transitions, sound and music, colour, text treatment, overlay density, platform safety (vertical/square, accessibility with large high-contrast captions), pacing (dead-air trimming).
+
+**Storage:** presets, traits and looks are data files, one per item:
+- presets: `app/shared/styles/presets/<id>.json`;
+- traits: `app/shared/styles/traits/<id>.json`;
+- looks: `engine/src/look/looks/<id>.json`.
+**Ids start with the family prefix** (`tech-`, `tutorial-`, `calm-`, `doc-`, `comedy-`, `gaming-`, `short-`, `pro-`, `review-`, `aesthetic-`; `chumps-lab` is the one exception), so each family's files can be claimed separately. Generated index files load them, and a script rewrites those indexes, so they're never edited by hand. Several agents can then add styles at the same time without editing a shared file.
+
 ## The `StyleProfile` (outline; the core task finalises field names)
 
 ```ts
 StyleProfile {
-  id, name, version: 1, basedOn?: string, description: string,
+  id, name, version: 1, family: FamilyId, basedOn?: string, description: string,
+  fit: { topics, audiences, moods, platforms, aspects, energy: 0..1, humor: 0..1, lengthSec: [min, max],
+         keywords, references, avoidWhen },  // used only for shortlisting (decision 11)
   footage: ('screen' | 'talking-head' | 'gameplay' | 'broll' | 'mixed')[],
   look: string | Look,                       // engine/src/look tokens: palette, type, stroke, radius, shadow
   pacing: {
@@ -65,12 +122,26 @@ StyleProfile {
 
 `RecipeParams` per device are the knobs of whatever draws it: zoom frames and scale, slam frames, SFX role, component and props, enter preset. The Chumps Lab preset's recipes are **exactly today's constants**, so today's output is the regression baseline.
 
+```ts
+StyleTrait  { id, name, group, description, fit, conflicts: TraitId[], sectionSafe: boolean,
+              patch: { [whitelistedPath]: value } }
+StyleInputs { preset: PresetId, mix?: { preset: PresetId, weight: 0.1..0.4 }, traits: TraitId[],
+              knobs: { path, value }[], sectionTraits?: { [section]: TraitId[] } }
+project.style = { inputs: StyleInputs, profile: StyleProfile /* resolved by code */, brief?: StyleBrief,
+                  plan?: StylePlan, reasons: string[] }
+```
+
 ## How a request flows
 
 ```mermaid
 flowchart LR
-  U["You: 'make it a calm documentary'<br>or pick a preset<br>or give a reference video"] --> R[Resolver<br>nearest preset + knob changes<br>Qwen, grammar, validated]
-  R --> P[StyleProfile<br>project.style, set_style op]
+  U["Conversation: 'it's for Shorts, make it fun'<br>or pick a preset<br>or give a reference video"] --> B[Style brief<br>Qwen extracts + code measures]
+  B --> SL[Shortlist by code<br>6 presets, 12 traits, scored by fit]
+  SL --> R{Director pick<br>Qwen chooses from shortlist}
+  R -->|unclear| ASK[One question<br>2-4 options]
+  ASK --> B
+  R --> CMP[Compose by code<br>preset + mix + traits + knobs]
+  CMP --> P[StyleProfile<br>project.style, set_style op]
   P --> SP[StylePlan for this video<br>sections → bands, devices, music, captions]
   SP --> S[Summary shown<br>edit knobs or accept]
   S --> PL[Planner<br>prompt generated from profile]
@@ -91,21 +162,31 @@ The epic is done when all of these hold:
    - **Metrics:** visual changes per minute, device histogram, zoom scale and ease, captions on/off and mode, SFX per minute, transition mix, palette distance and loudness. At least 90 % of them must be within band.
    - **Distinctness:** every pair of styles is distinct on at least 3 metrics.
 2. **Blind check:** from contact sheets alone, a reviewer (vision model or Antigravity) names the style correctly at least 4 times out of 5.
-3. **Typed styles resolve on Qwen:** 10 typed style requests each produce a valid profile within two calls, and their summaries match the request.
-4. **The Chumps Lab preset reproduces today's edit:** for recorded plans, the compiler output is identical to today's.
-5. **Restyle is safe:** it never changes clips you made, and it's one undo step.
-6. **It's scriptable:** everything works from the agent CLI (`cls style list | set | describe | restyle`).
+3. **The director chooses well on Qwen:** on the selection benchmark (about 80 conversations, T-0021):
+   - at least 85 % pick a preset the benchmark accepts and respect every must-avoid;
+   - ambiguous conversations ask a question instead of guessing at least 80 % of the time;
+   - clear conversations ask no more than 10 % of the time;
+   - every result is a valid profile.
+4. **The catalogue is real:** there are at least 36 presets in 10 families and at least 45 traits, all valid; every preset passes the distinctness rule; every trait has a working patch and conflict list.
+5. **The Chumps Lab preset reproduces today's edit:** for recorded plans, the compiler output is identical to today's.
+6. **Restyle is safe:** it never changes clips you made, and it's one undo step.
+7. **It's scriptable:** everything works from the agent CLI (`cls style list | set | describe | restyle`).
+
+The render checks (1 and 2) run on **8 styles from 8 different families**, not 5.
 
 ## Work split (board epic T-0013)
 
 | Task | Agent | Depends on |
 |---|---|---|
-| **T-0014** Style catalogue research: 10-12 styles, measured where references exist, mapped to this schema; device, look, sound and component gaps | Antigravity | none |
-| **T-0015** Style core: `style.ts`, `devices.ts`, `set_style`, `project.style`, sidecar validation, Chumps Lab preset = today, resolver (words → profile on Qwen), Quick Effects reading recipes | Codex | T-0003 (intent layer), T-0009 (same files) |
+| **T-0014** Style catalogue research: about 40 presets in 10 families plus about 50 traits, `fit` metadata, measured where references exist, distinctness checked; device, look, sound and component gaps | Antigravity | none |
+| **T-0021** Style-selection benchmark: about 80 conversations with accepted and rejected presets, must-avoids, and "should ask" cases | Antigravity | T-0014 |
+| **T-0015** Style core: `style.ts` (profile, trait, inputs), `devices.ts`, composition by code (preset + mix + traits + knobs), data-file storage and generated indexes, `set_style`, `project.style`, sidecar validation, Chumps Lab preset = today, Quick Effects reading recipes | Codex | T-0003 (intent layer), T-0009 (same files) |
+| **T-0022** Style director: brief → shortlist → pick / ask → refine; assistant, panel and CLI entry points; benchmark on Qwen | Codex | T-0015, T-0021 |
 | **T-0005** Auto-edit pipeline on v2 intents (now P1) | Codex | T-0003 |
-| **T-0016** Style-driven planner and compiler: generated prompt, recipes, `StylePlan`, restyle | Codex | T-0015, T-0005 |
-| **T-0017** Presets: profiles, looks and open-licensed fonts, sound and music palettes per style, top missing components | Antigravity | T-0014, T-0015 |
-| **T-0018** Style panel: preset gallery, "describe a style" box, knob editor, plan summary, restyle | Antigravity | T-0015 |
+| **T-0016** Style-driven planner and compiler: generated prompt, recipes, `StylePlan` with section-safe traits, restyle | Codex | T-0015, T-0005 |
+| **T-0017** Presets, families 1-5: profiles, traits, looks and open-licensed fonts, sound and music palettes, sample frames | Antigravity | T-0014, T-0015 |
+| **T-0023** Presets, families 6-10: the same, for the second half (can run in a second chat at the same time as T-0017) | Antigravity | T-0014, T-0015 |
+| **T-0018** Style panel: families, search and filters, trait chips, director chat with suggestions, alternatives and question buttons, knob editor, plan summary, restyle | Antigravity | T-0015, T-0022 |
 | **T-0019** Style from a reference video: `style_probe.py` | Antigravity | T-0015 |
-| **T-0020** Style evaluation and the 5-style test on the T-0012 footage | Antigravity | T-0016, T-0017, T-0012 |
+| **T-0020** Style evaluation: 8 styles from 8 families on the T-0012 footage, plus 5 conversations run end to end through the director | Antigravity | T-0016, T-0017, T-0023, T-0022, T-0012 |
 | **T-0004** Agent CLI ships with `cls style …` | Codex | T-0003, T-0015 |
