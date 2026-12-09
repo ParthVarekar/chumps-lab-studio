@@ -114,3 +114,41 @@ The editor exported 1.8–3.8 seconds of `_qa-codex-ai` with camera, header and 
 rendered all 60 frames at 1920×1080, 30 fps. NVENC and ANGLE completed in 13.2 seconds. FFprobe confirmed H.264 video
 and AAC audio, each exactly 2 seconds. The GPU had 1,130 MiB free before export, and Qwen answered its model endpoint
 both before and afterwards.
+
+## Phase 2 assistant intent loop
+
+The 22-case suite uses Qwen4-35B-A3B on `_qa-codex-ai` with schema grammar, reasoning off, and deterministic checks.
+Every counted edit produced the expected outcome and passed the dry run. The suite covers two kinds of code zoom,
+explicit screen regions, whole-clip blur, multi-step edits, and a read-only question. The five element briefs continue
+to exercise the designer. Phase 1's 10-case suite measured a different set of outcome checks.
+
+| Run | Assistant | Median | Designer | Median |
+|---|---:|---:|---:|---:|
+| Phase 1 verification | 10/10 | 4.5 s | 5/5 | 10.1 s |
+| First intent implementation | 21/22 | 13.6 s | — | — |
+| Stricter target scoring | 17/22 | 7.8 s | 5/5 | 13.4 s |
+| Scoped IDs and whole-clip blur schema | 21/22 | 6.2 s | 5/5 | 15.2 s |
+| Final full run with cut and playhead anchors | 22/22 | 5.7 s | 5/5 | 13.9 s |
+
+In the stricter run, Qwen chose a footage clip for three requests that named a particular region, attempted an
+out-of-range duration for a full-clip blur, and selected a code target the zoom could crop. Separate target choices
+for explicit frame locations and visible code resolved those errors. The scoped run placed one playhead zoom at
+11.37 s instead of 12 s. Playhead-relative visual requests now constrain the start anchor to the playhead.
+The other code-zoom request found the requested code at 12 s. Its 1.50 s hold ended when that OCR target was last
+visible, so the compiler shortened the requested two seconds.
+
+### Timing and browser checks
+
+After constraining the timing for explicit cuts and playhead-relative requests, all three targeted cases passed.
+The playhead zoom started at 12.00 s in 2.7 s, and the cut and marker both landed at 30.00 s with the playhead at
+zero. The speed case passed with the new check that rejects gaps between footage clips.
+
+The live Chrome Assistant showed the two ordered steps for the cut and marker after a 2.7 s response from Qwen.
+Apply committed both edits as a single undo step. A later edit invalidated a pending marker preview, which the
+Assistant refused to apply. With rendered-frame review turned on, Qwen checked the requested title against a real
+program frame in 14.5 s end to end. Discarding that preview left the revision unchanged.
+
+The intent API independently verified dry run, one-step undo, stale revision rejection, and rollback of a failed
+multi-step request. The intent regression test covers locked footage, caption timing after a ripple, preservation
+of captions outside the edited range, music ducking, and bounded repair. Typecheck, the sequence tests on QA
+copies, and all Pro browser checks passed.

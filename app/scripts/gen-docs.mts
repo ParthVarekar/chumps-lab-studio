@@ -1,6 +1,7 @@
 // Generates the reference half of the documentation straight from the code, so it is complete and never drifts:
 //   docs/reference/project-format.md   studio.json (v2) schemas, field by field, with defaults and descriptions
 //   docs/reference/ops.md              every command (SeqOp) the editor, the AI and scripts use, plus the v1 ops
+//   docs/reference/intents.md          high-level intents that compile to v2 ops
 //   docs/reference/effects.md          every effect and transition: category, description, parameters
 //   docs/reference/components.md       every motion component (Quick Effects, titles, callouts…) and its props
 // Run after changing schemas, ops, effects or components:
@@ -13,6 +14,7 @@ import { EFFECTS, TRANSITIONS, type ParamDef } from '@cls/engine/src/seq/defs';
 import { REGISTRY } from '@cls/engine/src/components/registry';
 import { SeqOp } from '../shared/seqops';
 import { Op } from '../shared/ops';
+import { intentDescriptions, intentNames, intentSchemas } from '../shared/intents';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/reference');
 mkdirSync(ROOT, { recursive: true });
@@ -124,6 +126,17 @@ linkBase = 'project-format.md'; // from here on, schema links point into the for
 	writeFileSync(path.join(ROOT, 'ops.md'), md);
 }
 
+// ------------------------------------------------------------------ intents.md
+{
+	let md = HEAD('Editing intents', [
+		'Intents name requested actions using sequence times or project IDs. The Studio compiles them to validated [v2 ops](ops.md).',
+		'Use `POST /api/v2/intents` with `{ dir, steps, time?, dryRun? }`. An intent time can be seconds, a transcript word ID, or `start`, `end`, `playhead`, `in`, or `out`.',
+		'Visual targets can be an OCR ID, a clip ID, a named frame region such as `region:center`, or an explicit region in frame percent.',
+	].join('\n\n'));
+	for (const name of intentNames) md += `\n## ${name}\n\n${intentDescriptions[name]}\n\n${table(objOf(intentSchemas[name]))}`;
+	writeFileSync(path.join(ROOT, 'intents.md'), md);
+}
+
 // ------------------------------------------------------------------ effects.md
 {
 	const paramRow = (p: ParamDef) => `| \`${p.key}\` | ${esc(p.label)} | ${p.type}${p.options ? `: ${p.options.map((o) => `\`${o}\``).join(', ')}` : ''} | \`${esc(JSON.stringify(p.default))}\` | ${p.min ?? ''}${p.min !== undefined || p.max !== undefined ? ' – ' : ''}${p.max ?? ''}${p.unit ? ` ${p.unit}` : ''} | ${[p.group ? `group: ${p.group}` : '', p.animatable === false ? 'not keyframable' : '', p.hidden ? 'hidden' : ''].filter(Boolean).join('; ')} |`;
@@ -186,5 +199,5 @@ linkBase = 'project-format.md'; // from here on, schema links point into the for
 	if (hidden.length) md += `\n## Keyboard only\n\n| Command | Keys | Works in | Id |\n|---|---|---|---|\n${hidden.map(row).join('\n')}\n`;
 	writeFileSync(path.join(ROOT, 'shortcuts.md'), md);
 }
-console.log(`wrote ${ROOT}: project-format.md, ops.md, effects.md, components.md, shortcuts.md`);
+console.log(`wrote ${ROOT}: project-format.md, ops.md, intents.md, effects.md, components.md, shortcuts.md`);
 process.exit(0);

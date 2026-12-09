@@ -24,8 +24,9 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 | `CLS_QWEN_START` | `D:/llama/qwen4/scripts/start.ps1` | PowerShell script the Node router can use when Qwen is down. The sidecar connects to the running server. |
 | `CLS_QWEN_START_ARGS` | empty | Optional arguments for a separate deployment. Leave empty for the user-managed Qwen installation. |
 | `CLS_QWEN_MODEL` | advertised by `/v1/models` | Override the model alias sent to the local endpoint. |
-| `CLS_ASSISTANT_EFFORT`, `CLS_ASSISTANT_STRICT` | `off`, `1` | Local assistant reasoning (`off`, `low`, `high`) and schema grammar. |
-| `CLS_ASSISTANT_FRAME`, `CLS_ASSISTANT_FRAME_W` | `auto`, `768` | Frame policy (`auto`, `always`, `never`) and frame width in pixels. |
+| `CLS_ASSISTANT_EFFORT`, `CLS_ASSISTANT_STRICT` | `off`, `1` | Local intent-assistant reasoning (`off` or `low`) and schema grammar. |
+| `CLS_ASSISTANT_FRAME`, `CLS_ASSISTANT_FRAME_W` | `auto`, `640` | Set `always` to request vision for API calls that leave frame review unspecified. Set the rendered frame width in pixels. The Assistant panel has its own review toggle. |
+| `CLS_AI_STRENGTH` | provider profile | `strong` enables the raw-ops assistant fallback for configured cloud models. |
 | `CLS_ELEMENT_EFFORT`, `CLS_ELEMENT_STRICT` | `off,low,low`, `1` | Local element reasoning by attempt and schema grammar. A compact retry for an unfinished answer uses reasoning off. |
 | `CLS_OPENROUTER_API_KEY` | from `.env` | Credential for cloud routes. The sidecar also recognises `OPENROUTER_API_KEY`. Local-only mode skips credential lookup. |
 | `CLS_MODEL`, `CLS_FAST_MODEL`, `CLS_BIG_MODEL` | Inkling 2 Small (free) | Cloud models for the assistant and planner. |

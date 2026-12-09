@@ -21,7 +21,7 @@ import { ElementSpec, checkSpec, defaultParams, type SpecIssue } from '@cls/engi
 import { loadContext, norm, ocrAt } from './context';
 import { normalizeElementNodes } from './element-formulas';
 import { LIB } from './library';
-import { BACKUP_MODEL, BIG_MODEL, ELEMENT_MODEL, chatJson, grammarSchema, lastProvider } from './llm';
+import { BACKUP_MODEL, BIG_MODEL, ELEMENT_MODEL, chatJson, grammarSchema, type ChatOptions } from './llm';
 
 // Local Qwen4: the answer is held to the ElementSpec schema by a grammar, so the structure (node types, attribute names, enums) is right first
 // time and the attempts go to the parts a schema can't check (formulas, geometry, motion). Reasoning effort per attempt, tuned by
@@ -33,7 +33,7 @@ const EL_EFFORT = (process.env.CLS_ELEMENT_EFFORT || 'off,low,low').split(',') a
 const LOCAL_ANSWER_TOKENS = [1800, 2400, 3200];
 
 export interface Region { x: number; y: number; w: number; h: number }
-export interface DesignArgs { dir: string; brief: string; region?: Region | null; time: number; duration: number; current?: { spec: ElementSpec; params: Record<string, unknown> } | null; instruction?: string }
+export interface DesignArgs { dir: string; brief: string; region?: Region | null; time: number; duration: number; current?: { spec: ElementSpec; params: Record<string, unknown> } | null; instruction?: string; route?: ChatOptions['route'] }
 export interface DesignResult { ok: boolean; say: string; spec?: ElementSpec; params?: Record<string, unknown>; issues: SpecIssue[]; ms: number; attempts: number }
 
 const ELEMENTS_DIR = path.join(LIB, 'elements');
@@ -243,7 +243,7 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 	const messages = messagesFor(a, sit);
 	let issues: SpecIssue[] = [];
 	let lastSpec: ElementSpec | undefined;
-	let bestValid: { spec: ElementSpec; issues: SpecIssue[]; attempt: number } | null = null;
+	let bestValid: { spec: ElementSpec; issues: SpecIssue[]; attempt: number; provider: string } | null = null;
 	const refinementBudget = a.current ? Math.min(6000, Math.ceil(JSON.stringify(a.current.spec).length / 3) + 500) : 0;
 	const simpleIndicator = /\b(progress|loading|spinner|indicator|icon)\b/i.test(a.brief);
 	let compactRetry = false;
@@ -254,11 +254,12 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 	};
 	for (let attempt = 1; attempt <= 3; attempt++) {
 		let content: string;
+		let provider = 'unknown';
 		try {
 			// The first try uses the fast model; if it keeps failing the checks, the big model gets one go.
 			// Attempt 1 is the model that tested best; the repair try goes to a DIFFERENT model, which reads the error report fresh; the last try is the "thinking" model.
 			content = await chatJson(messages, {
-				schemaName: 'element', schema: {}, mode: 'json',
+				route: a.route, onProvider: (name) => { provider = name; }, schemaName: 'element', schema: {}, mode: 'json',
 				model: attempt === 1 ? ELEMENT_MODEL : attempt === 2 ? BACKUP_MODEL : BIG_MODEL,
 				maxTokens: 6000, localMaxTokens: Math.max(refinementBudget, LOCAL_ANSWER_TOKENS[attempt - 1]), temperature: 0.35,
 				reasoning: attempt === 3 ? { effort: 'low' } : { enabled: false }, timeoutMs: attempt === 3 ? 240000 : 90000,
@@ -285,18 +286,18 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 		lastSpec = v.spec;
 		// "Too few shapes" is only a warning (a progress bar is legitimately simple), but it earns one retry before the result is accepted.
 		const hard = issues.filter((i) => i.level === 'error');
-		if (v.spec && !hard.length) bestValid ??= { spec: v.spec, issues, attempt };
+		if (v.spec && !hard.length) bestValid ??= { spec: v.spec, issues, attempt, provider };
 		const errors = issues.filter((i) => i.level === 'error' || (attempt === 1 && !simpleIndicator && i.where === 'nodes' && /drawn shape/.test(i.message)));
 		if (v.spec && !errors.length) {
 			const params = { ...defaultParams(v.spec) };
 			const knobs = v.spec.params.map((p) => p.label).join(', ');
-			return { ok: true, say: `Made “${v.spec.name}”${knobs ? ` with settings: ${knobs}` : ''} (${lastProvider()}).`, spec: v.spec, params, issues, ms: Date.now() - t0, attempts: attempt };
+			return { ok: true, say: `Made “${v.spec.name}”${knobs ? ` with settings: ${knobs}` : ''} (${provider}).`, spec: v.spec, params, issues, ms: Date.now() - t0, attempts: attempt };
 		}
 		messages.push({ role: 'assistant', content }, { role: 'user', content: `The spec failed these checks:\n${errors.slice(0, 8).map((e) => `- ${e.where}: ${e.message}`).join('\n')}\nFix them and return the full corrected {"spec": {...}}.` });
 	}
 	if (bestValid) {
 		const params = { ...defaultParams(bestValid.spec) };
-		return { ok: true, say: `Made “${bestValid.spec.name}” with settings: ${bestValid.spec.params.map((p) => p.label).join(', ')} (${lastProvider()}).`, spec: bestValid.spec, params, issues: bestValid.issues, ms: Date.now() - t0, attempts: bestValid.attempt };
+		return { ok: true, say: `Made “${bestValid.spec.name}” with settings: ${bestValid.spec.params.map((p) => p.label).join(', ')} (${bestValid.provider}).`, spec: bestValid.spec, params, issues: bestValid.issues, ms: Date.now() - t0, attempts: bestValid.attempt };
 	}
 	return { ok: false, say: `I couldn't get a working element out of that after a few tries (${issues.find((i) => i.level === 'error')?.message ?? 'unknown problem'}). Try rewording it, or start from a similar preset.`, spec: lastSpec, issues, ms: Date.now() - t0, attempts: 3 };
 }

@@ -13,6 +13,8 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | `POST /api/v2/undo`, `POST /api/v2/redo` | `{ dir }` | Walks the `history2/` patches. |
 | `GET /api/v2/offline` | `?dir` | Items whose media file is missing (shown as Offline). |
 | `GET /api/v2/schema` | | The ops schema as JSON Schema (for the AI and tools). |
+| `GET /api/v2/intents/schema` | | The intent catalogue and plan schema. |
+| `POST /api/v2/intents` | `{ dir, steps, time?, dryRun?, expectedRev?, note? }` | Compiles an ID-based plan to v2 ops. `dryRun` defaults to `true`. A commit applies the checked batch as one undo step. |
 | `GET /api/v2/system` | `?refresh=1` | Hardware probe: GPU and VRAM, CPU cores and RAM, free disk, working encoders, Chrome GL, the recommended export settings, and whether `CLS_FORCE_CPU` is on. Cached; `refresh` re-probes. |
 | `POST /api/v2/import` | `{ dir, paths, binId? }` | Imports files (copied into `media/`, probed, proxied when the browser can't play them) as Project items. Uploads from the browser go through `POST /api/media/upload` first. |
 | `POST /api/v2/export` | `{ dir, seq, name, range, scale, crf, preset, captions, loudness, encoder, useCache }` | Exports a sequence to MP4. `range`: `entire`, `inout` or `{from, to}`; `captions`: `burn`, `srt` or `none`; `encoder`: `auto`, `gpu` or `cpu`. Progress and the ETA stream as events; the answer has the output path and a report. |
@@ -21,7 +23,7 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | `GET /api/v2/loudness` | `?dir&path&from&to` | Integrated loudness of a range (LUFS). |
 | `GET /api/v2/strip` | `?dir&path&n` | Filmstrip thumbnails of a video (cached). |
 | `POST /api/v2/library` | `{ dir, kind, id }` | Library assets for Quick Effects. `kind` `icon` / `sticker` returns component content to place; `sfx` copies the sound into `media/` and returns its path, duration and role. |
-| `POST /api/v2/assistant` | `{ dir, message, time, selection, history }` | Asks the assistant. The answer is text plus validated, dry-run ops, which the UI previews until you Apply. |
+| `POST /api/v2/assistant` | `{ dir, message, time, selection, history?, route?, vision? }` | Returns the planned intents, summaries, checks, preview ops and base `rev`. `vision: true` adds optional rendered-frame checks. Pass the returned revision as `expectedRev` to `/api/v2/ops` when applying the preview. |
 | `POST /api/v2/transcribe` | `{ dir }` | Transcribes the project's audio (GPU or CPU, chosen from the probe) into `words.json`. |
 | `POST /api/v2/replan` | `{ dir }` | Re-runs the AI auto-edit over the project, keeping locked and hand-made clips. |
 

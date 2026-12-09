@@ -20,8 +20,8 @@ set `CLS_QWEN_URL` and, if needed, `CLS_QWEN_MODEL` for the Studio and sidecar p
 
 ## How the local paths run
 
-- The assistant uses a JSON grammar and a cached project summary. Automatic frame capture is reserved for visual
-  requests. The vision encoder in the current setup runs on the CPU.
+- The assistant uses the local grammar to choose editing intents from a compact list of candidate IDs. Enable
+  **Review rendered frames** for visual checks. The vision encoder in the current setup runs on the CPU.
 - The element designer checks the generated drawing and motion. It can retry with the validation failures and
   normalizes numeric ternaries to the renderer's `if(condition, trueValue, falseValue)` form.
 - The planner uses forced tool calls over the numbered transcript and OCR timeline. Its local requests start with

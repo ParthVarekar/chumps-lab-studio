@@ -115,7 +115,7 @@ interface State {
 	set: (p: Partial<State>) => void;
 	init: () => Promise<void>;
 	open: (dir: string) => Promise<void>;
-	run: (ops: SeqOp[], note?: string, author?: 'user' | 'ai') => Promise<SeqNote[]>;
+	run: (ops: SeqOp[], note?: string, author?: 'user' | 'ai', expectedRev?: number) => Promise<SeqNote[]>;
 	preview: (ops: SeqOp[] | null) => void;
 	undo: () => Promise<void>;
 	redo: () => Promise<void>;
@@ -186,11 +186,11 @@ export const useEd = create<State>((set, get) => ({
 		void API<{ added: number; project: Project; rev: number }>('/api/v2/import', { dir: o.dir }).then((r) => { if (r.added) set({ project: r.project, rev: r.rev }); }).catch(() => undefined);
 	},
 
-	run: async (ops, note, author = 'user') => {
+	run: async (ops, note, author = 'user', expectedRev) => {
 		const { dir } = get();
 		if (!dir || !ops.length) return [];
 		try {
-			const r = await track(API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number; offlineItems?: string[] }>('/api/v2/ops', { dir, ops, note, author }));
+			const r = await track(API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number; offlineItems?: string[] }>('/api/v2/ops', { dir, ops, note, author, expectedRev }));
 			const bad = r.notes.filter((n) => !n.ok);
 			const good = r.notes.filter((n) => n.ok);
 			set((s) => ({

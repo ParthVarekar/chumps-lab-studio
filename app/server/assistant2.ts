@@ -10,7 +10,8 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { loadContext } from './context';
 import { designElement } from './elements';
 import { z } from 'zod';
-import { chatJson, grammarSchema, lastProvider, unfence, warmLocal, type ChatMessage, type ContentPart } from './llm';
+import { chatJson, grammarSchema, lastProvider, modelProfile, unfence, warmLocal, type ChatMessage, type ContentPart } from './llm';
+import { runIntentAssistant, type AssistantRequest, type AssistantResult } from './intent-assistant';
 import { frameAt } from './routes2';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -106,7 +107,12 @@ export function warmAssistant(dir: string, project: Project) {
 	warmTimers.set(dir, setTimeout(() => { warmTimers.delete(dir); void warmLocal([...stableMessages(project), { role: 'user', content: 'ok' }]); }, 4000));
 }
 
-export async function assistant2(a: { dir: string; project: Project; message: string; time: number; selection: string[]; history?: { who: string; text: string }[] }): Promise<{ reply: string; ops: SeqOp[]; notes: SeqNote[]; via?: string; ms: number }> {
+export async function assistant2(a: AssistantRequest): Promise<AssistantResult> {
+	const result = await runIntentAssistant(a);
+	return result.unsupported && modelProfile(a.route).strength === 'strong' ? rawAssistant2(a) : result;
+}
+
+async function rawAssistant2(a: AssistantRequest): Promise<{ reply: string; ops: SeqOp[]; notes: SeqNote[]; via?: string; ms: number }> {
 	const t0 = Date.now();
 	const ctx = loadContext(a.dir);
 	const near = ctx.words.filter((w) => w.end > a.time - 20 && w.start < a.time + 20).map((w) => `[${r2(w.start)}]${w.text}`).join(' ');
@@ -118,7 +124,7 @@ export async function assistant2(a: { dir: string; project: Project; message: st
 	used = true;
 	let raw: string;
 	try {
-		raw = await chatJson(messages, { schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000, strictSchema: STRICT ? opsSchema() : undefined, localEffort: EFFORT });
+		raw = await chatJson(messages, { route: a.route, schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000, strictSchema: STRICT ? opsSchema() : undefined, localEffort: EFFORT });
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
 		return { reply: msg, ops: [], notes: [], via: 'unavailable', ms: Date.now() - t0 };
@@ -139,7 +145,7 @@ export async function assistant2(a: { dir: string; project: Project; message: st
 		applySeqOps(a.project, good, 'ai').notes.forEach((n, i) => { if (!n.ok) problems.push(`op "${good[i]?.op}": ${n.message}`); });
 		if (problems.length) {
 			try {
-				const again = await chatJson([...messages, { role: 'assistant', content: raw }, { role: 'user', content: `These ops can't be applied:\n${problems.slice(0, 6).map((p) => `- ${p}`).join('\n')}\nUse only ids and tracks from the description. Answer again with the full corrected JSON {"reply", "ops"}.` }], { schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000, strictSchema: STRICT ? opsSchema() : undefined, localEffort: EFFORT === 'off' ? 'low' : EFFORT });
+				const again = await chatJson([...messages, { role: 'assistant', content: raw }, { role: 'user', content: `These ops can't be applied:\n${problems.slice(0, 6).map((p) => `- ${p}`).join('\n')}\nUse only ids and tracks from the description. Answer again with the full corrected JSON {"reply", "ops"}.` }], { route: a.route, schemaName: 'edit_ops', schema: {}, mode: 'json', maxTokens: 3000, temperature: 0.2, timeoutMs: 90000, strictSchema: STRICT ? opsSchema() : undefined, localEffort: EFFORT === 'off' ? 'low' : EFFORT });
 				parsed = JSON.parse(unfence(again));
 			} catch { /* keep the first answer; its valid ops still go through */ }
 		}
@@ -149,7 +155,7 @@ export async function assistant2(a: { dir: string; project: Project; message: st
 	for (const o of parsed.ops ?? []) {
 		const op = o as { op?: string; brief?: string; at?: number; duration?: number };
 		if (op.op === 'design_element') {
-			const r = await designElement({ dir: a.dir, brief: String(op.brief ?? ''), time: Number(op.at ?? a.time), duration: Number(op.duration ?? 3), region: null });
+			const r = await designElement({ dir: a.dir, brief: String(op.brief ?? ''), time: Number(op.at ?? a.time), duration: Number(op.duration ?? 3), region: null, route: a.route });
 			if (r.ok && r.spec) {
 				const s = activeSequence(a.project);
 				const at = Number(op.at ?? a.time), len = Number(op.duration ?? 3);

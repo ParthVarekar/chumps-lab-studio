@@ -299,3 +299,15 @@ At the user's request, the style system grows from about 12 presets to **about 4
   - T-0021, the selection benchmark (about 80 conversations, with targets of at least 85 % good picks and at least 80 % questions on ambiguous cases);
   - T-0023, presets for families 6-10, which can run alongside T-0017 thanks to per-family id prefixes and one data file per preset.
 - **Revised:** T-0014, T-0015, T-0016, T-0017, T-0018 and T-0020. The evaluation now covers 8 styles from 8 families and 5 conversations end to end.
+
+## 17. Checked editing intents for the Assistant (9 Dec 2026, Codex)
+
+- The assistant identifies the requested actions, then plans with enumerated word, OCR, clip, track, timeline and
+  region IDs. Code builds the ops with the editor's existing placement tools. Each step must pass deterministic
+  checks. The model gets at most two repair attempts before the preview is rejected.
+- The preview shows the ordered edits and checks. Apply makes one history entry, and a change in project revision
+  expires the preview. Frame review uses the export composition and is available in the AI panel.
+- Verified the multi-step preview, undo, stale revision rejection and rendered-frame review in Chrome on QA copies.
+  Typecheck, QA sequence checks, intent and formula regressions, and the Pro browser suite passed.
+- The final local Qwen benchmark passed 22/22 assistant cases at a 5.7 s median and 5/5 designer cases at 13.9 s.
+  [Local Qwen benchmark and timings](../ai/results.md#phase-2-assistant-intent-loop)

@@ -58,7 +58,8 @@ work on **copies** of projects, never the originals.
 | File | What it does |
 |---|---|
 | `app/test/ask.mts` | Talk to the assistant from the command line. |
-| `app/test/ai-bench.mts` | Scores the real assistant's dry-run edits and the real element designer on a `_qa-*` copy of `showcase`. Defaults to local Qwen. |
+| `app/test/ai-bench.mts` | Scores 22 real assistant requests and five element briefs on a `_qa-*` copy of `showcase`. Assistant edits must pass both the outcome assertion and the checked dry run. Defaults to local Qwen. |
+| `app/test/intent-loop.test.mts` | Exercises intent compilation, grounding and bounded repair without calling a model. |
 | `app/test/element-formulas.test.mts` | Checks element formula normalization, literal text, and the cacheable prompt prefix without using a model. |
 | `app/test/free-models.mts` | Which free OpenRouter models the key can use (uses one request per model). |
 | `app/test/model-bench.mts`, `design.mts` | Element designer quality across models / briefs. |
@@ -74,8 +75,8 @@ node ../node_modules/tsx/dist/cli.mjs test/ai-bench.mts --ai qwen --project D:/C
 Use `--only assistant` or `--only elements` to run one suite, `--cases chart,wifi` to select cases, and `--out` to
 keep each run in its own results directory under the studio cache on D:. `--element-strict 0|1` compares JSON mode
 with the schema grammar. `--element-effort off,low,low` selects the reasoning effort for each of the three attempts.
-Assistant overrides are `--assistant-strict 0|1`, `--assistant-effort off|low|high`, `--frame auto|always|never`, and
-`--frame-w 768`. The benchmark prints the pass count and median elapsed time, and saves individual responses and a
+Assistant overrides are `--assistant-strict 0|1`, `--assistant-effort off|low`, `--frame always|never`, and
+`--frame-w 768`. Frame review is off by default. The benchmark prints the pass count and median elapsed time, and saves individual responses and a
 JSON summary. Use `seq.test.mts --qa-only` to run the migration checks on `_qa-*` projects along with the synthetic
 editing checks.
 

@@ -38,6 +38,9 @@ export function apiKey(): string | null {
 }
 
 export interface ChatOptions {
+	/** Explicit provider for callers that need a single route. */
+	route?: 'local' | 'cloud';
+	onProvider?: (provider: string) => void;
 	model?: string;
 	schemaName: string;
 	schema: unknown;
@@ -141,6 +144,34 @@ let qwenStarting: Promise<boolean> | null = null;
 let qwenBrokenUntil = 0;
 /** auto (default): local Qwen first, then the free cloud tier. qwen: local Qwen only. cloud: the old order (cloud first, local as fallback). */
 const AI_MODE = (process.env.CLS_AI || 'auto').toLowerCase();
+
+export interface ModelProfile {
+	provider: 'qwen' | 'cloud';
+	strength: 'weak' | 'medium' | 'strong';
+	structuredOutput: 'grammar' | 'json_schema';
+	tools: boolean;
+	vision: boolean;
+	visionSeconds?: number;
+	contextTokens: number;
+	reasoning: readonly ('off' | 'low' | 'high')[];
+	prefillTokensPerSecond?: number;
+	decodeTokensPerSecond?: number;
+	candidateLimit: number;
+}
+
+const qwenProfile: ModelProfile = {
+	provider: 'qwen', strength: 'weak', structuredOutput: 'grammar', tools: true, vision: true, visionSeconds: 4,
+	contextTokens: 131072, reasoning: ['off', 'low', 'high'], prefillTokensPerSecond: 200, decodeTokensPerSecond: 28, candidateLimit: 14,
+};
+const cloudProfile: ModelProfile = {
+	provider: 'cloud', strength: 'medium', structuredOutput: 'json_schema', tools: true, vision: true,
+	contextTokens: 131072, reasoning: ['off', 'low', 'high'], candidateLimit: 24,
+};
+
+export function modelProfile(route?: ChatOptions['route']): ModelProfile {
+	const profile = route === 'local' || (route !== 'cloud' && AI_MODE !== 'cloud' && (AI_MODE === 'qwen' || qwenInstalled())) ? qwenProfile : cloudProfile;
+	return profile.provider === 'cloud' && process.env.CLS_AI_STRENGTH === 'strong' ? { ...profile, strength: 'strong' } : profile;
+}
 const qwenUp = async () => {
 	try {
 		const r = await fetch(`${QWEN_URL}/v1/models`, { signal: AbortSignal.timeout(1500) });
@@ -324,28 +355,33 @@ export function explainCloudError(err: unknown): string {
  * Local models only run when the hardware allows (≥ 6.5 GB VRAM, not CPU-only mode); Bonsai is never started next to Qwen (VRAM).
  */
 export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallback?: boolean }): Promise<string> {
-	const hw = await probeHardware();
-	if (AI_MODE === 'qwen') {
-		if (hw.forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
-		const text = await qwenJson(messages, o);
-		lastUsed = `${QWEN_NAME} (local)`;
+	const answer = (text: string, provider: string) => {
+		lastUsed = provider;
+		o.onProvider?.(provider);
 		return text;
+	};
+	if (o.route === 'cloud') {
+		if (AI_MODE === 'qwen') throw new Error('CLS_AI=qwen allows only the local model.');
+		const { text, model } = await cloudJson(messages, o);
+		return answer(text, model);
+	}
+	const hw = await probeHardware();
+	if (o.route === 'local' || AI_MODE === 'qwen') {
+		if (hw.forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
+		return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 	}
 	const qwenOk = AI_MODE !== 'cloud' && qwenInstalled() && hw.localLlmAllowed;
 	const why: string[] = [];
 	if (qwenOk) {
 		try {
-			const text = await qwenJson(messages, o);
-			lastUsed = `${QWEN_NAME} (local)`;
-			return text;
+			return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 		} catch (qwenError) {
 			why.push(`Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
 		}
 	}
 	try {
 		const { text, model } = await cloudJson(messages, o);
-		lastUsed = model;
-		return text;
+		return answer(text, model);
 	} catch (cloudError) {
 		const cloudMsg = explainCloudError(cloudError);
 		why.push(cloudMsg);
@@ -360,24 +396,18 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 		}
 		if (AI_MODE === 'cloud' && qwenInstalled()) {
 			try {
-				const text = await qwenJson(messages, o);
-				lastUsed = `${QWEN_NAME} (local)`;
-				return text;
+				return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 			} catch (qwenError) {
 				throw new Error(`${cloudMsg} Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
 			}
 		}
 		try {
-			const text = await llamaJson(messages, o);
-			lastUsed = `${LLAMA_NAME} (local)`;
-			return text;
+			return answer(await llamaJson(messages, o), `${LLAMA_NAME} (local)`);
 		} catch (bonsaiError) {
 			why.push(`Bonsai: ${bonsaiError instanceof Error ? bonsaiError.message : bonsaiError}`);
 		}
 		try {
-			const text = await ollamaJson(messages, o);
-			lastUsed = `${LOCAL_MODEL} (local)`;
-			return text;
+			return answer(await ollamaJson(messages, o), `${LOCAL_MODEL} (local)`);
 		} catch (localError) {
 			throw new Error(`${why.join(' ')} Local fallback unavailable (${localError instanceof Error ? localError.message : localError}).`);
 		}

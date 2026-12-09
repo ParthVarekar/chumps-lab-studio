@@ -147,9 +147,10 @@ to `engine/src` makes a new hash and rebuilds it.
 - **Router** (`llm.ts`, sidecar `gateway.py`) tries local Qwen4-35B-A3B first in `auto` mode. `CLS_AI=qwen`
   keeps both services on the local endpoint. OpenRouter remains available when the route permits it. The sidecar
   records model, tokens, status, and latency in `logs/llm-requests.jsonl`.
-- **Assistant** (`assistant2.ts`) puts instructions, the stable sequence summary, and the changing request in
-  separate messages so llama.cpp can reuse its cached prefix. Visual requests can include a frame. Local answers
-  use an ops grammar and get a repair attempt before the UI previews the validated edits.
+- **Assistant** (`assistant2.ts`, `intent-assistant.ts`) classifies the request, plans typed intents, and previews
+  the ops produced by the intent compiler. Instructions, stable sequence summary, and changing candidate IDs sit in
+  separate messages. The compiler applies edits to a clone, checks the result, and sends just the failed step back for
+  repair. The user applies the checked preview against its original project revision.
 - **Element designer** (`elements.ts`, `engine/src/element/`) gives the model a stable guide and worked examples,
   then the context and brief. It normalizes common generated numeric expressions and checks the shape, formulas,
   and rendered motion before returning a spec for the `Generated` component.

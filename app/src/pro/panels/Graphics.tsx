@@ -73,13 +73,14 @@ export const GraphicsTemplates: React.FC = () => {
 };
 
 // ------------------------------------------------------------------ AI Assistant
-interface Msg { id: number; who: 'you' | 'ai'; text: string; ops?: SeqOp[]; notes?: SeqNote[]; state?: 'pending' | 'applied' | 'discarded'; via?: string }
+interface Msg { id: number; who: 'you' | 'ai'; text: string; ops?: SeqOp[]; notes?: SeqNote[]; state?: 'pending' | 'applied' | 'discarded' | 'stale'; via?: string; summaries?: string[]; checks?: string[]; rev?: number; dir?: string }
 let nextId = 1;
 
 export const AssistantPanel: React.FC = () => {
 	const [msgs, setMsgs] = useState<Msg[]>([]);
 	const [text, setText] = useState('');
 	const [busy, setBusy] = useState(false);
+	const [vision, setVision] = useState(false);
 	const dir = useEd((s) => s.dir);
 	const end = useRef<HTMLDivElement>(null);
 	useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
@@ -91,11 +92,13 @@ export const AssistantPanel: React.FC = () => {
 		setMsgs((m) => [...m, { id: nextId++, who: 'you', text: said }]);
 		setBusy(true);
 		try {
-			const r = await fetch('/api/v2/assistant', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, message: said, time: st.time, selection: st.selection, history: msgs.slice(-6).map((m) => ({ who: m.who, text: m.text })) }) }).then((x) => x.json());
+			const r = await fetch('/api/v2/assistant', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, message: said, time: st.time, selection: st.selection, vision, history: msgs.slice(-6).map((m) => ({ who: m.who, text: m.text })) }) }).then((x) => x.json());
 			if (r.error) throw new Error(r.error);
-			const msg: Msg = { id: nextId++, who: 'ai', text: r.reply, ops: r.ops, notes: r.notes, via: r.via, state: r.ops?.length ? 'pending' : undefined };
+			const current = useEd.getState();
+			const stale = current.dir !== dir || current.rev !== r.rev;
+			const msg: Msg = { id: nextId++, who: 'ai', text: r.reply, ops: r.ops, notes: r.notes, via: r.via, summaries: r.summaries, checks: r.checks, rev: r.rev, dir, state: r.ops?.length ? (stale ? 'stale' : 'pending') : undefined };
 			setMsgs((m) => [...m.map((x) => (x.state === 'pending' ? { ...x, state: 'discarded' as const } : x)), msg]);
-			if (r.ops?.length) st.preview(r.ops);
+			if (r.ops?.length && !stale) st.preview(r.ops);
 		} catch (e) {
 			setMsgs((m) => [...m, { id: nextId++, who: 'ai', text: `Something went wrong: ${e instanceof Error ? e.message : e}` }]);
 		}
@@ -104,20 +107,22 @@ export const AssistantPanel: React.FC = () => {
 	const decide = async (m: Msg, apply: boolean) => {
 		const st = useEd.getState();
 		st.preview(null);
-		if (apply && m.ops) await st.run(m.ops, `AI: ${m.text.slice(0, 60)}`, 'ai');
-		setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, state: apply ? 'applied' : 'discarded' } : x)));
+		const stale = m.dir !== st.dir || m.rev !== st.rev;
+		const saved = apply && !stale && m.ops ? (await st.run(m.ops, `AI: ${m.text.slice(0, 60)}`, 'ai', m.rev)).length > 0 : false;
+		setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, state: apply ? (saved ? 'applied' : 'stale') : 'discarded' } : x)));
 	};
 	return (
 		<div className="assistant-panel" onPointerDown={() => useEd.setState({ focus: 'assistant' })}>
 			<div className="as-msgs">
-				{msgs.length === 0 ? <div className="dim as-hint">Ask for edits in plain words: “cut the silence at the start”, “zoom on the code at 0:12 for 2 seconds”, “add a cross dissolve between every clip on V1”, “make the music duck under the voice”. It sees the frame at the playhead and your selection, and shows the change before you apply it.</div> : null}
+				{msgs.length === 0 ? <div className="dim as-hint">Describe an edit, such as “Remove the long pauses and add captions.” You can review the preview before applying it.</div> : null}
 				{msgs.map((m) => (
 					<div key={m.id} className={`as-msg ${m.who}`}>
-						<div className="as-text">{m.text}</div>
+						{(m.summaries?.length ?? 0) > 1 ? <ol className="as-text" aria-label="Edit plan">{m.summaries?.map((item, i) => <li key={i}>{item}</li>)}</ol> : <div className="as-text">{m.text}</div>}
 						{m.ops?.length ? (
 							<div className="as-ops">
 								<div className="dim">{m.ops.length} change{m.ops.length > 1 ? 's' : ''}{m.notes?.some((n) => !n.ok) ? ` (${m.notes.filter((n) => !n.ok).length} can't apply: ${m.notes.find((n) => !n.ok)?.message})` : ''}</div>
-								{m.state === 'pending' ? <div className="as-actions"><button className="btn primary" onClick={() => void decide(m, true)}>Apply</button><button className="btn" onClick={() => void decide(m, false)}>Discard</button></div> : <div className="dim">{m.state === 'applied' ? 'Applied' : 'Discarded'}</div>}
+								{m.checks?.length ? <div className="dim">Checked {m.checks.join(' · ')}</div> : null}
+								{m.state === 'pending' ? <div className="as-actions"><button className="btn primary" onClick={() => void decide(m, true)}>Apply</button><button className="btn" onClick={() => void decide(m, false)}>Discard</button></div> : <div className="dim">{m.state === 'applied' ? 'Applied' : m.state === 'stale' ? 'Preview expired. Ask again.' : 'Discarded'}</div>}
 							</div>
 						) : null}
 						{m.via ? <div className="as-via">AI: {m.via}</div> : null}
@@ -130,6 +135,7 @@ export const AssistantPanel: React.FC = () => {
 				<textarea rows={2} placeholder="Ask the assistant (Enter to send)" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } e.stopPropagation(); }} />
 				<button className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}>Send</button>
 			</div>
+			<label className="dim"><input type="checkbox" checked={vision} onChange={(event) => setVision(event.target.checked)} /> Review rendered frames</label>
 		</div>
 	);
 };

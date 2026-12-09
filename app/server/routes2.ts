@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { activeSequence, Project, sequenceDuration } from '@cls/engine/src/seq/schema';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
 import { audioGraph } from '@cls/engine/scripts/lib/pipeline2';
+import { IntentPlan, intentDescriptions } from '../shared/intents';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { invalidateContext, loadContext } from './context';
 import { kindOf, listMedia } from './media';
@@ -78,9 +79,10 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		void import('./assistant2').then((m) => m.warmAssistant(d.dir, target)).catch(() => undefined);
 		return true;
 	};
-	const applyAndCommit = (d: Doc2, ops: SeqOp[], author: 'user' | 'ai', note?: string, dryRun = false) => {
+	const applyAndCommit = (d: Doc2, ops: SeqOp[], author: 'user' | 'ai', note?: string, dryRun = false, atomic = false) => {
 		const res = applySeqOps(d.project, ops, author);
 		const ok = res.notes.filter((n: SeqNote) => n.ok);
+		if (atomic && ok.length !== res.notes.length) throw new Error(res.notes.find((entry) => !entry.ok)!.message);
 		if (!dryRun && ok.length) commit(d, res.project, author, note ?? ok.map((n) => n.message).join('; '));
 		return { project: res.project, notes: res.notes, rev: d.rev, applied: ok.length, dryRun, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, res.project) };
 	};
@@ -95,8 +97,20 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		},
 		'POST /api/v2/ops': (b) => {
 			const d = openDoc2(safeDir(b.dir));
+			if (b.expectedRev !== undefined && b.expectedRev !== d.rev) throw new Error('The project changed after this preview. Create a new preview.');
 			const ops = (b.ops as unknown[]).map((o) => SeqOp.parse(o));
-			return applyAndCommit(d, ops, b.author === 'ai' ? 'ai' : 'user', b.note, !!b.dryRun);
+			return applyAndCommit(d, ops, b.author === 'ai' ? 'ai' : 'user', b.note, !!b.dryRun, b.expectedRev !== undefined);
+		},
+		'GET /api/v2/intents/schema': () => ({ intents: intentDescriptions, schema: z.toJSONSchema(IntentPlan, { target: 'draft-7' }) }),
+		'POST /api/v2/intents': async (b) => {
+			const input = z.object({ dir: z.string(), steps: IntentPlan.shape.steps, time: z.number().nonnegative().optional(), dryRun: z.boolean().default(true), expectedRev: z.number().int().optional(), note: z.string().max(280).optional() }).parse(b);
+			const d = openDoc2(safeDir(input.dir)), rev = d.rev;
+			if (input.expectedRev !== undefined && input.expectedRev !== rev) throw new Error('The project changed after this preview. Create a new preview.');
+			const { previewIntentPlan } = await import('./intent-compiler');
+			const preview = await previewIntentPlan(d.project, { steps: input.steps }, { dir: d.dir, time: input.time });
+			if (d.rev !== rev) throw new Error('The project changed while the intents were being checked. Try again.');
+			if (!input.dryRun) commit(d, preview.project, 'ai', input.note ?? preview.summaries.join(' · '));
+			return { ...preview, rev: d.rev, dryRun: input.dryRun, applied: input.dryRun ? 0 : preview.ops.length, canUndo: d.undo.length, canRedo: d.redo.length };
 		},
 		'POST /api/v2/undo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'undo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, d.project) }; },
 		'POST /api/v2/redo': (b) => { const d = openDoc2(safeDir(b.dir)); return { ok: step(d, 'redo'), rev: d.rev, project: d.project, canUndo: d.undo.length, canRedo: d.redo.length, offlineItems: findOfflineItems(d.dir, d.project) }; },
@@ -253,8 +267,10 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		'POST /api/v2/assistant': async (b) => {
 			const dir = safeDir(b.dir);
 			const d = openDoc2(dir);
+			const rev = d.rev;
 			const { assistant2 } = await import('./assistant2');
-			return assistant2({ dir, project: d.project, message: String(b.message ?? ''), time: Number(b.time ?? 0), selection: Array.isArray(b.selection) ? b.selection : [], history: Array.isArray(b.history) ? b.history : [] });
+			const result = await assistant2({ dir, project: d.project, message: String(b.message ?? ''), time: z.number().nonnegative().parse(b.time ?? 0), selection: Array.isArray(b.selection) ? b.selection : [], history: Array.isArray(b.history) ? b.history : [], route: b.route === 'local' || b.route === 'cloud' ? b.route : undefined, vision: typeof b.vision === 'boolean' ? b.vision : undefined });
+			return { ...result, rev };
 		},
 
 		'POST /api/v2/transcribe': async (b) => {
