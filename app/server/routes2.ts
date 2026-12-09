@@ -374,6 +374,27 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { words, device: hw.asrMode, count: words.length };
 		},
 
+		'POST /api/v2/redact/scan': async (b) => {
+			const input = z.object({
+				dir: z.string(),
+				seq: z.string().optional(),
+				blocklist: z.array(z.string()).optional(),
+				rescan: z.boolean().optional(),
+				step: z.number().positive().max(10).optional(),
+				thumbnails: z.boolean().optional(),
+			}).parse(b);
+			const dir = safeDir(input.dir);
+			const d = openDoc2(dir);
+			const { scanProjectSecrets } = await import('./redact');
+			return scanProjectSecrets(dir, d.project, {
+				seq: input.seq,
+				blocklist: input.blocklist,
+				rescan: input.rescan,
+				step: input.step,
+				thumbnails: input.thumbnails,
+			});
+		},
+
 		'POST /api/v2/replan': async (b) => {
 			const dir = safeDir(b.dir);
 			const version = openDoc2(dir).diskVersion;

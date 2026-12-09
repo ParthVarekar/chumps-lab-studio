@@ -6,6 +6,7 @@ import { CodeBlock, CodeBlockProps, Terminal, TerminalProps, terminalBeats } fro
 import { NeuralNet, NeuralNetProps } from './tech/NeuralNet';
 import { SlideTitle, SlideTitleProps, Stamp, StampProps, stampBeats, StrikeReplace, StrikeReplaceProps, strikeReplaceBeats, TiltedLabel, TiltedLabelProps, TypewriterTitle, TypewriterTitleProps, typewriterTitleBeats } from './CreatorTitles';
 import { BeforeAfter, BeforeAfterProps, BracketCallout, BracketCalloutProps, ChapterCard, ChapterCardProps, CounterRoll, CounterRollProps, counterRollBeats, CursorGlide, CursorGlideProps, cursorGlideBeats, DiagramFlow, DiagramFlowProps, diagramFlowBeats, DocHighlightCard, DocHighlightCardProps, docHighlightCardBeats, ProgressBar, ProgressBarProps, progressBarBeats, ToastCard, ToastCardProps } from './CreatorGraphics';
+import { LookalikeMask, LookalikeProps } from './LookalikeMask';
 import { TextBlock, TextProps } from './TextBlock';
 import type { ComponentDef } from './types';
 import { UILabel, UILabelProps } from './UILabel';
@@ -64,6 +65,7 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	ProgressBar: { description: 'Smooth animated percentage progress meter', props: ProgressBarProps, Component: ProgressBar, space: 'screen', beats: progressBarBeats },
 	BeforeAfter: { description: 'Animated vertical comparison divider sweeping across before/after tags', props: BeforeAfterProps, Component: BeforeAfter, space: 'screen' },
 	ChapterCard: { description: 'Numbered section or chapter opener card', props: ChapterCardProps, Component: ChapterCard, space: 'screen' },
+	Lookalike: { description: 'Opaque redaction mask: same-shape fake token replacement, pixelate mosaic, or solid cover', props: LookalikeProps, Component: LookalikeMask, space: 'stage' },
 };
 
 /** Compute named internal animation beat timestamps (seconds from clip start) for any component object. */
