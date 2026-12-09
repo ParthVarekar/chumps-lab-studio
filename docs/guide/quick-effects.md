@@ -53,6 +53,10 @@ Like the original editor, quick effects keep two layers apart, using track order
   they go above the zoom and never move with it.
 - A new **zoom** goes between the two: above the footage and any stage effect it overlaps, below any title or
   caption it overlaps. It reuses the existing zoom track when that track is free.
+- **Zooms that overlap share one camera.** The top-most zoom is in charge while it lasts. It eases in from what the
+  zoom below it shows, and back out to it, never via full frame. Two zooms never multiply into an extreme close-up.
+  What you see on the Program Monitor, where your drawn boxes land, and the export all agree
+  (`resolveCamera` in `engine/src/seq/render.tsx`, tested by `app/test/camera-stack.mts`).
 - Quick effects never land on a hidden or locked track.
 
 ## The tiles

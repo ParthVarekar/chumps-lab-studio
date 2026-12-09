@@ -89,7 +89,13 @@ export function zoomTrack(p: Project, seq: Sequence, at: number, len: number, mi
 	tracks.forEach((t, i) => {
 		if (i === 0 || t.hidden) return;
 		for (const c of t.clips) {
-			if (!c.enabled || !overlaps(c, at, at + len) || isAdjClip(p, c)) continue;
+			if (!c.enabled || !overlaps(c, at, at + len)) continue;
+			if (isAdjClip(p, c)) {
+				// Overlapping zooms share one camera and the top-most one owns it (resolveCamera in render.tsx), so the zoom
+				// being placed goes ABOVE any zoom it overlaps: it takes the camera for its span, then hands it back.
+				if (c.effects.some((e) => e.type === 'zoom' && e.enabled)) lo = Math.max(lo, i + 1);
+				continue;
+			}
 			if (isScreenClip(c)) hi = Math.min(hi, i);
 			else lo = Math.max(lo, i + 1);
 		}

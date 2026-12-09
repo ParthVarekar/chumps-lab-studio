@@ -373,6 +373,18 @@ At the user's request, the style system grows from about 12 presets to **about 4
   flags overlapping zooms, and a regression covers the guide run's multi-step undo failure.
   [CLI workflow](../ai/cli.md)
 
+## 18. One camera: overlapping zooms no longer multiply (T-0011, 9 Dec 2026, Claude)
+
+- **The bug:** each zoom track wrapped the tracks below it with its own camera, so two overlapping zooms multiplied (3× × 3× ≈ 10×), while the Program Monitor's drag mapping assumed only the top zoom counted. Agents hit it directly: a CLI zoom on `#include <iostream>` over showcase's own zoom showed a 10× "HelloWorld.cpp".
+- **The fix:**
+  - `resolveCamera()` in `engine/src/seq/render.tsx` resolves every zoom into **one camera**. The top-most active zoom owns it, easing in from what the zooms below show and back out to it, never via full frame.
+  - The renderer, `cameraViewAt` (the monitor mapping) and the AI's checks all use that one function.
+  - `zoomTrack()` (`app/src/pro/quick.ts`) places a new zoom **above** the zooms it overlaps. The zoom you just added (by hand, combo, assistant or CLI) therefore takes the camera for its span and then hands it back.
+- **Evidence:**
+  - `app/test/camera-stack.mts` passes 5/5. Inside an overlap, the render now matches the top zoom alone at 99 dB PSNR (it was 11.1 dB). The hand-off never jumps or passes through full frame.
+  - Every frame without an overlap is pixel-identical to the old renderer.
+  - Live check: the rebuilt editor's monitor shows one camera, and the re-placed agent zoom shows `#include <iostream>`.
+
 ## 22. Native v2 auto-edit (9 Dec 2026, Codex)
 
 - The auto-edit planner chooses word, screen and recipe IDs. Studio checks the placements through the shared v2 intent compiler and saves one undoable revision. A repair pass uses placement, pacing and optional program-frame findings.

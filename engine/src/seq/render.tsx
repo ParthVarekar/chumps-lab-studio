@@ -529,49 +529,81 @@ const snapEase = (t: number) => { // bezier(0.2, 0, 0, 1), solved numerically
 const inOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const toR4 = (a: number[] | undefined, d: R4): R4 => (a && a.length === 4 ? { x: a[0] * 100, y: a[1] * 100, w: a[2] * 100, h: a[3] * 100 } : d);
 
-function zoomView(e: Effect, f: number, durF: number, W: number, H: number, lt: number) {
+type CameraState = { view: R4; tilt: number };
+const NO_CAMERA: CameraState = { view: FULL, tilt: 0 };
+const isFullFrame = (a: number[] | undefined) => !a || a.length !== 4 || (Math.abs(a[0]) < 1e-6 && Math.abs(a[1]) < 1e-6 && Math.abs(a[2] - 1) < 1e-6 && Math.abs(a[3] - 1) < 1e-6);
+
+/**
+ * One zoom's view at frame f. `base` is what the camera shows without this zoom (the zooms below it, else full frame):
+ * a zoom that starts "from full frame" (the default) eases in from the base and back out to it, so a zoom placed over
+ * another zoom hands the camera over instead of multiplying. With no zoom below, base is full frame: unchanged behaviour.
+ */
+function zoomView(e: Effect, f: number, durF: number, W: number, H: number, lt: number, base: CameraState = NO_CAMERA) {
 	const to = toR4(param<number[]>(e, 'to', lt, W, H), { x: 30, y: 30, w: 40, h: 40 });
-	const from = toR4(param<number[]>(e, 'from', lt, W, H), FULL);
+	const fromParam = param<number[]>(e, 'from', lt, W, H);
+	const from = isFullFrame(fromParam) ? base.view : toR4(fromParam, FULL);
 	const inF = Math.max(1, Math.round(param<number>(e, 'inFrames', lt, W, H)));
 	const outF = Math.max(0, Math.round(param<number>(e, 'outFrames', lt, W, H)));
 	const tilt = param<number>(e, 'tilt', lt, W, H);
 	const holdEnd = Math.max(inF, durF - outF);
-	if (f < inF) { const p = snapEase(clamp(f / inF, 0, 1)); return { view: lerpR(from, to, p), tilt: tilt * p }; }
+	if (f < inF) { const p = snapEase(clamp(f / inF, 0, 1)); return { view: lerpR(from, to, p), tilt: base.tilt + (tilt - base.tilt) * p }; }
 	if (f < holdEnd || outF === 0) return { view: to, tilt };
 	const p = inOutCubic(clamp((f - holdEnd) / Math.max(1, outF), 0, 1));
-	return { view: lerpR(to, FULL, p), tilt: tilt * (1 - p) };
+	return { view: lerpR(to, base.view, p), tilt: tilt + (base.tilt - tilt) * p };
 }
 
-function cameraFrom(e: Effect, f: number, durF: number, W: number, H: number, fps: number) {
-	const { view, tilt } = zoomView(e, f, durF, W, H, f / fps);
+/**
+ * The sequence's ONE camera at time t: the top-most active zoom owns it, layered over whatever the zooms below it
+ * show (recursively), so overlapping zooms hand over smoothly and never multiply. `below` limits the search to tracks
+ * under that index. The renderer, the Program monitor's drag mapping (cameraViewAt) and the AI's checks all use this.
+ */
+export function resolveCamera(seq: Sequence, items: Map<string, Item>, t: number, below = seq.videoTracks.length): CameraState & { owner: string | null } {
+	const fps = seq.fps;
+	for (let ti = Math.min(below, seq.videoTracks.length) - 1; ti >= 0; ti--) {
+		const track = seq.videoTracks[ti];
+		if (track.hidden) continue;
+		const c = track.clips.find((k) => k.enabled && isAdjustment(k, items) && t >= k.start - EPS && t < k.start + k.duration - EPS);
+		const z = c?.effects.find((e) => e.type === 'zoom' && e.enabled);
+		if (!c || !z) continue;
+		const base = resolveCamera(seq, items, t, ti);
+		const own = zoomView(z, Math.round((t - c.start) * fps), Math.round(c.duration * fps), seq.width, seq.height, t - c.start, base);
+		return { ...own, owner: c.id };
+	}
+	return { ...NO_CAMERA, view: { ...FULL }, owner: null };
+}
+
+/** CSS for a camera state; `prev` (the previous frame's view) drives the motion blur. */
+function cameraTransform(cur: CameraState, prev: R4, W: number, H: number, firstFrame: boolean) {
 	// Where the camera looks: scale to fit the view, centre clamped so the frame never shows past the picture's edge.
 	const look = (v: { x: number; y: number; w: number; h: number }) => {
 		const s = Math.max(1, Math.min(100 / v.w, 100 / v.h));
 		const halfW = W / (2 * s), halfH = H / (2 * s);
 		return { s, cx: clamp(((v.x + v.w / 2) / 100) * W, halfW, W - halfW), cy: clamp(((v.y + v.h / 2) / 100) * H, halfH, H - halfH) };
 	};
-	const { s, cx, cy } = look(view);
+	const { s, cx, cy } = look(cur.view);
 	// Motion blur only while the camera actually moves: compare with the previous frame through the same clamp
 	// (comparing a clamped centre with an unclamped one made a still, edge-hugging zoom blur for its whole hold).
-	const p = look(zoomView(e, f - 1, durF, W, H, (f - 1) / fps).view);
-	const speed = f <= 0 ? 0 : Math.hypot(s * cx - p.s * p.cx, s * cy - p.s * p.cy) + Math.abs(s - p.s) * W * 0.5;
-	return { transform: `translate(${W / 2 - s * cx}px, ${H / 2 - s * cy}px) scale(${s})`, tilt: tilt !== 0 ? `perspective(${W * 1.4}px) rotateY(${tilt}deg)` : 'none', blur: Math.min(6, speed * 0.02), scale: s };
+	const p = look(prev);
+	const speed = firstFrame ? 0 : Math.hypot(s * cx - p.s * p.cx, s * cy - p.s * p.cy) + Math.abs(s - p.s) * W * 0.5;
+	return { transform: `translate(${W / 2 - s * cx}px, ${H / 2 - s * cy}px) scale(${s})`, tilt: cur.tilt !== 0 ? `perspective(${W * 1.4}px) rotateY(${cur.tilt}deg)` : 'none', blur: Math.min(6, speed * 0.02), scale: s };
 }
 
 /** The wrapper an adjustment track puts around everything below it. Identity when no adjustment clip is active, so the tree never changes shape. */
 const AdjustmentWrap: React.FC<{ track: Track; children: React.ReactNode }> = ({ track, children }) => {
 	const frame = useCurrentFrame();
 	const { fps, width: W, height: H } = useVideoConfig();
-	const { items } = useSeq();
+	const { items, seq } = useSeq();
 	const t = frame / fps;
 	const c = track.hidden ? undefined : track.clips.find((k) => k.enabled && isAdjustment(k, items) && t >= k.start - EPS && t < k.start + k.duration - EPS);
 	if (!c) return <Fill>{children}<Fill /></Fill>;
 	const lt = t - c.start;
 	const f = frame - fr(c.start, fps);
-	const durF = fr(c.duration, fps);
 	const zoom = c.effects.find((e) => e.type === 'zoom' && e.enabled);
 	const mood = c.effects.find((e) => e.type === 'mood' && e.enabled);
-	const cam = zoom ? cameraFrom(zoom, f, durF, W, H, fps) : null;
+	// One camera: only the top-most active zoom moves the picture (resolveCamera already layers it over the zooms
+	// below), so a lower zoom's wrap stays still while a higher one owns the camera. Moods and other effects still nest.
+	const now = zoom ? resolveCamera(seq, items, t) : null;
+	const cam = now && now.owner === c.id ? cameraTransform(now, resolveCamera(seq, items, (frame - 1) / fps).view, W, H, f <= 0) : null;
 	const m = mood ? moodEffects([{ kind: String(param(mood, 'kind', lt, W, H)) as Mood['kind'], at: 0, duration: c.duration, intensity: param<number>(mood, 'intensity', lt, W, H), meta: { origin: 'ai', locked: false } }], f, fps, W, c.id) : null;
 	let inner: React.ReactNode = children;
 	const fx: FxCtx = { W, H, lt, frame, fps, clip: c, uid: c.id, seqTime: t };
@@ -594,14 +626,7 @@ const AdjustmentWrap: React.FC<{ track: Track; children: React.ReactNode }> = ({
 
 /** The camera view (in % of the frame) at sequence time t, from the active Zoom adjustment clips. FULL when not zoomed. */
 export function cameraViewAt(seq: Sequence, items: Map<string, Item>, t: number): { x: number; y: number; w: number; h: number } {
-	const fps = seq.fps;
-	for (const track of [...seq.videoTracks].reverse()) {
-		if (track.hidden) continue;
-		const c = track.clips.find((k) => k.enabled && isAdjustment(k, items) && t >= k.start - EPS && t < k.start + k.duration - EPS);
-		const z = c?.effects.find((e) => e.type === 'zoom' && e.enabled);
-		if (c && z) return zoomView(z, Math.round((t - c.start) * fps), Math.round(c.duration * fps), seq.width, seq.height, t - c.start).view;
-	}
-	return { ...FULL };
+	return { ...resolveCamera(seq, items, t).view };
 }
 
 export const isAdjustment = (c: Clip, items: Map<string, Item>) => !!c.itemId && items.get(c.itemId)?.kind === 'adjustment';
