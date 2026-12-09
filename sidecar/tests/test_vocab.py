@@ -72,6 +72,42 @@ class VocabUnitTest(unittest.TestCase):
         self.assertAlmostEqual(cout_word["start"], 32.2, places=3)
         self.assertAlmostEqual(cout_word["end"], 33.4, places=3)
 
+    def test_ordinary_speech_unchanged_without_ocr_and_restored_with_nearby_ocr(self) -> None:
+        def words_for(sentence: str, start: float = 5.0) -> list[dict]:
+            parts = sentence.split()
+            return [{"text": p, "start": round(start + i * 0.3, 3), "end": round(start + (i + 1) * 0.3, 3)} for i, p in enumerate(parts)]
+
+        probes = [
+            ("I will see out the year", "cout"),
+            ("the end line was close", "endl"),
+            ("check the size of the file", "sizeof"),
+            ("a null pointer bug", "nullptr"),
+            ("print f is old", "printf"),
+            ("the standard end line of the poem", "std::endl"),
+        ]
+        # No script and no OCR: ordinary speech stays 100% untouched
+        for sentence, _tok in probes:
+            restored = vocab.restore_words(words_for(sentence, 5.0), script=None, ocr=None)
+            self.assertEqual(" ".join(w["text"] for w in restored), sentence)
+
+        # Far-away OCR (> 10s away) must NOT trigger rewrite either
+        for sentence, tok in probes:
+            far_ocr = [{"text": tok, "from": 40.0, "to": 45.0}]
+            restored = vocab.restore_words(words_for(sentence, 5.0), script=None, ocr=far_ocr)
+            self.assertEqual(" ".join(w["text"] for w in restored), sentence)
+
+        # Nearby OCR evidence (within 10s) restores each canonical code token cleanly
+        for sentence, tok in probes:
+            near_ocr = [{"text": f"code: {tok};", "from": 4.0, "to": 8.0}]
+            restored = vocab.restore_words(words_for(sentence, 5.0), script=None, ocr=near_ocr)
+            self.assertIn(tok, " ".join(w["text"] for w in restored), f"expected {tok} for {sentence!r}")
+
+        # Unambiguous speech-only rules still fire with no script & no OCR
+        unambiguous = vocab.restore_words(words_for("Using c plus plus and g plus plus with hash include and standard see out"), script=None, ocr=None)
+        joined = " ".join(w["text"] for w in unambiguous)
+        for tok in ("C++", "g++", "#include", "std::cout"):
+            self.assertIn(tok, joined)
+
 
 class VocabEndToEndKokoroParakeetTest(unittest.TestCase):
     def test_t0012_script_synth_transcribe_with_script_and_ocr_fallback(self) -> None:

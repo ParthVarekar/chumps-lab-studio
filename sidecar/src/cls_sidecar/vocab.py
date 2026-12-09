@@ -50,9 +50,27 @@ DEFAULT_PRONUNCIATIONS: dict[str, str] = {
     "argv": "arg v",
 }
 
-# Known ASR surface garblings paired with candidate canonical tokens (used only
-# when no script is supplied, and either multi-word exact or corroborated by OCR
-# / technical context).
+# Unambiguous spoken phrases safe to restore even without script or OCR evidence.
+_UNAMBIGUOUS_PHRASES: set[tuple[str, ...]] = {
+    ("c", "plus", "plus"),
+    ("see", "plus", "plus"),
+    ("g", "plus", "plus"),
+    ("gee", "plus", "plus"),
+    ("clang", "plus", "plus"),
+    ("hash", "include"),
+    ("hash", "define"),
+    ("hash", "pragma"),
+    ("standard", "see", "out"),
+    ("standard", "c", "out"),
+    ("standard", "see", "in"),
+    ("standard", "c", "in"),
+    ("standard", "see", "error"),
+    ("standard", "c", "error"),
+    ("standard", "colon", "colon"),
+}
+
+# Known ASR surface garblings paired with candidate canonical tokens (phrases outside
+# _UNAMBIGUOUS_PHRASES require nearby OCR evidence of the code token when no script exists).
 _MISHEAR_MAP: list[tuple[tuple[str, ...], str]] = [
     (("standard", "see", "out"), "std::cout"),
     (("standard", "c", "out"), "std::cout"),
@@ -62,6 +80,7 @@ _MISHEAR_MAP: list[tuple[tuple[str, ...], str]] = [
     (("standard", "see", "in"), "std::cin"),
     (("standard", "c", "in"), "std::cin"),
     (("standard", "see", "error"), "std::cerr"),
+    (("standard", "c", "error"), "std::cerr"),
     (("standard", "end", "line"), "std::endl"),
     (("standard", "colon", "colon"), "std::"),
     (("std", "colon", "colon"), "std::"),
@@ -308,7 +327,7 @@ def _align_to_script(
 
 
 _CODE_OCR_RE = re.compile(
-    r"(?:std::[A-Za-z_][A-Za-z0-9_]*|#[A-Za-z_]+|[A-Za-z_][A-Za-z0-9_]*\+\+|[A-Za-z_][A-Za-z0-9_]*::[A-Za-z0-9_]*)"
+    r"(?:std::[A-Za-z_][A-Za-z0-9_]*|#[A-Za-z_]+|[A-Za-z_][A-Za-z0-9_]*\+\+|[A-Za-z_][A-Za-z0-9_]*::[A-Za-z0-9_]*|\b(?:cout|cin|cerr|endl|sizeof|nullptr|printf|scanf|stdout|stderr|stdin|argc|argv)\b)"
 )
 
 
@@ -350,12 +369,20 @@ def _with_punct(token: str, punct: str) -> str:
     return token
 
 
-def _ocr_has(ocr_tokens: list[tuple[str, float, float]], needle: str, t: float, win: float = 12.0) -> bool:
+def _ocr_has(ocr_tokens: list[tuple[str, float, float]], needle: str, t: float, win: float = 10.0) -> bool:
     nl = needle.lower()
-    near = any(tok.lower() == nl and (f - win <= t <= to + win) for tok, f, to in ocr_tokens)
-    if near:
-        return True
-    return any(tok.lower() == nl for tok, _, _ in ocr_tokens)
+    short = nl.split("::", 1)[-1] if "::" in nl else nl
+    for tok, f, to in ocr_tokens:
+        if not (f - win <= t <= to + win):
+            continue
+        tl = tok.lower()
+        if tl == nl:
+            return True
+        if "::" in tl and tl.split("::", 1)[-1] == nl:
+            return True
+        if short and short == nl and tl == f"std::{short}":
+            return True
+    return False
 
 
 def _restore_dict_ocr(
@@ -393,12 +420,14 @@ def _restore_dict_ocr(
     n = len(cleaned)
     while i < n:
         matched = False
-        # 1) Multi-word spoken phrase match
+        # 1) Multi-word spoken phrase match: unambiguous phrases always fire; ambiguous ones require nearby OCR (~10 s)
         for sp_tuple, canon in phrase_rules:
             k = len(sp_tuple)
             if i + k <= n and tuple(norm_words[i : i + k]) == sp_tuple:
+                mid_t = 0.5 * (cleaned[i]["start"] + cleaned[i + k - 1]["end"])
+                if sp_tuple not in _UNAMBIGUOUS_PHRASES and not _ocr_has(ocr_tokens, canon, mid_t, win=10.0):
+                    continue
                 punct = _trailing_punct(cleaned[i + k - 1]["text"])
-                # Edge case: "STD, count." -> std::cout.
                 out.append({
                     "text": _with_punct(canon, punct),
                     "start": round(cleaned[i]["start"], 3),
@@ -424,12 +453,15 @@ def _restore_dict_ocr(
             out.append({"text": _with_punct("g++", punct), "start": round(cur_t, 3), "end": round(cleaned[i]["end"], 3)})
             i += 1
             continue
-        if cur_norm == "std" and (_ocr_has(ocr_tokens, "std::", cur_t) or any(tok.lower().startswith("std::") for tok, _, _ in ocr_tokens)):
+        if cur_norm == "std" and (
+            _ocr_has(ocr_tokens, "std::", cur_t)
+            or any(tok.lower().startswith("std::") and (f - 10.0 <= cur_t <= to + 10.0) for tok, f, to in ocr_tokens)
+        ):
             out.append({"text": "std::", "start": round(cur_t, 3), "end": round(cleaned[i]["end"], 3)})
             i += 1
             continue
         if cur_norm in ("endle", "endel", "endl") and (
-            _ocr_has(ocr_tokens, "std::endl", cur_t) or _ocr_has(ocr_tokens, "endl", cur_t) or cur_norm == "endle"
+            _ocr_has(ocr_tokens, "std::endl", cur_t) or _ocr_has(ocr_tokens, "endl", cur_t)
         ):
             out.append({"text": _with_punct("endl", punct), "start": round(cur_t, 3), "end": round(cleaned[i]["end"], 3)})
             i += 1
