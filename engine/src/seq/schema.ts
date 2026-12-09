@@ -9,6 +9,7 @@
  * Saved as `studio.json` in the project folder (the v1 `edd.json` is kept and migrated on first open).
  */
 import { z } from 'zod';
+import { StoredStyle } from '../look/style-schema';
 
 export const PROJECT_VERSION = 2 as const;
 
@@ -228,6 +229,7 @@ export const Project = z.object({
 	sequences: z.array(Sequence).min(1),
 	activeSequence: z.string(),
 	migratedFrom: z.string().optional(),
+	style: StoredStyle.optional().describe('Saved style inputs, resolved profile and plan. Chumps Lab is the default for older projects.'),
 });
 export type Project = z.infer<typeof Project>;
 

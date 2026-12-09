@@ -1,0 +1,15 @@
+{
+	"name": "terminal-noir",
+	"background": "#0A0A0B",
+	"text": "#F4F1EA",
+	"textStroke": 0,
+	"strokeColor": "#000000",
+	"accent": "#FF6A13",
+	"accent2": "#E5383B",
+	"fontDisplay": "Archivo Black",
+	"fontBody": "Inter",
+	"titleSize": 0.09,
+	"labelSize": 0.04,
+	"cardRadius": 0.008,
+	"shadow": "0 0.8vh 3vh rgba(0,0,0,0.6)"
+}

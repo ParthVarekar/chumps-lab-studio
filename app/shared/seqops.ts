@@ -16,6 +16,7 @@ import {
 	Clip as ClipZ, ClipSync, Effect as EffectZ, GraphicLayer, Interp, Item as ItemZ, LabelColor, MarkerColor, ParamValue, Project, TextStyle, Transition as TransitionZ,
 	activeSequence, allTracks, type CaptionTrack, type Clip, type Effect, type Item, type Sequence, type Track,
 } from '@cls/engine/src/seq/schema';
+import { composeStyle, StyleChange } from './style';
 
 const Id = z.string().min(1);
 const Sec = z.number();
@@ -23,6 +24,7 @@ const seqRef = { seq: z.string().optional().describe('sequence id (default: the 
 const AnyValue = z.union([z.number(), z.string(), z.boolean(), z.array(z.number())]);
 
 export const SeqOp = z.discriminatedUnion('op', [
+	z.strictObject({ op: z.literal('set_style'), style: z.union([StyleChange, z.null()]).describe('Use null to restore the default style. Studio composes the saved profile from inputs.') }),
 	// ---- putting clips into a sequence
 	z.object({ op: z.literal('place'), ...seqRef, itemId: Id, at: Sec.describe('sequence time where the clip starts'), mode: z.enum(['overwrite', 'insert']).default('overwrite'), srcIn: Sec.optional(), srcOut: Sec.optional(), duration: Sec.optional().describe('for stills and synthetic items (default 5 s)'), video: z.string().nullable().optional().describe('video track id (e.g. V1); null = no video'), audio: z.string().nullable().optional().describe('audio track id (e.g. A1); null = no audio'), speed: z.number().positive().optional(), targetsOnly: z.boolean().optional().describe('insert: shift only the destination tracks') }),
 	z.object({ op: z.literal('add_clip'), ...seqRef, track: Id, at: Sec, duration: Sec.positive(), srcIn: Sec.optional(), mode: z.enum(['overwrite', 'insert']).default('overwrite'), name: z.string().optional(), itemId: z.string().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), component: z.record(z.string(), z.unknown()).optional(), effects: z.array(z.object({ type: z.string(), params: z.record(z.string(), ParamValue).optional() })).optional(), group: z.string().optional().describe('group tag: clips created with the same tag select and move together'), audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag for audio clips'), comboStep: z.string().optional().describe('step key of this clip within its combo group'), sync: ClipSync.optional().describe('sync link tying this clip to a source step inside the same group'), why: z.string().optional() }),
@@ -531,6 +533,21 @@ type Res = { message: string; id?: string; ids?: string[] };
 function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 	const { s } = x;
 	switch (op.op) {
+		case 'set_style': {
+			if (!op.style) {
+				delete x.p.style;
+				return { message: 'Restored the default Chumps Lab style' };
+			}
+			const { inputs, brief, plan, reasons = [] } = op.style;
+			const profile = composeStyle(inputs);
+			for (const section of plan?.sections ?? []) {
+				if (!section.traits?.length) continue;
+				const traits = [...new Set([...(inputs.sectionTraits?.[section.kind] ?? []), ...section.traits])];
+				composeStyle({ ...inputs, sectionTraits: { [section.kind]: traits } });
+			}
+			x.p.style = { inputs, profile, brief, plan, reasons };
+			return { message: `Set project style to ${profile.name}` };
+		}
 		case 'place': {
 			const it = itemOf(x, op.itemId) ?? fail(`no item ${op.itemId}`);
 			const timed = (it.kind === 'video' || it.kind === 'audio') && !!it.duration;

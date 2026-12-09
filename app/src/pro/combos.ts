@@ -5,9 +5,10 @@
 import { componentBeats } from '@cls/engine/src/components/registry';
 import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { applySeqOps, snapT, type SeqOp } from '../../shared/seqops';
+import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import {
 	cameraTiltOps, componentContent, defaultBoxFor, defaultLenFor, defaultSpaceFor,
-	moodGroupOps, pickTrack, sfxClipOps, type Geometry, type Region,
+	fitZoomFrames, moodGroupOps, pickTrack, sfxClipOps, type Geometry, type Region,
 } from './quick';
 
 export interface ResolvedSfx {
@@ -330,6 +331,59 @@ export const COMBOS: Combo[] = [
 
 export const COMBO_BY_ID: Record<string, Combo> = Object.fromEntries(COMBOS.map((c) => [c.id, c]));
 
+function comboStepsFor(combo: Combo, project?: Project, fps = 30): ComboStep[] {
+	if (!project?.style) return combo.steps;
+	const { camera, sound: { sfx }, devices, baseline } = projectStyleProfile(project);
+	const oldCamera = DEFAULT_STYLE.camera;
+	const oldSfx = DEFAULT_STYLE.sound.sfx;
+	const cameras = new Map<string, { original: Extract<ComboStep, { kind: 'zoom' }>; styled: Extract<ComboStep, { kind: 'zoom' }> }>();
+	const titleIds = new Set<string>();
+	const steps = combo.steps.map((step): ComboStep => {
+		if (step.kind === 'zoom') {
+			const { inFrames, outFrames, tiltDeg } = camera.zoom;
+			const enter = baseline && inFrames === oldCamera.zoom.inFrames ? step.inFrames ?? inFrames : inFrames;
+			const exit = baseline && outFrames === oldCamera.zoom.outFrames ? step.outFrames ?? outFrames : outFrames;
+			const tilt = baseline && tiltDeg === oldCamera.zoom.tiltDeg ? step.tilt ?? tiltDeg : tiltDeg;
+			const styled = { ...step, ...fitZoomFrames(enter, exit, step.len, fps), tilt };
+			if (step.id) cameras.set(step.id, { original: step, styled });
+			return styled;
+		}
+		if (step.kind === 'component') {
+			if (step.id && ['Title', 'SlideTitle', 'Stamp'].includes(step.component)) titleIds.add(step.id);
+			if (step.component === 'Stamp' && devices.stamp?.recipe) return { ...step, props: { ...step.props, ...devices.stamp.recipe } };
+		}
+		return step;
+	});
+	return steps.flatMap((step): ComboStep[] => {
+		if (step.kind === 'mood' && step.mood === 'shake') {
+			if (!camera.shake.allowed) return [];
+			if (!baseline || camera.shake.intensity !== oldCamera.shake.intensity) return [{ ...step, intensity: camera.shake.intensity }];
+		}
+		if (step.kind !== 'sfx') return [step];
+		if (sfx.density === 0) return [];
+		const ref = typeof step.at === 'number' ? undefined : step.at;
+		const zoom = ref && cameras.get(ref.stepId);
+		const title = ref && titleIds.has(ref.stepId);
+		const onZoom = sfx.onZoom;
+		const onTitle = sfx.onTitle;
+		if ((zoom && (!onZoom || onZoom === 'none')) || (title && (!onTitle || onTitle === 'none'))) return [];
+		let role = step.role;
+		let at = step.at;
+		if (ref && zoom) {
+			if ((!baseline || onZoom !== oldSfx.onZoom) && role.startsWith('whoosh')) role = onZoom!;
+			if (ref.edge === 'start' && ref.offsetFrames === zoom.original.inFrames && ref.offsetFrames !== undefined) {
+				at = { ...ref, offsetFrames: zoom.styled.inFrames };
+			}
+			if (ref.edge === 'end' && ref.offsetFrames === -(zoom.original.outFrames ?? oldCamera.zoom.outFrames)) {
+				at = { ...ref, offsetFrames: -zoom.styled.outFrames! };
+			}
+		}
+		if (title && (!baseline || onTitle !== oldSfx.onTitle)) role = onTitle!;
+		const volumeDb = baseline && sfx.levelDb === oldSfx.levelDb ? step.volumeDb : sfx.levelDb;
+		return [{ ...step, role, at, volumeDb }];
+	});
+}
+
 /** Deterministic pick matching server/library.ts pickSfx so repeated placements keep the same sound. */
 export function pickCatalogSfx(catalog: CatalogSfxItem[], role: string, key: string): CatalogSfxItem | null {
 	const pool = catalog.filter((c) => c.role === role);
@@ -351,6 +405,7 @@ export interface CompiledCombo {
  */
 export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geometry, resolveSfx: SfxResolver): CompiledCombo {
 	const fps = seq.fps || 30;
+	const steps = comboStepsFor(combo, p, fps);
 	const groupId = `C${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 	const momentAnchor = combo.anchor ?? 'center';
 	const baseAt = combo.placement === 'moment' && combo.steps[0]?.kind === 'component'
@@ -402,7 +457,7 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 	};
 
 	// First pass: resolve visual spans and component beat maps in recipe order.
-	const resolvedTimes = combo.steps.map((step) => {
+	const resolvedTimes = steps.map((step) => {
 		const r = resolveRef(step.at);
 		const len = step.kind === 'sfx' ? 0 : step.len;
 		let content: Record<string, unknown> | undefined;
@@ -454,7 +509,7 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 		const to = item.step.to && item.step.to !== 'anchor' ? item.step.to : anchorBox();
 		pushAndApply(cameraTiltOps(curP, curSeq(), {
 			at: item.span.start, len: item.step.len, to, name: item.step.name ?? combo.label,
-			inFrames: item.step.inFrames ?? 6, outFrames: item.step.outFrames ?? 10, tilt: item.step.tilt ?? 0,
+			inFrames: item.step.inFrames, outFrames: item.step.outFrames, tilt: item.step.tilt,
 			group: groupId, minIndex: maxStageIdx + 1,
 			comboStep: item.step.id, sync: syncOf(item.step),
 		}));
@@ -519,9 +574,9 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 }
 
 /** Browser helper: copies the unique SFX files needed by `combo` into `<dir>/media/sfx` via `/api/v2/library`. */
-export async function resolveComboSfxBrowser(dir: string, combo: Combo): Promise<Map<string, ResolvedSfx>> {
+export async function resolveComboSfxBrowser(dir: string, combo: Combo, project?: Project, fps?: number): Promise<Map<string, ResolvedSfx>> {
 	const out = new Map<string, ResolvedSfx>();
-	const roles = [...new Set(combo.steps.filter((s): s is Extract<ComboStep, { kind: 'sfx' }> => s.kind === 'sfx').map((s) => `${s.role}|${s.key ?? s.role}`))];
+	const roles = [...new Set(comboStepsFor(combo, project, fps).filter((s): s is Extract<ComboStep, { kind: 'sfx' }> => s.kind === 'sfx').map((s) => `${s.role}|${s.key ?? s.role}`))];
 	if (!roles.length) return out;
 	const lib = await fetch('/api/library', { headers: { 'X-Studio': '1' } }).then((x) => x.json()) as { sfx: CatalogSfxItem[] };
 	await Promise.all(roles.map(async (token) => {

@@ -260,6 +260,7 @@ Pushes in on a region of the frame and back out, with motion blur, like the v1 c
 | `inFrames` | Zoom In (frames) | number | `6` | 1 – 90 |  |
 | `outFrames` | Zoom Out (frames) | number | `10` | 0 – 90 |  |
 | `tilt` | Tilt | number | `0` | -15 – 15 ° |  |
+| `motionBlur` | Motion Blur | bool | `true` |  | not keyframable |
 
 ### Transform
 

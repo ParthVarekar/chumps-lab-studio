@@ -13,7 +13,7 @@ import * as A from '../actions';
 import { useLiveAudioPreview } from '../audioPreview';
 import { Icon } from '../icons';
 import { findClip, itemById, parseTc, savePref, seqNow, tc, useEd, useProject, useSeq } from '../store';
-import { finishPick } from '../quick';
+import { finishPick, styleZoomTarget, toStage } from '../quick';
 import { dropQuick } from './Library';
 
 // ------------------------------------------------------------------ shared bits
@@ -345,8 +345,10 @@ const ProgramOverlay: React.FC<{ seq: Sequence; w: number; h: number }> = ({ seq
 					// what the screen will show: the box fitted into a frame-shaped view, kept inside the picture
 					const w = Math.abs(qd.x1 - qd.x0), h = Math.abs(qd.y1 - qd.y0);
 					if (w < 1.5 || h < 1.5) return null;
-					const f = 100 / Math.max(1, Math.min(100 / w, 100 / h));
-					const cx = Math.min(100 - f / 2, Math.max(f / 2, Math.min(qd.x0, qd.x1) + w / 2)), cy = Math.min(100 - f / 2, Math.max(f / 2, Math.min(qd.y0, qd.y1) + h / 2));
+					const r = { x: Math.min(qd.x0, qd.x1), y: Math.min(qd.y0, qd.y1), w, h };
+					const target = project?.style ? styleZoomTarget(project, toStage(project, seq, r, time)) : r;
+					const f = Math.min(100, Math.max(target.w, target.h));
+					const cx = Math.min(100 - f / 2, Math.max(f / 2, target.x + target.w / 2)), cy = Math.min(100 - f / 2, Math.max(f / 2, target.y + target.h / 2));
 					return <div className="zoom-frame" style={{ left: `${cx - f / 2}%`, top: `${cy - f / 2}%`, width: `${f}%`, height: `${f}%` }}><span>{(100 / f).toFixed(1)}×</span></div>;
 				})() : null}
 			</div>

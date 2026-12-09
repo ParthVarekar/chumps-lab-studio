@@ -611,6 +611,7 @@ const AdjustmentWrap: React.FC<{ track: Track; children: React.ReactNode }> = ({
 	// below), so a lower zoom's wrap stays still while a higher one owns the camera. Moods and other effects still nest.
 	const now = zoom ? resolveCamera(seq, items, t) : null;
 	const cam = now && now.owner === c.id ? cameraTransform(now, resolveCamera(seq, items, (frame - 1) / fps).view, W, H, f <= 0) : null;
+	const blur = cam && cam.blur > 0.4 && param<boolean>(zoom, 'motionBlur', lt, W, H) ? `blur(${cam.blur.toFixed(2)}px)` : undefined;
 	const m = mood ? moodEffects([{ kind: String(param(mood, 'kind', lt, W, H)) as Mood['kind'], at: 0, duration: c.duration, intensity: param<number>(mood, 'intensity', lt, W, H), meta: { origin: 'ai', locked: false } }], f, fps, W, c.id) : null;
 	let inner: React.ReactNode = children;
 	const fx: FxCtx = { W, H, lt, frame, fps, clip: c, uid: c.id, seqTime: t };
@@ -621,7 +622,7 @@ const AdjustmentWrap: React.FC<{ track: Track; children: React.ReactNode }> = ({
 		<Fill style={{ transform: m?.transform, filter: m?.filter || undefined }}>
 			{/* the motion blur sits outside the scale, so the zoomed picture is rasterised at full size (a filter on the scaled
 			    element itself blurs at 1x and then enlarges that: soft, low-res zooms) */}
-			<Fill style={{ transform: cam?.tilt, transformOrigin: '50% 50%', filter: cam && cam.blur > 0.4 ? `blur(${cam.blur.toFixed(2)}px)` : undefined }}>
+			<Fill style={{ transform: cam?.tilt, transformOrigin: '50% 50%', filter: blur }}>
 				<Fill style={{ transform: cam?.transform, transformOrigin: '0 0' }}>
 					<CameraScaleContext.Provider value={cam?.scale ?? 1}>{inner}</CameraScaleContext.Provider>
 				</Fill>

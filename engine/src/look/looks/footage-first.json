@@ -1,0 +1,15 @@
+{
+	"name": "footage-first",
+	"background": "#000000",
+	"text": "#FFFFFF",
+	"textStroke": 0.14,
+	"strokeColor": "#0B0B0C",
+	"accent": "#FFD60A",
+	"accent2": "#FF453A",
+	"fontDisplay": "Archivo Black",
+	"fontBody": "Inter",
+	"titleSize": 0.105,
+	"labelSize": 0.045,
+	"cardRadius": 0.012,
+	"shadow": "0 0.6vh 2.4vh rgba(0,0,0,0.45)"
+}

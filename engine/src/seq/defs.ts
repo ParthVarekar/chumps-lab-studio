@@ -141,7 +141,7 @@ export const EFFECTS: EffectDef[] = [
 	// Camera and mood: adjustment-layer effects (they act on every track below). These carry over the v1 zooms and moods exactly.
 	{
 		type: 'zoom', name: 'Zoom (camera)', kind: 'video', category: 'Distort', adjustment: true, description: 'Pushes in on a region of the frame and back out, with motion blur, like the v1 camera. Put it on an adjustment layer.',
-		params: [{ key: 'to', label: 'Region', type: 'rect', default: [0.3, 0.3, 0.4, 0.4], animatable: false }, { key: 'from', label: 'Start Region', type: 'rect', default: [0, 0, 1, 1], animatable: false }, num('inFrames', 'Zoom In (frames)', 6, 1, 90), num('outFrames', 'Zoom Out (frames)', 10, 0, 90), num('tilt', 'Tilt', 0, -15, 15, 0.1, '°')],
+		params: [{ key: 'to', label: 'Region', type: 'rect', default: [0.3, 0.3, 0.4, 0.4], animatable: false }, { key: 'from', label: 'Start Region', type: 'rect', default: [0, 0, 1, 1], animatable: false }, num('inFrames', 'Zoom In (frames)', 6, 1, 90), num('outFrames', 'Zoom Out (frames)', 10, 0, 90), num('tilt', 'Tilt', 0, -15, 15, 0.1, '°'), { key: 'motionBlur', label: 'Motion Blur', type: 'bool', default: true, animatable: false }],
 	},
 	{ type: 'mood', name: 'Mood', kind: 'video', category: 'Stylize', adjustment: true, description: 'An emotional beat: shake, colour shift and overlays (anger, sad, happy, shock, confusion, shake).', params: [sel('kind', 'Mood', ['anger', 'sad', 'happy', 'shock', 'confusion', 'shake']), num('intensity', 'Intensity', 0.6, 0, 1, 0.01)] },
 

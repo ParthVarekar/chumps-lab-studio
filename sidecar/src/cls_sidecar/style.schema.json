@@ -1,0 +1,3018 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "profile": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "trait": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "group": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "description": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "fit": {
+          "type": "object",
+          "properties": {
+            "topics": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "audiences": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "moods": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "platforms": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "aspects": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "energy": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "humor": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "lengthSec": {
+              "$ref": "#/$defs/__schema5"
+            },
+            "keywords": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "references": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "avoidWhen": {
+              "$ref": "#/$defs/__schema3"
+            }
+          },
+          "additionalProperties": false
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema1"
+          }
+        },
+        "sectionSafe": {
+          "type": "boolean"
+        },
+        "patch": {
+          "type": "object",
+          "properties": {
+            "devices.word_illustration.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.word_illustration.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.word_illustration.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.kinetic_caption.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.kinetic_caption.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.kinetic_caption.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.title.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.title.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.title.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.section_header.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.section_header.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.section_header.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.zoom_hold.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.zoom_hold.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.zoom_hold.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.ui_label.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.ui_label.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.ui_label.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.color_chip.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.color_chip.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.color_chip.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.meme.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.meme.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.meme.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.mood.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.mood.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.mood.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.terminal.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.terminal.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.terminal.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.code_block.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.code_block.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.code_block.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.code.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.code.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.code.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.neural_net.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.neural_net.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.neural_net.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.stat_chart.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.stat_chart.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.stat_chart.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.gauge.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.gauge.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.gauge.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.arrow.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.arrow.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.arrow.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.before_after.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.before_after.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.before_after.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.blur_region.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.blur_region.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.blur_region.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.bracket_callout.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.bracket_callout.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.bracket_callout.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.broll_pip.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.broll_pip.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.broll_pip.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.chapter_card.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.chapter_card.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.chapter_card.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.counter_roll.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.counter_roll.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.counter_roll.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.cursor_glide.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.cursor_glide.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.cursor_glide.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.diagram_flow.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.diagram_flow.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.diagram_flow.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.evidence_card.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.evidence_card.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.evidence_card.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.generated_element.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.generated_element.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.generated_element.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.highlight.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.highlight.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.highlight.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.lower_third.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.lower_third.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.lower_third.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.progress_bar.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.progress_bar.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.progress_bar.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.step_badge.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.step_badge.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.step_badge.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.spotlight.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.spotlight.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.spotlight.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.stamp.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.stamp.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.stamp.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.strike_replace.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.strike_replace.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.strike_replace.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.tilted_label.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.tilted_label.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.tilted_label.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.toast_card.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.toast_card.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.toast_card.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.typewriter_title.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.typewriter_title.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.typewriter_title.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.jump_cut.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.jump_cut.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.jump_cut.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.silence_trim.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.silence_trim.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.silence_trim.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.face_punch_in.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.face_punch_in.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.face_punch_in.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.broll_cutaway.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.broll_cutaway.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.broll_cutaway.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "pacing.minGapSec": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "pacing.maxHoldSec": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "pacing.leadSec": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "pacing.deadAir.trim": {
+              "type": "boolean"
+            },
+            "pacing.deadAir.maxPauseSec": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "camera.zoom.inFrames": {
+              "$ref": "#/$defs/__schema17"
+            },
+            "camera.zoom.outFrames": {
+              "$ref": "#/$defs/__schema16"
+            },
+            "camera.zoom.tiltDeg": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "camera.zoom.motionBlur": {
+              "type": "boolean"
+            },
+            "camera.punchIn.scale": {
+              "$ref": "#/$defs/__schema20"
+            },
+            "camera.punchIn.frames": {
+              "$ref": "#/$defs/__schema16"
+            },
+            "camera.shake.allowed": {
+              "type": "boolean"
+            },
+            "camera.shake.intensity": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "text.captions.maxWords": {
+              "$ref": "#/$defs/__schema26"
+            },
+            "text.captions.mode": {
+              "$ref": "#/$defs/__schema24"
+            },
+            "text.titles.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "transitions.accentPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "sound.sfx.density": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "sound.sfx.levelDb": {
+              "$ref": "#/$defs/__schema29"
+            },
+            "sound.music.energy": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "sound.music.duckDb": {
+              "$ref": "#/$defs/__schema29"
+            },
+            "sound.music.presence": {
+              "$ref": "#/$defs/__schema30"
+            },
+            "color.vignette": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "color.grain": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "copy.humor": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "copy.memes": {
+              "type": "boolean"
+            },
+            "pacing.visualsPerMin.intro": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "pacing.visualsPerMin.body": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "pacing.visualsPerMin.demo": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "pacing.visualsPerMin.outro": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "camera.zoom.scale": {
+              "$ref": "#/$defs/__schema19"
+            },
+            "camera.zoom.holdSec": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/__schema11"
+                },
+                {
+                  "$ref": "#/$defs/__schema11"
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "text.captions.case": {
+              "$ref": "#/$defs/__schema25"
+            },
+            "text.captions.position": {
+              "$ref": "#/$defs/__schema27"
+            },
+            "text.captions.highlight": {
+              "type": "boolean"
+            },
+            "text.titles.component": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "text.titles.case": {
+              "$ref": "#/$defs/__schema25"
+            },
+            "text.titles.enter": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "transitions.withinSection": {
+              "$ref": "#/$defs/__schema28"
+            },
+            "transitions.betweenSections": {
+              "$ref": "#/$defs/__schema28"
+            },
+            "sound.sfx.onZoom": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "sound.sfx.onTitle": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "sound.sfx.onCut": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "sound.music.mood": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "color.mood": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "copy.case": {
+              "$ref": "#/$defs/__schema25"
+            },
+            "copy.tone": {
+              "$ref": "#/$defs/__schema31"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "group",
+        "description",
+        "fit",
+        "conflicts",
+        "sectionSafe",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    "inputs": {
+      "$ref": "#/$defs/__schema33"
+    },
+    "brief": {
+      "$ref": "#/$defs/__schema35"
+    },
+    "plan": {
+      "$ref": "#/$defs/__schema36"
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/__schema33"
+        },
+        "profile": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "brief": {
+          "$ref": "#/$defs/__schema35"
+        },
+        "plan": {
+          "$ref": "#/$defs/__schema36"
+        },
+        "reasons": {
+          "$ref": "#/$defs/__schema3"
+        }
+      },
+      "required": [
+        "inputs",
+        "profile",
+        "reasons"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "family": {
+          "type": "string",
+          "enum": [
+            "tech",
+            "tutorial",
+            "calm",
+            "doc",
+            "comedy",
+            "gaming",
+            "short",
+            "pro",
+            "review",
+            "aesthetic"
+          ]
+        },
+        "basedOn": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "description": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "fit": {
+          "type": "object",
+          "properties": {
+            "topics": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "audiences": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "moods": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "platforms": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "aspects": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "energy": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "humor": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "lengthSec": {
+              "$ref": "#/$defs/__schema5"
+            },
+            "keywords": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "references": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "avoidWhen": {
+              "$ref": "#/$defs/__schema3"
+            }
+          },
+          "required": [
+            "topics",
+            "audiences",
+            "moods",
+            "platforms",
+            "aspects",
+            "energy",
+            "humor",
+            "lengthSec",
+            "keywords",
+            "references",
+            "avoidWhen"
+          ],
+          "additionalProperties": false
+        },
+        "footage": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema7"
+          }
+        },
+        "look": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema1"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "background": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "text": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "textStroke": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "strokeColor": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "accent": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "accent2": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "fontDisplay": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "fontBody": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "titleSize": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "labelSize": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "cardRadius": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "shadow": {
+                  "$ref": "#/$defs/__schema2"
+                }
+              },
+              "required": [
+                "name",
+                "background",
+                "text",
+                "textStroke",
+                "strokeColor",
+                "accent",
+                "accent2",
+                "fontDisplay",
+                "fontBody",
+                "titleSize",
+                "labelSize",
+                "cardRadius",
+                "shadow"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "pacing": {
+          "type": "object",
+          "properties": {
+            "visualsPerMin": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/__schema8"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema9"
+              },
+              "required": [
+                "intro",
+                "body",
+                "demo",
+                "outro"
+              ]
+            },
+            "minGapSec": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "maxHoldSec": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "leadSec": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "deadAir": {
+              "type": "object",
+              "properties": {
+                "trim": {
+                  "type": "boolean"
+                },
+                "maxPauseSec": {
+                  "$ref": "#/$defs/__schema11"
+                }
+              },
+              "required": [
+                "trim",
+                "maxPauseSec"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "visualsPerMin",
+            "minGapSec",
+            "maxHoldSec",
+            "leadSec",
+            "deadAir"
+          ],
+          "additionalProperties": false
+        },
+        "devices": {
+          "type": "object",
+          "properties": {
+            "word_illustration": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "shadow": {
+                      "type": "boolean"
+                    },
+                    "slot": {
+                      "$ref": "#/$defs/__schema1"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "kinetic_caption": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "uppercase": {
+                      "$ref": "#/$defs/__schema15"
+                    },
+                    "variant": {
+                      "$ref": "#/$defs/__schema1"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "title": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "blurAmount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "component": {
+                      "$ref": "#/$defs/__schema1"
+                    },
+                    "inFrames": {
+                      "$ref": "#/$defs/__schema16"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "section_header": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/__schema2"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "zoom_hold": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "inFrames": {
+                      "$ref": "#/$defs/__schema17"
+                    },
+                    "outFrames": {
+                      "$ref": "#/$defs/__schema16"
+                    },
+                    "tiltDeg": {
+                      "$ref": "#/$defs/__schema18"
+                    },
+                    "scale": {
+                      "$ref": "#/$defs/__schema19"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "ui_label": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "outline": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "color_chip": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "meme": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "maxDurationSec": {
+                      "$ref": "#/$defs/__schema11"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "mood": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "intensity": {
+                      "$ref": "#/$defs/__schema4"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "terminal": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "charsPerSecond": {
+                      "$ref": "#/$defs/__schema21"
+                    },
+                    "prompt": {
+                      "$ref": "#/$defs/__schema2"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "code_block": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "reveal": {
+                      "$ref": "#/$defs/__schema1"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "code": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "reveal": {
+                      "$ref": "#/$defs/__schema1"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "neural_net": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "stat_chart": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "gauge": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "arrow": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "thickness": {
+                      "$ref": "#/$defs/__schema22"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "before_after": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "blur_region": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "$ref": "#/$defs/__schema1"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "bracket_callout": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "uppercase": {
+                      "$ref": "#/$defs/__schema15"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "broll_pip": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "chapter_card": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "counter_roll": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "rollDuration": {
+                      "$ref": "#/$defs/__schema11"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "cursor_glide": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "clickAt": {
+                      "$ref": "#/$defs/__schema11"
+                    },
+                    "halo": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "diagram_flow": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "evidence_card": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "badge": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "highlightDelay": {
+                      "$ref": "#/$defs/__schema11"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "generated_element": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "highlight": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "shape": {
+                      "$ref": "#/$defs/__schema1"
+                    },
+                    "thickness": {
+                      "$ref": "#/$defs/__schema22"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "lower_third": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "progress_bar": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "step_badge": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "spotlight": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "dim": {
+                      "$ref": "#/$defs/__schema4"
+                    },
+                    "ring": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "stamp": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "angle": {
+                      "$ref": "#/$defs/__schema23"
+                    },
+                    "color": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "slamFrames": {
+                      "$ref": "#/$defs/__schema16"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "strike_replace": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "delay": {
+                      "$ref": "#/$defs/__schema11"
+                    },
+                    "strikeColor": {
+                      "$ref": "#/$defs/__schema2"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "tilted_label": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "angle": {
+                      "$ref": "#/$defs/__schema23"
+                    },
+                    "outlineColor": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "uppercase": {
+                      "$ref": "#/$defs/__schema15"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "toast_card": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "typewriter_title": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "charsPerSecond": {
+                      "$ref": "#/$defs/__schema21"
+                    },
+                    "mono": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "jump_cut": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "silence_trim": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "maxPauseSec": {
+                      "$ref": "#/$defs/__schema11"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "face_punch_in": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {
+                    "scale": {
+                      "$ref": "#/$defs/__schema20"
+                    },
+                    "frames": {
+                      "$ref": "#/$defs/__schema16"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "broll_cutaway": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "camera": {
+          "type": "object",
+          "properties": {
+            "zoom": {
+              "type": "object",
+              "properties": {
+                "inFrames": {
+                  "$ref": "#/$defs/__schema17"
+                },
+                "outFrames": {
+                  "$ref": "#/$defs/__schema16"
+                },
+                "scale": {
+                  "$ref": "#/$defs/__schema19"
+                },
+                "holdSec": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "$ref": "#/$defs/__schema11"
+                    },
+                    {
+                      "$ref": "#/$defs/__schema11"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "tiltDeg": {
+                  "$ref": "#/$defs/__schema18"
+                },
+                "motionBlur": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "inFrames",
+                "outFrames",
+                "scale",
+                "holdSec",
+                "tiltDeg",
+                "motionBlur"
+              ],
+              "additionalProperties": false
+            },
+            "punchIn": {
+              "type": "object",
+              "properties": {
+                "scale": {
+                  "$ref": "#/$defs/__schema20"
+                },
+                "frames": {
+                  "$ref": "#/$defs/__schema16"
+                }
+              },
+              "required": [
+                "scale",
+                "frames"
+              ],
+              "additionalProperties": false
+            },
+            "shake": {
+              "type": "object",
+              "properties": {
+                "allowed": {
+                  "type": "boolean"
+                },
+                "intensity": {
+                  "$ref": "#/$defs/__schema4"
+                }
+              },
+              "required": [
+                "allowed",
+                "intensity"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "zoom",
+            "punchIn",
+            "shake"
+          ],
+          "additionalProperties": false
+        },
+        "text": {
+          "type": "object",
+          "properties": {
+            "captions": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "$ref": "#/$defs/__schema24"
+                },
+                "case": {
+                  "$ref": "#/$defs/__schema25"
+                },
+                "maxWords": {
+                  "$ref": "#/$defs/__schema26"
+                },
+                "position": {
+                  "$ref": "#/$defs/__schema27"
+                },
+                "highlight": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "mode",
+                "case",
+                "maxWords",
+                "position",
+                "highlight"
+              ],
+              "additionalProperties": false
+            },
+            "titles": {
+              "type": "object",
+              "properties": {
+                "component": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "case": {
+                  "$ref": "#/$defs/__schema25"
+                },
+                "enter": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema10"
+                }
+              },
+              "required": [
+                "component",
+                "case",
+                "enter",
+                "maxPerMin"
+              ],
+              "additionalProperties": false
+            },
+            "labels": {
+              "type": "object",
+              "properties": {
+                "component": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "outline": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "component",
+                "outline"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "captions",
+            "titles",
+            "labels"
+          ],
+          "additionalProperties": false
+        },
+        "transitions": {
+          "type": "object",
+          "properties": {
+            "withinSection": {
+              "$ref": "#/$defs/__schema28"
+            },
+            "betweenSections": {
+              "$ref": "#/$defs/__schema28"
+            },
+            "accentPerMin": {
+              "$ref": "#/$defs/__schema10"
+            }
+          },
+          "required": [
+            "withinSection",
+            "betweenSections",
+            "accentPerMin"
+          ],
+          "additionalProperties": false
+        },
+        "sound": {
+          "type": "object",
+          "properties": {
+            "sfx": {
+              "type": "object",
+              "properties": {
+                "density": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "onZoom": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "onTitle": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "onCut": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "levelDb": {
+                  "$ref": "#/$defs/__schema29"
+                }
+              },
+              "required": [
+                "density",
+                "levelDb"
+              ],
+              "additionalProperties": false
+            },
+            "music": {
+              "type": "object",
+              "properties": {
+                "mood": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "energy": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "duckDb": {
+                  "$ref": "#/$defs/__schema29"
+                },
+                "presence": {
+                  "$ref": "#/$defs/__schema30"
+                }
+              },
+              "required": [
+                "mood",
+                "energy",
+                "duckDb",
+                "presence"
+              ],
+              "additionalProperties": false
+            },
+            "loudnessLufs": {
+              "$ref": "#/$defs/__schema29"
+            }
+          },
+          "required": [
+            "sfx",
+            "music",
+            "loudnessLufs"
+          ],
+          "additionalProperties": false
+        },
+        "color": {
+          "type": "object",
+          "properties": {
+            "mood": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "vignette": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "grain": {
+              "$ref": "#/$defs/__schema4"
+            }
+          },
+          "required": [
+            "mood",
+            "vignette",
+            "grain"
+          ],
+          "additionalProperties": false
+        },
+        "copy": {
+          "type": "object",
+          "properties": {
+            "tone": {
+              "$ref": "#/$defs/__schema31"
+            },
+            "humor": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "memes": {
+              "type": "boolean"
+            },
+            "case": {
+              "$ref": "#/$defs/__schema25"
+            }
+          },
+          "required": [
+            "tone",
+            "humor",
+            "memes",
+            "case"
+          ],
+          "additionalProperties": false
+        },
+        "rules": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema2"
+          }
+        },
+        "baseline": {
+          "type": "object",
+          "properties": {
+            "planner": {
+              "type": "object",
+              "properties": {
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8000
+                },
+                "rates": {
+                  "type": "object",
+                  "properties": {
+                    "standard": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "screen-carries": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "dense": {
+                      "$ref": "#/$defs/__schema10"
+                    }
+                  },
+                  "required": [
+                    "standard",
+                    "screen-carries",
+                    "dense"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "prompt",
+                "rates"
+              ],
+              "additionalProperties": false
+            },
+            "compiler": {
+              "type": "object",
+              "properties": {
+                "safePct": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 50
+                },
+                "maxTextCover": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxBusy": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "duplicateGapSec": {
+                  "$ref": "#/$defs/__schema11"
+                },
+                "maxZoomHoldSec": {
+                  "$ref": "#/$defs/__schema11"
+                },
+                "maxLabelHoldSec": {
+                  "$ref": "#/$defs/__schema11"
+                },
+                "sfx": {
+                  "type": "object",
+                  "properties": {
+                    "dedupSec": {
+                      "$ref": "#/$defs/__schema11"
+                    },
+                    "zoomCueFps": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "zoomIn": {
+                      "$ref": "#/$defs/__schema32"
+                    },
+                    "zoomOut": {
+                      "$ref": "#/$defs/__schema32"
+                    },
+                    "layer": {
+                      "type": "object",
+                      "propertyNames": {
+                        "$ref": "#/$defs/__schema1"
+                      },
+                      "additionalProperties": {
+                        "$ref": "#/$defs/__schema32"
+                      }
+                    },
+                    "moodRoles": {
+                      "type": "object",
+                      "propertyNames": {
+                        "$ref": "#/$defs/__schema1"
+                      },
+                      "additionalProperties": {
+                        "$ref": "#/$defs/__schema1"
+                      }
+                    },
+                    "moodVolume": {
+                      "$ref": "#/$defs/__schema4"
+                    },
+                    "memeClip": {
+                      "$ref": "#/$defs/__schema32"
+                    },
+                    "memeFallback": {
+                      "$ref": "#/$defs/__schema32"
+                    }
+                  },
+                  "required": [
+                    "dedupSec",
+                    "zoomCueFps",
+                    "zoomIn",
+                    "zoomOut",
+                    "layer",
+                    "moodRoles",
+                    "moodVolume",
+                    "memeClip",
+                    "memeFallback"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "safePct",
+                "maxTextCover",
+                "maxBusy",
+                "duplicateGapSec",
+                "maxZoomHoldSec",
+                "maxLabelHoldSec",
+                "sfx"
+              ],
+              "additionalProperties": false
+            },
+            "quick": {
+              "type": "object",
+              "properties": {
+                "punchLengthSec": {
+                  "$ref": "#/$defs/__schema11"
+                },
+                "punchOffsetSec": {
+                  "$ref": "#/$defs/__schema11"
+                },
+                "punchCropPct": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100
+                },
+                "zoomCues": {
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        "edge": {
+                          "type": "string",
+                          "enum": [
+                            "start",
+                            "end"
+                          ]
+                        },
+                        "offsetFrames": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "volumeDb": {
+                          "$ref": "#/$defs/__schema29"
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "edge",
+                        "offsetFrames",
+                        "volumeDb"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              "required": [
+                "punchLengthSec",
+                "punchOffsetSec",
+                "punchCropPct",
+                "zoomCues"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "planner",
+            "compiler",
+            "quick"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version",
+        "family",
+        "description",
+        "fit",
+        "footage",
+        "look",
+        "pacing",
+        "devices",
+        "camera",
+        "text",
+        "transitions",
+        "sound",
+        "color",
+        "copy",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "__schema1": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*$"
+    },
+    "__schema2": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "__schema3": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema2"
+      }
+    },
+    "__schema4": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "__schema5": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/__schema6"
+        },
+        {
+          "$ref": "#/$defs/__schema6"
+        }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "__schema6": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 86400
+    },
+    "__schema7": {
+      "type": "string",
+      "enum": [
+        "screen",
+        "talking-head",
+        "gameplay",
+        "broll",
+        "mixed"
+      ]
+    },
+    "__schema8": {
+      "type": "string",
+      "enum": [
+        "intro",
+        "body",
+        "demo",
+        "outro"
+      ]
+    },
+    "__schema9": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/__schema10"
+        },
+        {
+          "$ref": "#/$defs/__schema10"
+        }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "__schema10": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 120
+    },
+    "__schema11": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 120
+    },
+    "__schema12": {
+      "$ref": "#/$defs/__schema10"
+    },
+    "__schema13": {
+      "$ref": "#/$defs/__schema14"
+    },
+    "__schema14": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 86400
+    },
+    "__schema15": {
+      "type": "boolean"
+    },
+    "__schema16": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 90
+    },
+    "__schema17": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 90
+    },
+    "__schema18": {
+      "type": "number",
+      "minimum": -15,
+      "maximum": 15
+    },
+    "__schema19": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/__schema20"
+        },
+        {
+          "$ref": "#/$defs/__schema20"
+        }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "__schema20": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 16
+    },
+    "__schema21": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 240
+    },
+    "__schema22": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 60
+    },
+    "__schema23": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "__schema24": {
+      "type": "string",
+      "enum": [
+        "none",
+        "pop",
+        "line",
+        "karaoke"
+      ]
+    },
+    "__schema25": {
+      "type": "string",
+      "enum": [
+        "title",
+        "upper",
+        "lower",
+        "sentence"
+      ]
+    },
+    "__schema26": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24
+    },
+    "__schema27": {
+      "type": "string",
+      "enum": [
+        "bottom",
+        "middle",
+        "top"
+      ]
+    },
+    "__schema28": {
+      "type": "string",
+      "enum": [
+        "cut",
+        "slats",
+        "glitch",
+        "cross_dissolve",
+        "additive_dissolve",
+        "film_dissolve",
+        "dip_to_black",
+        "dip_to_white",
+        "morph_cut",
+        "push",
+        "slide",
+        "whip",
+        "split",
+        "wipe",
+        "barn_doors",
+        "clock_wipe",
+        "band_wipe",
+        "iris_round",
+        "iris_box",
+        "iris_diamond",
+        "cross_zoom"
+      ]
+    },
+    "__schema29": {
+      "type": "number",
+      "minimum": -96,
+      "maximum": 24
+    },
+    "__schema30": {
+      "type": "string",
+      "enum": [
+        "none",
+        "sections",
+        "bed"
+      ]
+    },
+    "__schema31": {
+      "type": "string",
+      "enum": [
+        "playful",
+        "neutral",
+        "serious",
+        "hype"
+      ]
+    },
+    "__schema32": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "volume": {
+          "$ref": "#/$defs/__schema4"
+        },
+        "delaySec": {
+          "$ref": "#/$defs/__schema11"
+        }
+      },
+      "required": [
+        "role",
+        "volume",
+        "delaySec"
+      ],
+      "additionalProperties": false
+    },
+    "__schema33": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "mix": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "weight": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 0.4
+            }
+          },
+          "required": [
+            "preset",
+            "weight"
+          ],
+          "additionalProperties": false
+        },
+        "traits": {
+          "default": [],
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema1"
+          }
+        },
+        "knobs": {
+          "default": [],
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema34"
+          }
+        },
+        "sectionTraits": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/__schema8"
+          },
+          "additionalProperties": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema1"
+            }
+          }
+        }
+      },
+      "required": [
+        "preset"
+      ],
+      "additionalProperties": false
+    },
+    "__schema34": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "enum": [
+            "pacing.minGapSec",
+            "pacing.maxHoldSec",
+            "pacing.leadSec",
+            "pacing.deadAir.trim",
+            "pacing.deadAir.maxPauseSec",
+            "camera.zoom.inFrames",
+            "camera.zoom.outFrames",
+            "camera.zoom.tiltDeg",
+            "camera.zoom.motionBlur",
+            "camera.punchIn.scale",
+            "camera.punchIn.frames",
+            "camera.shake.allowed",
+            "camera.shake.intensity",
+            "text.captions.maxWords",
+            "text.captions.mode",
+            "text.titles.maxPerMin",
+            "transitions.accentPerMin",
+            "sound.sfx.density",
+            "sound.sfx.levelDb",
+            "sound.music.energy",
+            "sound.music.duckDb",
+            "sound.music.presence",
+            "color.vignette",
+            "color.grain",
+            "copy.humor",
+            "copy.memes"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/__schema1"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema35": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "aspect": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "audience": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "topic": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "moods": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "energy": {
+          "$ref": "#/$defs/__schema4"
+        },
+        "humor": {
+          "$ref": "#/$defs/__schema4"
+        },
+        "mustHave": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "mustAvoid": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "references": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "namedStyle": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "durationSec": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "speechRate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "topicKeywords": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "footage": {
+          "$ref": "#/$defs/__schema7"
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema36": {
+      "type": "object",
+      "properties": {
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/__schema8"
+              },
+              "startSec": {
+                "$ref": "#/$defs/__schema37"
+              },
+              "endSec": {
+                "$ref": "#/$defs/__schema38"
+              },
+              "visualsPerMin": {
+                "$ref": "#/$defs/__schema9"
+              },
+              "devices": {
+                "$ref": "#/$defs/__schema39"
+              },
+              "traits": {
+                "$ref": "#/$defs/__schema40"
+              },
+              "summary": {
+                "$ref": "#/$defs/__schema41"
+              }
+            },
+            "required": [
+              "kind",
+              "startSec",
+              "endSec",
+              "visualsPerMin",
+              "devices"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "music": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "captions": {
+          "$ref": "#/$defs/__schema24"
+        },
+        "transitions": {
+          "$ref": "#/$defs/__schema28"
+        },
+        "summary": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema2"
+          }
+        }
+      },
+      "required": [
+        "sections",
+        "music",
+        "captions",
+        "transitions",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "__schema37": {
+      "type": "number",
+      "minimum": 0
+    },
+    "__schema38": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "__schema39": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "word_illustration",
+          "kinetic_caption",
+          "title",
+          "section_header",
+          "zoom_hold",
+          "ui_label",
+          "color_chip",
+          "meme",
+          "mood",
+          "terminal",
+          "code_block",
+          "code",
+          "neural_net",
+          "stat_chart",
+          "gauge",
+          "arrow",
+          "before_after",
+          "blur_region",
+          "bracket_callout",
+          "broll_pip",
+          "chapter_card",
+          "counter_roll",
+          "cursor_glide",
+          "diagram_flow",
+          "evidence_card",
+          "generated_element",
+          "highlight",
+          "lower_third",
+          "progress_bar",
+          "step_badge",
+          "spotlight",
+          "stamp",
+          "strike_replace",
+          "tilted_label",
+          "toast_card",
+          "typewriter_title",
+          "jump_cut",
+          "silence_trim",
+          "face_punch_in",
+          "broll_cutaway"
+        ]
+      }
+    },
+    "__schema40": {
+      "maxItems": 4,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema1"
+      }
+    },
+    "__schema41": {
+      "$ref": "#/$defs/__schema2"
+    }
+  }
+}

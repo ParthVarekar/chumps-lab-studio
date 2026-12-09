@@ -23,6 +23,8 @@ so a circle looks like a circle, a blur like a smudge over a line, a wipe like a
 - Boxes drawn while a zoom is on screen land on what you see: they're converted back to the unzoomed picture.
 - While you drag a **Zoom** box, a dashed frame shows exactly what the screen will show and the zoom factor. A wide,
   short box can't fill a 16:9 screen, so the camera fits the whole box in.
+- A saved project style controls zoom timing, maximum magnification, tilt, motion blur, and combo sound cues. A calm
+  profile can make **Zoom + Whoosh** a slower push with no sound. Chumps Lab uses the original quick snap and paired cues.
 
 ## Editing one afterwards
 

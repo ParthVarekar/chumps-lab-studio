@@ -31,6 +31,7 @@ The whole `studio.json` file.
 | `sequences` | [Sequence](#sequence)[] | required |  |
 | `activeSequence` | string | required |  |
 | `migratedFrom` | string | optional |  |
+| `style` | [Stored style](../style/design.md#style-core-implementation-t-0015) | optional | Saved style inputs, resolved profile and plan. Chumps Lab is the default for older projects. |
 
 ## Item
 

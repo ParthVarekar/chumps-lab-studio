@@ -174,6 +174,14 @@ The epic is done when all of these hold:
 
 The render checks (1 and 2) run on **8 styles from 8 different families**, not 5.
 
+## Style core implementation (T-0015)
+
+- Import `StyleProfile`, `StyleTrait`, `StyleInputs`, `StyleBrief`, `StylePlan` and `composeStyle` from `app/shared/style.ts`. The schemas live in `engine/src/look/style-schema.ts` so the renderer can parse projects independently of the app. `app/shared/devices.ts` maps the versioned device IDs and recipes to the editor's intents, components and combos. Both the legacy `code` ID and catalogue `code_block` ID draw `CodeBlock`.
+- `composeStyle(inputs)` starts from the preset, accepts a second preset at 10–40% when the two share supported footage, applies traits in order, and clamps the named knobs last. A mix keeps the base preset's categorical values. Pass the section kind as the third argument to apply that section's additional traits. Section traits keep text, color, and look consistent across the video.
+- `set_style` takes `{ op: "set_style", style: { inputs, brief?, plan?, reasons? } }`. Studio computes the saved profile and records the change as one undo step. Pass `style: null` to return to Chumps Lab defaults. Projects opened before style storage was added keep their existing Quick Effects behavior. The CLI exposes the op through `cls ops schema set_style` and `cls ops apply`.
+- After adding data under the preset, trait, or look directories, run `node --import tsx app/scripts/gen-styles.mts`. Run it with `--check` to verify the committed indexes and Python schema. The sidecar's `validate_style` accepts one style document and its kind (`profile`, `trait`, `inputs`, `brief`, `plan`, or `project`).
+- The 39 research preset drafts and 52 trait drafts validate and compose. The preset build tasks will add the 26 additional named looks referenced by the drafts. Creator names in `fit.references` are used for matching. The native style planner, conversation resolver, and restyle are tracked in the tasks below.
+
 ## Work split (board epic T-0013)
 
 | Task | Agent | Depends on |

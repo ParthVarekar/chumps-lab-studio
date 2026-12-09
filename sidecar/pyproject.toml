@@ -9,6 +9,7 @@ dependencies = [
   "onnx-asr[hub]>=0.12",
   "onnxruntime-gpu>=1.31",
   "httpx>=0.28",
+  "jsonschema>=4.26,<5",
   "pydantic>=2.10",
   "pillow>=11",
   "psutil>=7",

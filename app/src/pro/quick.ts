@@ -17,6 +17,7 @@ import { LAYER_DEFAULTS } from '../../shared/ops';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../ui/tiles';
 import { compileComboOps, resolveComboSfxBrowser, type Combo, type ResolvedSfx } from './combos';
+import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import { useEd } from './store';
 
 export type Region = { x: number; y: number; w: number; h: number };
@@ -154,8 +155,14 @@ export interface Geometry { time: number; region?: Region; point?: { x: number; 
 /** The ops for one tile at the given geometry (times in sequence seconds; geometry in % of the frame, stage-space already converted). */
 export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[] {
 	const len = t.len ?? defaultLenFor(t.component ?? '');
-	// v1's punch: 6-frame push in, 0.37 s hold, 10-frame pull out (its add_zoom ran the pull-out past `until`)
-	if (t.special === 'zoom-punch') return zoomOps(p, seq, Math.max(0, g.time - 0.12), 6 / seq.fps + 0.37 + 10 / seq.fps, { x: 11, y: 11, w: 78, h: 78 }, 'Zoom punch', 6, 10);
+	if (t.special === 'zoom-punch') {
+		const profile = projectStyleProfile(p);
+		const legacy = DEFAULT_STYLE.baseline!.quick;
+		const { inFrames, outFrames } = profile.camera.zoom;
+		const w = profile.camera.punchIn.scale === DEFAULT_STYLE.camera.punchIn.scale ? legacy.punchCropPct : 100 / profile.camera.punchIn.scale;
+		const x = (100 - w) / 2;
+		return zoomOps(p, seq, Math.max(0, g.time - legacy.punchOffsetSec), (inFrames + outFrames) / seq.fps + legacy.punchLengthSec, { x, y: x, w, h: w }, 'Zoom punch');
+	}
 	if (t.special === 'shake') return moodOps(p, seq, 'shake', Math.max(0, g.time - 0.1), 0.5);
 	const space = t.space ?? (t.component ? defaultSpaceFor(t.component) : 'screen');
 	let at = g.time;
@@ -176,10 +183,43 @@ export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[
 	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: t.label, component: componentContent(t.component!, t.props ?? {}, box, space), why: `${t.label} (quick effect)` }];
 }
 
-export function zoomOps(p: Project, seq: Sequence, at: number, len: number, to: Region, name = 'Zoom', inFrames = 6, outFrames = 10, group?: string, minIndex?: number): SeqOp[] {
+export function fitZoomFrames(inFrames: number, outFrames: number, len: number, fps: number) {
+	const available = Math.max(1, Math.round(len * fps) - 1);
+	if (inFrames + outFrames <= available) return { inFrames, outFrames };
+	const enter = Math.max(1, Math.round(available * inFrames / (inFrames + outFrames)));
+	return { inFrames: enter, outFrames: available - enter };
+}
+
+export function styleZoomTarget(p: Project, target: Region): Region {
+	const profile = projectStyleProfile(p);
+	const maxScale = profile.camera.zoom.scale[1];
+	const size = Math.max(target.w, target.h);
+	if ((!profile.baseline || maxScale !== DEFAULT_STYLE.camera.zoom.scale[1]) && size > 0 && size < 100 / maxScale) {
+		// Widen the box around its center while keeping the whole user-selected target visible.
+		const factor = 100 / maxScale / size;
+		const w = target.w * factor;
+		const h = target.h * factor;
+		const x = Math.min(100 - w, Math.max(0, target.x - (w - target.w) / 2));
+		const y = Math.min(100 - h, Math.max(0, target.y - (h - target.h) / 2));
+		return { x, y, w, h };
+	}
+	return target;
+}
+
+function cameraRegion(p: Project, target: Region): number[] {
+	const { x, y, w, h } = styleZoomTarget(p, target);
+	return [x / 100, y / 100, w / 100, h / 100];
+}
+
+export function zoomOps(p: Project, seq: Sequence, at: number, len: number, to: Region, name = 'Zoom', inFrames?: number, outFrames?: number, group?: string, minIndex?: number): SeqOp[] {
 	const adj = adjustmentItem(p, seq);
 	const tr = zoomTrack(p, seq, at, len, minIndex);
-	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name, itemId: adj.id, group, effects: [{ type: 'zoom', params: { to: [to.x / 100, to.y / 100, to.w / 100, to.h / 100], inFrames, outFrames } }], why: `${name} (quick effect)` }];
+	const recipe = projectStyleProfile(p).camera.zoom;
+	const timing = p.style
+		? fitZoomFrames(inFrames ?? recipe.inFrames, outFrames ?? recipe.outFrames, len, seq.fps)
+		: { inFrames: inFrames ?? recipe.inFrames, outFrames: outFrames ?? recipe.outFrames };
+	const params = { to: cameraRegion(p, to), ...timing, ...(recipe.tiltDeg ? { tilt: recipe.tiltDeg } : {}), ...(!recipe.motionBlur ? { motionBlur: false } : {}) };
+	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name, itemId: adj.id, group, effects: [{ type: 'zoom', params }], why: `${name} (quick effect)` }];
 }
 
 export function moodOps(p: Project, seq: Sequence, kind: string, at: number, len = 1.2): SeqOp[] {
@@ -199,7 +239,7 @@ export function focusOps(p: Project, seq: Sequence, effect: 'spotlight' | 'hl-bo
 	const dry = applySeqOps(p, first).project; // the zoom must sit above the effect it frames: plan it on the result
 	const s2 = dry.sequences.find((q) => q.id === seq.id) ?? seq;
 	const ei = s2.videoTracks.findIndex((t) => t.clips.some((c) => c.groupId === g));
-	return [...first, ...zoomOps(dry, s2, at, len, region, `Zoom + ${tile.label.toLowerCase()}`, 6, 10, g, ei + 1)];
+	return [...first, ...zoomOps(dry, s2, at, len, region, `Zoom + ${tile.label.toLowerCase()}`, undefined, undefined, g, ei + 1)];
 }
 
 export function labelOps(p: Project, seq: Sequence, at: number, target: Region, text: string): SeqOp[] {
@@ -263,7 +303,7 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 		const rgn = (combo.placement === 'region' || !small)
 			? (stageNeeded ? toStage(p, seq, region, t) : region)
 			: undefined;
-		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
+		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo, p, seq.fps) : new Map<string, ResolvedSfx>();
 		ops = compileComboOps(p, seq, combo, { time: t, region: rgn, point: pt }, (role) => sfxMap.get(role) ?? null).ops;
 		note = combo.label;
 	} else {
@@ -390,12 +430,17 @@ export function cameraTiltOps(
 ): SeqOp[] {
 	const adj = adjustmentItem(p, seq);
 	const tr = zoomTrack(p, seq, opts.at, opts.len, opts.minIndex);
+	const recipe = projectStyleProfile(p).camera.zoom;
+	const params = {
+		to: cameraRegion(p, opts.to), inFrames: opts.inFrames ?? recipe.inFrames, outFrames: opts.outFrames ?? recipe.outFrames,
+		tilt: opts.tilt ?? recipe.tiltDeg, ...(!recipe.motionBlur ? { motionBlur: false } : {}),
+	};
 	return [
 		...adj.ops, ...tr.ops,
 		{
 			op: 'add_clip', track: tr.track, at: opts.at, duration: opts.len, name: opts.name ?? 'Zoom',
 			itemId: adj.id, group: opts.group, ...(opts.comboStep ? { comboStep: opts.comboStep } : {}), ...(opts.sync ? { sync: opts.sync } : {}),
-			effects: [{ type: 'zoom', params: { to: [opts.to.x / 100, opts.to.y / 100, opts.to.w / 100, opts.to.h / 100], inFrames: opts.inFrames ?? 6, outFrames: opts.outFrames ?? 10, tilt: opts.tilt ?? 0 } }],
+			effects: [{ type: 'zoom', params }],
 			why: `${opts.name ?? 'Zoom'} (combo)`,
 		},
 	];
@@ -415,7 +460,7 @@ export async function comboClick(combo: Combo) {
 	const seq = p ? p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0] : null;
 	if (!p || !seq) return;
 	if (combo.placement === 'moment') {
-		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
+		const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo, p, seq.fps) : new Map<string, ResolvedSfx>();
 		const { ops } = compileComboOps(p, seq, combo, { time: st.time }, (role) => sfxMap.get(role) ?? null);
 		const notes = await st.run(ops, combo.label);
 		const comp = notes.find((n) => n.ok && n.id && (n.op as { component?: unknown }).component)?.id;
@@ -444,7 +489,7 @@ export async function dropCombo(combo: Combo, at: number, point?: { x: number; y
 	const region = combo.placement === 'region' && pt
 		? { x: Math.max(0, Math.min(100 - size.w, pt.x - size.w / 2)), y: Math.max(0, Math.min(100 - size.h, pt.y - size.h / 2)), ...size }
 		: undefined;
-	const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo) : new Map<string, ResolvedSfx>();
+	const sfxMap = st.dir ? await resolveComboSfxBrowser(st.dir, combo, p, seq.fps) : new Map<string, ResolvedSfx>();
 	const { ops } = compileComboOps(p, seq, combo, { time: at, region, point: pt }, (role) => sfxMap.get(role) ?? null);
 	const notes = await st.run(ops, combo.label);
 	const comp = notes.find((n) => n.ok && n.id && (n.op as { component?: unknown }).component)?.id;

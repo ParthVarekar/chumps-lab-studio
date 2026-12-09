@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import * as S from '@cls/engine/src/seq/schema';
 import { EFFECTS, TRANSITIONS, type ParamDef } from '@cls/engine/src/seq/defs';
 import { REGISTRY } from '@cls/engine/src/components/registry';
+import { StyleChange } from '../shared/style';
 import { SeqOp } from '../shared/seqops';
 import { Op } from '../shared/ops';
 import { intentDescriptions, intentNames, intentSchemas } from '../shared/intents';
@@ -38,8 +39,11 @@ function info(s: Z): Info {
 }
 // Known schemas print as links to their own section instead of being expanded inline.
 const NAMED = new Map<unknown, string>([[S.Item, 'Item'], [S.Sequence, 'Sequence'], [S.Track, 'Track'], [S.Clip, 'Clip'], [S.Effect, 'Effect'], [S.Keyframe, 'Keyframe'], [S.Transition, 'Transition'], [S.ComponentContent, 'ComponentContent'], [S.TextStyle, 'TextStyle'], [S.Marker, 'Marker'], [S.CaptionTrack, 'CaptionTrack'], [S.GraphicLayer, 'GraphicLayer']]);
+const STYLE_DOC = '../style/design.md#style-core-implementation-t-0015';
 let linkBase = '';
 function typeName(s: Z, depth = 0): string {
+	if (s === S.Project.shape.style.unwrap()) return `[Stored style](${STYLE_DOC})`;
+	if (s === StyleChange) return `[Style change](${STYLE_DOC})`;
 	const named = NAMED.get(s);
 	if (named) return `[${named}](${linkBase}#${named.toLowerCase()})`;
 	const d = s._zod.def;
