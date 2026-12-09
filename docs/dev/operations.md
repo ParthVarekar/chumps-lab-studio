@@ -70,7 +70,7 @@ running build. See [Shipping FFmpeg](../legal/licensing.md#shipping-ffmpeg).
 | `projects\<name>\studio.json` | The edit (v2). Saved after every change. |
 | `projects\<name>\edd.json` | The original v1 document (kept, migrated on first open). |
 | `projects\<name>\history2\NNNNNN.patch.json` | One JSON patch per change: the undo/redo stack and an audit trail (who, when, note). |
-| `projects\<name>\media\`, `media\_proxies\` | Imported files; browser-ready proxies for ProRes/VFR/odd codecs. |
+| `projects\<name>\media\`, `media\_proxies\` | Imported files (originals untouched); browser-ready CFR proxies (`-fps_mode cfr -r <fps>`, audio resync `aresample=async=1000:first_pts=0 -ar 48000`) generated after the two-tier VFR header/packet-timestamp gate in `app/server/media.ts` via `engine/scripts/lib/ffmpeg.ts`. |
 | `projects\<name>\words.json` | Word-level transcript. |
 | `cache\bundles\<hash>\` | Built engine bundle for exports. |
 | `cache\…` | Render chunks, filmstrips, waveforms, export work files, test outputs. Safe to delete (they rebuild). |

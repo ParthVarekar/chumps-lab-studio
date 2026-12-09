@@ -10,6 +10,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSy
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { Edd, EDD_VERSION } from '@cls/engine/src/edd/schema';
+import { ffmpegPath, ffprobePath, h264Args, h264Encoders, probeFfmpeg, type EncoderName } from '@cls/engine/scripts/lib/ffmpeg';
 
 export type MediaKind = 'video' | 'image' | 'audio';
 export interface MediaItem {
@@ -27,6 +28,8 @@ export interface MediaItem {
 	vCodec?: string | null;
 	pixFmt?: string | null;
 	isVfr?: boolean;
+	targetFps?: number | null;
+	vfrTier?: 'none' | 'tier1' | 'tier2';
 }
 
 const EXT: Record<MediaKind, string[]> = {
@@ -54,33 +57,165 @@ export const sanitizeName = (raw: string): string => {
 
 const probeCache = new Map<string, Omit<MediaItem, 'name' | 'path' | 'thumb' | 'modified' | 'size'>>();
 
+const STANDARD_FPS = [24, 25, 30, 48, 50, 60];
+function snapNominalFps(raw: number): number {
+	const clamped = Math.max(24, Math.min(60, raw));
+	for (const s of STANDARD_FPS) {
+		if (Math.abs(clamped - s) / s <= 0.04) return s;
+	}
+	return Math.round(clamped);
+}
+
+function parseFrac(raw?: string): number | null {
+	if (!raw) return null;
+	const [a, b] = raw.split('/').map(Number);
+	return Number.isFinite(a) && Number.isFinite(b) && b > 0 && a > 0 ? a / b : null;
+}
+
+function median(vals: number[]): number {
+	const s = [...vals].sort((a, b) => a - b);
+	const m = Math.floor(s.length / 2);
+	return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/**
+ * Tier 2 VFR check: inspect packet presentation timestamps across sampled windows (sorting within each window to
+ * ignore B-frame decode reordering) and detect variable delta spread or pause gaps.
+ */
+function inspectTimestampsVfr(file: string, duration: number | null, fallbackFps: number | null): { isVfr: boolean; nominalFps: number | null } {
+	const windows: string[] = [];
+	if (!duration || !Number.isFinite(duration) || duration <= 20) {
+		windows.push('0%+#240');
+	} else {
+		const mid = Math.max(5, Math.floor(duration * 0.45));
+		const tail = Math.max(mid + 5, Math.floor(duration - Math.min(8, duration * 0.15)));
+		windows.push('0%+#160', `${mid}%+#160`, `${tail}%+#160`);
+	}
+
+	const deltas: number[] = [];
+	let maxRatio = 1;
+	for (const interval of windows) {
+		const r = spawnSync(
+			ffprobePath(),
+			['-v', 'error', '-select_streams', 'v:0', '-read_intervals', interval, '-show_entries', 'packet=pts_time,dts_time', '-of', 'csv=p=0', file],
+			{ encoding: 'utf8', maxBuffer: 4e6, timeout: 15000, windowsHide: true },
+		);
+		if (r.status !== 0 || !r.stdout) continue;
+		const pts: number[] = [];
+		for (const line of r.stdout.split(/\r?\n/)) {
+			const trimmed = line.trim();
+			if (!trimmed) continue;
+			const parts = trimmed.split(',');
+			const t = Number(parts[0] && parts[0] !== 'N/A' ? parts[0] : parts[1]);
+			if (Number.isFinite(t)) pts.push(t);
+		}
+		if (pts.length < 4) continue;
+		pts.sort((a, b) => a - b);
+		const winDeltas: number[] = [];
+		for (let i = 1; i < pts.length; i++) {
+			const dt = pts[i] - pts[i - 1];
+			if (dt > 1e-4) winDeltas.push(dt);
+		}
+		if (winDeltas.length < 3) continue;
+		const wMed = median(winDeltas);
+		for (const dt of winDeltas) {
+			deltas.push(dt);
+			if (wMed > 0) maxRatio = Math.max(maxRatio, dt / wMed);
+		}
+	}
+
+	if (deltas.length < 6) {
+		const headerNominal = fallbackFps && Number.isFinite(fallbackFps) ? snapNominalFps(fallbackFps) : null;
+		return { isVfr: false, nominalFps: headerNominal };
+	}
+
+	const med = median(deltas);
+	const tol = Math.max(0.0035, 0.16 * med); // ignore +/-1ms container tick quantization (e.g. 33/34ms @ 1kHz timebase)
+	let deviating = 0;
+	let hasPauseGap = false;
+	let sq = 0;
+	for (const dt of deltas) {
+		const diff = Math.abs(dt - med);
+		if (diff > tol) deviating++;
+		if (dt > Math.max(0.11, 2.4 * med)) hasPauseGap = true;
+		sq += (dt - med) * (dt - med);
+	}
+	const frac = deviating / deltas.length;
+	const cv = med > 0 ? Math.sqrt(sq / deltas.length) / med : 0;
+	const isVfr = hasPauseGap || frac > 0.06 || cv > 0.12 || maxRatio > 2.4;
+	const nominalFps = med > 0 ? snapNominalFps(1 / med) : (fallbackFps ? snapNominalFps(fallbackFps) : 30);
+	return { isVfr, nominalFps };
+}
+
+let cachedProxyEncoder: EncoderName | null = null;
+function pickProxyEncoder(): EncoderName {
+	if (cachedProxyEncoder) return cachedProxyEncoder;
+	const probed = probeFfmpeg();
+	if (probed.encoders.includes('libx264')) {
+		cachedProxyEncoder = 'libx264';
+		return 'libx264';
+	}
+	const hit = h264Encoders.find((e) => probed.encoders.includes(e));
+	cachedProxyEncoder = hit ?? 'libx264';
+	return cachedProxyEncoder;
+}
+
 export function probe(file: string, kind: MediaKind) {
 	const st = statSync(file);
 	const key = `${file}|${st.size}|${st.mtimeMs}`;
 	const hit = probeCache.get(key);
 	if (hit) return hit;
-	const out = spawnSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file], { encoding: 'utf8', maxBuffer: 8e6 });
+	const out = spawnSync(ffprobePath(), ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file], { encoding: 'utf8', maxBuffer: 8e6, windowsHide: true });
 	let duration: number | null = null, width: number | null = null, height: number | null = null, fps: number | null = null, hasAudio = false;
-	let vCodec: string | null = null, pixFmt: string | null = null, isVfr = false;
+	let vCodec: string | null = null, pixFmt: string | null = null, isVfr = false, targetFps: number | null = null;
+	let vfrTier: 'none' | 'tier1' | 'tier2' = 'none';
 	try {
 		const j = JSON.parse(out.stdout || '{}') as { format?: { duration?: string }; streams?: { codec_type?: string; codec_name?: string; pix_fmt?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string; duration?: string; disposition?: { attached_pic?: number } }[] };
 		const v = j.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
 		hasAudio = !!j.streams?.some((s) => s.codec_type === 'audio');
+		const fmtDurRaw = Number(j.format?.duration);
+		const missingFmtDuration = !Number.isFinite(fmtDurRaw) || fmtDurRaw <= 0;
+		const d = Number(j.format?.duration ?? v?.duration);
+		duration = Number.isFinite(d) && d > 0 ? Math.round(d * 1000) / 1000 : null;
 		if (v) {
 			width = v.width ?? null;
 			height = v.height ?? null;
 			vCodec = v.codec_name ?? null;
 			pixFmt = v.pix_fmt ?? null;
-			const [a, b] = (v.avg_frame_rate ?? '0/1').split('/').map(Number);
-			fps = b ? Math.round((a / b) * 100) / 100 : null;
-			const [ra, rb] = (v.r_frame_rate ?? '0/1').split('/').map(Number);
-			const rFps = rb ? ra / rb : null;
-			if (fps && rFps && rFps > 0 && Math.abs(rFps - fps) / rFps > 0.12) isVfr = true;
+			const avgRaw = parseFrac(v.avg_frame_rate);
+			const rRaw = parseFrac(v.r_frame_rate);
+			fps = avgRaw ? Math.round(avgRaw * 100) / 100 : (rRaw ? Math.round(rRaw * 100) / 100 : null);
+			// Tier 1: stream headers / container duration check; Tier 2 runs when headers disagree, duration is missing, or container is VFR-prone
+			const headerMismatch = !avgRaw || !rRaw || rRaw > 240 || avgRaw > 240 || Math.abs(rRaw - avgRaw) / Math.max(rRaw, avgRaw) > 0.0005;
+			const ext = path.extname(file).toLowerCase();
+			if (kind === 'video') {
+				const needsTier2 = headerMismatch || missingFmtDuration || ext === '.mkv' || ext === '.webm';
+				if (needsTier2) {
+					vfrTier = 'tier2';
+					const t2 = inspectTimestampsVfr(file, duration, fps);
+					isVfr = t2.isVfr;
+					targetFps = t2.nominalFps ?? (fps ? snapNominalFps(fps) : 30);
+				} else {
+					vfrTier = 'tier1';
+					isVfr = false;
+					targetFps = fps ? snapNominalFps(fps) : 30;
+				}
+			}
 		}
-		const d = Number(j.format?.duration ?? v?.duration);
-		duration = Number.isFinite(d) && d > 0 ? Math.round(d * 1000) / 1000 : null;
 	} catch { /* leave unknowns as null */ }
-	const res = { kind, duration: kind === 'image' ? null : duration, width, height, fps: kind === 'video' ? fps : null, hasAudio: kind === 'video' ? hasAudio : kind === 'audio', vCodec, pixFmt, isVfr };
+	const res = {
+		kind,
+		duration: kind === 'image' ? null : duration,
+		width,
+		height,
+		fps: kind === 'video' ? fps : null,
+		hasAudio: kind === 'video' ? hasAudio : kind === 'audio',
+		vCodec,
+		pixFmt,
+		isVfr,
+		targetFps: kind === 'video' ? targetFps : null,
+		vfrTier,
+	};
 	probeCache.set(key, res);
 	return res;
 }
@@ -103,15 +238,21 @@ export function ensureWebPlayable(dir: string, name: string, p: ReturnType<typeo
 	const proxyAbs = path.join(dir, proxyRel);
 	mkdirSync(path.dirname(proxyAbs), { recursive: true });
 	if (!existsSync(proxyAbs) || statSync(proxyAbs).mtimeMs < statSync(src).mtimeMs) {
-		const targetFps = p.isVfr ? Math.max(24, Math.min(60, Math.round(p.fps ?? 30))) : null;
+		const targetFps = p.isVfr ? Math.max(24, Math.min(60, Math.round(p.targetFps ?? p.fps ?? 30))) : null;
+		const enc = pickProxyEncoder();
+		const encArgs = enc === 'libx264'
+			? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p']
+			: h264Args(enc, { width: p.width ?? 1920, height: p.height ?? 1080, fps: targetFps ?? Math.round(p.fps ?? 30), crf: 18, preset: 'veryfast' });
 		const args = [
 			'-hide_banner', '-loglevel', 'error', '-y', '-i', src,
-			'-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p',
-			...(targetFps ? ['-r', String(targetFps), '-vsync', 'cfr'] : []),
-			...(p.hasAudio ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000'] : ['-an']),
+			...encArgs,
+			...(targetFps ? ['-fps_mode', 'cfr', '-r', String(targetFps)] : []),
+			...(p.hasAudio
+				? [...(p.isVfr ? ['-af', 'aresample=async=1000:first_pts=0'] : []), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
+				: ['-an']),
 			'-movflags', '+faststart', proxyAbs,
 		];
-		const r = spawnSync('ffmpeg', args, { encoding: 'utf8', maxBuffer: 16e6 });
+		const r = spawnSync(ffmpegPath(), args, { encoding: 'utf8', maxBuffer: 16e6, windowsHide: true });
 		if (r.status !== 0 || !existsSync(proxyAbs)) return { relPath: origRel, probed: p };
 	}
 	return { relPath: proxyRel, probed: probe(proxyAbs, 'video') };
@@ -126,7 +267,7 @@ function thumb(dir: string, name: string, kind: MediaKind, duration: number | nu
 	if (name.toLowerCase().endsWith('.svg')) return `media/${name}`; // the browser draws SVG itself
 	mkdirSync(path.dirname(out), { recursive: true });
 	const at = kind === 'video' ? Math.min(1, (duration ?? 2) / 3) : 0;
-	const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...(at ? ['-ss', at.toFixed(2)] : []), '-i', src, '-frames:v', '1', '-vf', 'scale=360:-2', '-q:v', '4', out]);
+	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...(at ? ['-ss', at.toFixed(2)] : []), '-i', src, '-frames:v', '1', '-vf', 'scale=360:-2', '-q:v', '4', out], { windowsHide: true });
 	return r.status === 0 && existsSync(out) ? rel : null;
 }
 
@@ -204,7 +345,7 @@ export function frameDataUrl(dir: string, edd: Edd, t: number): string | null {
 	const file = path.join(dir, beat.base.src);
 	if (!path.resolve(file).startsWith(path.resolve(dir) + path.sep) || !existsSync(file)) return null;
 	const seek = beat.base.kind === 'video' ? Math.max(0, beat.base.from + (t - beat.start)) : 0;
-	const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(seek ? ['-ss', seek.toFixed(2)] : []), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], { maxBuffer: 4e6, timeout: 15000 });
+	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', ...(seek ? ['-ss', seek.toFixed(2)] : []), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], { maxBuffer: 4e6, timeout: 15000, windowsHide: true });
 	return r.status === 0 && r.stdout.length > 200 ? `data:image/jpeg;base64,${r.stdout.toString('base64')}` : null;
 }
 
