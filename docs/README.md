@@ -29,6 +29,7 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 |---|---|
 | [reference/project-format.md](reference/project-format.md) | `studio.json`, field by field |
 | [reference/ops.md](reference/ops.md) | Every command the editor, the AI and scripts use (v2 and v1) |
+| [reference/intents.md](reference/intents.md) | ID-based editing intents and their arguments |
 | [reference/effects.md](reference/effects.md) | Every effect and transition with its parameters |
 | [reference/components.md](reference/components.md) | Every motion component (Quick Effects, titles, callouts…) with its settings |
 | [reference/shortcuts.md](reference/shortcuts.md) | Menus and keyboard shortcuts |
@@ -53,6 +54,8 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
 | [ai/local-model.md](ai/local-model.md) | Run the assistant, designer, and planner on local Qwen |
 | [ai/results.md](ai/results.md) | Benchmarks and QA measurements for the AI editing paths |
+| [style/design.md](style/design.md) | **Style-adaptive editing**: any style from words, presets or a reference video. The `StyleProfile`, devices, how a request flows, how we test it, the work split |
+| [ai/intents.md](ai/intents.md) | How the assistant plans, checks, repairs, and previews edits |
 
 ## History
 

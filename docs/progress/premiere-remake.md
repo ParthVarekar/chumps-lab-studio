@@ -268,3 +268,15 @@ Verified live on `_qa-review-h` (a showcase copy) and with the full render suite
   - [T-0009] Combos only sync at placement: changing the title text leaves the typing sound and the push-in at the old timing. Also: the chapter riser peaks about 0.45 s after the hit, and openers are centred on the playhead instead of starting there.
   - [T-0010] Green the suite to 189/189 and add an exported-audio onset check. Today's sound check compares the compiler with itself.
   - [T-0011] Pre-existing: overlapping zooms multiply (about 10× at 12.2 s in showcase). The render should use one camera, matching `cameraViewAt`.
+
+## 15. Test video on local Qwen; style-adaptive editing planned (9 Dec 2026, Claude)
+
+- **T-0012 (Antigravity, P0):** make a real 90-150 s video from one of the raw C++ recordings in `E:\c++` with the editor on local Qwen only. Script, Kokoro voice, planner, then finishing in the editor with the assistant, the designer and Quick Effects. Export on the GPU and CPU paths, review it strictly, fix what's fixable, and report in `docs/ai/test-video-qwen.md`. It doubles as the "before" sample for the style work.
+- **Style-adaptive editing (epic T-0013):** the editor only edits the Chumps Lab way today. That style is hard-coded in the planner prompt (`STYLE`, `RATE`), the compiler constants and the Quick Effects timings. Design: [docs/style/design.md](../style/design.md).
+  - A style becomes a `StyleProfile` data object.
+  - Devices are the contract between a style and an edit.
+  - A weak model only picks a preset and up to 10 knob changes.
+  - A per-video `StylePlan` is shown as a short summary before editing.
+  - Restyle redraws AI-made clips without touching yours.
+  - Chumps Lab stays the default, and its preset must reproduce today's edit.
+  - Tasks: T-0014 to T-0020 (Antigravity: catalogue, presets, panel, reference probe, evaluation; Codex: core, planner/compiler/restyle). T-0005 is now P1, and the CLI (T-0004) waits for the style core so it ships with `cls style` commands.
