@@ -9,12 +9,19 @@ const { resolveAppPaths, pickFreePort } = require('./paths.cjs');
 const APP = path.resolve(__dirname, '..');
 let server = null;
 
-/** Probe only authentic Chumps Lab Studio servers on port `port` so foreign apps on 4173 are never attached to. */
+/**
+ * Probe only authentic Chumps Lab Studio servers on port `port` so foreign apps on 4173 are never attached to.
+ * Every /api/ route answers 403 without the X-Studio header (the server's CSRF guard), so the probe must send it;
+ * /api/v2/cli is the cheapest route and identifies the server by its `{ api: 1 }` answer.
+ */
 const isStudioUp = (port) => new Promise((resolve) => {
-	http.get({ host: '127.0.0.1', port, path: '/api/v2/schema', timeout: 800 }, (r) => {
-		r.resume();
-		resolve(r.statusCode === 200);
-	}).on('error', () => resolve(false));
+	const req = http.get({ host: '127.0.0.1', port, path: '/api/v2/cli', timeout: 800, headers: { 'X-Studio': '1' } }, (r) => {
+		let body = '';
+		r.on('data', (c) => { body += c; });
+		r.on('end', () => { try { resolve(r.statusCode === 200 && JSON.parse(body).api === 1); } catch { resolve(false); } });
+	});
+	req.on('timeout', () => req.destroy());
+	req.on('error', () => resolve(false));
 });
 
 // Strict Offline Mode (CLS_OFFLINE=1): the window may load only from this computer. The server and the Python
