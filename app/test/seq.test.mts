@@ -203,4 +203,17 @@ ok('captions ripple with insert, ripple delete, and extract edits', () => {
 	near(segs[0].start, 1); near(segs[0].end, 2); near(segs[1].start, 3); near(segs[1].end, 6);
 });
 
+ok('a track id wins over a renumbered track name in the same batch', () => {
+	// Inserting a track renames the default names by position, so the old V3 becomes *named* "V4" and sits below the
+	// track whose *id* is V4. An op for V4 later in the batch must reach that track, not overwrite the old V3's clip.
+	let p = run(base(), { op: 'add_track', kind: 'video', count: 4 }).project;
+	p = run(p, { op: 'place', itemId: 'clipB', at: 0, video: 'V3', audio: null }).project;
+	const before = activeSequence(p).videoTracks.find((t) => t.id === 'V3')!.clips.map((c) => ({ ...c }));
+	p = run(p, { op: 'add_track', kind: 'video', index: 1 }, { op: 'place', itemId: 'clipA', at: 0, srcIn: 0, srcOut: 4, video: 'V4', audio: null }).project;
+	const tracks = activeSequence(p).videoTracks;
+	assert.equal(tracks.find((t) => t.id === 'V3')!.name, 'V4', 'the insert renamed the old V3');
+	assert.deepEqual(tracks.find((t) => t.id === 'V3')!.clips, before, 'the clip on the renamed track is untouched');
+	assert.equal(tracks.find((t) => t.id === 'V4')!.clips[0]?.itemId, 'clipA', 'the op reached the track whose id is V4');
+});
+
 console.log(`${passed} checks passed${process.exitCode ? ', some FAILED' : ''}`);

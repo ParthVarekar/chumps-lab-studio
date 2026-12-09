@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { activeSequence, allTracks, type Project } from '@cls/engine/src/seq/schema';
@@ -7,7 +7,10 @@ import { autoEditSnapshot, compileAutoEdit, type AutoEditInput } from '../server
 import { loadStudio, restoreStudioHistory, saveStudio, stepStudioHistory, writeStudio } from '../server/studio';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 
-const dir = mkdtempSync(path.join('D:/ChumpsLabStudio/projects', '_qa-auto-preserve-'));
+// Outside projects/, so runs never add folders to the Studio's project list; removed after a passing run.
+const testRoot = path.join(process.env.CLS_STUDIO_ROOT ?? 'D:/ChumpsLabStudio', 'cache', 'auto-edit-test');
+mkdirSync(testRoot, { recursive: true });
+const dir = mkdtempSync(path.join(testRoot, '_qa-auto-preserve-'));
 const apply = (project: Project, ops: SeqOp[], author: 'user' | 'ai' = 'user') => {
 	const result = applySeqOps(project, ops, author);
 	assert.ok(result.notes.every((note) => note.ok), result.notes.map((note) => note.message).join('\n'));
@@ -68,4 +71,5 @@ await assert.rejects(compileAutoEdit(dir, { version: snapshot.version, evidence:
 const newer = autoEditSnapshot(dir);
 writeFileSync(path.join(dir, 'words.json'), JSON.stringify({ words: [{ text: 'Updated loop.', start: 12, end: 13 }] }));
 await assert.rejects(compileAutoEdit(dir, { version: newer.version, evidence: newer.evidence, steps: [valid] }, true), /analysis changed/);
-console.log('Auto-edit preview, preservation, atomic replan, undo, and stale-plan checks passed. ' + dir);
+rmSync(dir, { recursive: true, force: true });
+console.log('Auto-edit preview, preservation, atomic replan, undo, and stale-plan checks passed.');

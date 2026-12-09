@@ -3,7 +3,7 @@
  * The first time a v1 project is opened its `edd.json` is migrated (and kept untouched as the backup).
  * Every change is saved with a JSON-Patch record in `history2/`, like v1's history.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { applyPatch, compare, type Operation } from 'fast-json-patch';
@@ -21,21 +21,92 @@ const historyPath = (dir: string) => path.join(dir, 'history2');
 const recordName = (n: number) => String(n).padStart(6, '0') + '.patch.json';
 const fingerprint = (json: string) => createHash('sha256').update(json).digest('hex');
 
-/** Concurrent Studio processes and direct CLI writers share this exclusive file. */
-function withStudioLock<T>(dir: string, action: () => T): T {
-	const lock = path.join(dir, '.studio.lock');
-	let fd: number;
-	try { fd = openSync(lock, 'wx'); }
+/** Saves take milliseconds, so a lock this old was left by a process that died (or hung) mid-save. */
+export const STALE_LOCK_MS = 30_000;
+/** The takeover guard is held for a rename and a create; one this old was left by a process that died during them. */
+const STALE_GUARD_MS = 10_000;
+
+type LockSeen = { content: string; mtimeMs: number };
+const readLock = (file: string): LockSeen | null => {
+	try { return { content: readFileSync(file, 'utf8'), mtimeMs: statSync(file).mtimeMs }; }
+	catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
+};
+const pidAlive = (pid: number) => {
+	try { process.kill(pid, 0); return true; }
+	catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; } // EPERM: it exists, it just isn't ours
+};
+/** Why a lock may be taken over, or null while it belongs to a live, recent edit. */
+export function staleLockReason(seen: LockSeen, now = Date.now()): string | null {
+	const age = now - seen.mtimeMs;
+	const pid = Number(seen.content.trim().split(/\s+/)[0]);
+	// An empty lock is normal for the instant between its create and the PID write, so only its age counts.
+	if (Number.isInteger(pid) && pid > 0 && !pidAlive(pid)) return `process ${pid} is no longer running`;
+	if (age > STALE_LOCK_MS) return `it is ${Math.round(age / 1000)} s old`;
+	return null;
+}
+
+/**
+ * Move a stale lock out of the way so the caller can retry its exclusive create. Only the holder of
+ * `.studio.lock.takeover` may do this, and it re-reads the lock under the guard: if the lock changed since it was
+ * judged stale, someone else already took over and now holds a fresh lock, which is left alone. So when several
+ * processes race for one stale lock, exactly one of them wins.
+ */
+function takeOverStaleLock(lock: string, seen: LockSeen): boolean {
+	const guard = lock + '.takeover';
+	let guardFd: number;
+	try { guardFd = openSync(guard, 'wx'); }
 	catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('Studio project is locked by another edit. Retry shortly. Lock: ' + lock);
-		throw error;
+		if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		const leftover = readLock(guard);
+		if (leftover && Date.now() - leftover.mtimeMs > STALE_GUARD_MS) { try { unlinkSync(guard); } catch { /* raced */ } }
+		return false;
 	}
 	try {
-		writeFileSync(fd, String(process.pid));
+		const now = readLock(lock);
+		if (!now) return true; // released meanwhile: just retry the create
+		if (now.content !== seen.content || now.mtimeMs !== seen.mtimeMs) return false;
+		const aside = `${lock}.stale-${process.pid}-${Date.now()}`;
+		renameSync(lock, aside);
+		try { unlinkSync(aside); } catch { /* harmless leftover */ }
+		return true;
+	} finally {
+		closeSync(guardFd);
+		try { unlinkSync(guard); } catch { /* already gone */ }
+	}
+}
+
+/**
+ * Concurrent Studio processes and direct CLI writers share this exclusive file. It holds "<pid> <token>"; a lock whose
+ * process is gone, or that is older than STALE_LOCK_MS, is taken over (see takeOverStaleLock) instead of blocking
+ * every later save of the project forever.
+ */
+export function withStudioLock<T>(dir: string, action: () => T): T {
+	const lock = path.join(dir, '.studio.lock');
+	const mine = `${process.pid} ${randomUUID()}`;
+	let fd: number | undefined;
+	for (let attempt = 0; fd === undefined; attempt++) {
+		try { fd = openSync(lock, 'wx'); }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+			const seen = readLock(lock);
+			if (!seen) { if (attempt < 3) continue; throw error; }
+			const reason = staleLockReason(seen);
+			if (!reason || attempt >= 3 || !takeOverStaleLock(lock, seen)) {
+				throw new Error('Studio project is locked by another edit. Retry shortly. Lock: ' + lock);
+			}
+			console.warn(`[studio] took over a stale project lock (${reason}): ${lock}`);
+		}
+	}
+	try {
+		writeFileSync(fd, mine);
 		return action();
 	} finally {
 		closeSync(fd);
-		unlinkSync(lock);
+		// Remove only our own lock. If ours was taken over (we hung past STALE_LOCK_MS), the file now belongs to
+		// the process that took it, and deleting it would let a third writer in beside that one.
+		const now = readLock(lock);
+		if (now?.content === mine) unlinkSync(lock);
+		else console.warn(`[studio] project lock was taken over while this edit ran: ${lock}`);
 	}
 }
 

@@ -134,7 +134,11 @@ export function seqOf(p: Project, id?: string): Sequence {
 	const s = id ? p.sequences.find((q) => q.id === id) : activeSequence(p);
 	return s ?? fail(`no sequence ${id}`);
 }
-const trackById = (s: Sequence, id: string): Track => allTracks(s).find((t) => t.id === id || t.name === id) ?? fail(`no track ${id}`);
+// An exact id wins over a name. Inserting a track renumbers the default names by position (add_track), so a name can
+// equal another track's id: after an insert at V6, the old V7 is *named* "V8" and sits below the track whose *id* is
+// V8. A first-match on either would send a later op in the same batch (e.g. a title placed on V8) to the wrong track.
+const trackById = (s: Sequence, id: string): Track =>
+	allTracks(s).find((t) => t.id === id) ?? allTracks(s).find((t) => t.name === id) ?? fail(`no track ${id}`);
 export function locate(s: Sequence, id: string): { track: Track; clip: Clip } | null {
 	for (const t of allTracks(s)) for (const c of t.clips) if (c.id === id) return { track: t, clip: c };
 	return null;

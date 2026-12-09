@@ -4,6 +4,17 @@ Run tests from the folder shown. `tsx` is used through Node directly: `node ../n
 from `app/` or `engine/` (written `tsx` below). Browser tests need the server running at http://localhost:4173 and
 work on **copies** of projects, never the originals.
 
+## Release check: everything at once
+
+`tsx scripts/release-check.mts` (app) runs every self-contained check one after another (both typechecks, the board, the
+command layer, CLI, project lock, intents, OTIO, VFR, offline, licence guard, redaction, combos, and the sidecar) and
+prints one pass/fail table, in about 4 minutes. None of them needs the dev server, the local model or the network.
+- `--full` adds the render, export and encoder checks (overlays, camera stack, combo audio, encoder ladder,
+  export-verify on GPU and CPU, all 189 effects); expect about an hour.
+- `--only seq,cli` runs a subset; `--list` shows the names; `--report out.json` saves the results.
+- Each run uses its own temp folder under the studio root and deletes it, so render leftovers can't pile up on C:.
+- Sidecar modules that need `pytest` (not installed) are reported as skipped, not failed.
+
 ## What to run before pushing
 
 | Change touches | Run |

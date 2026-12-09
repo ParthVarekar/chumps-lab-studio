@@ -167,7 +167,7 @@ async function frameFile(client: StudioClient, dir: string, snapshot: Snapshot, 
 async function check(client: StudioClient, dir: string, snapshot: Snapshot, args: Arguments) {
 	const seq = activeSequence(snapshot.project);
 	const duration = seqDuration(seq);
-	const issues: { kind: string; id?: string; relatedId?: string; at?: number; end?: number }[] = [];
+	const issues: { kind: string; level?: 'info'; id?: string; relatedId?: string; owner?: string; at?: number; end?: number; message?: string }[] = [];
 	for (const item of snapshot.project.items) {
 		if (!item.path || !['video', 'audio', 'image'].includes(item.kind)) continue;
 		const file = path.resolve(dir, item.path);
@@ -186,12 +186,19 @@ async function check(client: StudioClient, dir: string, snapshot: Snapshot, args
 		if (box && (box.x < 0 || box.y < 0 || box.x + box.w > 100.01 || box.y + box.h > 100.01)) issues.push({ kind: 'graphic extends outside frame', id: clip.id, at: clip.start });
 	}
 	const adjustments = new Set(snapshot.project.items.filter((item) => item.kind === 'adjustment').map((item) => item.id));
+	const trackIndex = new Map(seq.videoTracks.flatMap((track, i) => track.clips.map((clip) => [clip.id, i] as const)));
 	const zooms = visible.filter((clip) => clip.itemId && adjustments.has(clip.itemId) && clip.effects.some((effect) => effect.enabled && effect.type === 'zoom'))
 		.sort((a, b) => a.start - b.start);
 	for (const [index, first] of zooms.entries()) {
 		for (let j = index + 1; j < zooms.length && zooms[j].start < first.start + first.duration - 0.01; j++) {
 			const second = zooms[j];
-			issues.push({ kind: 'overlapping zooms', id: first.id, relatedId: second.id, at: second.start, end: Math.min(first.start + first.duration, second.start + second.duration) });
+			// Not an error since T-0011: overlapping zooms share one camera, and the zoom on the higher track owns it for
+			// the overlap (resolveCamera in engine/src/seq/render.tsx), easing in from the lower zoom and back to it.
+			const owner = trackIndex.get(second.id)! >= trackIndex.get(first.id)! ? second : first;
+			const other = owner === second ? first : second;
+			const at = second.start, end = Math.min(first.start + first.duration, second.start + second.duration);
+			issues.push({ kind: 'overlapping zooms', level: 'info', id: first.id, relatedId: second.id, owner: owner.id, at, end,
+				message: `${owner.id} takes the camera from ${other.id} for ${at.toFixed(2)}-${end.toFixed(2)} s, then hands it back` });
 		}
 	}
 	const times = (args.flags.get('at') ?? []).map((time) => number(time, 'frame time', undefined, duration));
@@ -300,7 +307,13 @@ export async function main(input: string[]) {
 			result = { changed: step.ok, rev: step.rev, action: command };
 			break;
 		}
-		case 'history': result = await client.history(dir, integer(number(args.get('limit'), 'history limit', 20, 300), 'history limit', 1)); break;
+		case 'history': {
+			// The API returns the latest `limit` entries oldest-first (the editor's History panel reads it that way);
+			// people and agents running `cls history` want the latest edit on top.
+			const history = await client.history(dir, integer(number(args.get('limit'), 'history limit', 20, 300), 'history limit', 1));
+			result = { ...history, entries: [...history.entries].reverse(), order: 'newest-first' };
+			break;
+		}
 		case 'check': result = await check(client, dir, snapshot, args); break;
 		case 'export': {
 			const seq = activeSequence(project);

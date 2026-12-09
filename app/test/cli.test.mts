@@ -10,7 +10,10 @@ import { ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
 const studio = process.env.CLS_STUDIO_ROOT ?? 'D:/ChumpsLabStudio';
 const fixture = path.resolve(process.env.CLS_CLI_FIXTURE ?? path.join(studio, 'projects', '_qa-codex-ai'));
 assert.ok(path.basename(fixture).startsWith('_qa-'), 'Use a _qa-* fixture.');
-const root = mkdtempSync(path.join(studio, 'projects', '_qa-cli-'));
+// Outside projects/, so a run (even a failed one) never adds folders to the Studio's project list or seq.test.
+const testRoot = path.join(studio, 'cache', 'cli-test');
+mkdirSync(testRoot, { recursive: true });
+const root = mkdtempSync(path.join(testRoot, '_qa-cli-'));
 const projects = path.join(root, 'projects');
 mkdirSync(projects);
 const app = path.resolve(import.meta.dirname, '..');
@@ -99,7 +102,10 @@ async function edit(mode: 'standalone' | 'server', dir: string) {
 	assert.match(stale.error, /changed/i);
 	assert.equal((await invoke(['undo'])).changed, true);
 	assert.equal((await invoke(['redo'])).changed, true);
-	assert.equal((await invoke(['history', '--limit', '3'])).entries.at(-1).action, 'redo');
+	const recent = await invoke(['history', '--limit', '3']);
+	assert.equal(recent.order, 'newest-first');
+	assert.equal(recent.entries[0].action, 'redo');
+	assert.ok(recent.entries.length === 3 && recent.entries[0].n > recent.entries[2].n, 'cls history lists the newest entry first');
 	const single = await invoke(['intent', 'title', '--text', 'Three Loops', '--at', '0.5', '--duration', '1.5', '--dry-run']);
 	assert.match(single.summaries[0], /Three Loops/);
 
@@ -152,13 +158,19 @@ const pending = path.join(journal, '.pending');
 const after = createHash('sha256').update(readFileSync(path.join(standalone, 'studio.json'))).digest('hex');
 writeFileSync(pending, JSON.stringify({ entry: entryToRecover, after }));
 rmSync(published);
-assert.equal((await invoke(['history', '--project', standalone])).entries.at(-1).n, entryToRecover.n);
+assert.equal((await invoke(['history', '--project', standalone])).entries[0].n, entryToRecover.n);
 assert.ok(existsSync(published) && !existsSync(pending));
 const lock = path.join(standalone, '.studio.lock');
 writeFileSync(lock, String(process.pid));
 try {
 	assert.match((await invoke(['describe', '--project', standalone], { failure: true })).error, /locked/i);
 } finally { rmSync(lock); }
+// A lock left by a process that died mid-save is taken over (and logged) instead of blocking the project forever.
+const deadPid = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }).stdout.trim();
+writeFileSync(lock, deadPid);
+const takeover = await invoke(['describe', '--project', standalone]);
+assert.match(takeover.stderr, /took over a stale project lock/);
+assert.ok(!existsSync(lock), 'the CLI released the lock it took over');
 
 const server = spawn(process.execPath, ['--import', 'tsx', 'server/main.ts'], { cwd: app, env, windowsHide: true });
 let serverOutput = '';
@@ -198,4 +210,5 @@ try {
 	}
 }
 
-console.log('CLI verification complete on ' + root);
+rmSync(root, { recursive: true, force: true });
+console.log('CLI verification complete (temporary root removed)');
