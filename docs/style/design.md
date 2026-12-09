@@ -34,7 +34,7 @@ Goal: **you name a style ("calm documentary", "fast and punchy like a Shorts cha
    - Optionally, a re-plan pass adds or removes devices to reach the new style's density.
    - Clips the user made are never touched.
 7. **Generic preset names.** Presets describe a style ("Fast tech explainer", "Calm educator", "Documentary", "High-retention Shorts"), not a person. People can still type "like Fireship": the resolver maps that to traits, and the research catalogue records which creators each preset was measured from.
-8. **Footage scope: screen recordings first.** The schema can describe any footage (`footage: screen | talking-head | gameplay | broll | mixed`). The first version implements styles for what the pipeline handles today: screen recordings with a voiceover. Talking-head devices (jump cuts, silence trims, face punch-ins, B-roll cut-aways) are kept in the device catalogue as `planned` and come in a later epic.
+8. **Footage scope: screen recordings first** (confirmed by the user, 9 Dec 2026). The schema can describe any footage (`footage: screen | talking-head | gameplay | broll | mixed`). The first version implements styles for what the pipeline handles today: screen recordings with a voiceover. Talking-head devices (jump cuts, silence trims, face punch-ins, B-roll cut-aways) are kept in the device catalogue as `planned` and come in a later epic.
 
 ## The `StyleProfile` (outline; the core task finalises field names)
 
