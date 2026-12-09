@@ -198,3 +198,23 @@ The classic `--legacy-v1` path also compiled the saved eight-second plan and ren
 |---|---:|---:|---:|---:|
 | Phase 3 CLI | 22/22 | 5.2 s | 5/5 | 13.5 s |
 | Phase 4 native auto-edit | 22/22 | 6.9 s | 5/5 | 14.7 s |
+
+## T-0052 assistant clip repairs
+
+The repair suite used a dedicated QA copy of the T-0012 pointers project, migrated from its pre-fix EDD. The four original deletion requests had proposed sequence cuts. The new pass deleted the exact overlay clip in all four, with no change to the other clips or the sequence duration.
+
+| Local Qwen check | Result |
+|---|---:|
+| Named overlay deletes | 4/4 |
+| In-place title edit and graphic reposition | 2/2 |
+| Move to a new time and move to a different track | 2/2 |
+| Named zoom and terminal highlight with visible and missing OCR | 4/4 |
+| Combined repair suite | 12/12 at a 3.7 s median |
+
+The 22-second source frame showed the beginning of the pointer declaration as it was being typed. The assistant reported the missing OCR match and returned no ops. At 30.50 s, it held on the exact `int *ptr = &var;` OCR entry for 3.00 s and reported rendered-frame review. Terminal output first appeared in OCR at 76.50 s, so the original request at 72.00 s returned no ops. The follow-up highlighted an output row at 79.00 s while the playhead stayed at 45.60 s. The benchmark judge accepts the OCR spelling `Addres$` on the corresponding output row.
+
+The original assistant suite passed 22/22 at a 6.8 s median, with a follow-up named zoom passing after the OCR onset check. Four designer briefs passed in the same run. The ring hit the provider timeout, then passed in 15.3 s after restoring the designer's existing provider timeout and keeping the 60-second deadline scoped to the assistant.
+
+The deterministic suite covers the 60-second request budget using a shortened deadline, rejection of a time cut generated for a named clip, move collision and off-frame checks, and placement of a valid screen-space element above the camera track. Node's shared JSONL log records assistant planning, image review, and designer calls with local model, HTTP status, token counts, and latency.
+
+The encoder ladder passed 12/12 two-second exports with 0.0 ms measured flash-to-beep offset. Its fixtures now live under `cache/encoder-ladder` outside the project list. App typecheck and all 39 QA sequence checks passed.

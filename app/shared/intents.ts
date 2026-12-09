@@ -11,6 +11,10 @@ export const intentDescriptions = {
 	lower_third: 'Introduce a name with an optional subtitle.',
 	cut: 'Split footage and its linked clips without removing anything.',
 	remove: 'Remove a time range, closing it when ripple is enabled.',
+	delete_clip: 'Delete one existing timeline clip by ID. Lift unless the request explicitly says to ripple.',
+	set_text: 'Change the text of an existing title, label or text graphic in place.',
+	move_clip: 'Move an existing clip to a sequence time or another track without overwriting clips.',
+	reposition: 'Change the on-screen box of an existing graphic. Positions and sizes are frame percentages.',
 	remove_silences: 'Ripple out long pauses between transcript words.',
 	speed: 'Set the playback speed of a clip.',
 	transition: 'Add a transition at a cut or a clip edge.',
@@ -49,6 +53,8 @@ export interface IntentChoices {
 	cutAt?: number;
 	cutTrack?: string;
 	markerAt?: number;
+	focusAt?: number;
+	clipRipple?: boolean;
 }
 
 function options(choices?: IntentChoices) {
@@ -60,7 +66,7 @@ function options(choices?: IntentChoices) {
 	const edge = choices ? pick([...choices.clips, ...choices.cuts]) : id;
 	const timed = { at: time.optional(), duration: duration.optional() };
 	const range = { from: time.optional(), until: time.optional() };
-	const focus = { target, from: (choices?.focusAtPlayhead ? z.literal('playhead') : time).optional(), until: range.until, duration: duration.optional() };
+	const focus = { target, from: (choices?.focusAt !== undefined ? z.literal(choices.focusAt) : choices?.focusAtPlayhead ? z.literal('playhead') : time).optional(), until: range.until, duration: duration.optional() };
 	return {
 		zoom_on: z.strictObject({ intent: z.literal('zoom_on'), ...focus }),
 		highlight: z.strictObject({ intent: z.literal('highlight'), ...focus, style: z.enum(['box', 'circle', 'underline']).optional() }),
@@ -76,6 +82,10 @@ function options(choices?: IntentChoices) {
 			clip: clip.optional(),
 		}),
 		remove: z.strictObject({ intent: z.literal('remove'), from: time, to: time, ripple: z.boolean().optional() }),
+		delete_clip: z.strictObject({ intent: z.literal('delete_clip'), clip_id: clip, ripple: (choices?.clipRipple === false ? z.literal(false) : z.boolean()).optional() }),
+		set_text: z.strictObject({ intent: z.literal('set_text'), clip_id: clip, text: shortText, field: z.enum(['text', 'title', 'label', 'subtitle']).optional(), layer_id: id.optional() }),
+		move_clip: z.strictObject({ intent: z.literal('move_clip'), clip_id: clip, at: time.optional(), track: track.optional() }),
+		reposition: z.strictObject({ intent: z.literal('reposition'), clip_id: clip, box: region.partial() }),
 		remove_silences: z.strictObject({ intent: z.literal('remove_silences'), ...range, min_gap: z.number().min(0.2).max(60).optional() }),
 		speed: z.strictObject({ intent: z.literal('speed'), clip_id: clip, factor: z.number().min(0.05).max(16) }),
 		transition: z.strictObject({ intent: z.literal('transition'), target: edge, type: transitionTypes, side: z.enum(['in', 'out']).optional(), duration: duration.optional() }),

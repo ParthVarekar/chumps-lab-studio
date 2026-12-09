@@ -10,9 +10,9 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { loadContext } from './context';
 import { designElement } from './elements';
 import { z } from 'zod';
-import { chatJson, grammarSchema, lastProvider, modelProfile, unfence, warmLocal, type ChatMessage, type ContentPart } from './llm';
-import { runIntentAssistant, type AssistantRequest, type AssistantResult } from './intent-assistant';
-import { frameAt } from './routes2';
+import { chatJson, grammarSchema, lastProvider, modelProfile, unfence, warmLocal, withAssistantBudget, type ChatMessage, type ContentPart } from './llm';
+import { assistantTimedOut, runIntentAssistant, type AssistantRequest, type AssistantResult } from './intent-assistant';
+import { pickTrack } from '../src/pro/quick';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -108,8 +108,10 @@ export function warmAssistant(dir: string, project: Project) {
 }
 
 export async function assistant2(a: AssistantRequest): Promise<AssistantResult> {
-	const result = await runIntentAssistant(a);
-	return result.unsupported && modelProfile(a.route).strength === 'strong' ? rawAssistant2(a) : result;
+	return withAssistantBudget(async () => {
+		const result = await runIntentAssistant(a);
+		return result.unsupported && modelProfile(a.route).strength === 'strong' ? rawAssistant2(a) : result;
+	}, assistantTimedOut);
 }
 
 async function rawAssistant2(a: AssistantRequest): Promise<{ reply: string; ops: SeqOp[]; notes: SeqNote[]; via?: string; ms: number }> {
@@ -118,7 +120,9 @@ async function rawAssistant2(a: AssistantRequest): Promise<{ reply: string; ops:
 	const near = ctx.words.filter((w) => w.end > a.time - 20 && w.start < a.time + 20).map((w) => `[${r2(w.start)}]${w.text}`).join(' ');
 	// What changes per request (playhead, selection, nearby speech, the chat, the request) goes last; see stableMessages().
 	const text = `Playhead ${r2(a.time)} s.${a.selection.length ? ` Selected clips: ${a.selection.join(', ')}.` : ''}\n${near ? `Transcript near the playhead: ${near}\n` : ''}${a.history?.length ? `Earlier in this chat:\n${a.history.map((h) => `${h.who}: ${h.text}`).join('\n')}\n` : ''}\nRequest: ${a.message}`;
-	const frame = FRAME === 'always' || (FRAME === 'auto' && VISUAL.test(a.message)) ? frameAt(a.dir, a.project, a.time, FRAME_W) : null;
+	const frame = FRAME === 'always' || (FRAME === 'auto' && VISUAL.test(a.message))
+		? await import('./intent-frame').then(({ intentFrame }) => intentFrame(a.dir, a.project, a.time, FRAME_W)).catch(() => null)
+		: null;
 	const content: ContentPart[] = [{ type: 'text', text }, ...(frame ? [{ type: 'image_url' as const, image_url: { url: frame } }] : [])];
 	const messages: ChatMessage[] = [...stableMessages(a.project), { role: 'user', content }];
 	used = true;
@@ -159,9 +163,8 @@ async function rawAssistant2(a: AssistantRequest): Promise<{ reply: string; ops:
 			if (r.ok && r.spec) {
 				const s = activeSequence(a.project);
 				const at = Number(op.at ?? a.time), len = Number(op.duration ?? 3);
-				const free = s.videoTracks.slice(1).find((t) => !t.locked && !t.clips.some((c) => c.start < at + len && c.start + c.duration > at));
-				if (!free) ops.push({ op: 'add_track', kind: 'video' });
-				ops.push({ op: 'add_clip', track: free?.id ?? `V${s.videoTracks.length + 1}`, at, duration: len, name: `Element · ${r.spec.name}`, component: { component: 'Generated', props: { spec: r.spec, params: r.params ?? {} }, box: { x: 38, y: 26, w: 24, h: 42.7, rotation: 0 }, space: 'screen', enter: { preset: 'pop', direction: 'center', durationFrames: 8 }, exit: { preset: 'scale-out', durationFrames: 5 } } });
+				const placement = pickTrack(a.project, s, at, len, 'screen');
+				ops.push(...placement.ops, { op: 'add_clip', track: placement.track, at, duration: len, name: `Element · ${r.spec.name}`, component: { component: 'Generated', props: { spec: r.spec, params: r.params ?? {} }, box: { x: 38, y: 26, w: 24, h: 42.7, rotation: 0 }, space: 'screen', enter: { preset: 'pop', direction: 'center', durationFrames: 8 }, exit: { preset: 'scale-out', durationFrames: 5 } } });
 			} else dropped.push(`element: ${r.say}`);
 			continue;
 		}

@@ -21,7 +21,8 @@ set `CLS_QWEN_URL` and, if needed, `CLS_QWEN_MODEL` for the Studio and sidecar p
 ## How the local paths run
 
 - The assistant uses the local grammar to choose editing intents from a compact list of candidate IDs. Enable
-  **Review rendered frames** for visual checks. The vision encoder in the current setup runs on the CPU.
+  **Review rendered frames** for visual checks. The vision encoder in the current setup runs on the CPU. The whole
+  assistant request defaults to 60 seconds. Set `CLS_ASSISTANT_TIMEOUT_MS` on the Studio process to change it.
 - The element designer checks the generated drawing and motion. It can retry with the validation failures and
   normalizes numeric ternaries to the renderer's `if(condition, trueValue, falseValue)` form.
 - The planner uses forced tool calls over the numbered transcript and OCR timeline. Its local requests start with
@@ -39,3 +40,7 @@ node ../node_modules/tsx/dist/cli.mjs test/ai-bench.mts --project D:/ChumpsLabSt
 
 See [tuning variables](../dev/operations.md#environment-variables), [test commands](../dev/testing.md#ai), and
 [measured results](results.md).
+
+Studio logs model calls to `D:\ChumpsLabStudio\logs\llm-requests.jsonl` by default. Node records include model,
+route, request schema, HTTP status, tokens when available, and latency. The log stores request telemetry and omits
+prompt and response content.

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { valueAt } from '@cls/engine/src/seq/keyframes';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
+import { presetById } from '@cls/engine/src/element/presets';
 import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
 import { applySeqOps, seqDuration, type SeqOp } from '../shared/seqops';
 import { runIntentAssistant } from '../server/intent-assistant';
 import { IntentError, previewIntentPlan } from '../server/intent-compiler';
-import { intentCandidates, makeIntentContext } from '../server/intent-context';
+import { explicitClipAction, intentCandidates, makeIntentContext } from '../server/intent-context';
 import type { Ctx } from '../server/context';
 import type { chatJson } from '../server/llm';
+import { elementClipOps } from '../src/pro/panels/Graphics';
 
 function setup(project: Project, ops: SeqOp[]) {
 	const applied = applySeqOps(project, ops);
@@ -96,11 +98,11 @@ function scripted(outputs: unknown[]) {
 	};
 	return { backend, seen };
 }
-const a = { ...settings, project, selection: [], message: 'Put a marker at 3 seconds called Intro, then zoom on the text at 8 seconds.', route: 'local' as const };
+const a = { ...settings, project, selection: [], message: 'Put a marker at 3 seconds called Intro, then zoom on the text at the playhead.', route: 'local' as const };
 const repaired = scripted([
 	{ kind: 'multi', intents: ['marker', 'zoom_on'] },
 	{ steps: [{ intent: 'marker', name: 'Intro', at: 3 }, { intent: 'zoom_on', target: 'oEarly', from: 8 }] },
-	{ steps: [{ intent: 'zoom_on', target: 'oCode', from: 8, duration: 1.5 }] },
+	{ steps: [{ intent: 'zoom_on', target: 'oCode', from: 'playhead', duration: 1.5 }] },
 ]);
 const result = await runIntentAssistant(a, repaired.backend);
 assert.deepEqual(repaired.seen.map((call) => call.name), ['understand_edit', 'plan_edit', 'repair_edit_step']);
@@ -114,11 +116,65 @@ assert.equal(result.via, 'Qwen test');
 const rejected = scripted([
 	{ kind: 'multi', intents: ['marker', 'zoom_on'] },
 	{ steps: [{ intent: 'marker', name: 'Intro', at: 3 }, { intent: 'zoom_on', target: 'oEarly', from: 8 }] },
-	{ steps: [{ intent: 'zoom_on', target: 'oEarly', from: 8 }] },
-	{ steps: [{ intent: 'zoom_on', target: 'oEarly', from: 8 }] },
+	{ steps: [{ intent: 'zoom_on', target: 'oEarly', from: 'playhead' }] },
+	{ steps: [{ intent: 'zoom_on', target: 'oEarly', from: 'playhead' }] },
 ]);
 const failure = await runIntentAssistant(a, rejected.backend);
 assert.equal(failure.repairs, 2);
 assert.deepEqual(failure.ops, []);
 assert.match(failure.reply, /Step 2.*off screen/);
+
+const source = originalHeader.id;
+const clipEdit = (step: unknown) => previewIntentPlan(project, { steps: [step] }, settings);
+const deletion = await clipEdit({ intent: 'delete_clip', clip_id: source });
+assert.deepEqual(deletion.ops, [{ op: 'delete', ids: [source], alone: true, ripple: false }]);
+assert.deepEqual(activeSequence(deletion.project).videoTracks[0], base.videoTracks[0]);
+assert.equal(seqDuration(activeSequence(deletion.project)), 20);
+const deleted = scripted([{ steps: [{ intent: 'delete_clip', clip_id: source }] }]);
+const deletionReply = await runIntentAssistant({ ...a, message: 'Delete the existing Header clip on V2 at 0 seconds.' }, deleted.backend);
+assert.deepEqual(deleted.seen.map((call) => call.name), ['plan_edit']);
+assert.deepEqual(deletionReply.ops, deletion.ops);
+const dangerous = scripted(Array.from({ length: 3 }, () => ({ steps: [{ intent: 'remove', from: 0, to: 8 }] })));
+assert.deepEqual((await runIntentAssistant({ ...a, message: 'Remove the Header clip.' }, dangerous.backend)).ops, []);
+assert.equal(explicitClipAction('Remove part of the clip from 6 to 8 seconds.'), undefined);
+assert.equal(explicitClipAction('Label the lower right of the frame at 9 seconds.'), undefined);
+
+const changed = await clipEdit({ intent: 'set_text', clip_id: source, text: 'Corrected header' });
+assert.equal(activeSequence(changed.project).videoTracks[1].clips[0].component?.props.text, 'Corrected header');
+assert.equal(activeSequence(changed.project).videoTracks[1].clips[0].id, source);
+const moved = await clipEdit({ intent: 'move_clip', clip_id: source, at: 10, track: 'V3' });
+assert.equal(activeSequence(moved.project).videoTracks[2].clips[0].start, 10);
+assert.equal(activeSequence(moved.project).videoTracks[2].clips[0].id, source);
+await assert.rejects(clipEdit({ intent: 'move_clip', clip_id: source, track: 'V1' }), /overwrite/);
+const repositioned = await clipEdit({ intent: 'reposition', clip_id: source, box: { y: 25 } });
+assert.deepEqual(activeSequence(repositioned.project).videoTracks[1].clips[0].component?.box, { ...originalHeader.component?.box, y: 25 });
+await assert.rejects(clipEdit({ intent: 'reposition', clip_id: source, box: { y: 97 } }), /fit in the frame/);
+const namedFocus = intentCandidates(intentContext, 'Highlight the output at 8 seconds.', [], 14, ['highlight']).choices;
+assert.equal(namedFocus.focusAt, 8);
+assert.ok(namedFocus.targets.includes('oCode') && !namedFocus.targets.includes('oEarly'));
+const combinedFocus = intentCandidates(intentContext, 'Add a whip blur transition at 3 seconds and highlight the output at 8 seconds.', [], 14, ['transition', 'highlight']).choices;
+assert.equal(combinedFocus.focusAt, 8);
+assert.ok(combinedFocus.targets.includes('oCode') && !combinedFocus.targets.includes('oEarly'));
+const missingLine = intentCandidates(intentContext, 'Zoom on "File menu" around 8 seconds.', [], 14, ['zoom_on']);
+assert.deepEqual(missingLine.choices.targets, []);
+assert.equal(missingLine.missingTarget?.at, 8);
+const camera = await clipEdit({ intent: 'zoom_on', target: 'region:center', from: 12, duration: 2 });
+const camSeq = activeSequence(camera.project);
+const cameraIndex = camSeq.videoTracks.findIndex((track) => track.clips.some((clip) => clip.effects.some((effect) => effect.type === 'zoom')));
+const spec = presetById('speedometer')!.spec;
+const made = setup(camera.project, elementClipOps(camera.project, camSeq, 12, spec, {}, spec.name, 2));
+const generatedIndex = activeSequence(made).videoTracks.findIndex((track) => track.clips.some((clip) => clip.component?.component === 'Generated'));
+assert.ok(cameraIndex >= 0 && generatedIndex > cameraIndex);
+
+const configuredBudget = process.env.CLS_ASSISTANT_TIMEOUT_MS;
+process.env.CLS_ASSISTANT_TIMEOUT_MS = '20';
+try {
+	const timedOut = await runIntentAssistant(a, () => new Promise(() => {}));
+	assert.equal(timedOut.via, 'timeout');
+	assert.match(timedOut.reply, /time limit/);
+	assert.deepEqual(timedOut.ops, []);
+} finally {
+	if (configuredBudget === undefined) delete process.env.CLS_ASSISTANT_TIMEOUT_MS;
+	else process.env.CLS_ASSISTANT_TIMEOUT_MS = configuredBudget;
+}
 console.log('Intent compilation, safety checks, and repair tests passed');

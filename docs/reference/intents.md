@@ -115,6 +115,49 @@ Remove a time range, closing it when ripple is enabled.
 | `to` | number 0–86400 \| string | required |  |
 | `ripple` | boolean | optional |  |
 
+## delete_clip
+
+Delete one existing timeline clip by ID. Lift unless the request explicitly says to ripple.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `intent` | "delete_clip" | required |  |
+| `clip_id` | string | required |  |
+| `ripple` | boolean | optional |  |
+
+## set_text
+
+Change the text of an existing title, label or text graphic in place.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `intent` | "set_text" | required |  |
+| `clip_id` | string | required |  |
+| `text` | string | required |  |
+| `field` | `text` \| `title` \| `label` \| `subtitle` | optional |  |
+| `layer_id` | string | optional |  |
+
+## move_clip
+
+Move an existing clip to a sequence time or another track without overwriting clips.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `intent` | "move_clip" | required |  |
+| `clip_id` | string | required |  |
+| `at` | number 0–86400 \| string | optional |  |
+| `track` | string | optional |  |
+
+## reposition
+
+Change the on-screen box of an existing graphic. Positions and sizes are frame percentages.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `intent` | "reposition" | required |  |
+| `clip_id` | string | required |  |
+| `box` | { x?: number 0–100, y?: number 0–100, w?: number 0–100, h?: number 0–100 } | required |  |
+
 ## remove_silences
 
 Ripple out long pauses between transcript words.

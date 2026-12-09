@@ -6,7 +6,7 @@ import type { Ctx, OcrEl, Word } from './context';
 
 export interface ClipCandidate { track: Track; clip: Clip; item?: Item }
 export interface WordCandidate extends Word { id: string }
-export interface ScreenCandidate extends OcrEl { clipId?: string }
+export interface ScreenCandidate extends OcrEl { clipId?: string; observedFrom?: number; observedTo?: number }
 export interface IntentContext {
 	sequence: Sequence;
 	duration: number;
@@ -66,8 +66,9 @@ export function makeIntentContext(project: Project, context: Ctx, time = 0): Int
 	const screen = context.ocr.flatMap((element) => video.filter(({ track, clip }) => !track.hidden && clip.enabled).flatMap(({ clip, item }) => {
 		const span = projectSpan(element.from - context.ocrStep, element.to, clip);
 		if (!span) return [];
+		const observed = projectSpan(element.from, element.to, clip);
 		const rect = fitRegion(element.rect, sequence, clip, item);
-		return rect.w > 0 && rect.h > 0 ? [{ ...element, rect, from: span[0], to: span[1], clipId: clip.id }] : [];
+		return rect.w > 0 && rect.h > 0 ? [{ ...element, rect, from: span[0], to: span[1], clipId: clip.id, observedFrom: observed?.[0], observedTo: observed?.[1] }] : [];
 	}));
 	const cuts = clips.filter(({ track, clip }) => !track.locked && !clip.meta.locked).map(({ track, clip }) => ({ id: `cut:${clip.id}`, clipId: clip.id, track: track.id, at: clip.start }));
 	return { sequence, duration, clips, words, screen, cuts, ocrStep: context.ocrStep, time: Math.max(0, Math.min(duration, time)) };
@@ -79,7 +80,42 @@ const proximity = (source: Iterable<string>, query: Set<string>) => [...source].
 const closest = (time: number, from: number, to: number) => Math.max(0, from - time, time - to);
 const location = (r: IntentRegion) => `${r.y + r.h / 2 < 40 ? 'top' : r.y + r.h / 2 > 65 ? 'bottom' : 'middle'} ${r.x + r.w / 2 < 38 ? 'left' : r.x + r.w / 2 > 62 ? 'right' : 'centre'}`;
 const focusActions: ReadonlySet<IntentName> = new Set(['zoom_on', 'highlight', 'spotlight', 'label', 'blur', 'combo']);
+const focusWords: Partial<Record<IntentName, RegExp>> = {
+	zoom_on: /\b(?:zoom|punch|push)\b/i, highlight: /\b(?:highlight|circle|outline|underline)\b/i,
+	spotlight: /\bspotlight\b/i, label: /\blabel\b/i, blur: /\bblur\b/i,
+};
 const codeText = /\.cpp\b|\b(cout|include|int|main|return|while|for)\b.*[();<]|\bcode\b/i;
+const quotes = /"([^"]+)"|“([^”]+)”|'([^'\r\n]+)'/g;
+const clipActions: ReadonlySet<IntentName> = new Set(['delete_clip', 'set_text', 'move_clip', 'reposition']);
+const clauseBreak = /\b(?:and\s+(?:then\s+)?|then\s+)(?=(?:ripple\s+)?(?:add|cut|split|move|reposition|delete|remove|change|update|highlight|label|zoom|spotlight|blur|mute|set|place|give)\b)/i;
+const withoutQuotes = (text: string) => text.replace(quotes, (quoted) => ' '.repeat(quoted.length));
+const namedTime = (text: string) => /\b(?:at|around)\s+(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/i.exec(withoutQuotes(text))?.[1];
+const normalized = (text: string) => text.toLowerCase().replace(/[^\w]+/g, ' ').trim();
+
+export function intentClauses(request: string) {
+	const clean = withoutQuotes(request);
+	const clauses: string[] = [];
+	let start = 0;
+	for (const match of clean.matchAll(new RegExp(clauseBreak.source, 'gi'))) {
+		clauses.push(request.slice(start, match.index).trim());
+		start = match.index + match[0].length;
+	}
+	return [...clauses, request.slice(start).trim()];
+}
+
+/** Explicit repair commands keep their intent even if a weak classifier mistakes them for creating a new clip. */
+export function explicitClipAction(clause: string): IntentName | undefined {
+	const text = withoutQuotes(clause).trim();
+	const verb = /^(?:please\s+|(?:can|could|would) you\s+|i want you to\s+)*(?:ripple\s+)?([a-z]+)\b/i.exec(text)?.[1].toLowerCase() ?? '';
+	const namesClip = /\b(?:clip|overlay|title|code\s*block|ui\s*label|label|zoom|kinetic\s*word|graphic|badge)\b/i.test(text);
+	const span = /\b(?:range|span|pause|silence)\b|\b(?:from|between)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)?\s+(?:to|through|and)\s+\d/i.test(text);
+	if (['delete', 'remove', 'lift'].includes(verb) && (namesClip || /^\s*(?:please\s+)?(?:delete|remove|lift)\s+(?:the\s+)?[“"']/i.test(clause)) && !span) return 'delete_clip';
+	if (['change', 'update', 'edit', 'rename', 'replace', 'rewrite'].includes(verb) && (namesClip || /\btext\b/i.test(text)) && /\b(?:text|title|label|subtitle|say|says|read|reads|wording)\b/i.test(text)) return 'set_text';
+	if (['move', 'reposition', 'shift', 'resize', 'nudge', 'raise', 'lower'].includes(verb) && namesClip) {
+		return /\b(?:reposition|resize|higher|lower|left|right|up|down)\b|\b[xywh]\s*[=:]?\s*\d+(?:\.\d+)?\s*%|\b(?:width|height)\b/i.test(text) ? 'reposition' : 'move_clip';
+	}
+	return undefined;
+}
 
 function namedFrameRegion(request: string) {
 	const plain = request.replace(/"[^"]*"|“[^”]*”/g, '');
@@ -94,10 +130,17 @@ export function intentCandidates(context: IntentContext, request: string, select
 	const queries = tokens(request);
 	const visualSteps = actions.filter((action) => focusActions.has(action));
 	const focus = visualSteps.length > 0;
-	const namedRegion = visualSteps.length === 1 ? namedFrameRegion(request) : undefined;
-	const needsClips = focus || actions.some((action) => ['cut', 'speed', 'transition'].includes(action));
+	const clauses = intentClauses(request);
+	const focusClause = clauses.length === actions.length && focus && visualSteps.length === 1
+		? clauses[actions.indexOf(visualSteps[0])]
+		: clauses.find((clause) => focusWords[visualSteps[0]]?.test(withoutQuotes(clause))) ?? (clauses.length === 1 ? request : '');
+	const namedRegion = visualSteps.length === 1 ? namedFrameRegion(focusClause) : undefined;
+	const focusAtText = visualSteps.length === 1 ? namedTime(focusClause) : undefined;
+	const focusAt = focusAtText === undefined ? undefined : Number(focusAtText);
+	const clipRepair = actions.length === 1 && clipActions.has(actions[0]);
+	const needsClips = focus || actions.some((action) => clipActions.has(action) || ['cut', 'speed', 'transition'].includes(action));
 	const needsWords = !actions.every((action) => ['volume', 'mute', 'duck_music', 'speed', 'transition'].includes(action));
-	const plain = request.replace(/"[^"]*"|“[^”]*”/g, '');
+	const plain = withoutQuotes(request);
 	const times = [...plain.matchAll(/\b(?:at|from|around|until|to)\s+(\d+(?:\.\d+)?)(?:\s*(?:seconds?|secs?|s))?\b/gi)].map((match) => Number(match[1]));
 	const anchors = times.length ? times : [context.time];
 	const distances = (from: number, to: number) => Math.min(...anchors.map((t) => closest(t, from, to)));
@@ -112,27 +155,63 @@ export function intentCandidates(context: IntentContext, request: string, select
 	const rate = (label: string, from: number, to: number) => proximity(tokens(label), queries) * 5 - Math.min(20, distances(from, to));
 	const words = needsWords ? [...context.words].sort((a, b) => rate(b.text, b.start, b.end) - rate(a.text, a.start, a.end)).slice(0, limit) : [];
 	const wantsCode = /\b(code|editor|program|loop|statement)\b/i.test(request);
-	const screenRate = (el: ScreenCandidate) => rate(el.text, el.from, el.to) + (wantsCode && codeText.test(el.text) ? 8 : 0);
+	const quotedFocus = [...focusClause.matchAll(quotes)].map((match) => normalized(match[1] ?? match[2] ?? match[3]));
+	const visible = (from: number, to: number) => focusAt === undefined || (from <= focusAt + 1e-6 && focusAt < to);
+	const visibleText = (element: ScreenCandidate) => focusAt === undefined || (element.observedFrom !== undefined && element.observedTo !== undefined && visible(element.observedFrom, element.observedTo));
+	const scoreExactText = (text: string) => quotedFocus.some((quote) => quote.length >= 2 && normalized(text).includes(quote)) ? 80 : 0;
+	const exactTarget = focusAt !== undefined && !namedRegion && visualSteps.length === 1
+		&& ['zoom_on', 'highlight', 'spotlight', 'blur'].includes(visualSteps[0]) && quotedFocus.some((quote) => quote.length >= 2);
+	const wantsOutput = /\b(?:terminal|console)\s+output\b/i.test(focusClause);
+	const terminalTarget = focusAt !== undefined && !namedRegion && !exactTarget && wantsOutput && visualSteps.length === 1;
+	const terminalTabs = terminalTarget ? context.screen.filter((element) => /^(?:terminal|console)$/i.test(element.text.trim()) && element.observedFrom !== undefined) : [];
+	const outputLine = (line: ScreenCandidate) => line.observedFrom !== undefined && /^[^\W_].{2,}/u.test(line.text.trim())
+		&& !/\bstd::|^[>$]|^PS [A-Z]:|\\|^\d{1,2}:\d{2}$|^(?:ENG|terminal|console)$/i.test(line.text.trim())
+		&& terminalTabs.some((tab) => tab.clipId === line.clipId && tab.observedFrom! <= line.observedFrom! && tab.to > line.observedFrom!
+			&& line.rect.y >= tab.rect.y + tab.rect.h && line.rect.y < 91 && line.rect.x >= 12);
+	const scopedText = exactTarget || terminalTarget;
+	const textMatches = exactTarget ? context.screen.filter((element) => scoreExactText(element.text) > 0)
+		: terminalTarget ? context.screen.filter(outputLine) : [];
+	const exactScreen = textMatches.filter(visibleText);
+	const upcoming = focusAt === undefined ? [] : textMatches.map((element) => element.observedFrom).filter((at): at is number => at !== undefined && at > focusAt);
+	const missingTarget = focusAt !== undefined && scopedText && !exactScreen.length ? {
+		at: focusAt, next: upcoming.length ? Math.min(...upcoming) : undefined, subject: terminalTarget ? 'the terminal output' : 'the requested text',
+	} : undefined;
+	const screenRate = (el: ScreenCandidate) => rate(el.text, el.from, el.to) + scoreExactText(el.text) + (wantsCode && codeText.test(el.text) ? 8 : 0);
 	const visibleCode = wantsCode && visualSteps.length === 1 && visualSteps[0] === 'zoom_on'
-		? context.screen.filter((el) => codeText.test(el.text) && anchors.some((time) => el.from <= time && el.to - time >= 0.65))
+		? context.screen.filter((el) => visibleText(el) && (codeText.test(el.text) || scoreExactText(el.text) > 0) && (focusAt === undefined ? anchors : [focusAt]).some((time) => el.from <= time && el.to - time >= 0.65))
 		: [];
 	const screen = focus && !namedRegion
-		? [...(visibleCode.length ? visibleCode : context.screen)].sort((a, b) => screenRate(b) - screenRate(a)).slice(0, limit)
+		? [...(scopedText ? exactScreen : visibleCode.length ? visibleCode : context.screen)].filter(visibleText).sort((a, b) => screenRate(b) - screenRate(a)).slice(0, limit)
 		: [];
-	const clips = needsClips ? context.clips.filter(({ clip, track }) => !track.locked && !clip.meta.locked).sort((a, b) => {
-		const score = ({ clip, item, track }: ClipCandidate) => rate(`${clip.name} ${item?.name ?? ''} ${track.id}`, clip.start, clip.start + clip.duration) + (selected.has(clip.id) ? 50 : 0) + (track === context.sequence.videoTracks[0] ? 2 : 0);
-		return score(b) - score(a);
-	}).slice(0, limit) : [];
+	const clipSource = clipRepair && actions[0] === 'move_clip' ? plain.split(/\bto\b/i)[0] : plain;
+	const sourceTrack = clipRepair ? clipSource.match(/\b(?:on|from)\s+(?:track\s+)?([VA]\d+)\b/i)?.[1].toUpperCase() : undefined;
+	const sourceAt = clipRepair && namedTime(clipSource) !== undefined ? Number(namedTime(clipSource)) : undefined;
+	const named = [...request.matchAll(quotes)].map((match) => normalized(match[1] ?? match[2] ?? match[3]));
+	const info = ({ clip, item, track }: ClipCandidate) => `${clip.name} ${clip.component?.component ?? ''} ${item?.name ?? ''} ${track.id} ${Object.values(clip.component?.props ?? {}).filter((value) => typeof value === 'string').join(' ')}`;
+	const score = (entry: ClipCandidate) => {
+		const { clip, track } = entry;
+		const start = clip.start, end = start + clip.duration;
+		return rate(info(entry), start, end) + (selected.has(clip.id) ? 50 : 0) + (track === context.sequence.videoTracks[0] ? 2 : 0)
+			+ (named.some((quote) => quote && normalized(info(entry)).includes(quote)) ? 65 : 0)
+			+ (sourceAt !== undefined && start <= sourceAt + 0.08 && sourceAt < end ? 35 : 0);
+	};
+	const identifiers = clipRepair ? new Set(plain.match(/[\w-]+/g)) : undefined;
+	const requestedId = identifiers && context.clips.find(({ clip }) => identifiers.has(clip.id))?.clip.id;
+	const clips = needsClips ? context.clips.filter(({ clip, track }) => !track.locked && !clip.meta.locked
+		&& (!requestedId || clip.id === requestedId) && (!sourceTrack || track.id === sourceTrack)
+		&& (sourceAt === undefined || (clip.start <= sourceAt + 0.08 && sourceAt < clip.start + clip.duration))
+		&& (!clipRepair || !['set_text', 'reposition'].includes(actions[0]) || clip.component || (actions[0] === 'set_text' && clip.graphic)))
+		.sort((a, b) => score(b) - score(a)).slice(0, limit) : [];
 	const nearCuts = actions.includes('transition') ? [...context.cuts].sort((a, b) => distances(a.at, a.at) - distances(b.at, b.at)).slice(0, limit) : [];
 	const recipes = actions.includes('combo') ? COMBOS : [];
 	const tracks = allTracks(context.sequence).filter((track) => !track.locked);
 	const wholeClipBlur = actions.length === 1 && actions[0] === 'blur' && !namedRegion
 		&& /\b(?:footage|(?:whole|entire)\s+clip)\b/i.test(request)
 		&& !/\b(?:region|area|corner|face|sign)\b|\b(?:for|at|from|until)\s+\d/i.test(request);
-	const videoClips = clips.filter(({ track, clip }) => track.kind === 'video' && !track.hidden && clip.enabled && !clip.component);
+	const videoClips = clips.filter(({ track, clip, item }) => track.kind === 'video' && !track.hidden && clip.enabled && !clip.component && item?.kind !== 'adjustment' && visible(clip.start, clip.start + clip.duration));
 	const targets = namedRegion ? [namedRegion] : [
 		...screen.map((el) => el.id),
-		...(visibleCode.length ? [] : [...videoClips.map(({ clip }) => clip.id), ...Object.keys(regions)]),
+		...(scopedText || visibleCode.length ? [] : [...(focusAt !== undefined && screen.length && !wholeClipBlur ? [] : videoClips.map(({ clip }) => clip.id)), ...Object.keys(regions)]),
 	];
 	const choices: IntentChoices = {
 		words: [...new Set(words.map((word) => word.id))],
@@ -144,17 +223,20 @@ export function intentCandidates(context: IntentContext, request: string, select
 		recipes: recipes.map((combo) => combo.id),
 		wholeClipBlur,
 		focusAtPlayhead: actions.length === 1 && focus && !times.length && /\b(?:right now|here|at (?:the )?playhead)\b/i.test(request),
-		cutAt, cutTrack, markerAt,
+		cutAt, cutTrack, markerAt, focusAt,
+		clipRipple: /\bripple\b/i.test(plain) && !/\b(?:without|no|do not|don't)\s+(?:a\s+)?ripple/i.test(plain),
 	};
 	const summary = {
 		seconds: round(context.duration), playhead: round(context.time), selection,
 		tracks: tracks.map((track) => [track.id, track.name, track.kind, track.volume, track.clips[0]?.meta.audioType]),
-		clips: clips.map(({ track, clip, item }) => [clip.id, track.id, clip.name || item?.name, round(clip.start), round(clip.start + clip.duration), item?.kind ?? clip.component?.component]),
+		clips: clips.map(({ track, clip, item }) => [clip.id, track.id, clip.name || item?.name, round(clip.start), round(clip.start + clip.duration), item?.kind ?? clip.component?.component,
+			...(clipRepair ? [[clip.component?.props.text ?? clip.component?.props.title ?? clip.component?.props.label, clip.component?.box,
+				clip.graphic?.layers.flatMap((layer) => layer.type === 'text' ? [[layer.id, layer.text]] : [])]] : [])]),
 		words: words.sort((a, b) => a.start - b.start).map((word) => [word.id, word.text, round(word.start)]),
-		screen: screen.map((el) => [el.id, el.text, location(el.rect), round(el.from), round(el.to)]),
+		screen: screen.map((el) => [el.id, el.text, location(el.rect), round(focusAt === undefined ? el.from : el.observedFrom!), round(focusAt === undefined ? el.to : el.observedTo!)]),
 		cuts: nearCuts.map((cut) => [cut.id, cut.track, round(cut.at)]),
 		regions: focus ? targets.filter((target) => Object.hasOwn(regions, target)) : [],
 		recipes: recipes.map((combo) => [combo.id, combo.label]),
 	};
-	return { choices, summary };
+	return { choices, summary, missingTarget };
 }

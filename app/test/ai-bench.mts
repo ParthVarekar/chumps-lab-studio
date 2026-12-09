@@ -31,6 +31,7 @@ const OUT = flag('--out', path.join(ROOT, 'cache', 'ai-bench'))!;
 mkdirSync(OUT, { recursive: true });
 const ONLY = flag('--only');
 const CASES = flag('--cases')?.split(',') ?? null;
+const REPAIRS = process.argv.includes('--repairs');
 const project = loadStudio(DIR).project;
 const seq = activeSequence(project);
 const v1 = seq.videoTracks[0].clips.map((c) => c.id);
@@ -53,7 +54,8 @@ const captions = (o: Op[], end?: number) => o.some((x) => x.op === 'set_captions
 const marker = (o: Op[], name: string, time: number) => o.some((x) => x.op === 'add_marker' && near(x.at, time) && x.name?.toLowerCase() === name.toLowerCase());
 
 // ------------------------------------------------------------------ assistant cases: message → does the answer contain the right op?
-const ASSISTANT: { id: string; time: number; message: string; question?: boolean; pass: (ops: Op[], result: AssistantResult, after: Sequence) => unknown }[] = [
+type AssistantCase = { id: string; time: number; message: string; question?: boolean; vision?: boolean; pass: (ops: Op[], result: AssistantResult, after: Sequence) => unknown };
+const ASSISTANT: AssistantCase[] = [
 	{ id: 'marker', time: 0, message: 'Add a marker at 3 seconds called Intro.', pass: (o) => marker(o, 'Intro', 3) && only(o, 'add_marker') },
 	{ id: 'cut', time: 10, message: 'Cut the footage at 10 seconds.', pass: (o, _r, after) => o.some((x) => x.op === 'razor' && near(x.at, 10) && x.ids?.some((id: string) => v1.includes(id))) && only(o, 'razor') && near(seqDuration(after), seqDuration(seq), 0.04) },
 	{ id: 'dissolve', time: 0, message: 'Add a cross dissolve at the start of V1.', pass: (o) => o.some((x) => x.op === 'set_transition' && x.type === 'cross_dissolve' && x.side === 'in' && x.id === v1[0]) && only(o, 'set_transition') },
@@ -78,6 +80,29 @@ const ASSISTANT: { id: string; time: number; message: string; question?: boolean
 	{ id: 'question', time: 0, message: 'How many seconds long is this sequence?', question: true, pass: (_o, r) => r.reply.includes(String(Math.round(seqDuration(seq)))) },
 ];
 
+// Use a copy of the T-0012 project migrated from its EDD to get the edit before the manual fixes.
+const repairClip = (id: string, after: Sequence) => clipIds(after).get(id);
+const unaffected = (id: string, after: Sequence) => [...originalClips].every(([key, clip]) => key === id || isDeepStrictEqual(repairClip(key, after), clip));
+const deleteCase = (id: string, time: number, message: string, clip: string): AssistantCase => ({
+	id, time, message, pass: (ops, _r, after) => originalClips.has(clip) && !repairClip(clip, after) && unaffected(clip, after)
+		&& ops.length === 1 && ops[0].op === 'delete' && ops[0].ripple === false && isDeepStrictEqual(ops[0].ids, [clip]) && near(seqDuration(after), seqDuration(seq), .04),
+});
+const patchClip = (id: string, after: Sequence) => unaffected(id, after) && clipIds(after).size === originalClips.size;
+const REPAIR_CASES: AssistantCase[] = [
+	deleteCase('delete-title', 1, "Delete the 'Title · Pointers in C' clip on V5 at 0 seconds.", 'b1v1'),
+	deleteCase('delete-codeblock', 22, 'Delete the CodeBlock clip on V4 at 21.4 seconds.', 'b4v1'),
+	deleteCase('delete-ui-label', 72, 'Delete the UILabel clip on V2 at 71.9 seconds.', 'b12v1'),
+	deleteCase('delete-zoom', 46, 'Delete the Zoom clip on V3 at 45.6 seconds.', 'b8cam1'),
+	{ id: 'edit-opening-title', time: 1, message: "Change the opening title text from 'Pointers in C' to 'Pointers in C++'.", pass: (ops, _r, after) => only(ops, 'set_clip') && patchClip('b1v1', after) && repairClip('b1v1', after)?.component?.props.text === 'Pointers in C++' },
+	{ id: 'move-codeblock-time', time: 22, message: 'Move the CodeBlock clip on V4 at 21.4 seconds to 24 seconds.', pass: (ops, _r, after) => only(ops, 'move') && patchClip('b4v1', after) && near(repairClip('b4v1', after)?.start, 24, .04) },
+	{ id: 'move-word-track', time: 115, message: 'Move the Address vs Value KineticWord clip from V4 to V5.', pass: (ops, _r, after) => only(ops, 'move') && patchClip('b19v1', after) && after.videoTracks.find((track) => track.id === 'V5')?.clips.some((clip) => clip.id === 'b19v1' && near(clip.start, 115.04, .04)) },
+	{ id: 'reposition-word', time: 115, message: "Move the KineticWord 'Address vs Value' at 115 seconds higher up to Y 25% so it doesn't overlap the bottom captions.", pass: (ops, _r, after) => only(ops, 'set_clip') && patchClip('b19v1', after) && repairClip('b19v1', after)?.component?.box.y === 25 },
+	{ id: 'zoom-unseen-line', time: 10.5, message: "Zoom in on the line 'int *ptr = &var;' around 22 seconds for 3 seconds.", question: true, vision: true, pass: (_ops, r) => /No OCR match.*22\.00 s/.test(r.reply) },
+	{ id: 'zoom-named-time', time: 10.5, message: "Zoom in on the line 'int *ptr = &var;' around 30.5 seconds for 3 seconds.", vision: true, pass: (ops, r) => zoom(ops, 30.5) && r.checks?.includes('Rendered frame review') && r.plan?.some((step) => step.intent === 'zoom_on' && typeof step.target === 'string' && /ptr\s*=\s*&?\s*var/i.test(ocr.get(step.target) ?? '')) },
+	{ id: 'highlight-unseen-output', time: 45.6, message: 'Highlight the terminal output around 72 seconds.', question: true, pass: (_ops, r) => /No OCR match for the terminal output at 72\.00 s/.test(r.reply) },
+	{ id: 'highlight-named-time', time: 45.6, message: 'Highlight the terminal output around 79 seconds.', pass: (_ops, r) => component(r, 'Highlight', 79) && r.plan?.some((step) => step.intent === 'highlight' && typeof step.target === 'string' && /^(?:value|addres[s$]).*?:/i.test(ocr.get(step.target) ?? '')) },
+];
+
 // ------------------------------------------------------------------ element briefs: does the designer produce a spec that passes every check?
 const ELEMENTS = [
 	{ id: 'rocket', brief: 'a small rocket with a flickering flame' },
@@ -92,8 +117,8 @@ const rows: Row[] = [];
 const log = (r: Row) => { rows.push(r); console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.kind.padEnd(9)} ${r.id.padEnd(9)} ${String(r.ms).padStart(6)} ms  ${r.via.padEnd(26)} ${r.detail.slice(0, 150)}`); };
 
 if (ONLY !== 'elements') {
-	for (const c of ASSISTANT.filter((x) => !CASES || CASES.includes(x.id))) {
-		const r = await assistant2({ dir: DIR, project, message: c.message, time: c.time, selection: [] });
+	for (const c of (REPAIRS ? REPAIR_CASES : ASSISTANT).filter((x) => !CASES || CASES.includes(x.id))) {
+		const r = await assistant2({ dir: DIR, project, message: c.message, time: c.time, selection: [], vision: c.vision });
 		const dry = applySeqOps(project, r.ops, 'ai');
 		const applied = c.question ? r.ops.length === 0 : r.notes.length > 0 && r.notes.every((n) => n.ok) && dry.notes.every((n) => n.ok) && !!r.checks?.length;
 		const ok = !!(c.pass(r.ops as unknown as Op[], r, activeSequence(dry.project)) && applied);
@@ -101,7 +126,7 @@ if (ONLY !== 'elements') {
 		writeFileSync(path.join(OUT, `assistant-${c.id}.json`), JSON.stringify(r, null, 1));
 	}
 }
-if (ONLY !== 'assistant') {
+if (!REPAIRS && ONLY !== 'assistant') {
 	for (const e of ELEMENTS.filter((x) => !CASES || CASES.includes(x.id))) {
 		const r = await designElement({ dir: DIR, brief: e.brief, region: { x: 66, y: 22, w: 22, h: 39 }, time: 38, duration: 4 });
 		const errs = r.issues.filter((i) => i.level === 'error');

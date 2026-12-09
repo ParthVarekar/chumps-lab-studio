@@ -397,3 +397,9 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - Cards hold completed work, next steps, verification, blockers, and named references. The CLI and task drawer share the same data. `next` and `guide` surface the next step, and the web board can copy an agent brief.
 - The board uses a light dashboard with status totals, agent and priority filters, and search across briefs and handoffs. The drawer separates the current handoff, original brief, and activity.
 - Isolated CLI and HTTP tests verified updates and stale-draft rejection. Desktop and mobile Chrome checks covered opening, editing, searching, creating, and viewing task cards. [Board workflow](../../board/PROTOCOL.md)
+
+## 24. Assistant clip repairs (10 Dec 2026, Codex)
+
+- Added ID-based lift, text edits, timeline moves, and graphic repositioning. Named visual times constrain the target and placement. Missing quoted OCR gets a grounded response without a timeline edit.
+- The assistant shares one configurable 60-second deadline across model calls and frame review. The Checked line identifies frame review, Node records model telemetry, and new screen-space elements land above zoom tracks.
+- The local repair benchmark passed 12/12 cases and the original assistant suite passed 22/22. The encoder ladder wrote all 12 passing exports under the D: cache. App typecheck, 39 sequence checks, and the intent regression passed. [Repair measurements](../ai/results.md#t-0052-assistant-clip-repairs)

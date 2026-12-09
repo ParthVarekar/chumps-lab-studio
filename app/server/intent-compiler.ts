@@ -189,6 +189,39 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 			if (to <= from) throw new Error('The end of the removal must follow the start.');
 			return { ops: [{ op: step.ripple === false ? 'lift' : 'extract', from, to }], summary: `Removed ${(to - from).toFixed(2)} s starting at ${from.toFixed(2)} s` };
 		}
+		case 'delete_clip': {
+			const { clip } = clipFor(ctx, step.clip_id);
+			return { ops: [{ op: 'delete', ids: [clip.id], alone: true, ripple: step.ripple === true }], summary: `${step.ripple ? 'Ripple deleted' : 'Deleted'} ${clip.name || clip.id}` };
+		}
+		case 'set_text': {
+			const { clip } = clipFor(ctx, step.clip_id);
+			if (clip.component) {
+				const props = clip.component.props;
+				const key = step.field ?? (['text', 'title', 'label'] as const).find((field) => typeof props[field] === 'string');
+				if (!key || typeof props[key] !== 'string') throw new Error('This clip has no editable text in the requested field.');
+				return { ops: [{ op: 'set_clip', id: clip.id, alone: true, props: { [key]: step.text } }], summary: `Changed the text of ${clip.name || clip.id}` };
+			}
+			const layers = clip.graphic?.layers;
+			const candidates = layers?.filter((layer) => layer.type === 'text' && (!step.layer_id || layer.id === step.layer_id));
+			if (!layers || candidates?.length !== 1) throw new Error('Choose a single editable text layer in this graphic.');
+			const updated = layers.map((layer) => layer === candidates[0] ? { ...candidates[0], text: step.text } : layer);
+			return { ops: [{ op: 'set_clip', id: clip.id, alone: true, graphic: { layers: updated } }], summary: `Changed the text of ${clip.name || clip.id}` };
+		}
+		case 'move_clip': {
+			const { clip, track } = clipFor(ctx, step.clip_id);
+			const destination = step.track ? trackFor(ctx, step.track, track.kind) : track;
+			const tracks = track.kind === 'video' ? s.videoTracks : s.audioTracks;
+			const at = resolveTime(ctx, step.at, clip.start);
+			if (destination.clips.some((other) => other.id !== clip.id && other.start < at + clip.duration - 0.001 && clipEnd(other) > at + 0.001)) throw new Error(`The move would overwrite a clip on ${destination.id}.`);
+			const shift = tracks.indexOf(destination) - tracks.indexOf(track);
+			return { ops: [{ op: 'move', ids: [clip.id], delta: at - clip.start, trackDelta: track.kind === 'video' ? shift : -shift, mode: 'overwrite', alone: true }], summary: `Moved ${clip.name || clip.id} to ${destination.id} at ${at.toFixed(2)} s` };
+		}
+		case 'reposition': {
+			const { clip, track } = clipFor(ctx, step.clip_id);
+			if (!clip.component || track.kind !== 'video') throw new Error('This clip has no editable on-screen box.');
+			if (!inFrame({ ...clip.component.box, ...step.box })) throw new Error('The updated box must fit in the frame.');
+			return { ops: [{ op: 'set_clip', id: clip.id, alone: true, box: step.box }], summary: `Repositioned ${clip.name || clip.id}` };
+		}
 		case 'remove_silences': {
 			const from = resolveTime(ctx, step.from, 0), until = resolveTime(ctx, step.until, ctx.duration);
 			const speech = mergedSpans(ctx.words.filter((word) => word.end > from && word.start < until).map((word) => [word.start, word.end]));
@@ -287,9 +320,9 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 	}
 }
 
-function footageCoverage(project: Project) {
+function footageCoverage(project: Project, exceptClip?: string) {
 	const items = new Set(project.items.filter((item) => item.kind === 'video' || item.kind === 'image').map((item) => item.id));
-	return mergedSpans(activeSequence(project).videoTracks.filter((track) => !track.hidden).flatMap((track) => track.clips.filter((clip) => clip.enabled && clip.itemId && items.has(clip.itemId)).map((clip): Span => [clip.start, clipEnd(clip)])));
+	return mergedSpans(activeSequence(project).videoTracks.filter((track) => !track.hidden).flatMap((track) => track.clips.filter((clip) => clip.id !== exceptClip && clip.enabled && clip.itemId && items.has(clip.itemId)).map((clip): Span => [clip.start, clipEnd(clip)])));
 }
 
 function expectedCoverage(spans: Span[], from: number, to: number, ripple: boolean): Span[] {
@@ -319,6 +352,14 @@ function checkedChange(before: Project, after: Project, change: StepChange, step
 	}
 	const coverage = footageCoverage(after), tolerance = 0.51 / a.fps;
 	let expected = footageCoverage(before);
+	if (step.intent === 'delete_clip' || step.intent === 'move_clip') {
+		// Compare unrelated clips by ID and track. A named edit may deliberately remove or move its own footage.
+		const beforeOther = allTracks(a).flatMap((track) => track.clips.filter((clip) => clip.id !== step.clip_id).map((clip) => [clip.id, { track: track.id, clip }] as const));
+		const afterClips = new Map(allTracks(b).flatMap((track) => track.clips.map((clip) => [clip.id, { track: track.id, clip }] as const)));
+		const ripple = step.intent === 'delete_clip' && step.ripple === true;
+		if (!ripple && (beforeOther.some(([id, original]) => !isDeepStrictEqual(original, afterClips.get(id))) || (step.intent === 'delete_clip' && !isDeepStrictEqual(a.captionTracks, b.captionTracks)))) issues.push('The named clip edit would change other timeline content.');
+		expected = ripple ? coverage : footageCoverage(before, step.clip_id);
+	}
 	const removals = change.ops.filter((op) => op.op === 'lift' || op.op === 'extract');
 	for (const op of removals) expected = expectedCoverage(expected, atFrame(op.from, a.fps), atFrame(op.to, a.fps), op.op === 'extract');
 	if (step.intent === 'speed' && coverage.length) {

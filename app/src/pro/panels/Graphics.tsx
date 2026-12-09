@@ -4,22 +4,16 @@
  * (a ghost of the edit) until you Apply or Discard them.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import type { Sequence } from '@cls/engine/src/seq/schema';
+import type { Project, Sequence } from '@cls/engine/src/seq/schema';
 import type { SeqNote, SeqOp } from '../../../shared/seqops';
 import { api, type ElementEntry } from '../../api';
 import { ElementThumb } from '../../ui/ElementThumb';
 import { Icon } from '../icons';
+import { pickTrack } from '../quick';
 import { seqNow, useEd } from '../store';
 
-/** A free video track above V1 at [at, at+len) (a new one is added if none is free). */
-export function freeTrack(seq: Sequence, at: number, len: number): { ops: SeqOp[]; track: string } {
-	const free = seq.videoTracks.slice(1).find((t) => !t.locked && !t.clips.some((c) => c.start < at + len && c.start + c.duration > at));
-	if (free) return { ops: [], track: free.id };
-	return { ops: [{ op: 'add_track', kind: 'video' }], track: `V${seq.videoTracks.length + 1}` };
-}
-
-export function elementClipOps(seq: Sequence, at: number, spec: unknown, params: Record<string, unknown>, name: string, seconds = 3): SeqOp[] {
-	const { ops, track } = freeTrack(seq, at, seconds);
+export function elementClipOps(project: Project, seq: Sequence, at: number, spec: unknown, params: Record<string, unknown>, name: string, seconds = 3): SeqOp[] {
+	const { ops, track } = pickTrack(project, seq, at, seconds, 'screen');
 	return [...ops, { op: 'add_clip', track, at, duration: seconds, name: `Element · ${name}`, component: { component: 'Generated', props: { spec, params }, box: { x: 38, y: 26, w: 24, h: 42.7, rotation: 0 }, space: 'screen', enter: { preset: 'pop', direction: 'center', durationFrames: 8 }, exit: { preset: 'scale-out', durationFrames: 5 } } }];
 }
 
@@ -34,9 +28,9 @@ export const GraphicsTemplates: React.FC = () => {
 	useEffect(() => { void api.elements().then(setList).catch(() => setList([])); }, []);
 	const add = async (e: { spec: unknown; params: Record<string, unknown>; name: string }) => {
 		const seq = seqNow();
-		if (!seq) return;
 		const st = useEd.getState();
-		const notes = await st.run(elementClipOps(seq, st.time, e.spec, e.params, e.name, secs), `Add element ${e.name}`);
+		if (!seq || !st.project) return;
+		const notes = await st.run(elementClipOps(st.project, seq, st.time, e.spec, e.params, e.name, secs), `Add element ${e.name}`);
 		const id = notes.find((n) => n.ok && n.id)?.id;
 		if (id) useEd.setState({ selection: [id] });
 	};

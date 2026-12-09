@@ -1,6 +1,7 @@
 /** One place for talking to the language models: local Qwen4-35B-A3B first (when set up), the OpenRouter free tier, then other local models. The key comes from the git-ignored .env; it is never logged. */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
 import { LIB, ROOT } from './library';
@@ -61,6 +62,68 @@ export interface ChatOptions {
 	localEffort?: 'off' | 'low' | 'high';
 }
 
+const assistantBudget = new AsyncLocalStorage<AbortSignal>();
+export const assistantSignal = () => assistantBudget.getStore();
+
+export async function withAssistantBudget<T>(work: () => Promise<T>, onTimeout: (ms: number) => T): Promise<T> {
+	if (assistantSignal()) return work();
+	const configured = Number(process.env.CLS_ASSISTANT_TIMEOUT_MS);
+	const ms = Number.isFinite(configured) && configured >= 1 ? Math.min(configured, 2_147_483_647) : 60_000;
+	const abort = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<T>((resolve) => {
+		timer = setTimeout(() => {
+			resolve(onTimeout(ms));
+			abort.abort(new Error('Assistant request timed out.'));
+		}, ms);
+	});
+	try { return await Promise.race([assistantBudget.run(abort.signal, work), timeout]); }
+	finally { clearTimeout(timer); }
+}
+
+function modelSignal(timeoutMs: number) {
+	const timeout = AbortSignal.timeout(timeoutMs);
+	const current = assistantSignal();
+	return current ? AbortSignal.any([current, timeout]) : timeout;
+}
+
+type ModelResponse = {
+	message?: { content?: string };
+	choices?: { message?: { content?: string }; finish_reason?: string }[];
+	error?: { message?: string } | string;
+	usage?: { prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } };
+	prompt_eval_count?: number;
+	eval_count?: number;
+};
+
+const providerError = (body: ModelResponse) => typeof body.error === 'string' ? body.error : body.error?.message;
+
+async function modelPost(url: string, model: string, route: string, schema: string, init: RequestInit) {
+	const start = performance.now();
+	let status = 0;
+	let body: ModelResponse | undefined;
+	const directory = path.join(path.dirname(LIB), 'logs');
+	try {
+		init.signal?.throwIfAborted();
+		const response = await fetch(url, { ...init, method: 'POST' });
+		status = response.status;
+		body = await response.json() as ModelResponse;
+		return { r: response, body };
+	} finally {
+		const usage = body?.usage;
+		try {
+			mkdirSync(directory, { recursive: true });
+			appendFileSync(path.join(directory, 'llm-requests.jsonl'), JSON.stringify({
+				ts: new Date().toISOString(), path: new URL(url).pathname, model, route, schema, status, source: 'node',
+				latency_s: Number(((performance.now() - start) / 1000).toFixed(3)),
+				prompt_tokens: usage?.prompt_tokens ?? body?.prompt_eval_count ?? null,
+				completion_tokens: usage?.completion_tokens ?? body?.eval_count ?? null,
+				reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
+			}) + '\n');
+		} catch { /* A read-only log directory should not disrupt editing. */ }
+	}
+}
+
 /** A zod-made JSON schema, cleaned for llama.cpp's schema→grammar converter (it rejects `items: false`, which zod writes for closed tuples). */
 export function grammarSchema(schema: unknown): unknown {
 	const clean = (x: unknown): unknown => {
@@ -106,25 +169,19 @@ async function ensureOllama(): Promise<boolean> {
 /** The local model (Ollama): free, offline, no daily limit. Used when the free cloud endpoint is out of quota or down. */
 async function ollamaJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
 	await ensureOllama();
-	const ctl = new AbortController();
-	const timer = setTimeout(() => ctl.abort(), 300000);
 	try {
-		const r = await fetch('http://127.0.0.1:11434/api/chat', {
-			method: 'POST',
-			signal: ctl.signal,
+		const { r, body } = await modelPost('http://127.0.0.1:11434/api/chat', `${LOCAL_MODEL} (local)`, 'local', o.schemaName, {
+			signal: modelSignal(300000),
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ model: LOCAL_MODEL, messages: wordsOnly(messages), stream: false, think: false, format: o.mode === 'json' ? 'json' : o.schema, options: { temperature: o.temperature ?? 0.3, num_ctx: 12288, num_predict: o.maxTokens ?? 4000 } }),
 		});
-		const body = (await r.json()) as { message?: { content?: string }; error?: string };
-		if (!r.ok || body.error) throw new Error(body.error ?? `ollama returned ${r.status}`);
+		if (!r.ok || body.error) throw new Error(providerError(body) ?? `ollama returned ${r.status}`);
 		if (!body.message?.content) throw new Error('empty answer from the local model');
 		return body.message.content;
 	} catch (e) {
 		if (e instanceof TypeError) throw new Error('the local model is not running (start Ollama)');
 		if (e instanceof Error && e.name === 'AbortError') throw new Error('the local model took too long');
 		throw e;
-	} finally {
-		clearTimeout(timer);
 	}
 }
 
@@ -213,8 +270,8 @@ export async function ensureQwen(): Promise<boolean> {
 export async function warmLocal(messages: ChatMessage[]): Promise<void> {
 	if (AI_MODE === 'cloud' || !qwenInstalled() || !(await probeHardware()).localLlmAllowed || !(await qwenUp())) return;
 	try {
-		await fetch(`${QWEN_URL}/v1/chat/completions`, {
-			method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
+		await modelPost(`${QWEN_URL}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', 'warm', {
+			headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
 			body: JSON.stringify({ model: qwenModelId, messages, max_tokens: 1, reasoning_effort: 'off', temperature: 0, cache_prompt: true }),
 		});
 	} catch { /* best effort */ }
@@ -225,30 +282,22 @@ async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string
 	const effort = o.localEffort ?? (!o.reasoning || o.reasoning.enabled === false ? 'off' : o.reasoning.effort === 'high' ? 'high' : 'low');
 	const thinking = effort !== 'off';
 	const call = async (strict: boolean) => {
-		const ctl = new AbortController();
-		const timer = setTimeout(() => ctl.abort(), Math.max(o.timeoutMs ?? 0, 300000));
-		try {
-			const r = await fetch(`${QWEN_URL}/v1/chat/completions`, {
-				method: 'POST',
-				signal: ctl.signal,
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					model: qwenModelId,
-					messages, // images included: Qwen4 reads them (mmproj)
-					stream: false,
-					cache_prompt: true, // the long, fixed system prompt stays in the KV cache between requests
-					reasoning_effort: effort,
-					// Qwen's recommended sampling (README), except presence_penalty: in JSON every key and brace repeats, and penalising that hurts.
-					temperature: o.temperature ?? (thinking ? 0.6 : 0.3), top_p: thinking ? 0.95 : 0.8, top_k: 20, min_p: 0, presence_penalty: 0,
-					max_tokens: (o.localMaxTokens ?? o.maxTokens ?? 4000) + (thinking ? (effort === 'high' ? 6000 : 2500) : 0),
-					response_format: strict && o.strictSchema ? { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.strictSchema } } : { type: 'json_object' },
-				}),
-			});
-			const body = (await r.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[]; error?: { message?: string } };
-			return { ok: r.ok && !body.error, text: body.choices?.[0]?.message?.content, finish: body.choices?.[0]?.finish_reason, error: body.error?.message ?? `Qwen returned ${r.status}` };
-		} finally {
-			clearTimeout(timer);
-		}
+		const { r, body } = await modelPost(`${QWEN_URL}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', o.schemaName, {
+			signal: modelSignal(Math.max(o.timeoutMs ?? 0, 300000)),
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				model: qwenModelId,
+				messages, // images included: Qwen4 reads them (mmproj)
+				stream: false,
+				cache_prompt: true, // the long, fixed system prompt stays in the KV cache between requests
+				reasoning_effort: effort,
+				// Qwen's recommended sampling (README), except presence_penalty: in JSON every key and brace repeats, and penalising that hurts.
+				temperature: o.temperature ?? (thinking ? 0.6 : 0.3), top_p: thinking ? 0.95 : 0.8, top_k: 20, min_p: 0, presence_penalty: 0,
+				max_tokens: (o.localMaxTokens ?? o.maxTokens ?? 4000) + (thinking ? (effort === 'high' ? 6000 : 2500) : 0),
+				response_format: strict && o.strictSchema ? { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.strictSchema } } : { type: 'json_object' },
+			}),
+		});
+		return { ok: r.ok && !body.error, text: body.choices?.[0]?.message?.content, finish: body.choices?.[0]?.finish_reason, error: providerError(body) ?? `Qwen returned ${r.status}` };
 	};
 	try {
 		let res = await call(true);
@@ -258,7 +307,7 @@ async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string
 		if (!res.text) throw new Error(`empty answer from Qwen (${res.finish ?? 'unknown'})`);
 		return unfence(res.text);
 	} catch (e) {
-		if (e instanceof Error && e.name === 'AbortError') throw new Error('Qwen took too long');
+		if (e instanceof Error && ['AbortError', 'TimeoutError'].includes(e.name)) throw new Error('Qwen took too long');
 		if (e instanceof TypeError) throw new Error('Qwen is not reachable');
 		throw e;
 	}
@@ -311,20 +360,12 @@ async function ensureLlama(): Promise<boolean> {
 async function llamaJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
 	if (!(await ensureLlama())) throw new Error('the local Bonsai server is not running and could not be started (see D:\\ChumpsLabStudio\\logs\\llama-server.log)');
 	const call = async (format: unknown) => {
-		const ctl = new AbortController();
-		const timer = setTimeout(() => ctl.abort(), o.timeoutMs && o.timeoutMs > 90000 ? o.timeoutMs : 300000);
-		try {
-			const r = await fetch(`${LLAMA_URL}/v1/chat/completions`, {
-				method: 'POST',
-				signal: ctl.signal,
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ model: LLAMA_NAME, messages: wordsOnly(messages), stream: false, temperature: o.temperature ?? 0.3, max_tokens: o.maxTokens ?? 4000, response_format: format }),
-			});
-			const body = (await r.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-			return { ok: r.ok && !body.error, text: body.choices?.[0]?.message?.content, error: body.error?.message ?? `llama-server returned ${r.status}` };
-		} finally {
-			clearTimeout(timer);
-		}
+		const { r, body } = await modelPost(`${LLAMA_URL}/v1/chat/completions`, `${LLAMA_NAME} (local)`, 'local', o.schemaName, {
+			signal: modelSignal(o.timeoutMs && o.timeoutMs > 90000 ? o.timeoutMs : 300000),
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ model: LLAMA_NAME, messages: wordsOnly(messages), stream: false, temperature: o.temperature ?? 0.3, max_tokens: o.maxTokens ?? 4000, response_format: format }),
+		});
+		return { ok: r.ok && !body.error, text: body.choices?.[0]?.message?.content, error: providerError(body) ?? `llama-server returned ${r.status}` };
 	};
 	try {
 		let res = o.mode === 'json' ? await call({ type: 'json_object' }) : await call({ type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.schema } });
@@ -355,6 +396,7 @@ export function explainCloudError(err: unknown): string {
  * Local models only run when the hardware allows (≥ 6.5 GB VRAM, not CPU-only mode); Bonsai is never started next to Qwen (VRAM).
  */
 export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallback?: boolean }): Promise<string> {
+	assistantSignal()?.throwIfAborted();
 	const answer = (text: string, provider: string) => {
 		lastUsed = provider;
 		o.onProvider?.(provider);
@@ -376,6 +418,7 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 		try {
 			return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 		} catch (qwenError) {
+			assistantSignal()?.throwIfAborted();
 			why.push(`Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
 		}
 	}
@@ -383,6 +426,7 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 		const { text, model } = await cloudJson(messages, o);
 		return answer(text, model);
 	} catch (cloudError) {
+		assistantSignal()?.throwIfAborted();
 		const cloudMsg = explainCloudError(cloudError);
 		why.push(cloudMsg);
 		if (o.fallback === false || qwenOk) throw new Error(why.join(' ')); // Qwen was already tried
@@ -404,6 +448,7 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 		try {
 			return answer(await llamaJson(messages, o), `${LLAMA_NAME} (local)`);
 		} catch (bonsaiError) {
+			assistantSignal()?.throwIfAborted();
 			why.push(`Bonsai: ${bonsaiError instanceof Error ? bonsaiError.message : bonsaiError}`);
 		}
 		try {
@@ -418,17 +463,15 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 export const unfence = (s: string): string => { const m = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(s); return m ? m[1] : s; };
 
 async function cloudJson(messages: ChatMessage[], o: ChatOptions): Promise<{ text: string; model: string }> {
+	assistantSignal()?.throwIfAborted();
 	const key = apiKey();
 	if (!key) throw new Error('no API key (CLS_OPENROUTER_API_KEY in .env)');
 	const wanted = o.model ?? FAST_MODEL;
 	const backup = o.backup ?? BACKUP_MODEL;
 	const post = async (model: string) => {
-		const ctl = new AbortController();
-		const timer = setTimeout(() => ctl.abort(), o.timeoutMs ?? 90000);
 		try {
-			const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-				method: 'POST',
-				signal: ctl.signal,
+			return await modelPost('https://openrouter.ai/api/v1/chat/completions', model, 'cloud', o.schemaName, {
+				signal: modelSignal(o.timeoutMs ?? 90000),
 				headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Chumps Lab Studio', 'HTTP-Referer': 'https://github.com/ParthVarekar/chumps-lab-studio' }, // OpenRouter's own app-attribution headers, with our real name and repo
 				body: JSON.stringify({
 					model,
@@ -439,17 +482,13 @@ async function cloudJson(messages: ChatMessage[], o: ChatOptions): Promise<{ tex
 					response_format: o.mode === 'json' ? { type: 'json_object' } : { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.schema } },
 				}),
 			});
-			const body = (await r.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[]; error?: { message?: string } };
-			return { r, body };
 		} catch (e) {
-			if (e instanceof Error && e.name === 'AbortError') throw new Error('the model took too long');
+			if (e instanceof Error && ['AbortError', 'TimeoutError'].includes(e.name)) throw new Error('the model took too long');
 			throw e;
-		} finally {
-			clearTimeout(timer);
 		}
 	};
 	const answer = (res: Awaited<ReturnType<typeof post>>): string => {
-		if (!res.r.ok || res.body.error) throw new Error(res.body.error?.message ?? `model returned ${res.r.status}`);
+		if (!res.r.ok || res.body.error) throw new Error(providerError(res.body) ?? `model returned ${res.r.status}`);
 		const content = res.body.choices?.[0]?.message?.content;
 		if (!content) throw new Error(`empty answer (${res.body.choices?.[0]?.finish_reason ?? 'unknown'})`);
 		return unfence(content);
@@ -458,7 +497,7 @@ async function cloudJson(messages: ChatMessage[], o: ChatOptions): Promise<{ tex
 
 	let model = isRestricted(wanted) ? backup : wanted;
 	let res = await post(model);
-	if (res.r.status === 403 && /agentic harness/i.test(res.body.error?.message ?? '') && model !== backup) {
+	if (res.r.status === 403 && /agentic harness/i.test(providerError(res.body) ?? '') && model !== backup) {
 		restricted.set(model, Date.now() + RESTRICTED_FOR_MS); // refused as a client: leave it alone for a while and use the backup
 		model = backup;
 		res = await post(model);

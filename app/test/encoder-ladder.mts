@@ -1,4 +1,4 @@
-// Uses existing QA media. Each run writes a fresh _qa-* project beneath CLS_STUDIO_ROOT.
+// Uses existing QA media. Keep the generated project outside of the Studio's project list.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -30,7 +30,9 @@ assert.throws(() => encoderChoices({ ...fake, forceCpu: true }, 'auto', 'h264_nv
 assert.ok(findRemotionBrowser(), 'This test needs an existing Remotion browser.');
 
 const studio = process.env.CLS_STUDIO_ROOT ?? 'D:/ChumpsLabStudio';
-const qa = mkdtempSync(path.join(studio, 'projects', '_qa-encoder-ladder-'));
+const outputRoot = path.join(studio, 'cache', 'encoder-ladder');
+mkdirSync(outputRoot, { recursive: true });
+const qa = mkdtempSync(path.join(outputRoot, '_qa-encoder-ladder-'));
 const media = 'media/av-sync.mp4';
 mkdirSync(path.join(qa, 'media'));
 copyFileSync(path.join(studio, 'qa-media', 'av-sync.mp4'), path.join(qa, media));
