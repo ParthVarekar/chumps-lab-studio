@@ -56,7 +56,9 @@ def _resample_audio(audio: np.ndarray, orig_sr: int, target_sr: int) -> np.ndarr
         cutoff = 0.45 * (target_sr / orig_sr)
         taps = 65
         n = np.arange(taps, dtype=np.float64) - (taps - 1) / 2.0
-        sinc = np.where(n == 0.0, 2.0 * cutoff, np.sin(2.0 * np.pi * cutoff * n) / (np.pi * n))
+        # sin(2*pi*c*n) / (pi*n) == 2c * sinc(2c*n), and np.sinc handles n == 0 itself (np.where evaluated the
+        # division at n == 0 too and warned "divide by zero").
+        sinc = 2.0 * cutoff * np.sinc(2.0 * cutoff * n)
         win = 0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(taps, dtype=np.float64) / (taps - 1))
         kernel = sinc * win
         kernel /= np.sum(kernel)

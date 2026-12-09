@@ -87,6 +87,28 @@ class DetectorUnitTest(unittest.TestCase):
         self.assertEqual([h.detector for h in bl_hits], ["blocklist"])
         self.assertEqual(bl_hits[0].group, "likely_secret")
 
+    def test_public_hashes_and_data_uris_are_not_secrets(self) -> None:
+        sri = "sha512-" + "QkXxYk5zZf3bF1h7Lr5x8mJcP2Ytn9vX0wQe3uR7tY6iO8pA9sD1fG2hJ4kL6zX8cV0bN=="
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        benign = [
+            f'"integrity": "{sri}",',  # package-lock.json
+            f"  integrity {sri}",  # yarn.lock
+            f"resolution: {{integrity: {sri}}}",  # pnpm-lock.yaml
+            f'<script src="app.js" integrity="sha384-{png[:64]}" crossorigin="anonymous"></script>',
+            f'<img src="data:image/png;base64,{png}">',
+            f"//# sourceMappingURL=data:application/json;charset=utf-8;base64,{png}",
+            "golang.org/x/text v0.3.0 h1:" + "g61tztE5qeGQ89tm6NTjjM9VPIm088od1l6aSorWRWG=",
+        ]
+        for line in benign:
+            self.assertEqual([h.detector for h in redact.detect_in_text(line)], [], line)
+
+        # A real key next to one is still caught, and so is an unknown secret after a data URI.
+        mixed = redact.detect_in_text(f'"integrity": "{sri}", "key": "{TOK_OPENAI}"')
+        self.assertEqual([h.detector for h in mixed], ["openai_key"])
+        generic = "X9fK2mQ7" + "vL4pR8sT1wY6zB3nC5hJ0dE"
+        after_uri = redact.detect_in_text(f'<img src="data:image/png;base64,{png}"> token: {generic}')
+        self.assertEqual([(h.detector, h.raw_value) for h in after_uri], [("high_entropy", generic)])
+
     def test_cross_frame_tracking_and_movement(self) -> None:
         elements = [
             {"text": f"OPENAI_KEY={TOK_OPENAI}", "rect": {"x": 10.0, "y": 20.0, "w": 45.0, "h": 3.5}, "from": 0.0, "to": 1.5},

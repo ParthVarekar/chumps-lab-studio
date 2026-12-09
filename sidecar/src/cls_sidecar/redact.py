@@ -176,6 +176,22 @@ def luhn_valid(digits: str) -> bool:
     return total % 10 == 0
 
 
+# Hashes and encoded files that coding videos show all the time and that are public by design. Only the generic
+# high-entropy detector consults these; provider-specific detectors (OpenAI, AWS, GitHub...) run first and keep
+# their spans, so a real key next to one of these is still caught.
+_SRI_TOKEN_RE = re.compile(r"^(?:sha1|sha256|sha384|sha512)-[A-Za-z0-9+/]+={0,2}$")  # npm/yarn/pnpm lockfiles, <script integrity>
+_DATA_URI_BEFORE_RE = re.compile(r"data:[\w.+-]+/[\w.+-]+(?:;[\w.+-]+=[\w.+-]+)*;base64,$", re.IGNORECASE)  # images, source maps
+_GO_SUM_BEFORE_RE = re.compile(r"(?:^|\s)h1:$")  # go.sum module hashes
+
+
+def _benign_high_entropy(text: str, start: int, tok: str) -> bool:
+    """True for a lockfile/SRI integrity hash, a data: URI payload, or a go.sum hash: public, not a secret."""
+    if _SRI_TOKEN_RE.match(tok):
+        return True
+    before = text[max(0, start - 120):start]
+    return bool(_DATA_URI_BEFORE_RE.search(before) or _GO_SUM_BEFORE_RE.search(before))
+
+
 def _is_placeholder(val: str) -> bool:
     low = val.strip().lower()
     if low in {"true", "false", "null", "none", "undefined", "localhost", "0", "1", "example"}:
@@ -395,6 +411,8 @@ def detect_in_text(text: str, blocklist: list[str] | None = None) -> list[RawDet
             continue
         # Skip path segments or URL query words with repeated normal words
         if tok.startswith(("http", "www", "D_", "C_")):
+            continue
+        if _benign_high_entropy(text, m.start(), tok):
             continue
         classes = sum(
             [
