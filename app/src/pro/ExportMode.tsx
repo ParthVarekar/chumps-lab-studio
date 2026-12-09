@@ -13,9 +13,9 @@ import { tc, useEd, useProject, useSeq } from './store';
 
 export { PRESETS } from '../../shared/export-presets';
 
-export function exportBody(dir: string, seqId: string, opts: { name: string; presetId: string; range: 'entire' | 'inout'; captions: 'burn' | 'srt' | 'none'; loudness: number | null; height: number; encoder?: 'auto' | 'gpu' | 'cpu' }) {
+export function exportBody(dir: string, seqId: string, opts: { name: string; presetId: string; range: 'entire' | 'inout'; captions: 'burn' | 'srt' | 'none'; loudness: number | null; height: number; encoder?: 'auto' | 'gpu' | 'cpu'; useCache?: boolean }) {
 	const p = PRESETS.find((x) => x.id === opts.presetId) ?? PRESETS[0];
-	return { dir, seq: seqId, name: opts.name, range: opts.range, ...exportPreset(p.id, opts.height), encoder: opts.encoder ?? 'auto', captions: opts.captions, loudness: opts.loudness };
+	return { dir, seq: seqId, name: opts.name, range: opts.range, ...exportPreset(p.id, opts.height), encoder: opts.encoder ?? 'auto', captions: opts.captions, loudness: opts.loudness, useCache: opts.useCache ?? true };
 }
 
 function fmtEta(startedAt: number | undefined, done: number, total: number): string {
@@ -40,6 +40,7 @@ export const ExportMode: React.FC = () => {
 	const [range, setRange] = useState<'entire' | 'inout'>('entire');
 	const [captions, setCaptions] = useState<'burn' | 'srt' | 'none'>('burn');
 	const [loud, setLoud] = useState<string>('seq');
+	const [useCache, setUseCache] = useState(true);
 	const [msg, setMsg] = useState<string | null>(null);
 	const props = useMemo(() => (project ? { project, assetBase, muteAll: true } : null), [project, assetBase]);
 	const offlineClipCount = useMemo(() => {
@@ -70,7 +71,7 @@ export const ExportMode: React.FC = () => {
 		started.current = true;
 		useEd.setState({ exporting: { done: 0, total: 1, startedAt: Date.now() } });
 		try {
-			const r = await fetch('/api/v2/export', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(exportBody(dir, seq.id, { name: fileName, presetId, range, captions, loudness, height: seq.height, encoder })) }).then((x) => x.json());
+			const r = await fetch('/api/v2/export', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(exportBody(dir, seq.id, { name: fileName, presetId, range, captions, loudness, height: seq.height, encoder, useCache })) }).then((x) => x.json());
 			if (r.cancelled) { setMsg('Export cancelled.'); useEd.setState({ exporting: { done: 0, total: 1, cancelled: true } }); }
 			else if (r.error) { setMsg(r.error); useEd.setState({ exporting: { done: 0, total: 1, failed: r.error } }); }
 			else if (r.code !== 0) { setMsg(r.message ?? 'Export failed'); useEd.setState({ exporting: { done: 0, total: 1, failed: r.message } }); }
@@ -135,6 +136,7 @@ export const ExportMode: React.FC = () => {
 					<label>Frame Rate<span>{seq.fps} fps</span></label>
 					<div className="ex-label">Audio</div>
 					<label>Loudness Normalization<select value={loud} onChange={(e) => setLoud(e.target.value)}><option value="seq">Sequence setting ({seq.loudness === null ? 'off' : `${seq.loudness} LUFS`})</option><option value="-14">-14 LUFS (YouTube, Spotify)</option><option value="-16">-16 LUFS (podcasts)</option><option value="-23">-23 LUFS (broadcast)</option><option value="off">Off</option></select></label>
+					<label>Render Cache<span className="dlg-check"><input type="checkbox" checked={useCache} onChange={(e) => setUseCache(e.target.checked)} /> Use chunk cache</span></label>
 					<div className="ex-label">Captions</div>
 					<label>Export Options<select value={captions} onChange={(e) => setCaptions(e.target.value as 'burn')} disabled={!seq.captionTracks.length}><option value="burn">Burn Captions Into Video</option><option value="srt">Create Sidecar File (.srt)</option><option value="none">None</option></select></label>
 					{!seq.captionTracks.length ? <div className="dim ex-small">This sequence has no caption tracks.</div> : null}

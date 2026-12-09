@@ -8,7 +8,7 @@ import 'dockview-react/dist/styles/dockview.css';
 import './pro.css';
 import './panels.css';
 import { api } from '../api';
-import { COMMANDS, extraKeys, PANELS, useKeyboard, type Command } from './commands';
+import { COMMANDS, extraKeys, PANELS, useKeyboard, workspaceKeys, type Command } from './commands';
 import { Dialogs } from './Dialogs';
 import { ExportMode, exportBody, PRESETS } from './ExportMode';
 import { Icon } from './icons';
@@ -80,10 +80,11 @@ export const WORKSPACES: { name: string; key?: string; build: (dv: DockviewApi, 
 		add(dv, 'meters', { referencePanel: 'timeline', direction: 'right' }, { w: 56 });
 	} },
 	{ name: 'Effects', key: 'Alt+Shift+7', build: (dv, W, H) => {
-		add(dv, 'effectControls');
-		add(dv, 'program', { referencePanel: 'effectControls', direction: 'right' }, { w: W * 0.45 });
-		add(dv, 'effects', { referencePanel: 'program', direction: 'right' }, { w: W * 0.22 });
+		const prog = add(dv, 'program');
+		add(dv, 'effectControls', { referencePanel: 'program', direction: 'left' }, { w: Math.round(W * 0.26) });
+		add(dv, 'effects', { referencePanel: 'program', direction: 'right' }, { w: Math.round(W * 0.24) });
 		add(dv, 'properties', { referencePanel: 'effects', direction: 'within' }, undefined, true);
+		prog.group.api.setConstraints?.({ minimumWidth: Math.min(Math.round(W * 0.35), Math.max(280, W - 480)) });
 		add(dv, 'project', { direction: 'below' }, { h: H * 0.42 });
 		add(dv, 'tools', { referencePanel: 'project', direction: 'right' }, { w: 40 });
 		add(dv, 'timeline', { referencePanel: 'tools', direction: 'right' }, { w: W * 0.66 });
@@ -188,9 +189,15 @@ function toggleMax(id: PanelId | null) {
 }
 
 // keys that need the dock
-for (const w of WORKSPACES) if (w.key) extraKeys.set(w.key, () => switchWorkspace(w.name));
+for (const w of WORKSPACES) if (w.key) {
+	const fn = () => switchWorkspace(w.name);
+	extraKeys.set(w.key, fn);
+	workspaceKeys.set(w.key, fn);
+}
 extraKeys.set('Alt+Shift+1', () => switchWorkspace('Editing'));
+workspaceKeys.set('Alt+Shift+1', () => switchWorkspace('Editing'));
 extraKeys.set('Alt+Shift+0', resetWorkspace);
+workspaceKeys.set('Alt+Shift+0', resetWorkspace);
 extraKeys.set('`', () => toggleMax(hovered ?? useEd.getState().focus));
 extraKeys.set('Shift+`', () => toggleMax(useEd.getState().focus));
 for (const p of PANELS) if (p.key) extraKeys.set(p.key, () => showPanel(p.id));

@@ -54,7 +54,7 @@ export const GraphicsTemplates: React.FC = () => {
 	return (
 		<div className="graphics-panel">
 			<div className="gt-design">
-				<textarea placeholder="Describe an animated element, e.g. “a bar chart of 3 loops with labels”" value={brief} rows={2} onChange={(e) => setBrief(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void design(); e.stopPropagation(); }} />
+				<textarea placeholder="Describe an animated element, e.g. “a bar chart of 3 loops with labels”" value={brief} rows={2} onChange={(e) => setBrief(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void design(); if (!(e.altKey && e.shiftKey)) e.stopPropagation(); }} />
 				<div className="gt-row"><label>Length <input type="number" min={1} max={20} value={secs} onChange={(e) => setSecs(Math.max(1, Number(e.target.value)))} /> s</label><span className="grow" /><button className="btn primary" disabled={!!busy || !brief.trim()} onClick={() => void design()}><Icon name="sparkle" size={13} /> {busy ?? 'Design with AI'}</button></div>
 			</div>
 			<div className="fx-search"><Icon name="search" size={14} /><input placeholder="Search templates" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -132,7 +132,7 @@ export const AssistantPanel: React.FC = () => {
 				<div ref={end} />
 			</div>
 			<div className="as-input">
-				<textarea rows={2} placeholder="Ask the assistant (Enter to send)" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } e.stopPropagation(); }} />
+				<textarea rows={2} placeholder="Ask the assistant (Enter to send)" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } if (!(e.altKey && e.shiftKey)) e.stopPropagation(); }} />
 				<button className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}>Send</button>
 			</div>
 			<label className="dim"><input type="checkbox" checked={vision} onChange={(event) => setVision(event.target.checked)} /> Review rendered frames</label>

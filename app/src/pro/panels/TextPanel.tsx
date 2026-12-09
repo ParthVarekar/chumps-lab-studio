@@ -43,9 +43,11 @@ function wrapLines(words: string[], maxChars: number, lines: 1 | 2): string {
 /** Group transcript words into timed caption segments obeying char-per-line, min duration, and frame gap rules. */
 function buildCaptionSegments(words: Word[], opts: CaptionBuildOpts, fps: number): { start: number; end: number; text: string }[] {
 	if (!words.length) return [];
-	const maxChars = Math.max(12, opts.maxChars);
+	const maxChars = Math.max(12, Number.isFinite(opts.maxChars) ? opts.maxChars : 42);
+	const minDur = Math.max(0.2, Number.isFinite(opts.minDur) ? opts.minDur : 1.2);
+	const gapFrames = Math.max(0, Number.isFinite(opts.gapFrames) ? opts.gapFrames : 0);
 	const capTotal = maxChars * opts.lines;
-	const gapSec = Math.max(0, opts.gapFrames) / Math.max(1, fps);
+	const gapSec = gapFrames / Math.max(1, fps);
 	const out: { start: number; end: number; words: string[] }[] = [];
 	let cur: { start: number; end: number; words: string[]; len: number } | null = null;
 
@@ -70,7 +72,7 @@ function buildCaptionSegments(words: Word[], opts: CaptionBuildOpts, fps: number
 	return out.map((seg, i) => {
 		const nextStart = i + 1 < out.length ? out[i + 1].start : Infinity;
 		const maxEnd = Number.isFinite(nextStart) ? Math.max(seg.end, nextStart - gapSec) : Infinity;
-		const desiredEnd = Math.max(seg.end, seg.start + Math.max(0.2, opts.minDur));
+		const desiredEnd = Math.max(seg.end, seg.start + minDur);
 		const end = Math.min(maxEnd, desiredEnd);
 		const safeEnd = Math.max(seg.start + 1 / fps, end);
 		return { start: seg.start, end: safeEnd, text: wrapLines(seg.words, maxChars, opts.lines) };
@@ -305,6 +307,7 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 	const [gapFrames, setGapFrames] = useState(0);
 	const [lines, setLines] = useState<1 | 2>(2);
 	const [err, setErr] = useState<string | null>(null);
+	const [generating, setGenerating] = useState(false);
 
 	if (!seq) return <div className="panel-empty">Open a sequence to edit captions.</div>;
 	const fps = seq.fps;
@@ -312,22 +315,46 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 	const segments = ct?.segments ?? [];
 	const style = ct?.style;
 
-	const saveSegments = async (next: { start: number; end: number; text: string }[], label: string) => {
+	const saveSegments = async (next: { start: number; end: number; text: string }[], label: string): Promise<boolean> => {
 		setErr(null);
 		const clean = next.map((g) => ({ start: Math.max(0, g.start), end: Math.max(g.start + 1 / fps, g.end), text: g.text }));
-		const notes = await useEd.getState().run([{ op: 'set_captions', track: ct?.id, segments: clean }], label);
+		const op: SeqOp = ct?.id ? { op: 'set_captions', track: ct.id, segments: clean } : { op: 'set_captions', segments: clean };
+		let notes = await useEd.getState().run([op], label);
+		if (!notes.length && /locked/i.test(useEd.getState().status)) {
+			await new Promise((r) => setTimeout(r, 90));
+			notes = await useEd.getState().run([op], label);
+		}
+		if (!notes.length) {
+			setErr(useEd.getState().status || 'Failed to save captions.');
+			return false;
+		}
 		const bad = notes.find((n) => !n.ok);
-		if (bad) setErr(bad.message);
+		if (bad) {
+			setErr(bad.message);
+			return false;
+		}
+		return notes.some((n) => n.ok);
 	};
 
-	const generateFromTranscript = () => {
-		if (!words.length) {
+	const generateFromTranscript = async () => {
+		if (generating) return;
+		const srcWords = words.length ? words : useEd.getState().words;
+		if (!srcWords.length) {
 			setErr('No transcript words available for this project.');
 			return;
 		}
-		const generated = buildCaptionSegments(words, { maxChars, minDur, gapFrames, lines }, fps);
-		void saveSegments(generated, `Create ${generated.length} captions from transcript`);
-		setOpenGen(false);
+		setGenerating(true);
+		try {
+			const generated = buildCaptionSegments(srcWords, { maxChars, minDur, gapFrames, lines }, fps);
+			if (!generated.length) {
+				setErr('No transcript words available to generate captions.');
+				return;
+			}
+			const ok = await saveSegments(generated, `Create ${generated.length} captions from transcript`);
+			if (ok) setOpenGen(false);
+		} finally {
+			setGenerating(false);
+		}
 	};
 
 	const updateSeg = (idx: number, patch: Partial<{ start: number; end: number; text: string }>) => {
@@ -411,8 +438,8 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 						</div>
 					</div>
 					<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-						<button type="button" className="btn" onClick={() => setOpenGen(false)}>Cancel</button>
-						<button type="button" className="btn primary" disabled={!words.length} onClick={generateFromTranscript}>Generate ({words.length} words)</button>
+						<button type="button" className="btn" disabled={generating} onClick={() => setOpenGen(false)}>Cancel</button>
+						<button type="button" className="btn primary" disabled={!words.length || generating} onClick={() => void generateFromTranscript()}>{generating ? 'Generating…' : `Generate (${words.length} words)`}</button>
 					</div>
 				</div>
 			) : null}

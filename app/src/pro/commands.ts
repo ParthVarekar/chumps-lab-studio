@@ -268,10 +268,26 @@ for (const c of COMMANDS) for (const k of c.keys ?? []) { const n = norm(k); BY_
 
 /** Extra handlers registered by panels (workspaces, maximise) that need access to the dock. */
 export const extraKeys = new Map<string, () => void>();
+/** Workspace shortcuts that must fire even when typing in a panel input/textarea. */
+export const workspaceKeys = new Map<string, () => void>();
 const REPEATABLE = new Set(['Left', 'Right', 'Up', 'Down', 'Shift+Left', 'Shift+Right', 'Alt+Left', 'Alt+Right', 'Alt+Up', 'Alt+Down', 'Ctrl+Left', 'Ctrl+Right', '=', '-', '+', 'Ctrl+Z', 'Ctrl+Shift+Z', 'Ctrl+Y', 'PageUp', 'PageDown']);
 
 export function useKeyboard() {
 	useEffect(() => {
+		const onWorkspaceCapture = (e: KeyboardEvent) => {
+			if (e.repeat) return;
+			const st = useEd.getState();
+			if (!st.project || st.exportOpen || st.dialog) return;
+			const k = keyName(e);
+			if (!k) return;
+			const wsFn = workspaceKeys.get(k);
+			if (!wsFn) return;
+			const el = e.target as HTMLElement | null;
+			if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) el.blur();
+			e.preventDefault();
+			e.stopPropagation();
+			wsFn();
+		};
 		const onKey = (e: KeyboardEvent) => {
 			const el = e.target as HTMLElement | null;
 			if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
@@ -296,8 +312,12 @@ export function useKeyboard() {
 			e.preventDefault();
 			void cmd.run();
 		};
+		window.addEventListener('keydown', onWorkspaceCapture, true);
 		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
+		return () => {
+			window.removeEventListener('keydown', onWorkspaceCapture, true);
+			window.removeEventListener('keydown', onKey);
+		};
 	}, []);
 }
 
