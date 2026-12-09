@@ -1,5 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { getTmpDir } from '../shared/app-paths';
 
 export interface ExportJobStatus {
 	jobId: string;
@@ -37,7 +39,14 @@ export function startExportJob(cwd: string, args: string[], emit: Emit) {
 	const status: ExportJobStatus = {
 		jobId, state: 'running', startedAt: Date.now(), done: 0, total: 0, output: null, code: null, message: null, notice: null,
 	};
-	const child = spawn(process.execPath, args, { cwd, windowsHide: true, detached: process.platform !== 'win32' });
+	const tmpDir = getTmpDir();
+	mkdirSync(tmpDir, { recursive: true });
+	const child = spawn(process.execPath, args, {
+		cwd,
+		windowsHide: true,
+		detached: process.platform !== 'win32',
+		env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', TEMP: tmpDir, TMP: tmpDir },
+	});
 	let complete!: (status: ExportJobStatus) => void;
 	const completion = new Promise<ExportJobStatus>((resolve) => { complete = resolve; });
 	const job = { status, completion, process: child, cancelled: false };

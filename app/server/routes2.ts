@@ -18,6 +18,7 @@ import { probeHardware } from '@cls/engine/scripts/lib/hw';
 import { ffmpegPath, ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
 import { audioGraph } from '@cls/engine/scripts/lib/pipeline2';
 import { IntentPlan, intentDescriptions } from '../shared/intents';
+import { resolveAppPaths } from '../shared/app-paths';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { invalidateContext, loadContext } from './context';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
@@ -30,8 +31,26 @@ export const docs2 = new Map<string, Doc2>();
 type Handler = (body: any, url: URL) => unknown | Promise<unknown>;
 interface Deps { safeDir: (d: string) => string; serve: (dir: string) => Promise<string>; emit: (e: unknown) => void; replan: (dir: string) => Promise<{ code: number }> }
 
-const ENGINE = path.resolve(import.meta.dirname, '..', '..', 'engine');
-const SIDECAR = path.resolve(import.meta.dirname, '..', '..', 'sidecar');
+const APP_PATHS = resolveAppPaths();
+const ENGINE = path.join(APP_PATHS.repoRoot, 'engine');
+const SIDECAR = path.join(APP_PATHS.repoRoot, 'sidecar');
+
+function resolveExportWorker(): { cwd: string; baseArgs: string[] } {
+	const p = resolveAppPaths();
+	const useBundled = p.packaged || process.env.CLS_USE_DIST_SERVER === '1' || process.env.CLS_BUNDLED_SERVER === '1';
+	if (useBundled) {
+		const candidates = [
+			path.join(p.resourcesDir, 'dist-server', 'export-seq.cjs'),
+			path.join(p.repoRoot, 'app', 'dist-server', 'export-seq.cjs'),
+		];
+		for (const candidate of candidates) {
+			if (existsSync(candidate)) {
+				return { cwd: p.resourcesDir, baseArgs: [candidate] };
+			}
+		}
+	}
+	return { cwd: ENGINE, baseArgs: ['../node_modules/tsx/dist/cli.mjs', 'scripts/export-seq.ts'] };
+}
 
 export function openDoc2(dir: string): Doc2 {
 	let d = docs2.get(dir);
@@ -222,7 +241,8 @@ export function routes2(deps: Deps): Record<string, Handler> {
 
 		'POST /api/v2/export': async (b) => {
 			const dir = safeDir(b.dir);
-			const args = ['../node_modules/tsx/dist/cli.mjs', 'scripts/export-seq.ts', dir];
+			const worker = resolveExportWorker();
+			const args = [...worker.baseArgs, dir];
 			if (b.seq) args.push('--seq', String(b.seq));
 			if (b.range) args.push('--range', typeof b.range === 'string' ? b.range : `${Number(b.range.from)}-${Number(b.range.to)}`);
 			if (b.scale) args.push('--scale', String(Number(b.scale)));
@@ -236,7 +256,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				const safe = String(b.name).replace(/[^\p{L}\p{N} _.()-]+/gu, '_').replace(/\.mp4$/i, '').slice(0, 100) || 'export';
 				args.push('--out', path.join(dir, 'renders', `${safe}.mp4`));
 			}
-			const job = startExportJob(ENGINE, args, emit);
+			const job = startExportJob(worker.cwd, args, emit);
 			return b.async === true ? { ...job.status } : job.completion;
 		},
 		'GET /api/v2/export/:id': (_b, url) => exportJobStatus(url.pathname.split('/').at(-1)!),

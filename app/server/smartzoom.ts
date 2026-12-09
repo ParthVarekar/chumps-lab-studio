@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence } from '@cls/engine/src/seq/schema';
-import { getTmpDir } from '../shared/app-paths';
+import { getTmpDir, resolveAppPaths } from '../shared/app-paths';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 import { componentContent, pickTrack, zoomOps } from '../src/pro/quick';
 
@@ -60,7 +60,7 @@ export interface SmartZoomResult {
 	applyAllOps: SeqOp[];
 }
 
-const SIDECAR_DIR = path.resolve(import.meta.dirname, '..', '..', 'sidecar');
+const SIDECAR_DIR = path.join(resolveAppPaths().repoRoot, 'sidecar');
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 function pickPrimaryVideoFile(dir: string, project: Project, seq: Sequence): string | null {

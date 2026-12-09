@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence } from '@cls/engine/src/seq/schema';
-import { getTmpDir } from '../shared/app-paths';
+import { getTmpDir, resolveAppPaths } from '../shared/app-paths';
 import type { SeqOp } from '../shared/seqops';
 
 export type RedactGroup = 'likely_secret' | 'possible_pii';
@@ -82,7 +82,7 @@ export interface RedactScanResult {
 	proposals: RedactProposal[];
 }
 
-const SIDECAR_DIR = path.resolve(import.meta.dirname, '..', '..', 'sidecar');
+const SIDECAR_DIR = path.join(resolveAppPaths().repoRoot, 'sidecar');
 const DISCLAIMER = 'Assistive review aid only — always visually verify sensitive frames before publishing.';
 const STYLES: MaskStyle[] = ['blur', 'pixelate', 'solid', 'lookalike'];
 

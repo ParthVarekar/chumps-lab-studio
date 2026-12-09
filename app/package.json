@@ -7,6 +7,7 @@
   "bin": { "cls": "cli/cls.mts" },
   "scripts": {
     "build": "vite build",
+    "build:dist": "tsx scripts/build-dist.mts",
     "dev": "vite",
     "start": "vite build && electron .",
     "web": "vite build && tsx server/main.ts",

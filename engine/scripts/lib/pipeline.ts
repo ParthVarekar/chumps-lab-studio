@@ -3,14 +3,13 @@
  *   EDD → per-beat renders (video only, cached by content hash) → lossless concat → narration mux.
  * Changing one beat re-renders one beat.
  */
-import { bundle } from '@remotion/bundler';
 import { openBrowser, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCacheDir, resolveRemotionBundleDir } from '../../../app/shared/app-paths';
+import { getCacheDir, resolveAppPaths, resolveRemotionBundleDir } from '../../../app/shared/app-paths';
 import { Edd, type Beat } from '../../src/edd/schema';
 import { beatFrameRange } from '../../src/edd/timing';
 import { fileFingerprint, hashTree, sha256, stableStringify } from './hash';
@@ -19,7 +18,14 @@ import { concurrencyFor, findRemotionBrowser, isForceCpu, probeHardware, resolve
 import { startMediaServer } from './media-server';
 import { renderH264 } from './render-h264';
 
-const ENGINE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+function resolveEngineDir(): string {
+	if (typeof import.meta !== 'undefined' && typeof import.meta.url === 'string') {
+		return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+	}
+	return join(resolveAppPaths().repoRoot, 'engine');
+}
+
+const ENGINE_DIR = resolveEngineDir();
 
 export interface RenderOptions {
 	eddPath: string;
@@ -72,6 +78,7 @@ export const getBundle = async (quiet = false) => {
 	const outDir = join(getCacheDir(), 'bundles', engineHash);
 	if (!existsSync(join(outDir, 'index.html'))) {
 		if (!quiet) console.log(`bundling engine ${engineHash}…`);
+		const { bundle } = await import('@remotion/bundler');
 		await bundle({ entryPoint: join(ENGINE_DIR, 'src', 'index.ts'), outDir, publicDir: join(ENGINE_DIR, 'public') });
 	}
 	return { serveUrl: outDir, engineHash };

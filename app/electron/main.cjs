@@ -109,9 +109,10 @@ app.whenReady().then(async () => {
 		if (!(explicitPort > 0)) {
 			port = await pickFreePort(4173, '127.0.0.1');
 		}
-		// tsx runs the TypeScript server in development; T-0064 switches packaged builds to dist-server/main.cjs.
-		const tsx = path.resolve(APP, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs');
 		const decryptedSecrets = loadElectronSecrets(paths.configDir, safeStorage);
+		const useDistServer = app.isPackaged || process.env.CLS_USE_DIST_SERVER === '1';
+		const bundledEntry = path.join(app.isPackaged ? paths.resourcesDir : APP, 'dist-server', 'main.cjs');
+		const tsx = path.resolve(APP, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs');
 		const env = {
 			...process.env,
 			CLS_WEB_PORT: String(port),
@@ -127,12 +128,22 @@ app.whenReady().then(async () => {
 			if (decryptedSecrets[prov] && !env[envVar]) env[envVar] = decryptedSecrets[prov];
 		}
 
-		server = spawn(process.execPath.includes('electron') ? 'node' : process.execPath, [tsx, 'server/main.ts'], {
-			cwd: APP,
-			stdio: 'inherit',
-			shell: process.platform === 'win32',
-			env,
-		});
+		if (useDistServer && fs.existsSync(bundledEntry)) {
+			server = spawn(process.execPath, [bundledEntry], {
+				cwd: app.isPackaged ? paths.resourcesDir : APP,
+				stdio: 'inherit',
+				shell: false,
+				windowsHide: true,
+				env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+			});
+		} else {
+			server = spawn(process.execPath.includes('electron') ? 'node' : process.execPath, [tsx, 'server/main.ts'], {
+				cwd: APP,
+				stdio: 'inherit',
+				shell: process.platform === 'win32',
+				env,
+			});
+		}
 		for (let i = 0; i < 60 && !(await isStudioUp(port)); i++) await new Promise((r) => setTimeout(r, 500));
 	}
 

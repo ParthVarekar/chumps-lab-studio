@@ -12,19 +12,22 @@ const flag = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : unde
 const rangeArg = flag('--range');
 const range = !rangeArg || rangeArg === 'entire' ? 'entire' : rangeArg === 'inout' || rangeArg === 'workarea' ? rangeArg : (() => { const [a, b] = rangeArg.split('-').map(Number); return { from: a, to: b }; })();
 const loud = flag('--loudness');
-try {
-	const r = await exportSequence({
-		projectDir: dir, sequenceId: flag('--seq'), out: flag('--out'), range,
-		scale: flag('--scale') ? Number(flag('--scale')) : undefined, crf: flag('--crf') ? Number(flag('--crf')) : undefined,
-		preset: flag('--preset') as never, encoder: (flag('--encoder') as 'auto' | 'gpu' | 'cpu' | undefined) ?? 'auto',
-		concurrency: flag('--concurrency') ? Number(flag('--concurrency')) : undefined,
-		captions: flag('--captions') as never, loudness: loud === 'off' ? null : loud ? Number(loud) : undefined,
-		useCache: !args.includes('--no-cache'),
-	});
-	console.log(`exported ${r.frames} frames (${r.renderedFrames} rendered, ${r.chunks} chunks, ${r.audioClips} audio clips, ${r.encoder}, ${r.gl}, ${r.concurrency} threads) in ${r.seconds.toFixed(1)} s`);
-	console.log(r.output);
-	process.exit(0);
-} catch (e) {
-	console.error(`export failed: ${e instanceof Error ? e.message : e}`);
-	process.exit(1);
+async function main() {
+	try {
+		const r = await exportSequence({
+			projectDir: dir, sequenceId: flag('--seq'), out: flag('--out'), range,
+			scale: flag('--scale') ? Number(flag('--scale')) : undefined, crf: flag('--crf') ? Number(flag('--crf')) : undefined,
+			preset: flag('--preset') as never, encoder: (flag('--encoder') as 'auto' | 'gpu' | 'cpu' | undefined) ?? 'auto',
+			concurrency: flag('--concurrency') ? Number(flag('--concurrency')) : undefined,
+			captions: flag('--captions') as never, loudness: loud === 'off' ? null : loud ? Number(loud) : undefined,
+			useCache: !args.includes('--no-cache'),
+		});
+		console.log(`exported ${r.frames} frames (${r.renderedFrames} rendered, ${r.chunks} chunks, ${r.audioClips} audio clips, ${r.encoder}, ${r.gl}, ${r.concurrency} threads) in ${r.seconds.toFixed(1)} s`);
+		console.log(r.output);
+		process.exit(0);
+	} catch (e) {
+		console.error(`export failed: ${e instanceof Error ? e.message : e}`);
+		process.exit(1);
+	}
 }
+void main();

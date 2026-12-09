@@ -13,12 +13,14 @@ import './offline'; // first: Strict Offline Mode (CLS_OFFLINE=1) must be in pla
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
-import { createRequire } from 'node:module';
 import path from 'node:path';
+import handler from 'serve-handler';
 import { compare } from 'fast-json-patch';
 import { Edd } from '@cls/engine/src/edd/schema';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { z } from 'zod';
+import { getWebDistDir } from '../shared/app-paths';
+import coreMod from '../electron/core.cjs';
 import { Op, applyOps, camId, isContinuation, moodId, spanOf, type ApplyNote } from '../shared/ops';
 import { assistant } from './assistant';
 import { REGISTRY } from '@cls/engine/src/components/registry';
@@ -33,12 +35,10 @@ import { errorBody, guardRequests, installProcessGuards, originHost, readJson as
 
 installProcessGuards();
 
-const require = createRequire(import.meta.url);
-const handler = require('serve-handler');
-const { createCore } = require('../electron/core.cjs');
+const { createCore } = coreMod;
 
 const PORT = Number(process.env.CLS_WEB_PORT || 4173);
-const DIST = path.join(import.meta.dirname, '..', 'dist');
+const DIST = getWebDistDir();
 
 // ------------------------------------------------------------------ live documents
 interface Doc {

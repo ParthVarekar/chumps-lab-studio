@@ -102,11 +102,43 @@ function hasExistingStudioData(dir: string): boolean {
 	);
 }
 
+function moduleDir(): string {
+	if (typeof import.meta !== 'undefined' && typeof import.meta.dirname === 'string') {
+		return import.meta.dirname;
+	}
+	if (typeof __dirname === 'string') {
+		return __dirname;
+	}
+	return process.cwd();
+}
+
+function findDevRepoRoot(startDir: string): string {
+	let cur = path.resolve(startDir);
+	for (let i = 0; i < 5; i++) {
+		if (existsSync(path.join(cur, 'app', 'package.json')) && existsSync(path.join(cur, 'engine', 'package.json'))) {
+			return cur;
+		}
+		const parent = path.dirname(cur);
+		if (parent === cur) break;
+		cur = parent;
+	}
+	return path.resolve(startDir, '..', '..');
+}
+
 export function resolveAppPaths(opts: PathResolveOptions = {}): AppPaths {
 	const env = opts.env ?? process.env;
 	const platform = opts.platform ?? process.platform;
 	const homeDir = opts.homeDir ?? os.homedir();
-	const repoRoot = opts.repoRoot ? path.resolve(opts.repoRoot) : path.resolve(import.meta.dirname, '..', '..');
+	const packaged = /^(1|true|yes)$/i.test((env.CLS_PACKAGED ?? '').trim());
+	const procResources = (process as { resourcesPath?: string }).resourcesPath;
+	const envResources = env.CLS_RESOURCES_DIR?.trim();
+	const devAnchorRoot = opts.repoRoot ? path.resolve(opts.repoRoot) : findDevRepoRoot(moduleDir());
+	const resourcesDir = envResources
+		? path.resolve(envResources)
+		: (packaged && procResources ? path.resolve(procResources) : devAnchorRoot);
+	const repoRoot = opts.repoRoot
+		? path.resolve(opts.repoRoot)
+		: (packaged ? resourcesDir : devAnchorRoot);
 
 	const configDir = resolveConfigDirInternal(env, platform, homeDir);
 	const configFile = path.join(configDir, 'config.json');
@@ -135,13 +167,6 @@ export function resolveAppPaths(opts: PathResolveOptions = {}): AppPaths {
 			studioRootSource = 'localappdata';
 		}
 	}
-
-	const packaged = /^(1|true|yes)$/i.test((env.CLS_PACKAGED ?? '').trim());
-	const procResources = (process as { resourcesPath?: string }).resourcesPath;
-	const envResources = env.CLS_RESOURCES_DIR?.trim();
-	const resourcesDir = envResources
-		? path.resolve(envResources)
-		: (packaged && procResources ? path.resolve(procResources) : repoRoot);
 
 	const userLibraryDir = path.join(studioRoot, 'library');
 	const resLibrary = path.join(resourcesDir, 'library');
