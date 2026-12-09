@@ -86,6 +86,16 @@ export const ExportMode: React.FC = () => {
 	const cancel = async () => {
 		await fetch('/api/v2/export/cancel', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: '{}' }).catch(() => undefined);
 	};
+	// OpenTimelineIO hand-off (server/otio.ts): the edit opens in Premiere Pro or DaVinci Resolve
+	const otio = async () => {
+		setMsg('Writing the .otio…');
+		try {
+			const r = await fetch('/api/v2/export/otio', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, seq: seq.id, name: fileName }) }).then((x) => x.json());
+			if (r.error || !r.files) { setMsg(r.error ?? 'The .otio export failed.'); return; }
+			const file = String(r.files.otio).split(/[\\/]/).pop();
+			setMsg(`Saved renders\\${file}: ${r.exported.mediaClips} clips, ${r.exported.transitions} transitions${r.files.srt ? ', captions as .srt' : ''}. ${r.notPortable.length} graphics, zooms or effects became markers (listed in the manifest).`);
+		} catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
+	};
 	const out = exporting?.output;
 	const rel = out ? out.replace(/\\/g, '/').split('/').slice(-2).join('/') : null; // renders/<file>.mp4
 	return (
@@ -99,6 +109,9 @@ export const ExportMode: React.FC = () => {
 					<div className="ex-label">Destination</div>
 					<div className="ex-destrow on"><Icon name="export" size={14} /> Media File</div>
 					<div className="dim ex-small">Publishing straight to YouTube or TikTok isn't available. Export the file and upload it.</div>
+					<div className="ex-label" style={{ marginTop: 14 }}>Hand off to another editor</div>
+					<button className="btn" onClick={() => void otio()} title="Writes an OpenTimelineIO file Premiere Pro (26/27) and DaVinci Resolve can open">OpenTimelineIO (.otio)</button>
+					<div className="dim ex-small">For Premiere Pro or DaVinci Resolve. Carries cuts, tracks, media, transitions, speed and markers. Graphics, zooms and effects become markers; the manifest lists them.</div>
 					{system ? (
 						<div className="ex-hw-box">
 							<div className="ex-label" style={{ marginTop: 14 }}>Hardware</div>

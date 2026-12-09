@@ -19,6 +19,7 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | `POST /api/v2/import` | `{ dir, paths, binId? }` | Imports files (copied into `media/`, probed, proxied when the browser can't play them) as Project items. Uploads from the browser go through `POST /api/media/upload` first. |
 | `POST /api/v2/export` | `{ dir, seq, name, range, scale, crf, preset, captions, loudness, encoder, useCache }` | Exports a sequence to MP4. `range`: `entire`, `inout` or `{from, to}`; `captions`: `burn`, `srt` or `none`; `encoder`: `auto`, `gpu` or `cpu`. Progress and the ETA stream as events; the answer has the output path and a report. |
 | `POST /api/v2/export/cancel` | | Stops the running export. |
+| `POST /api/v2/export/otio` | `{ dir, seq?, name?, overlayMarkers? }` | Writes `renders/<name>.otio` (OpenTimelineIO, for Premiere Pro and DaVinci Resolve), `<name>.otio.manifest.json` and, when the sequence has captions, `<name>.srt`. Returns the manifest: what was exported, what became markers and why, and the media files used. See [guide/otio.md](../guide/otio.md). |
 | `GET /api/v2/peaks` | `?dir&path` | Audio waveform peaks of a media file (cached). |
 | `GET /api/v2/loudness` | `?dir&path&from&to` | Integrated loudness of a range (LUFS). |
 | `GET /api/v2/strip` | `?dir&path&n` | Filmstrip thumbnails of a video (cached). |

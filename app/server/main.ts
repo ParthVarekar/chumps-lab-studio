@@ -251,6 +251,18 @@ Object.assign(routes, routes2({
 	replan: (dir) => core.startReplan(dir),
 }));
 
+// OpenTimelineIO handoff to Premiere Pro / DaVinci Resolve: writes renders/<name>.otio, its manifest and an .srt
+// (server/otio.ts, docs/guide/otio.md). Reads the saved project, which every edit updates.
+routes['POST /api/v2/export/otio'] = async (b) => {
+	const dir = core.safeDir(String(b?.dir ?? ''));
+	const [{ loadStudio }, { exportOtio }] = await Promise.all([import('./studio'), import('./otio')]);
+	return exportOtio(loadStudio(dir).project, dir, {
+		seqId: typeof b.seq === 'string' ? b.seq : undefined,
+		name: typeof b.name === 'string' ? b.name : undefined,
+		overlayMarkers: b.overlayMarkers !== false,
+	});
+};
+
 http
 	.createServer(async (req, res) => {
 		const url = new URL(req.url ?? '/', 'http://localhost');
