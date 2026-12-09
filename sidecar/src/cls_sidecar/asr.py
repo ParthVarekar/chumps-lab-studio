@@ -47,16 +47,47 @@ class Word:
     end: float
 
 
+def _resample_audio(audio: np.ndarray, orig_sr: int, target_sr: int) -> np.ndarray:
+    """Resample 1D float32 audio from orig_sr to target_sr with an anti-aliased Hann-sinc low-pass filter."""
+    if orig_sr == target_sr or len(audio) == 0:
+        return audio.astype(np.float32, copy=False)
+    x = audio.astype(np.float64, copy=False)
+    if orig_sr > target_sr:
+        cutoff = 0.45 * (target_sr / orig_sr)
+        taps = 65
+        n = np.arange(taps, dtype=np.float64) - (taps - 1) / 2.0
+        sinc = np.where(n == 0.0, 2.0 * cutoff, np.sin(2.0 * np.pi * cutoff * n) / (np.pi * n))
+        win = 0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(taps, dtype=np.float64) / (taps - 1))
+        kernel = sinc * win
+        kernel /= np.sum(kernel)
+        x = np.convolve(x, kernel, mode="same")
+    if orig_sr > target_sr and orig_sr % target_sr == 0:
+        return x[:: orig_sr // target_sr].astype(np.float32)
+    out_len = max(1, int(round(len(x) * target_sr / orig_sr)))
+    pos = np.linspace(0.0, max(0, len(x) - 1), out_len, dtype=np.float64)
+    return np.interp(pos, np.arange(len(x), dtype=np.float64), x).astype(np.float32)
+
+
 def read_wav_mono16k(path: Path) -> np.ndarray:
-    """Read a 16 kHz mono PCM16 WAV as float32 in [-1, 1]. Convert other audio with ffmpeg first."""
+    """Read an uncompressed PCM WAV (8/16/32-bit, any channel count or rate) as 16 kHz mono float32 in [-1, 1]."""
     with wave.open(str(path), "rb") as wf:
-        if wf.getframerate() != SAMPLE_RATE or wf.getnchannels() != 1 or wf.getsampwidth() != 2:
-            raise ValueError(
-                f"{path} must be 16 kHz mono 16-bit PCM; "
-                "convert with: ffmpeg -i in.ext -ac 1 -ar 16000 -c:a pcm_s16le out.wav"
-            )
-        pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
-    return pcm.astype(np.float32) / 32768.0
+        if wf.getcomptype() != "NONE":
+            raise ValueError(f"{path} must be uncompressed PCM WAV (got compression={wf.getcomptype()!r})")
+        sr = wf.getframerate()
+        ch = wf.getnchannels()
+        sw = wf.getsampwidth()
+        raw = wf.readframes(wf.getnframes())
+    if sw == 2:
+        audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sw == 4:
+        audio = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    elif sw == 1:
+        audio = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+    else:
+        raise ValueError(f"{path} has unsupported PCM sample width {sw} bytes (expected 1, 2, or 4)")
+    if ch > 1:
+        audio = audio.reshape(-1, ch).mean(axis=1).astype(np.float32)
+    return _resample_audio(audio, sr, SAMPLE_RATE)
 
 
 def find_cuts(audio: np.ndarray) -> list[int]:

@@ -7,7 +7,8 @@
  * trims stop at the media's first and last frame; everything snaps to frames.
  */
 import { z } from 'zod';
-import { componentBeats } from '@cls/engine/src/components/registry';
+import { componentBeats, REGISTRY } from '@cls/engine/src/components/registry';
+import { checkSpec, type ElementSpec } from '@cls/engine/src/element/spec';
 import { EFFECT_BY_TYPE, TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { isAnimated, setKey, valueAt } from '@cls/engine/src/seq/keyframes';
 import { audioFixed, newTrack, videoFixed } from '@cls/engine/src/seq/migrate';
@@ -78,6 +79,21 @@ export const SeqOp = z.discriminatedUnion('op', [
 	// ---- captions
 	z.object({ op: z.literal('set_captions'), ...seqRef, track: z.string().optional().describe('caption track id (default: the first; created if none)'), segments: z.array(z.object({ start: Sec, end: Sec, text: z.string() })).optional(), style: TextStyle.partial().extend({ position: z.enum(['bottom', 'middle', 'top']).optional(), offset: z.number().optional() }).optional(), enabled: z.boolean().optional(), name: z.string().optional() }),
 	z.object({ op: z.literal('remove_captions'), ...seqRef, track: Id }),
+	// ---- audio ducking
+	z.object({
+		op: z.literal('duck'),
+		...seqRef,
+		track: z.string().optional().describe('audio track id to duck (e.g. A2)'),
+		ids: z.array(Id).optional().describe('specific audio clip ids to duck'),
+		under: z.string().optional().describe('dialogue/reference track id to duck under (e.g. A1)'),
+		underIds: z.array(Id).optional().describe('specific clip ids to duck under'),
+		underType: z.enum(['dialogue', 'sfx', 'ambience', 'all']).optional().describe('duck under clips with this Essential Sound tag (default: dialogue when under/underIds/spans omitted)'),
+		spans: z.array(z.tuple([Sec, Sec])).optional().describe('explicit [start, end] sequence intervals to duck under'),
+		depthDb: z.number().min(-60).max(60).default(-15).describe('attenuation relative to each clip base volume.level (dB, negative e.g. -15)'),
+		attackMs: z.number().nonnegative().max(5000).default(200).describe('fade-down duration before speech starts (ms)'),
+		releaseMs: z.number().nonnegative().max(5000).default(400).describe('fade-up duration after speech ends (ms)'),
+		minGapMs: z.number().nonnegative().max(5000).optional().describe('merge intervals separated by <= this gap (ms; default: attackMs + releaseMs + 40)'),
+	}),
 ]);
 export type SeqOp = z.input<typeof SeqOp>;
 
@@ -170,20 +186,55 @@ function splitAt(x: Ctx, t: Track, c: Clip, at: number): Clip | null {
 	return right;
 }
 
+export interface ClearSummary { removed: string[]; trimmed: string[]; split: string[] }
+
 /** Make [from, to) empty on a track (overwrite): trims, splits or removes what is there. */
-function clearRange(x: Ctx, t: Track, from: number, to: number, keep: Set<string> = new Set()) {
-	if (to - from < EPS) return;
+function clearRange(x: Ctx, t: Track, from: number, to: number, keep: Set<string> = new Set()): ClearSummary {
+	const summary: ClearSummary = { removed: [], trimmed: [], split: [] };
+	if (to - from < EPS) return summary;
+	const middleIds = new Set<string>();
 	for (const c of [...t.clips]) {
 		if (keep.has(c.id) || endOf(c) <= from + EPS || c.start >= to - EPS) continue;
-		if (c.start < from - EPS && endOf(c) > to + EPS) { const r = splitAt(x, t, c, to); splitAt(x, t, c, from); if (r) { /* middle removed below */ } }
+		if (c.start < from - EPS && endOf(c) > to + EPS) {
+			const r = splitAt(x, t, c, to);
+			const mid = splitAt(x, t, c, from);
+			if (r && mid) {
+				middleIds.add(mid.id);
+				summary.split.push(c.id);
+			}
+		}
 	}
 	for (const c of [...t.clips]) {
 		if (keep.has(c.id) || endOf(c) <= from + EPS || c.start >= to - EPS) continue;
-		if (c.start >= from - EPS && endOf(c) <= to + EPS) t.clips = t.clips.filter((k) => k !== c);
-		else if (c.start < from) c.duration = from - c.start;
-		else { const cut = to - c.start; c.start = to; c.duration -= cut; c.srcIn += cut * c.speed; delete c.tIn; }
+		if (c.start >= from - EPS && endOf(c) <= to + EPS) {
+			t.clips = t.clips.filter((k) => k !== c);
+			if (!middleIds.has(c.id)) summary.removed.push(c.id);
+		} else if (c.start < from) {
+			c.duration = from - c.start;
+			summary.trimmed.push(c.id);
+		} else {
+			const cut = to - c.start;
+			c.start = to;
+			c.duration -= cut;
+			c.srcIn += cut * c.speed;
+			delete c.tIn;
+			summary.trimmed.push(c.id);
+		}
 	}
 	sortTrack(t);
+	return summary;
+}
+
+function mergeClearSummary(a: ClearSummary, b: ClearSummary): ClearSummary {
+	return { removed: [...a.removed, ...b.removed], trimmed: [...a.trimmed, ...b.trimmed], split: [...a.split, ...b.split] };
+}
+
+function formatClearWarning(trackName: string, cs: ClearSummary): string {
+	const parts: string[] = [];
+	if (cs.trimmed.length) parts.push(`trimmed ${cs.trimmed.length} overlapping clip${cs.trimmed.length === 1 ? '' : 's'} (${cs.trimmed.join(', ')})`);
+	if (cs.removed.length) parts.push(`removed ${cs.removed.length} overlapping clip${cs.removed.length === 1 ? '' : 's'} (${cs.removed.join(', ')})`);
+	if (cs.split.length) parts.push(`split ${cs.split.length} overlapping clip${cs.split.length === 1 ? '' : 's'} (${cs.split.join(', ')})`);
+	return parts.length ? ` — warning: ${parts.join('; ')} on ${trackName}` : '';
 }
 
 /** Open a gap of `dur` at `at` on the given tracks (clips across `at` are split) and ripple caption tracks. */
@@ -256,12 +307,48 @@ const fixedFor = (kind: 'video' | 'audio') => (kind === 'video' ? videoFixed() :
 const effectOf = (c: Clip, ref: string): Effect => c.effects.find((e) => e.id === ref) ?? c.effects.find((e) => e.type === ref) ?? fail(`clip ${c.id} has no effect ${ref}`);
 const freeEffectId = (c: Clip) => { let n = 1; while (c.effects.some((e) => e.id === `e${n}`)) n++; return `e${n}`; };
 
-function placeClip(x: Ctx, t: Track, c: Clip, mode: 'overwrite' | 'insert', shift: Track[]) {
+function placeClip(x: Ctx, t: Track, c: Clip, mode: 'overwrite' | 'insert', shift: Track[]): ClearSummary {
 	if (t.locked) fail(`${t.name} is locked`);
+	let cs: ClearSummary = { removed: [], trimmed: [], split: [] };
 	if (mode === 'insert') insertGap(x, shift.includes(t) ? shift : [...shift, t], c.start, c.duration);
-	else clearRange(x, t, c.start, endOf(c));
+	else cs = clearRange(x, t, c.start, endOf(c));
 	t.clips.push(c);
 	sortTrack(t);
+	return cs;
+}
+
+/** Validate a component name and props against its Zod schema (and checkSpec for Generated). */
+function validateComponent(comp: Record<string, unknown>, propsOverride?: Record<string, unknown>): void {
+	const name = typeof comp.component === 'string' ? comp.component : '';
+	if (!name) fail('component.component must be a non-empty string');
+	const def = REGISTRY[name];
+	if (!def) fail(`unknown component "${name}"`);
+	const rawProps = propsOverride ?? (comp.props ?? {});
+	if (typeof rawProps !== 'object' || rawProps === null || Array.isArray(rawProps)) {
+		fail(`${name}: component props must be an object`);
+	}
+	const propsObj = rawProps as Record<string, unknown>;
+	if (def.props instanceof z.ZodObject) {
+		const validKeys = Object.keys(def.props.shape);
+		const validSet = new Set(validKeys);
+		const unknown = Object.keys(propsObj).filter((k) => !validSet.has(k));
+		if (unknown.length) {
+			fail(`${name}: unknown prop${unknown.length === 1 ? '' : 's'} ${unknown.map((k) => `"${k}"`).join(', ')} (valid: ${validKeys.join(', ')})`);
+		}
+	}
+	const parsed = def.props.safeParse(propsObj);
+	if (!parsed.success) {
+		const details = parsed.error.issues.map((iss) => `${iss.path.length ? iss.path.join('.') : 'props'}: ${iss.message}`).join('; ');
+		fail(`${name}: invalid props — ${details}`);
+	}
+	if (name === 'Generated') {
+		const spec = (parsed.data as { spec?: ElementSpec }).spec;
+		if (!spec) throw new OpError('Generated: missing props.spec');
+		const errs = checkSpec(spec).filter((i) => i.level === 'error');
+		if (errs.length) {
+			fail(`Generated: invalid spec — ${errs.map((e) => `${e.where}: ${e.message}`).join('; ')}`);
+		}
+	}
 }
 
 function ensureTrack(s: Sequence, kind: 'video' | 'audio', index: number): Track {
@@ -464,14 +551,26 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			const shift = op.mode === 'insert' ? rippleTracks(s, [vt, at2].filter(Boolean) as Track[], op.targetsOnly) : [];
 			if (op.mode === 'insert') insertGap(x, shift, at, dur);
 			const ids: string[] = [];
-			if (vt) { const c = ClipZ.parse({ ...base, id: newId(x), effects: fixedFor('video') }); if (op.mode === 'insert') { vt.clips.push(c); sortTrack(vt); } else placeClip(x, vt, c, 'overwrite', []); ids.push(c.id); }
-			if (at2) { const c = ClipZ.parse({ ...base, id: newId(x), effects: fixedFor('audio') }); if (op.mode === 'insert') { at2.clips.push(c); sortTrack(at2); } else placeClip(x, at2, c, 'overwrite', []); ids.push(c.id); }
-			return { message: `${op.mode === 'insert' ? 'Inserted' : 'Overwrote'} ${it.name} at ${at.toFixed(2)} s`, id: ids[0], ids };
+			let warn = '';
+			if (vt) {
+				const c = ClipZ.parse({ ...base, id: newId(x), effects: fixedFor('video') });
+				if (op.mode === 'insert') { vt.clips.push(c); sortTrack(vt); }
+				else warn += formatClearWarning(vt.name, placeClip(x, vt, c, 'overwrite', []));
+				ids.push(c.id);
+			}
+			if (at2) {
+				const c = ClipZ.parse({ ...base, id: newId(x), effects: fixedFor('audio') });
+				if (op.mode === 'insert') { at2.clips.push(c); sortTrack(at2); }
+				else warn += formatClearWarning(at2.name, placeClip(x, at2, c, 'overwrite', []));
+				ids.push(c.id);
+			}
+			return { message: `${op.mode === 'insert' ? 'Inserted' : 'Overwrote'} ${it.name} at ${at.toFixed(2)} s${warn}`, id: ids[0], ids };
 		}
 		case 'add_clip': {
 			const t = trackById(s, op.track);
 			const at = sn(x, Math.max(0, op.at));
 			const it = op.itemId ? itemOf(x, op.itemId) ?? fail(`no item ${op.itemId}`) : undefined;
+			if (op.component) validateComponent(op.component);
 			const effects = fixedFor(t.kind);
 			for (const e of op.effects ?? []) {
 				const def = EFFECT_BY_TYPE[e.type];
@@ -486,8 +585,8 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 				id: newId(x), name: op.name ?? it?.name ?? (op.graphic ? 'Graphic' : op.component ? String(op.component.component ?? 'Component') : 'Clip'), start: at, duration: sn(x, op.duration), srcIn: Math.max(0, op.srcIn ?? 0), speed: 1,
 				itemId: it?.id, graphic: op.graphic, component: op.component, enabled: true, fit: 'fit', effects, groupId: op.group, meta: { origin: x.author, reason: op.why, ...(op.audioType ? { audioType: op.audioType } : {}), ...(op.comboStep ? { comboStep: op.comboStep } : {}), ...(op.sync ? { sync: op.sync } : {}) },
 			});
-			placeClip(x, t, c, op.mode, op.mode === 'insert' ? rippleTracks(s, [t]) : []);
-			return { message: `Added ${c.name} on ${t.name}`, id: c.id, ids: [c.id] };
+			const cs = placeClip(x, t, c, op.mode, op.mode === 'insert' ? rippleTracks(s, [t]) : []);
+			return { message: `Added ${c.name} on ${t.name}${formatClearWarning(t.name, cs)}`, id: c.id, ids: [c.id] };
 		}
 		case 'add_clips': {
 			const ids: string[] = [];
@@ -498,18 +597,27 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 				const len = Math.max(...op.clips.map((k) => Number(k.clip.start) + Number(k.clip.duration))) - at;
 				insertGap(x, rippleTracks(s, op.clips.map((k) => trackById(s, k.track))), sn(x, at), sn(x, len));
 			}
+			const trackWarnings = new Map<string, ClearSummary>();
 			for (const k of op.clips) {
 				const t = trackById(s, k.track);
+				if (k.clip.component && typeof k.clip.component === 'object') validateComponent(k.clip.component as Record<string, unknown>);
 				const c = ClipZ.parse({ ...k.clip, id: newId(x) });
 				c.start = sn(x, Math.max(0, c.start));
 				c.duration = sn(x, c.duration);
 				if (c.linkId) { if (!relink.has(c.linkId)) relink.set(c.linkId, newLink(x)); c.linkId = relink.get(c.linkId); }
 				if (c.groupId) { if (!regroup.has(c.groupId)) regroup.set(c.groupId, `G${newLink(x)}`); c.groupId = regroup.get(c.groupId); }
 				c.meta = { ...c.meta, origin: x.author, locked: undefined };
-				if (op.mode === 'insert') { t.clips.push(c); sortTrack(t); } else placeClip(x, t, c, 'overwrite', []);
+				if (op.mode === 'insert') { t.clips.push(c); sortTrack(t); }
+				else {
+					const cs = placeClip(x, t, c, 'overwrite', []);
+					if (cs.removed.length || cs.trimmed.length || cs.split.length) {
+						trackWarnings.set(t.name, mergeClearSummary(trackWarnings.get(t.name) ?? { removed: [], trimmed: [], split: [] }, cs));
+					}
+				}
 				ids.push(c.id);
 			}
-			return { message: `Pasted ${ids.length} clip${ids.length > 1 ? 's' : ''}`, id: ids[0], ids };
+			const warn = [...trackWarnings.entries()].map(([tn, cs]) => formatClearWarning(tn, cs)).join('');
+			return { message: `Pasted ${ids.length} clip${ids.length > 1 ? 's' : ''}${warn}`, id: ids[0], ids };
 		}
 		case 'replace': {
 			const { clip } = must(x, op.id);
@@ -711,7 +819,11 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 				if (op.maintainPitch !== undefined) clip.maintainPitch = op.maintainPitch;
 				if (op.timeInterp !== undefined) clip.timeInterp = op.timeInterp;
 				if (op.graphic && isMain) clip.graphic = op.graphic;
-				if (op.props && isMain && clip.component) clip.component.props = { ...clip.component.props, ...op.props };
+				if (op.props && isMain && clip.component) {
+					const mergedProps = { ...clip.component.props, ...op.props };
+					validateComponent(clip.component, mergedProps);
+					clip.component.props = mergedProps;
+				}
 				if (op.box && isMain && clip.component) clip.component.box = { ...clip.component.box, ...op.box };
 				if (op.audioType !== undefined && track.kind === 'audio') { if (op.audioType === null) delete clip.meta.audioType; else clip.meta = { ...clip.meta, audioType: op.audioType }; }
 				if (op.speed) {
@@ -1061,6 +1173,134 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 		case 'remove_captions': {
 			s.captionTracks = s.captionTracks.filter((c) => c.id !== op.track);
 			return { message: 'Caption track deleted' };
+		}
+		case 'duck': {
+			if (!op.track && !op.ids?.length) fail('specify track or ids to duck');
+			const targets: Clip[] = [];
+			const seen = new Set<string>();
+			if (op.track) {
+				const tr = trackById(s, op.track);
+				if (tr.kind !== 'audio') fail(`${tr.name} is not an audio track`);
+				if (tr.locked) fail(`${tr.name} is locked`);
+				for (const c of tr.clips) {
+					if (!c.enabled || (x.author === 'ai' && c.meta.locked) || seen.has(c.id)) continue;
+					seen.add(c.id);
+					targets.push(c);
+				}
+			}
+			for (const id of op.ids ?? []) {
+				const f = must(x, id);
+				if (f.track.kind !== 'audio') fail(`${id} is not an audio clip`);
+				if (f.track.locked) fail(`${f.track.name} is locked`);
+				if (!seen.has(f.clip.id)) { seen.add(f.clip.id); targets.push(f.clip); }
+			}
+			if (!targets.length) fail('no audio clips to duck');
+
+			let refSpans: [number, number][] = [];
+			if (op.spans?.length) {
+				refSpans = op.spans.filter(([a, b]) => b - a > EPS).map(([a, b]): [number, number] => [a, b]);
+			} else {
+				const refClips: Clip[] = [];
+				const refSeen = new Set<string>();
+				const addRef = (c: Clip) => {
+					if (!c.enabled || seen.has(c.id) || refSeen.has(c.id)) return;
+					refSeen.add(c.id);
+					refClips.push(c);
+				};
+				if (op.under) {
+					const ut = trackById(s, op.under);
+					for (const c of ut.clips) addRef(c);
+				}
+				for (const uid of op.underIds ?? []) addRef(must(x, uid).clip);
+				if (!op.under && !op.underIds?.length) {
+					const want = op.underType ?? 'dialogue';
+					const anySolo = s.audioTracks.some((tr) => tr.solo);
+					for (const tr of s.audioTracks) {
+						if (tr.muted || (anySolo && !tr.solo)) continue;
+						for (const c of tr.clips) if (want === 'all' || c.meta.audioType === want) addRef(c);
+					}
+				}
+				refSpans = refClips.map((c): [number, number] => [c.start, endOf(c)]);
+			}
+			if (!refSpans.length) fail('no dialogue/reference clips or spans found to duck under');
+
+			const deltaDb = op.depthDb > 0 ? -op.depthDb : op.depthDb;
+			const attackSec = op.attackMs / 1000;
+			const releaseSec = op.releaseMs / 1000;
+			const minGapSec = op.minGapMs !== undefined ? op.minGapMs / 1000 : attackSec + releaseSec + 0.04;
+			const round3 = (t: number) => Math.round(t * 1000) / 1000;
+			const roundDb = (v: number) => Math.round(Math.max(-96, Math.min(12, v)) * 100) / 100;
+
+			let totalRegions = 0;
+			const duckedIds: string[] = [];
+			for (const c of targets) {
+				let vol = c.effects.find((e) => e.type === 'volume');
+				if (!vol) {
+					vol = { id: freeEffectId(c), type: 'volume', enabled: true, params: { level: 0 } };
+					c.effects.unshift(vol);
+				}
+				const cur = vol.params.level;
+				const baseDb = typeof cur === 'number'
+					? cur
+					: isAnimated(cur)
+						? Math.max(...cur.kf.map((k) => Number(k.v)))
+						: 0;
+				const duckedDb = roundDb(baseDb + deltaDb);
+
+				const local = refSpans
+					.map(([a, b]): [number, number] => [Math.max(0, a - c.start), Math.min(c.duration, b - c.start)])
+					.filter(([a, b]) => b - a > 0.02)
+					.sort((a, b) => a[0] - b[0]);
+
+				if (!local.length) {
+					vol.params.level = baseDb;
+					duckedIds.push(c.id);
+					continue;
+				}
+				const merged: [number, number][] = [[local[0][0], local[0][1]]];
+				for (let i = 1; i < local.length; i++) {
+					const prev = merged[merged.length - 1];
+					if (local[i][0] - prev[1] <= minGapSec) prev[1] = Math.max(prev[1], local[i][1]);
+					else merged.push([local[i][0], local[i][1]]);
+				}
+				totalRegions += merged.length;
+
+				const kfs: { t: number; v: number; i: 'linear' }[] = [];
+				const pushPt = (t: number, v: number) => {
+					const rt = round3(Math.min(c.duration, Math.max(0, t)));
+					const rv = roundDb(v);
+					const last = kfs[kfs.length - 1];
+					if (last && Math.abs(last.t - rt) < 0.002) last.v = rv;
+					else kfs.push({ t: rt, v: rv, i: 'linear' });
+				};
+
+				if (merged[0][0] - attackSec > 0.01) pushPt(0, baseDb);
+				for (const [a, b] of merged) {
+					const attStart = Math.max(0, a - attackSec);
+					const relEnd = Math.min(c.duration, b + releaseSec);
+					if (attStart > 0.01) pushPt(attStart, baseDb);
+					else if (a > 0.002) {
+						const startVal = attackSec > 0 ? baseDb + (duckedDb - baseDb) * (1 - a / attackSec) : duckedDb;
+						pushPt(0, startVal);
+					}
+					pushPt(a, duckedDb);
+					pushPt(b, duckedDb);
+					if (relEnd < c.duration - 0.01) pushPt(relEnd, baseDb);
+					else if (b < c.duration - 0.002) {
+						const endVal = releaseSec > 0 ? baseDb + (duckedDb - baseDb) * (1 - (c.duration - b) / releaseSec) : duckedDb;
+						pushPt(c.duration, endVal);
+					}
+				}
+				if (kfs[kfs.length - 1].t < c.duration - 0.01) pushPt(c.duration, baseDb);
+
+				vol.params.level = kfs.length === 1 ? kfs[0].v : { kf: kfs };
+				duckedIds.push(c.id);
+			}
+			return {
+				message: `Ducked ${duckedIds.length} clip${duckedIds.length === 1 ? '' : 's'} by ${deltaDb} dB (${op.attackMs} ms / ${op.releaseMs} ms) across ${totalRegions} region${totalRegions === 1 ? '' : 's'}`,
+				id: duckedIds[0],
+				ids: duckedIds,
+			};
 		}
 	}
 }

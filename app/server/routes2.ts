@@ -10,7 +10,7 @@
  *   GET  /api/v2/schema                                 → JSON Schema of the ops (for AI clients)
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { activeSequence, Project, sequenceDuration } from '@cls/engine/src/seq/schema';
@@ -41,6 +41,60 @@ export function openDoc2(dir: string): Doc2 {
 		docs2.set(dir, d);
 	}
 	return d;
+}
+
+const SKIP_MEDIA_DIRS = new Set(['_thumbs', '_proxies']);
+const LIB_MEDIA_DIRS = new Set(['sfx', 'memes', 'icons']);
+
+function probeMediaRel(dir: string, rel: string, kind: 'video' | 'image' | 'audio') {
+	const file = path.join(dir, rel);
+	let duration: number | null = null;
+	let width: number | null = null;
+	let height: number | null = null;
+	let fps: number | null = null;
+	let hasAudio = kind === 'audio';
+	try {
+		const r = spawnSync(ffprobePath(), ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,avg_frame_rate,r_frame_rate', '-of', 'json', file], { encoding: 'utf8', maxBuffer: 8e6, windowsHide: true });
+		if (r.status === 0 && r.stdout) {
+			const data = JSON.parse(r.stdout) as { format?: { duration?: string }; streams?: Array<{ codec_type?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string }> };
+			const durNum = Number(data.format?.duration);
+			duration = kind !== 'image' && Number.isFinite(durNum) && durNum > 0 ? durNum : null;
+			const streams = data.streams ?? [];
+			hasAudio = kind === 'audio' || streams.some((s) => s.codec_type === 'audio');
+			const v = streams.find((s) => s.codec_type === 'video');
+			if (v) {
+				width = v.width ?? null;
+				height = v.height ?? null;
+				const frac = (s?: string) => { const m = /^(\d+)\/(\d+)$/.exec(s ?? ''); return m && Number(m[2]) > 0 ? Number(m[1]) / Number(m[2]) : null; };
+				const rate = frac(v.avg_frame_rate) ?? frac(v.r_frame_rate);
+				fps = rate && Number.isFinite(rate) ? Math.round(rate * 100) / 100 : null;
+			}
+		}
+	} catch { /* leave optional fields null */ }
+	return { duration, width, height, fps, hasAudio, hasVideo: kind !== 'audio' };
+}
+
+function listSubfolderMedia(dir: string, includeLibDirs: boolean): { name: string; path: string; kind: 'video' | 'image' | 'audio' }[] {
+	const mediaRoot = path.join(dir, 'media');
+	if (!existsSync(mediaRoot)) return [];
+	const out: { name: string; path: string; kind: 'video' | 'image' | 'audio' }[] = [];
+	const walk = (absDir: string, relDir: string, depth: number) => {
+		for (const ent of readdirSync(absDir, { withFileTypes: true })) {
+			if (ent.name.startsWith('.')) continue;
+			const subRel = `${relDir}/${ent.name}`;
+			const subAbs = path.join(absDir, ent.name);
+			if (ent.isDirectory()) {
+				if (depth === 1 && SKIP_MEDIA_DIRS.has(ent.name)) continue;
+				if (depth === 1 && !includeLibDirs && LIB_MEDIA_DIRS.has(ent.name)) continue;
+				walk(subAbs, subRel, depth + 1);
+			} else if (ent.isFile() && depth > 1) {
+				const kind = kindOf(ent.name);
+				if (kind) out.push({ name: ent.name, path: subRel, kind });
+			}
+		}
+	};
+	walk(mediaRoot, 'media', 1);
+	return out;
 }
 
 /** Return IDs of file-backed project items whose source file is missing on disk (Offline Media). */
@@ -135,18 +189,30 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		'GET /api/v2/schema': () => z.toJSONSchema(SeqOp, { target: 'draft-7', unrepresentable: 'any' }),
 		'GET /api/v2/system': (_b, url) => probeHardware({ refresh: url.searchParams.get('refresh') === '1' }),
 
-		// Files already in media/ (uploads, the pipeline's footage) that are not project items yet → items.
+		// Files already in media/ (uploads, subfolders, or the pipeline's footage) that are not project items yet → items.
 		'POST /api/v2/import': (b) => {
 			const dir = safeDir(b.dir);
 			const d = openDoc2(dir);
-			const want = Array.isArray(b.paths) ? new Set<string>(b.paths) : null;
-			const have = new Set(d.project.items.map((i) => i.path).filter(Boolean));
+			const want = Array.isArray(b.paths) ? new Set<string>(b.paths.map((p: unknown) => String(p).replace(/\\/g, '/').replace(/^\.\//, ''))) : null;
+			const includeLibDirs = Boolean(want || b.recursive);
+			const have = new Set(d.project.items.map((i) => i.path?.replace(/\\/g, '/')).filter(Boolean));
 			const ops: SeqOp[] = [];
 			let n = d.project.items.length + 1;
-			for (const m of listMedia(dir)) {
-				if (have.has(m.path) || (want && !want.has(m.path))) continue;
+			const nextItemId = () => {
 				while (d.project.items.some((i) => i.id === `i${n}`)) n++;
-				ops.push({ op: 'add_item', item: { id: `i${n++}`, name: m.name, kind: m.kind, binId: b.binId ?? null, path: m.path, duration: m.duration, width: m.width, height: m.height, fps: m.fps, hasAudio: m.hasAudio, hasVideo: m.kind !== 'audio' } });
+				return `i${n++}`;
+			};
+			for (const m of listMedia(dir)) {
+				const rel = m.path.replace(/\\/g, '/');
+				if (have.has(rel) || (want && !want.has(rel))) continue;
+				have.add(rel);
+				ops.push({ op: 'add_item', item: { id: nextItemId(), name: m.name, kind: m.kind, binId: b.binId ?? null, path: rel, duration: m.duration, width: m.width, height: m.height, fps: m.fps, hasAudio: m.hasAudio, hasVideo: m.kind !== 'audio' } });
+			}
+			for (const sub of listSubfolderMedia(dir, includeLibDirs)) {
+				if (have.has(sub.path) || (want && !want.has(sub.path))) continue;
+				have.add(sub.path);
+				const probed = probeMediaRel(dir, sub.path, sub.kind);
+				ops.push({ op: 'add_item', item: { id: nextItemId(), name: sub.name, kind: sub.kind, binId: b.binId ?? null, path: sub.path, ...probed } });
 			}
 			if (!ops.length) return { added: 0, project: d.project, rev: d.rev, ids: [] };
 			const r = applyAndCommit(d, ops, 'user', `imported ${ops.length} file${ops.length > 1 ? 's' : ''}`);
@@ -220,18 +286,43 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { url: existsSync(path.join(dir, out)) ? out : null, n };
 		},
 
-		// Quick effects' library (logos, stickers, sounds): put the asset in the project and say what to add.
+		// Quick effects' library (logos, stickers, sounds): put the asset in the project and optionally register a Project Item.
 		'POST /api/v2/library': async (b) => {
 			const dir = safeDir(b.dir);
 			const lib = await import('./library');
 			const id = String(b.id ?? '');
-			if (b.kind === 'icon') { const op = lib.iconOp(dir, id, 0) as { props: Record<string, unknown> }; return { component: 'PopImage', props: op.props, name: id }; }
-			if (b.kind === 'sticker') { const m = lib.memeCatalog().memes.find((x) => x.id === id); if (!m) throw new Error('unknown sticker'); const op = lib.stickerOp(dir, m, 0) as { props: Record<string, unknown> }; return { component: 'MemeSticker', props: op.props, name: id }; }
+			const ensureItem = (rel: string, kind: 'audio' | 'image', name: string, durationHint?: number) => {
+				if (!b.addItem) return {};
+				const norm = rel.replace(/\\/g, '/');
+				const d = openDoc2(dir);
+				const existing = d.project.items.find((i) => i.path?.replace(/\\/g, '/') === norm);
+				if (existing) return { itemId: existing.id, rev: d.rev, added: false };
+				let n = d.project.items.length + 1;
+				while (d.project.items.some((i) => i.id === `i${n}`)) n++;
+				const itemId = `i${n}`;
+				const probed = probeMediaRel(dir, norm, kind);
+				if (probed.duration === null && durationHint !== undefined && kind === 'audio') probed.duration = durationHint;
+				const r = applyAndCommit(d, [{ op: 'add_item', item: { id: itemId, name, kind, binId: b.binId ?? null, path: norm, ...probed } }], 'user', `added library ${kind} ${name}`);
+				return { itemId, rev: r.rev, added: true };
+			};
+			if (b.kind === 'icon') {
+				const op = lib.iconOp(dir, id, 0) as { props: Record<string, unknown> };
+				const rel = typeof op.props.src === 'string' ? op.props.src : `media/icons/${id}.svg`;
+				return { component: 'PopImage', props: op.props, name: id, ...ensureItem(rel, 'image', `${id}.svg`) };
+			}
+			if (b.kind === 'sticker') {
+				const m = lib.memeCatalog().memes.find((x) => x.id === id);
+				if (!m) throw new Error('unknown sticker');
+				const op = lib.stickerOp(dir, m, 0) as { props: Record<string, unknown> };
+				const rel = typeof op.props.src === 'string' ? op.props.src : `media/memes/${path.basename(m.file)}`;
+				return { component: 'MemeSticker', props: op.props, name: id, ...ensureItem(rel, 'image', path.basename(rel)) };
+			}
 			if (b.kind === 'sfx') {
 				const c = lib.sfxCatalog().find((x) => x.id === id);
 				if (!c) throw new Error('unknown sound');
 				const rel = lib.copyInto(dir, path.join(lib.LIB, 'sfx', c.file), 'media/sfx');
-				return { path: rel, duration: c.duration, name: path.basename(rel), role: c.role };
+				const name = path.basename(rel);
+				return { path: rel, duration: c.duration, name, role: c.role, ...ensureItem(rel, 'audio', name, c.duration) };
 			}
 			throw new Error('unknown library kind');
 		},
