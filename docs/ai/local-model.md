@@ -6,7 +6,7 @@ llama.cpp. The configured Windows endpoint listens on `127.0.0.1:8081`. The Stud
 ## Start the editor in local-only mode
 
 Use the existing Qwen server. If it is down on this machine, launch `D:\llama\qwen4\scripts\start.ps1` with its
-default arguments. The Studio router uses the same script when it needs to start the service.
+default arguments before using the assistant.
 
 ```powershell
 $env:CLS_AI = 'qwen'
@@ -17,6 +17,10 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 Open the AI workspace and check for **Qwen4-35B-A3B (local)** under an assistant reply. Local-only mode reports an
 unavailable endpoint directly and leaves the cloud quota unused. When connecting to a different configured server,
 set `CLS_QWEN_URL` and, if needed, `CLS_QWEN_MODEL` for the Studio and sidecar processes.
+
+The assistant checks the local model endpoint with a 1.5-second timeout and caches the result for 30 seconds.
+If the endpoint is unavailable, it reports that immediately. In `auto` mode, a configured cloud key enables
+**Retry with cloud**. That action sends the request and relevant project context to the configured provider.
 
 ## How the local paths run
 

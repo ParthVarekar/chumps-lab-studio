@@ -10,7 +10,7 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { loadContext } from './context';
 import { designElement } from './elements';
 import { z } from 'zod';
-import { chatJson, grammarSchema, lastProvider, modelProfile, unfence, warmLocal, withAssistantBudget, type ChatMessage, type ContentPart } from './llm';
+import { chatJson, cloudRetryAvailable, grammarSchema, lastProvider, modelProfile, qwenAvailable, unfence, usesQwen, warmLocal, withAssistantBudget, type ChatMessage, type ContentPart } from './llm';
 import { assistantTimedOut, runIntentAssistant, type AssistantRequest, type AssistantResult } from './intent-assistant';
 import { pickTrack } from '../src/pro/quick';
 
@@ -107,10 +107,24 @@ export function warmAssistant(dir: string, project: Project) {
 	warmTimers.set(dir, setTimeout(() => { warmTimers.delete(dir); void warmLocal([...stableMessages(project), { role: 'user', content: 'ok' }]); }, 4000));
 }
 
-export async function assistant2(a: AssistantRequest): Promise<AssistantResult> {
+export async function assistant2(a: AssistantRequest): Promise<AssistantResult & { retryRoute?: 'cloud' }> {
+	const started = Date.now();
+	const local = usesQwen(a.route);
+	const unavailable = (): AssistantResult & { retryRoute?: 'cloud' } => {
+		const cloud = cloudRetryAvailable();
+		return {
+			reply: cloud ? "The local model isn't running. Start it or retry with the configured cloud model." : "The local model isn't running. Start it and try again.",
+			ops: [], notes: [], via: 'unavailable', ms: Date.now() - started,
+			...(cloud ? { retryRoute: 'cloud' as const } : {}),
+		};
+	};
 	return withAssistantBudget(async () => {
-		const result = await runIntentAssistant(a);
-		return result.unsupported && modelProfile(a.route).strength === 'strong' ? rawAssistant2(a) : result;
+		if (local && !(await qwenAvailable())) return unavailable();
+		// A local request remains local through planning, repair and vision. Cloud retry is a separate user action.
+		const request: AssistantRequest = local ? { ...a, route: 'local' } : a;
+		const result = await runIntentAssistant(request);
+		if (local && result.via === 'unavailable' && !(await qwenAvailable())) return unavailable();
+		return result.unsupported && modelProfile(request.route).strength === 'strong' ? rawAssistant2(request) : result;
 	}, assistantTimedOut);
 }
 

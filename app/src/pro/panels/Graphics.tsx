@@ -67,7 +67,8 @@ export const GraphicsTemplates: React.FC = () => {
 };
 
 // ------------------------------------------------------------------ AI Assistant
-interface Msg { id: number; who: 'you' | 'ai'; text: string; ops?: SeqOp[]; notes?: SeqNote[]; state?: 'pending' | 'applied' | 'discarded' | 'stale'; via?: string; summaries?: string[]; checks?: string[]; rev?: number; dir?: string }
+interface AssistantPayload { dir: string; message: string; time: number; selection: string[]; vision: boolean; history: { who: string; text: string }[] }
+interface Msg { id: number; who: 'you' | 'ai'; text: string; ops?: SeqOp[]; notes?: SeqNote[]; state?: 'pending' | 'applied' | 'discarded' | 'stale'; via?: string; summaries?: string[]; checks?: string[]; rev?: number; dir?: string; cloudRetry?: AssistantPayload }
 let nextId = 1;
 
 export const AssistantPanel: React.FC = () => {
@@ -76,27 +77,38 @@ export const AssistantPanel: React.FC = () => {
 	const [busy, setBusy] = useState(false);
 	const [vision, setVision] = useState(false);
 	const dir = useEd((s) => s.dir);
+	const rev = useEd((s) => s.rev);
 	const end = useRef<HTMLDivElement>(null);
 	useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
-	const send = async () => {
-		const st = useEd.getState();
-		if (!dir || !text.trim() || busy) return;
-		const said = text.trim();
-		setText('');
-		setMsgs((m) => [...m, { id: nextId++, who: 'you', text: said }]);
+	const submit = async (request: AssistantPayload, route?: 'cloud') => {
 		setBusy(true);
 		try {
-			const r = await fetch('/api/v2/assistant', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, message: said, time: st.time, selection: st.selection, vision, history: msgs.slice(-6).map((m) => ({ who: m.who, text: m.text })) }) }).then((x) => x.json());
+			const r = await fetch('/api/v2/assistant', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ...request, route }) }).then((x) => x.json());
 			if (r.error) throw new Error(r.error);
 			const current = useEd.getState();
-			const stale = current.dir !== dir || current.rev !== r.rev;
-			const msg: Msg = { id: nextId++, who: 'ai', text: r.reply, ops: r.ops, notes: r.notes, via: r.via, summaries: r.summaries, checks: r.checks, rev: r.rev, dir, state: r.ops?.length ? (stale ? 'stale' : 'pending') : undefined };
+			const stale = current.dir !== request.dir || current.rev !== r.rev;
+			const msg: Msg = { id: nextId++, who: 'ai', text: r.reply, ops: r.ops, notes: r.notes, via: r.via, summaries: r.summaries, checks: r.checks, rev: r.rev, dir: request.dir, state: r.ops?.length ? (stale ? 'stale' : 'pending') : undefined,
+				cloudRetry: route === undefined && r.retryRoute === 'cloud' && !stale ? request : undefined };
 			setMsgs((m) => [...m.map((x) => (x.state === 'pending' ? { ...x, state: 'discarded' as const } : x)), msg]);
-			if (r.ops?.length && !stale) st.preview(r.ops);
+			if (r.ops?.length && !stale) current.preview(r.ops);
 		} catch (e) {
 			setMsgs((m) => [...m, { id: nextId++, who: 'ai', text: `Something went wrong: ${e instanceof Error ? e.message : e}` }]);
 		}
 		setBusy(false);
+	};
+	const send = () => {
+		const st = useEd.getState();
+		const message = text.trim();
+		if (!dir || !message || busy) return;
+		setText('');
+		setMsgs((m) => [...m, { id: nextId++, who: 'you', text: message }]);
+		void submit({ dir, message, time: st.time, selection: st.selection, vision, history: msgs.slice(-6).map((m) => ({ who: m.who, text: m.text })) });
+	};
+	const retryWithCloud = (m: Msg) => {
+		const current = useEd.getState();
+		if (busy || !m.cloudRetry || current.dir !== m.dir || current.rev !== m.rev) return;
+		setMsgs((all) => all.map((entry) => entry.id === m.id ? { ...entry, cloudRetry: undefined } : entry));
+		void submit(m.cloudRetry, 'cloud');
 	};
 	const decide = async (m: Msg, apply: boolean) => {
 		const st = useEd.getState();
@@ -118,6 +130,10 @@ export const AssistantPanel: React.FC = () => {
 								{m.checks?.length ? <div className="dim">Checked {m.checks.join(' · ')}</div> : null}
 								{m.state === 'pending' ? <div className="as-actions"><button className="btn primary" onClick={() => void decide(m, true)}>Apply</button><button className="btn" onClick={() => void decide(m, false)}>Discard</button></div> : <div className="dim">{m.state === 'applied' ? 'Applied' : m.state === 'stale' ? 'Preview expired. Ask again.' : 'Discarded'}</div>}
 							</div>
+						) : null}
+						{m.cloudRetry && m.dir === dir && m.rev === rev ? (
+							<div className="as-ops"><p className="dim">Cloud retry sends this request and relevant project context to the configured provider.</p>
+								<button className="btn" disabled={busy} onClick={() => retryWithCloud(m)}>Retry with cloud</button></div>
 						) : null}
 						{m.via ? <div className="as-via">AI: {m.via}</div> : null}
 					</div>

@@ -410,3 +410,9 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - Proposals are grouped under **Likely secret** and **Possible PII** with cropped frame thumbnails, time spans, playhead jump, mask style selection (`blur`, `pixelate`, `solid`, `lookalike`), per-item **Accept** / **Reject**, **Accept all in group**, and an always-visible assistive review-aid disclaimer.
 - Batching accepted proposals in `buildApplyMaskOps()` packs simultaneous masks across non-overlapping overlay tracks (`V2`, `V3`, …) and applies them in a single undoable transaction (`Ctrl+Z` removes the entire batch and restores live unapplied status). Export Mode and Quick Export warn and require confirmation before exporting while unreviewed Likely secrets or unapplied accepted masks remain.
 - Checked: `inspector-ui.test.mts` passed 26 checks (unit + live headless Chrome E2E on `_qa-inspector-*`), `redact.test.mts` passed, `seq.test.mts` passed, `engine` + `app` typecheck and `vite build` succeeded.
+
+## 26. Fast local model availability checks (10 Dec 2026, Codex)
+
+- The assistant probes the configured Qwen endpoint for up to 1.5 seconds and shares a 30-second result cache. Studio reports an unavailable server without launching it. The Assistant offers an explicit cloud retry when a provider key is configured and local-only mode permits it.
+- The dev server kept the auto-adopted D: root, answered a refused endpoint in 315 ms, and returned a live local Qwen reply on the same QA copy. A mock endpoint that accepted a connection without answering failed in about 1.5 seconds in both route modes.
+- The intent-loop regression, app typecheck, 39 QA sequence checks, Vite build, and Chrome retry flow passed. The browser test intercepted the explicit cloud request before it reached a provider. [Local model setup](../ai/local-model.md)

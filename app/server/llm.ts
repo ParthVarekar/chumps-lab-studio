@@ -188,17 +188,17 @@ async function ollamaJson(messages: ChatMessage[], o: ChatOptions): Promise<stri
 // ------------------------------------------------------------------ local model 0 (preferred): Qwen4-35B-A3B through llama.cpp (D:\llama\qwen4)
 // A 35B mixture-of-experts model with 3B active parameters (Unsloth UD-IQ2_S), set up and tuned outside the studio (D:\llama\qwen4\docs\README.md):
 // ~31 tok/s decode and 100-170 tok/s prefill at 64K context, vision (mmproj), JSON schema → grammar, reasoning effort per request (off/low/high).
-// It holds ~7 GB of the 8 GB GPU, so Bonsai is never started next to it. The studio uses its server when it is running; otherwise it starts it with
-// the user's own start.ps1 and config. Unlimited and private, so it goes first; the free cloud tier (50 requests/day) is the fallback.
+// It holds ~7 GB of the 8 GB GPU, so Bonsai is never started next to it. The local server is started and configured outside Studio.
 const QWEN_URL = (process.env.CLS_QWEN_URL || 'http://127.0.0.1:8081').replace(/\/+$/, '').replace(/\/v1$/, '');
 const QWEN_START = process.env.CLS_QWEN_START || 'D:/llama/qwen4/scripts/start.ps1';
-// No overrides by default: the server runs exactly as the user configured it (D:\llama\qwen4\config\config.json).
-const QWEN_START_ARGS = (process.env.CLS_QWEN_START_ARGS || '').split(/\s+/).filter(Boolean);
 export const QWEN_NAME = 'Qwen4-35B-A3B';
 const configuredQwenModel = process.env.CLS_QWEN_MODEL;
 let qwenModelId = configuredQwenModel || 'qwen4-35b-a3b';
-let qwenStarting: Promise<boolean> | null = null;
-let qwenBrokenUntil = 0;
+const QWEN_PROBE_TIMEOUT_MS = 1500;
+const QWEN_PROBE_TTL_MS = 30_000;
+const QWEN_UNAVAILABLE = "The local model isn't running. Start it and try again.";
+let qwenHealth: { up: boolean; expires: number } | undefined;
+let qwenProbe: Promise<boolean> | undefined;
 /** auto (default): local Qwen first, then the free cloud tier. qwen: local Qwen only. cloud: the old order (cloud first, local as fallback). */
 const AI_MODE = (process.env.CLS_AI || 'auto').toLowerCase();
 
@@ -226,12 +226,13 @@ const cloudProfile: ModelProfile = {
 };
 
 export function modelProfile(route?: ChatOptions['route']): ModelProfile {
-	const profile = route === 'local' || (route !== 'cloud' && AI_MODE !== 'cloud' && (AI_MODE === 'qwen' || qwenInstalled())) ? qwenProfile : cloudProfile;
+	const profile = usesQwen(route) ? qwenProfile : cloudProfile;
 	return profile.provider === 'cloud' && process.env.CLS_AI_STRENGTH === 'strong' ? { ...profile, strength: 'strong' } : profile;
 }
-const qwenUp = async () => {
+
+async function probeQwen(): Promise<boolean> {
 	try {
-		const r = await fetch(`${QWEN_URL}/v1/models`, { signal: AbortSignal.timeout(1500) });
+		const r = await fetch(`${QWEN_URL}/v1/models`, { redirect: 'error', signal: AbortSignal.timeout(QWEN_PROBE_TIMEOUT_MS) });
 		if (!r.ok) return false;
 		const j = (await r.json()) as { data?: { id: string }[] };
 		const advertisedModel = j.data?.[0]?.id;
@@ -239,36 +240,28 @@ const qwenUp = async () => {
 		qwenModelId = configuredQwenModel || advertisedModel;
 		return true;
 	} catch { return false; }
-};
+}
 /** Is Qwen set up on this PC (its start script exists, or a server URL was configured)? */
 export const qwenInstalled = () => !!process.env.CLS_QWEN_URL || existsSync(QWEN_START);
+export const usesQwen = (route?: ChatOptions['route']) => route === 'local' || (route !== 'cloud' && AI_MODE !== 'cloud' && (AI_MODE === 'qwen' || qwenInstalled()));
+export function cloudRetryAvailable() {
+	if (AI_MODE === 'qwen') return false;
+	try { return !!apiKey(); } catch { return false; }
+}
 
-/** Is the Qwen server answering? If not, start it with the user's script (about 10 s to load) and wait. */
-export async function ensureQwen(): Promise<boolean> {
-	if (await qwenUp()) return true;
-	if (Date.now() < qwenBrokenUntil || !existsSync(QWEN_START)) return false;
-	qwenStarting ??= (async () => {
-		try {
-			// Ollama keeps its model resident for minutes and would leave Qwen no room on the GPU.
-			await fetch('http://127.0.0.1:11434/api/generate', { method: 'POST', body: JSON.stringify({ model: LOCAL_MODEL, keep_alive: 0 }), signal: AbortSignal.timeout(1500) }).catch(() => undefined);
-			const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', QWEN_START, ...QWEN_START_ARGS], { detached: true, stdio: 'ignore', windowsHide: true });
-			child.on('error', () => undefined);
-			child.unref();
-			for (let i = 0; i < 60; i++) {
-				await new Promise((r) => setTimeout(r, 2000));
-				if (await qwenUp()) return true;
-			}
-		} catch { /* fall through */ }
-		qwenBrokenUntil = Date.now() + 10 * 60_000; // don't make every request wait for a server that will not start
-		return false;
-	})().finally(() => { qwenStarting = null; });
-	return qwenStarting;
+/** Share one bounded health probe between callers and cache positive and negative results. */
+export function qwenAvailable(): Promise<boolean> {
+	if (qwenHealth && qwenHealth.expires > Date.now()) return Promise.resolve(qwenHealth.up);
+	return qwenProbe ??= probeQwen().then((up) => {
+		qwenHealth = { up, expires: Date.now() + QWEN_PROBE_TTL_MS };
+		return up;
+	}).finally(() => { qwenProbe = undefined; });
 }
 
 /** Read a prompt into the local model's cache without generating an answer (1 token), so a request that starts the same way is fast.
  *  Does nothing unless Qwen is already running and local models are allowed: it never starts the server just to warm it. */
 export async function warmLocal(messages: ChatMessage[]): Promise<void> {
-	if (AI_MODE === 'cloud' || !qwenInstalled() || !(await probeHardware()).localLlmAllowed || !(await qwenUp())) return;
+	if (AI_MODE === 'cloud' || !qwenInstalled() || !(await qwenAvailable()) || !(await probeHardware()).localLlmAllowed) return;
 	try {
 		await modelPost(`${QWEN_URL}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', 'warm', {
 			headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
@@ -278,7 +271,7 @@ export async function warmLocal(messages: ChatMessage[]): Promise<void> {
 }
 
 async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
-	if (!(await ensureQwen())) throw new Error(`Qwen4 is not running and could not be started (${QWEN_START})`);
+	if (!(await qwenAvailable())) throw new Error(QWEN_UNAVAILABLE);
 	const effort = o.localEffort ?? (!o.reasoning || o.reasoning.enabled === false ? 'off' : o.reasoning.effort === 'high' ? 'high' : 'low');
 	const thinking = effort !== 'off';
 	const call = async (strict: boolean) => {
@@ -308,7 +301,10 @@ async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string
 		return unfence(res.text);
 	} catch (e) {
 		if (e instanceof Error && ['AbortError', 'TimeoutError'].includes(e.name)) throw new Error('Qwen took too long');
-		if (e instanceof TypeError) throw new Error('Qwen is not reachable');
+		if (e instanceof TypeError) {
+			qwenHealth = { up: false, expires: Date.now() + QWEN_PROBE_TTL_MS };
+			throw new Error(QWEN_UNAVAILABLE);
+		}
 		throw e;
 	}
 }
@@ -407,11 +403,12 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 		const { text, model } = await cloudJson(messages, o);
 		return answer(text, model);
 	}
-	const hw = await probeHardware();
 	if (o.route === 'local' || AI_MODE === 'qwen') {
-		if (hw.forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
+		if (!(await qwenAvailable())) throw new Error(QWEN_UNAVAILABLE);
+		if ((await probeHardware()).forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
 		return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 	}
+	const hw = await probeHardware();
 	const qwenOk = AI_MODE !== 'cloud' && qwenInstalled() && hw.localLlmAllowed;
 	const why: string[] = [];
 	if (qwenOk) {
