@@ -390,3 +390,20 @@
 	display: flex; align-items: center; gap: 8px; margin-right: 10px; padding: 5px 10px; border-radius: 4px;
 	background: rgba(224, 80, 80, 0.16); border: 1px solid rgba(224, 80, 80, 0.55); color: #ffd0d0; font-size: 11.5px;
 }
+
+/* Clickless Smart Zoom inline preview (.sz-*) */
+.sz-preview {
+	grid-column: 1 / -1; margin-top: 4px; padding: 7px 8px; border-radius: 5px;
+	background: #1b1b1b; border: 1px solid #383838; display: flex; flex-direction: column; gap: 5px;
+}
+.sz-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--bright); }
+.sz-list { display: flex; flex-direction: column; gap: 3px; max-height: 170px; overflow-y: auto; }
+.sz-row {
+	display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 3px;
+	background: #232323; font-size: 11px; cursor: pointer;
+}
+.sz-row:hover { background: #2a2a2a; }
+.sz-tc { color: var(--blue2); flex: none; font-size: 10.5px; }
+.sz-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bright); }
+.sz-sc { font-size: 10px; flex: none; font-variant-numeric: tabular-nums; }
+.sz-foot { display: flex; justify-content: flex-end; gap: 6px; padding-top: 3px; border-top: 1px solid #2b2b2b; }

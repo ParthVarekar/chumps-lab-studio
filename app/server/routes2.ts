@@ -396,6 +396,27 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			});
 		},
 
+		'POST /api/v2/smartzoom/propose': async (b) => {
+			const input = z.object({
+				dir: z.string(),
+				seq: z.string().optional(),
+				maxProposals: z.number().int().positive().max(30).optional(),
+				minScore: z.number().positive().max(1).optional(),
+				minGap: z.number().positive().max(20).optional(),
+				includeHighlights: z.boolean().optional(),
+			}).parse(b);
+			const dir = safeDir(input.dir);
+			const d = openDoc2(dir);
+			const { proposeSmartZoom } = await import('./smartzoom');
+			return proposeSmartZoom(dir, d.project, {
+				seq: input.seq,
+				maxProposals: input.maxProposals,
+				minScore: input.minScore,
+				minGap: input.minGap,
+				includeHighlights: input.includeHighlights,
+			});
+		},
+
 		'POST /api/v2/replan': async (b) => {
 			const dir = safeDir(b.dir);
 			const version = openDoc2(dir).diskVersion;

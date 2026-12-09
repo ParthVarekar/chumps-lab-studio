@@ -1,0 +1,166 @@
+{
+  "project": "raw-loop-kokoro",
+  "description": "20 hand-labelled spoken-to-visual alignment cues across D:\\ChumpsLabStudio\\projects\\raw-loop-kokoro (T-0046)",
+  "cues": [
+    {
+      "id": "cue-01",
+      "from": 0.6,
+      "to": 4.2,
+      "speech": "Loops, the reason your computer never gets bored.",
+      "validTargets": ["Loops in C++", "In C++, there are situations"],
+      "allowedBox": { "x": 22.0, "y": 19.0, "w": 30.0, "h": 15.0 }
+    },
+    {
+      "id": "cue-02",
+      "from": 4.0,
+      "to": 7.2,
+      "speech": "Say you want Hello World printed five times.",
+      "validTargets": ["Hello World", "cout << \"Hello World"],
+      "allowedBox": { "x": 23.0, "y": 36.0, "w": 20.0, "h": 45.0 }
+    },
+    {
+      "id": "cue-03",
+      "from": 7.5,
+      "to": 10.9,
+      "speech": "Copy-paste the line five times.",
+      "validTargets": ["HelloWorld.cpp", "cout <<", "Hello World"],
+      "allowedBox": { "x": 23.0, "y": 16.0, "w": 28.0, "h": 25.0 }
+    },
+    {
+      "id": "cue-04",
+      "from": 10.7,
+      "to": 16.2,
+      "speech": "Now do it a hundred times.",
+      "validTargets": ["HelloWorld.cpp", "cout", "Writing it 20 times"],
+      "allowedBox": { "x": 23.0, "y": 20.0, "w": 55.0, "h": 68.0 }
+    },
+    {
+      "id": "cue-05",
+      "from": 18.7,
+      "to": 24.0,
+      "speech": "Loops fix this. You write the code once and tell C how many times to run it.",
+      "validTargets": ["int main()", "return 0;", "Frame activity"],
+      "allowedBox": { "x": 26.0, "y": 16.0, "w": 24.0, "h": 20.0 }
+    },
+    {
+      "id": "cue-06",
+      "from": 36.8,
+      "to": 41.8,
+      "speech": "C++ gives you three kinds of loops. Let's start with the for loop.",
+      "validTargets": ["for Loop", "#include <iostream>", "int main()"],
+      "allowedBox": { "x": 22.0, "y": 20.0, "w": 24.0, "h": 60.0 }
+    },
+    {
+      "id": "cue-07",
+      "from": 45.5,
+      "to": 52.5,
+      "speech": "A for loop is entry controlled. It checks its condition before running the code inside.",
+      "validTargets": ["cout << \"Hello World", "int main() {", "entry-controlled"],
+      "allowedBox": { "x": 23.0, "y": 25.0, "w": 52.0, "h": 42.0 }
+    },
+    {
+      "id": "cue-08",
+      "from": 56.5,
+      "to": 61.5,
+      "speech": "Its syntax has three parts.",
+      "validTargets": ["for (int i = 0; i < 5; i++) {", "for Loop", "Syntax"],
+      "allowedBox": { "x": 23.0, "y": 30.0, "w": 22.0, "h": 52.0 }
+    },
+    {
+      "id": "cue-09",
+      "from": 61.3,
+      "to": 64.7,
+      "speech": "Initialization sets up a starting variable.",
+      "validTargets": ["for (int i = 0; i < 5; i++) {", "for Loop", "Initialization"],
+      "allowedBox": { "x": 23.0, "y": 30.0, "w": 25.0, "h": 60.0 }
+    },
+    {
+      "id": "cue-10",
+      "from": 64.5,
+      "to": 70.5,
+      "speech": "The test condition decides whether the loop keeps going, and the update expression changes the variable.",
+      "validTargets": ["for (initialization; condition; updation) {", "Test Condition", "Update Expression", "entry-controlled"],
+      "allowedBox": { "x": 22.0, "y": 60.0, "w": 55.0, "h": 28.0 }
+    },
+    {
+      "id": "cue-11",
+      "from": 70.2,
+      "to": 73.5,
+      "speech": "changes the variable after every pass.",
+      "validTargets": ["for (initialization; condition; updation) {", "• Initialization"],
+      "allowedBox": { "x": 22.0, "y": 74.0, "w": 30.0, "h": 16.0 }
+    },
+    {
+      "id": "cue-12",
+      "from": 85.5,
+      "to": 89.2,
+      "speech": "Here's a real example. I starts at 1.",
+      "validTargets": ["// For loop that starts with i = 1", "for (int i = 1; i <= 5; i++) {"],
+      "allowedBox": { "x": 25.0, "y": 60.0, "w": 24.0, "h": 12.0 }
+    },
+    {
+      "id": "cue-13",
+      "from": 88.8,
+      "to": 94.8,
+      "speech": "The loop runs while I is less than or equal to 5, and I goes up by 1 every time.",
+      "validTargets": ["for (int i = 1; i <= 5; i++) {", "cout << i", "// when i is greater than 5."],
+      "allowedBox": { "x": 25.0, "y": 63.0, "w": 20.0, "h": 10.0 }
+    },
+    {
+      "id": "cue-14",
+      "from": 98.0,
+      "to": 102.0,
+      "speech": "The output 12345",
+      "validTargets": ["1 2 3 4 5", "Output", "for (int i = 1; i <= 5; i++) {"],
+      "allowedBox": { "x": 23.0, "y": 46.0, "w": 20.0, "h": 25.0 }
+    },
+    {
+      "id": "cue-15",
+      "from": 101.0,
+      "to": 105.5,
+      "speech": "5 lines from one tiny loop",
+      "validTargets": ["for (int i = 1; i <= 5; i++) {", "1 2 3 4 5", "cout << i"],
+      "allowedBox": { "x": 24.0, "y": 46.0, "w": 20.0, "h": 25.0 }
+    },
+    {
+      "id": "cue-16",
+      "from": 109.0,
+      "to": 114.5,
+      "speech": "Next up, the while loop. It only needs a condition.",
+      "validTargets": ["for (int i = 1; i <= 5; i++) {", "while Loop", "Condition"],
+      "allowedBox": { "x": 23.0, "y": 17.0, "w": 25.0, "h": 30.0 }
+    },
+    {
+      "id": "cue-17",
+      "from": 115.4,
+      "to": 121.0,
+      "speech": "Initialization and update are on you, and if you forget the update, the loop never ends.",
+      "validTargets": ["// update expression", "Initialization", "while (condition) {", "while Loop"],
+      "allowedBox": { "x": 23.0, "y": 24.0, "w": 42.0, "h": 54.0 }
+    },
+    {
+      "id": "cue-18",
+      "from": 127.0,
+      "to": 131.5,
+      "speech": "Type while then the condition in brackets.",
+      "validTargets": ["while (i <= 5) {", "while (condition) {", "Syntax"],
+      "allowedBox": { "x": 23.0, "y": 27.0, "w": 20.0, "h": 44.0 }
+    },
+    {
+      "id": "cue-19",
+      "from": 134.5,
+      "to": 138.0,
+      "speech": "Put i equals one before it",
+      "validTargets": ["Frame activity", "while", "(i<=15"],
+      "allowedBox": { "x": 26.0, "y": 18.0, "w": 22.0, "h": 18.0 }
+    },
+    {
+      "id": "cue-20",
+      "from": 137.5,
+      "to": 141.5,
+      "speech": "and i plus plus inside, or it runs forever.",
+      "validTargets": ["Frame activity", "while", "code"],
+      "allowedBox": { "x": 26.0, "y": 18.0, "w": 24.0, "h": 20.0 }
+    }
+  ]
+}
