@@ -10,7 +10,7 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { loadContext } from './context';
 import { designElement } from './elements';
 import { z } from 'zod';
-import { chatJson, cloudRetryAvailable, grammarSchema, lastProvider, modelProfile, qwenAvailable, unfence, usesQwen, warmLocal, withAssistantBudget, type ChatMessage, type ContentPart } from './llm';
+import { chatJson, cloudRetryAvailable, grammarSchema, lastProvider, localModelDownMessage, modelProfile, qwenAvailable, startLocalModelInBackground, unfence, usesQwen, warmLocal, withAssistantBudget, type ChatMessage, type ContentPart } from './llm';
 import { assistantTimedOut, runIntentAssistant, type AssistantRequest, type AssistantResult } from './intent-assistant';
 import { pickTrack } from '../src/pro/quick';
 
@@ -112,8 +112,12 @@ export async function assistant2(a: AssistantRequest): Promise<AssistantResult &
 	const local = usesQwen(a.route);
 	const unavailable = (): AssistantResult & { retryRoute?: 'cloud' } => {
 		const cloud = cloudRetryAvailable();
+		const starting = startLocalModelInBackground(); // the user's own launcher, when this PC has one (llm.ts)
+		const reply = starting
+			? (cloud ? 'The local model is starting (about 10-20 s). Try again in a moment, or retry with the configured cloud model.' : localModelDownMessage())
+			: (cloud ? "The local model isn't running. Start it or retry with the configured cloud model." : localModelDownMessage());
 		return {
-			reply: cloud ? "The local model isn't running. Start it or retry with the configured cloud model." : "The local model isn't running. Start it and try again.",
+			reply,
 			ops: [], notes: [], via: 'unavailable', ms: Date.now() - started,
 			...(cloud ? { retryRoute: 'cloud' as const } : {}),
 		};

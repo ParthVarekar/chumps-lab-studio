@@ -5,8 +5,11 @@ llama.cpp. The configured Windows endpoint listens on `127.0.0.1:8081`. The Stud
 
 ## Start the editor in local-only mode
 
-Use the existing Qwen server. If it is down on this machine, launch `D:\llama\qwen4\scripts\start.ps1` with its
-default arguments before using the assistant.
+Use the existing Qwen server. If it is down when you ask the assistant, Studio launches
+`D:\llama\qwen4\scripts\start.ps1` (`CLS_QWEN_START`) in the background, with no arguments, and answers at once that
+the model is starting; ask again after 10-20 s. It only launches when that script exists and the configured address is
+the one the script serves (`CLS_QWEN_START_URL`, default `http://127.0.0.1:8081`), at most once every 10 minutes. You
+can also run the script yourself first.
 
 ```powershell
 $env:CLS_AI = 'qwen'

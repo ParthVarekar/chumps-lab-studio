@@ -211,11 +211,44 @@ let qwenModelId = configuredQwenModel || 'qwen4-35b-a3b';
 const QWEN_PROBE_TIMEOUT_MS = 1500;
 const QWEN_PROBE_TTL_MS = 30_000;
 const QWEN_UNAVAILABLE = "The local model isn't running. Start it and try again.";
+const QWEN_STARTING = 'The local model is starting (about 10-20 s). Try again in a moment.';
+/** The address the start script serves; Studio only launches the script when that is the address it is configured for. */
+const QWEN_START_URL = normalizeLocalUrl(process.env.CLS_QWEN_START_URL || 'http://127.0.0.1:8081');
+const QWEN_STARTING_MS = 90_000; // a launched model needs ~10-20 s to load; report "starting" (and re-probe every 2 s) this long
+const QWEN_RELAUNCH_MS = 10 * 60_000; // a launch that didn't bring the server up isn't repeated for 10 minutes
+let qwenLaunchedAt = -Infinity;
 let qwenHealth: { up: boolean; expires: number } | undefined;
 let qwenProbe: Promise<boolean> | undefined;
 export function resetQwenHealth(): void {
 	qwenHealth = undefined;
 }
+const localModelStartingNow = () => Date.now() - qwenLaunchedAt < QWEN_STARTING_MS;
+
+/**
+ * On the owner's PC the local model has its own launcher (CLS_QWEN_START, the user's start.ps1). When the model is down
+ * and that launcher serves the configured address, start it in the background, with no arguments (the user's rule: never
+ * with other flags), and let the request answer at once; before T-0071 Studio waited up to ~60 s for it instead.
+ * Customer PCs have no launcher, and a custom address (CLS_QWEN_URL elsewhere) is never launched. True while starting.
+ */
+export function startLocalModelInBackground(): boolean {
+	if (localModelStartingNow()) return true;
+	if (Date.now() - qwenLaunchedAt < QWEN_RELAUNCH_MS) return false;
+	if (process.platform !== 'win32' || !existsSync(QWEN_START) || activeQwenUrl() !== QWEN_START_URL) return false;
+	try {
+		// Not `detached`: Windows PowerShell started detached (no console) exits 0 without running the script, as
+		// measured for T-0076, so the pre-T-0071 auto-start never ran that way. An attached child is in Node's job object,
+		// which allows silent breakaway, so llama-server (started by the script with Start-Process) outlives Studio.
+		const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', QWEN_START], { stdio: 'ignore', windowsHide: true });
+		child.on('error', () => { /* reported by the next probe */ });
+		child.unref();
+	} catch { return false; }
+	qwenLaunchedAt = Date.now();
+	qwenHealth = undefined;
+	console.log(`[llm] the local model wasn't running; started ${QWEN_START} in the background`);
+	return true;
+}
+/** What to tell the user when the local model doesn't answer (starting it in the background when Studio can). */
+export const localModelDownMessage = () => (startLocalModelInBackground() ? QWEN_STARTING : QWEN_UNAVAILABLE);
 /** auto (default): local Qwen first when it is set up and the GPU can hold it, then configured cloud tier. */
 export const activeAiMode = () => {
 	if (offlineGuardInstalled()) return 'qwen';
@@ -280,7 +313,8 @@ export function cloudRetryAvailable() {
 export function qwenAvailable(): Promise<boolean> {
 	if (qwenHealth && qwenHealth.expires > Date.now()) return Promise.resolve(qwenHealth.up);
 	return qwenProbe ??= probeQwen().then((up) => {
-		qwenHealth = { up, expires: Date.now() + QWEN_PROBE_TTL_MS };
+		// While a background start is loading the model, "down" is only remembered for 2 s, so it's used as soon as it's up.
+		qwenHealth = { up, expires: Date.now() + (up || !localModelStartingNow() ? QWEN_PROBE_TTL_MS : 2000) };
 		return up;
 	}).finally(() => { qwenProbe = undefined; });
 }
@@ -299,7 +333,7 @@ export async function warmLocal(messages: ChatMessage[]): Promise<void> {
 }
 
 async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
-	if (!(await qwenAvailable())) throw new Error(QWEN_UNAVAILABLE);
+	if (!(await qwenAvailable())) throw new Error(localModelDownMessage());
 	const url = activeQwenUrl();
 	const effort = o.localEffort ?? (!o.reasoning || o.reasoning.enabled === false ? 'off' : o.reasoning.effort === 'high' ? 'high' : 'low');
 	const thinking = effort !== 'off';
@@ -332,7 +366,7 @@ async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string
 		if (e instanceof Error && ['AbortError', 'TimeoutError'].includes(e.name)) throw new Error('Qwen took too long');
 		if (e instanceof TypeError) {
 			qwenHealth = { up: false, expires: Date.now() + QWEN_PROBE_TTL_MS };
-			throw new Error(QWEN_UNAVAILABLE);
+			throw new Error(localModelDownMessage());
 		}
 		throw e;
 	}
@@ -435,7 +469,7 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 		return answer(text, model);
 	}
 	if (o.route === 'local' || mode === 'qwen' || mode === 'local') {
-		if (!(await qwenAvailable())) throw new Error(QWEN_UNAVAILABLE);
+		if (!(await qwenAvailable())) throw new Error(localModelDownMessage());
 		if ((await probeHardware()).forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
 		return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
 	}

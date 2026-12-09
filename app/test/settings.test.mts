@@ -127,7 +127,9 @@ try {
 		].join('\n'),
 		'utf8',
 	);
-	const eRes = spawnSync(ELECTRON_EXE, [electronScript], {
+	// Its own profile folder: another Electron on this machine (the desktop app, or an agent testing it) holds the default
+	// profile's lock, and a second instance on it exits at once (a release-check run failed that way in 1.1 s).
+	const eRes = spawnSync(ELECTRON_EXE, [electronScript, `--user-data-dir=${path.join(TMP_DIR, 'electron-profile')}`], {
 		env: { ...process.env, TEMP: TMP_DIR, TMP: TMP_DIR },
 		encoding: 'utf8',
 		windowsHide: true,
