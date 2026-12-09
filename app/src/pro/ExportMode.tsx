@@ -41,6 +41,7 @@ export const ExportMode: React.FC = () => {
 	const [captions, setCaptions] = useState<'burn' | 'srt' | 'none'>('burn');
 	const [loud, setLoud] = useState<string>('seq');
 	const [useCache, setUseCache] = useState(true);
+	const [otioOverlays, setOtioOverlays] = useState(false);
 	const [msg, setMsg] = useState<string | null>(null);
 	const props = useMemo(() => (project ? { project, assetBase, muteAll: true } : null), [project, assetBase]);
 	const offlineClipCount = useMemo(() => {
@@ -84,12 +85,13 @@ export const ExportMode: React.FC = () => {
 	};
 	// OpenTimelineIO hand-off (server/otio.ts): the edit opens in Premiere Pro or DaVinci Resolve
 	const otio = async () => {
-		setMsg('Writing the .otio…');
+		setMsg(otioOverlays ? 'Rendering transparent overlays and writing the .otio… (this renders frames, so it takes a while)' : 'Writing the .otio…');
 		try {
-			const r = await fetch('/api/v2/export/otio', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, seq: seq.id, name: fileName }) }).then((x) => x.json());
+			const r = await fetch('/api/v2/export/otio', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, seq: seq.id, name: fileName, overlays: otioOverlays }) }).then((x) => x.json());
 			if (r.error || !r.files) { setMsg(r.error ?? 'The .otio export failed.'); return; }
 			const file = String(r.files.otio).split(/[\\/]/).pop();
-			setMsg(`Saved renders\\${file}: ${r.exported.mediaClips} clips, ${r.exported.transitions} transitions${r.files.srt ? ', captions as .srt' : ''}. ${r.notPortable.length} graphics, zooms or effects became markers (listed in the manifest).`);
+			const graphics = /pre-rendered/.test(String(r.overlays)) ? `Graphics are on the "CL Overlays" track (${String(r.overlays).match(/\d+/)?.[0]} transparent files in renders\\overlays).` : `${r.notPortable.length} graphics, zooms or effects became markers (listed in the manifest).`;
+			setMsg(`Saved renders\\${file}: ${r.exported.mediaClips} clips, ${r.exported.transitions} transitions${r.files.srt ? ', captions as .srt' : ''}. ${graphics}`);
 		} catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
 	};
 	const out = exporting?.output;
@@ -107,7 +109,8 @@ export const ExportMode: React.FC = () => {
 					<div className="dim ex-small">Publishing straight to YouTube or TikTok isn't available. Export the file and upload it.</div>
 					<div className="ex-label" style={{ marginTop: 14 }}>Hand off to another editor</div>
 					<button className="btn" onClick={() => void otio()} title="Writes an OpenTimelineIO file Premiere Pro (26/27) and DaVinci Resolve can open">OpenTimelineIO (.otio)</button>
-					<div className="dim ex-small">For Premiere Pro or DaVinci Resolve. Carries cuts, tracks, media, transitions, speed and markers. Graphics, zooms and effects become markers; the manifest lists them.</div>
+					<label className="dim ex-small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={otioOverlays} onChange={(e) => setOtioOverlays(e.target.checked)} /> Include graphics as transparent video (slower)</label>
+					<div className="dim ex-small">For Premiere Pro or DaVinci Resolve. Carries cuts, tracks, media, transitions, speed and markers. Graphics become transparent ProRes 4444 clips on a top track when ticked, markers otherwise; zooms and effects are listed in the manifest.</div>
 					{system ? (
 						<div className="ex-hw-box">
 							<div className="ex-label" style={{ marginTop: 14 }}>Hardware</div>

@@ -18,7 +18,14 @@ import { valueAt } from './keyframes';
 import { activeSequence, type CaptionTrack, type Clip, type Effect, type GraphicLayer, type Item, type Project, type Sequence, type Track, type Transition } from './schema';
 
 // ------------------------------------------------------------------ context
-interface SeqCtx { project: Project; items: Map<string, Item>; seq: Sequence; depth: number }
+interface SeqCtx { project: Project; items: Map<string, Item>; seq: Sequence; depth: number; overlaysOnly?: boolean }
+
+/**
+ * A clip another NLE can't rebuild from an .otio (a motion component or a graphic), which the overlays-only render
+ * draws on a transparent background. Media, colour mattes, adjustment layers and nested sequences travel in the
+ * .otio itself or are described in its manifest (app/server/otio.ts).
+ */
+export const isOverlayClip = (c: Clip) => !c.itemId && !!(c.component || c.graphic);
 const Ctx = createContext<SeqCtx | null>(null);
 const useSeq = () => useContext(Ctx)!;
 
@@ -936,7 +943,7 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 // ------------------------------------------------------------------ the stack
 export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, depth = 0 }) => {
 	const { fps } = useVideoConfig();
-	const { items, project } = useSeq();
+	const { items, project, overlaysOnly } = useSeq();
 	// Tracks actively referenced by a Track Matte Key act solely as mattes instead of drawing on top of the sequence.
 	const matteTrackIds = new Set<string>();
 	for (const tr of seq.videoTracks) {
@@ -954,10 +961,13 @@ export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, d
 	let stack: React.ReactNode[] = [];
 	seq.videoTracks.forEach((track, ti) => {
 		const hasAdj = track.clips.some((c) => isAdjustment(c, items));
-		if (hasAdj) stack = [<AdjustmentWrap key={`adj-${track.id}`} track={track}>{stack}</AdjustmentWrap>];
+		// Overlays-only: no camera or mood. The other NLE has no zoom on its footage, so stage graphics stay where they sit
+		// on the unzoomed picture (the .otio manifest lists each zoom with its keyframes).
+		if (hasAdj && !overlaysOnly) stack = [<AdjustmentWrap key={`adj-${track.id}`} track={track}>{stack}</AdjustmentWrap>];
 		if (track.hidden || matteTrackIds.has(track.id)) return;
 		for (const c of track.clips) {
 			if (!c.enabled || isAdjustment(c, items)) continue;
+			if (overlaysOnly && !isOverlayClip(c)) continue;
 			const w = transitionWindows(track, c);
 			const from = fr(c.start - w.pre, fps);
 			const dur = Math.max(1, fr(c.start + c.duration + w.post, fps) - from);
@@ -968,7 +978,7 @@ export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, d
 			);
 		}
 	});
-	return <Ctx.Provider value={{ project, items, seq, depth }}><Fill>{stack}</Fill></Ctx.Provider>;
+	return <Ctx.Provider value={{ project, items, seq, depth, overlaysOnly }}><Fill>{stack}</Fill></Ctx.Provider>;
 };
 
 // ------------------------------------------------------------------ audio (preview)
@@ -1056,19 +1066,22 @@ export interface SequenceVideoProps extends Record<string, unknown> {
 	hideCaptions?: boolean;
 	/** render only captions on a transparent background (used by ffmpeg smart-render chunk overlay) */
 	captionsOnly?: boolean;
+	/** render only the motion components and graphics on a transparent background, with no camera (the .otio overlay pre-render) */
+	overlaysOnly?: boolean;
 }
 
-export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceId, assetBase, noAudio, muteAll, hideCaptions, captionsOnly }) => {
+export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceId, assetBase, noAudio, muteAll, hideCaptions, captionsOnly, overlaysOnly }) => {
 	const ready = useFontsReady();
 	const seq = project.sequences.find((s) => s.id === sequenceId) ?? activeSequence(project);
 	const items = new Map(project.items.map((i) => [i.id, i]));
+	const transparent = captionsOnly || overlaysOnly;
 	return (
-		<Ctx.Provider value={{ project, items, seq, depth: 0 }}>
+		<Ctx.Provider value={{ project, items, seq, depth: 0, overlaysOnly }}>
 			<StudioProvider look={seq.look} assetBase={assetBase}>
-				<AbsoluteFill style={{ backgroundColor: captionsOnly ? 'transparent' : '#000', overflow: 'hidden' }}>
+				<AbsoluteFill style={{ backgroundColor: transparent ? 'transparent' : '#000', overflow: 'hidden' }}>
 					{ready && !captionsOnly ? <VideoStack seq={seq} /> : null}
-					{ready && !hideCaptions ? seq.captionTracks.map((ct) => <CaptionLayer key={ct.id} track={ct} />) : null}
-					{noAudio || captionsOnly ? null : <AudioTracks seq={seq} muteAll={muteAll} />}
+					{ready && !hideCaptions && !overlaysOnly ? seq.captionTracks.map((ct) => <CaptionLayer key={ct.id} track={ct} />) : null}
+					{noAudio || transparent ? null : <AudioTracks seq={seq} muteAll={muteAll} />}
 				</AbsoluteFill>
 			</StudioProvider>
 		</Ctx.Provider>

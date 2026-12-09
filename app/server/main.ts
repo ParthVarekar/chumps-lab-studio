@@ -257,14 +257,21 @@ Object.assign(routes, routes2({
 
 // OpenTimelineIO handoff to Premiere Pro / DaVinci Resolve: writes renders/<name>.otio, its manifest and an .srt
 // (server/otio.ts, docs/guide/otio.md). Reads the saved project, which every edit updates.
+// `overlays: true` also pre-renders the graphics the other NLE can't rebuild into transparent ProRes 4444 files on a
+// "CL Overlays" track (engine/scripts/lib/overlays.ts); that renders frames, so it takes a while.
 routes['POST /api/v2/export/otio'] = async (b) => {
 	const dir = core.safeDir(String(b?.dir ?? ''));
 	const [{ loadStudio }, { exportOtio }] = await Promise.all([import('./studio'), import('./otio')]);
-	return exportOtio(loadStudio(dir).project, dir, {
-		seqId: typeof b.seq === 'string' ? b.seq : undefined,
-		name: typeof b.name === 'string' ? b.name : undefined,
-		overlayMarkers: b.overlayMarkers !== false,
-	});
+	const project = loadStudio(dir).project;
+	const seqId = typeof b.seq === 'string' ? b.seq : undefined;
+	const name = typeof b.name === 'string' ? b.name : undefined;
+	let overlays: { path: string; start: number; duration: number; name?: string }[] | undefined;
+	if (b.overlays === true) {
+		const { renderOverlays } = await import('@cls/engine/scripts/lib/overlays');
+		const safe = (name || 'timeline').replace(/[^\w.\- ]+/g, '_').trim() || 'timeline';
+		overlays = await renderOverlays({ project, projectDir: dir, seqId, name: safe, onLog: (line) => console.log(`[otio] ${line}`) });
+	}
+	return exportOtio(project, dir, { seqId, name, overlays, overlayMarkers: b.overlayMarkers !== false });
 };
 
 http

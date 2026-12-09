@@ -31,7 +31,23 @@ Other editors can't rebuild our motion components, graphics, zooms, moods or eff
 
 The marker's name says what it is ("CL component: Title", "CL adjustment: zoom to x20 y30 w40 h30%"), and its metadata holds the full original clip. The manifest lists every one, plus anything approximated, such as clip volume levels and effects that didn't travel.
 
-To bring the graphics across as real picture, pre-render them as transparent overlays (planned: board task T-0045). They'll then arrive on a **CL Overlays** track.
+## Graphics as real picture: transparent overlays
+
+Tick **Include graphics as transparent video** before exporting, and the graphics travel as picture instead of markers.
+
+- **What gets rendered:** every stretch of time where a title, label, callout, highlight or other graphic is on screen.
+- **The format:** each stretch becomes a **ProRes 4444 file with transparency** in `renders\overlays\`.
+- **Where it lands:** the `.otio` puts the files on a top **CL Overlays** track at the right times, so they sit over your footage in Premiere or Resolve.
+
+Notes:
+
+- **No camera.** The other editor's footage isn't zoomed, so graphics are drawn where they sit on the unzoomed picture. Re-create the zooms in the NLE; each one is listed with its keyframes in the manifest.
+- **No captions in the overlays.** Captions go in the `.srt`, so you can style them in the NLE.
+- **Speed.** This renders frames, so it takes about as long as exporting that much video. Showcase has about 43 s of overlays.
+- **Tests.** `app/test/overlays.test.mts` checks it end to end:
+  - frames with no graphics are fully transparent;
+  - each overlay, laid over the plain footage, lines up exactly with the full render;
+  - graphics under a zoom match the unzoomed picture.
 
 ## Tests
 
