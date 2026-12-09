@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from cls_sidecar.paths import MODELS_DIR
+from cls_sidecar.vocab import load_pronunciations, prepare_for_tts
 
 KOKORO_DIR = MODELS_DIR / "kokoro"
 SR = 48000
@@ -73,19 +74,37 @@ def _load(path: Path) -> np.ndarray:
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def build(script: list[dict], out_dir: Path, voice: str = "am_michael", rate: float = 1.05, engine: str = "kokoro") -> list[dict]:
+def build(
+    script: list[dict],
+    out_dir: Path,
+    voice: str = "am_michael",
+    rate: float = 1.05,
+    engine: str = "kokoro",
+    pronunciations: dict[str, str] | Path | None = None,
+) -> list[dict]:
     out_dir.mkdir(parents=True, exist_ok=True)
+    pron = load_pronunciations(pronunciations, search_dirs=[out_dir, out_dir.parent])
     placed, clips = [], []
     cursor = 0.0
     with tempfile.TemporaryDirectory() as tmp:
         for i, line in enumerate(script):
+            original = str(line["text"])
+            spoken = prepare_for_tts(original, pron)
             wav = Path(tmp) / f"l{i}.wav"
-            _speak(line["text"], wav, voice, rate, engine)
+            _speak(spoken, wav, voice, rate, engine)
             audio = _load(wav)
             start = max(float(line["at"]), cursor + (GAP if i else 0.0))
             end = start + len(audio) / SR
-            placed.append({"text": line["text"], "wanted": float(line["at"]), "start": round(start, 2), "end": round(end, 2),
-                           "late_by": round(max(0.0, start - float(line["at"])), 2)})
+            entry = {
+                "text": original,
+                "wanted": float(line["at"]),
+                "start": round(start, 2),
+                "end": round(end, 2),
+                "late_by": round(max(0.0, start - float(line["at"])), 2),
+            }
+            if spoken != original:
+                entry["spoken"] = spoken
+            placed.append(entry)
             clips.append((start, audio))
             cursor = end
     total = int((cursor + 1.0) * SR)
@@ -112,8 +131,16 @@ def main() -> None:
     ap.add_argument("--engine", default="kokoro", choices=["kokoro", "sapi"])
     ap.add_argument("--voice", default="am_michael", help="Kokoro: am_michael, am_adam, am_onyx, bm_george … ; SAPI: David or Zira")
     ap.add_argument("--rate", type=float, default=1.05, help="Kokoro speed (1.0 = normal); SAPI -10 … 10")
+    ap.add_argument("--pronunciations", type=Path, help="Optional JSON file extending code-token pronunciations")
     args = ap.parse_args()
-    placed = build(json.loads(args.script.read_text(encoding="utf-8")), args.out_dir, args.voice, args.rate, args.engine)
+    placed = build(
+        json.loads(args.script.read_text(encoding="utf-8")),
+        args.out_dir,
+        args.voice,
+        args.rate,
+        args.engine,
+        args.pronunciations,
+    )
     late = [p for p in placed if p["late_by"] > 0.5]
     end_s = placed[-1]["end"] if placed else 0.0
     print(f"{len(placed)} lines, {end_s:.1f} s; {len(late)} started more than 0.5 s late: {[p['text'][:30] for p in late]}")

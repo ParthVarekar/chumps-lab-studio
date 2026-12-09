@@ -143,18 +143,31 @@ def ingest(name: str, footage: list[Path], narration: Path, script: Path | None 
 
     if script:
         shutil.copyfile(script, project / "script.md")
-    if asr_on:
-        from cls_sidecar import asr
-
-        t = time.perf_counter()
-        (project / "words.json").write_text(json.dumps(asr.transcribe(project / "media" / "narration_16k.wav"), indent=1, ensure_ascii=False), encoding="utf-8")
-        timings["asr"] = time.perf_counter() - t
+    ocr_data = None
     if ocr_on:
         from cls_sidecar import ocr
 
         t = time.perf_counter()
-        (project / "ocr.json").write_text(json.dumps(ocr.scan(project / "media" / "footage.mp4"), indent=1, ensure_ascii=False), encoding="utf-8")
+        ocr_data = ocr.scan(project / "media" / "footage.mp4")
+        (project / "ocr.json").write_text(json.dumps(ocr_data, indent=1, ensure_ascii=False), encoding="utf-8")
         timings["ocr"] = time.perf_counter() - t
+    if asr_on:
+        from cls_sidecar import asr, vocab
+
+        t = time.perf_counter()
+        asr_data = asr.transcribe(project / "media" / "narration_16k.wav")
+        script_data = None
+        if script and script.is_file():
+            raw_script = script.read_text(encoding="utf-8")
+            script_data = json.loads(raw_script) if script.suffix == ".json" else raw_script
+        asr_data = vocab.restore_asr_result(
+            asr_data,
+            script=script_data,
+            ocr=(ocr_data or {}).get("elements") if ocr_data else None,
+            project_dir=project,
+        )
+        (project / "words.json").write_text(json.dumps(asr_data, indent=1, ensure_ascii=False), encoding="utf-8")
+        timings["asr"] = time.perf_counter() - t
 
     manifest = {"name": name, "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "sources": [str(p) for p in footage],
                 "narration": str(narration), "script": str(script) if script else None, "trim": {"start": start, "duration": duration},

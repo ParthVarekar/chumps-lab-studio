@@ -164,7 +164,15 @@ def load_model(use_gpu: bool | None = None, quantization: str | None = None):
     return model.with_timestamps(), providers, eff_quant, device
 
 
-def transcribe(path: Path, use_gpu: bool | None = None, quantization: str | None = None) -> dict:
+def transcribe(
+    path: Path,
+    use_gpu: bool | None = None,
+    quantization: str | None = None,
+    *,
+    script: list[dict] | str | None = None,
+    ocr: list[dict] | None = None,
+    project_dir: Path | None = None,
+) -> dict:
     audio = read_wav_mono16k(path)
     if len(audio) == 0:
         return {
@@ -181,7 +189,7 @@ def transcribe(path: Path, use_gpu: bool | None = None, quantization: str | None
         words += tokens_to_words(list(result.tokens), list(result.timestamps), a / SAMPLE_RATE, b / SAMPLE_RATE)
     elapsed = time.perf_counter() - t0
     duration = len(audio) / SAMPLE_RATE
-    return {
+    out = {
         "model": MODEL_NAME,
         "device": device,
         "quantization": eff_quant or "fp32",
@@ -193,6 +201,11 @@ def transcribe(path: Path, use_gpu: bool | None = None, quantization: str | None
         "text": " ".join(w.text for w in words),
         "words": [asdict(w) | {"start": round(w.start, 3), "end": round(w.end, 3)} for w in words],
     }
+    if script is not None or ocr is not None or project_dir is not None:
+        from cls_sidecar.vocab import restore_asr_result
+
+        out = restore_asr_result(out, script=script, ocr=ocr, project_dir=project_dir)
+    return out
 
 
 def peak_commit_gb() -> float | None:
@@ -215,7 +228,8 @@ def main() -> None:
     args = ap.parse_args()
     use_gpu: bool | None = False if args.cpu else (True if args.gpu else None)
     quant: str | None = "int8" if args.int8 else ("fp32" if args.fp32 else None)
-    result = transcribe(args.wav, use_gpu=use_gpu, quantization=quant)
+    proj_dir = args.out.parent if args.out else (args.wav.parent.parent if args.wav.parent.name in ("media", "analysis") else None)
+    result = transcribe(args.wav, use_gpu=use_gpu, quantization=quant, project_dir=proj_dir)
     result["peak_commit_gb"] = peak_commit_gb()
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
