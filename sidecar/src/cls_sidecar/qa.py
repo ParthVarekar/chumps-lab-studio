@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from cls_sidecar.gateway import PLANNER_FREE, SUPER_VL_FREE, OpenRouterGateway, image_part
 
@@ -252,3 +252,62 @@ def vl_review(gw: OpenRouterGateway, edd: dict, render: Path, out_dir: Path) -> 
 def load_reference_changes(events_json: Path, offset: float, duration: float, threshold: float = 0.10) -> list[float]:
     ev = json.loads(events_json.read_text(encoding="utf-8"))
     return [t - offset for t, s in ev if s >= threshold and offset <= t < offset + duration]
+
+
+def v2_findings(snapshot: dict, sheet, evaluation: dict, conversion_issues: list[dict] | None = None) -> dict:
+    """Report rejected steps and beats with fewer actual placements than their pacing target."""
+    from cls_sidecar.planner import beat_target
+
+    words = snapshot["words"]
+    starts = [words[min(beat.first_word, len(words) - 1)]["start"] for beat in sheet.beats]
+    if starts:
+        starts[0] = 0
+    report = []
+    for index, (beat, start) in enumerate(zip(sheet.beats, starts)):
+        end = starts[index + 1] if index + 1 < len(starts) else snapshot["duration"]
+        target = beat_target(end - start, beat.pacing)
+        have = sum(start <= event["at"] < end for event in evaluation["accepted"])
+        if have < target:
+            report.append({"beat": index, "at": round(start, 2), "end": round(end, 2), "have": have, "want": target})
+    accepted = [{"id": x["id"], "intent": x["intent"], "from": round(x["at"], 2), "to": round(x["end"], 2)}
+                for x in evaluation["accepted"]]
+    times = sorted([0, snapshot["duration"], *(event["at"] for event in evaluation["accepted"])])
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    return {
+        "rejected": [*(conversion_issues or []), *evaluation["issues"]],
+        "shortfalls": report,
+        "accepted": accepted,
+        "events_per_minute": round(len(accepted) * 60 / max(snapshot["duration"], 0.001), 2),
+        "longest_gap": round(max(gaps, default=0), 2),
+    }
+
+
+class AutoFrameVerdict(BaseModel):
+    visible_issue: bool
+    observation: str = Field(max_length=260)
+
+
+def review_v2_frames(gw: OpenRouterGateway, evaluation: dict) -> tuple[list[dict], list[dict]]:
+    """Review one actual program frame per selected visual before committing the timeline."""
+    from cls_sidecar.openrouter_check import strict_schema
+    from cls_sidecar.planner import usage_of
+
+    summaries = {visual["id"]: visual["summary"] for visual in evaluation["accepted"]}
+    findings, requests = [], []
+    for frame in evaluation["frames"]:
+        request = [
+            {"role": "system", "content": "Look for an observable reason the requested edit is unreadable, out of frame, "
+                                         "or obscures the subject it is meant to explain. Leave visible_issue false if the edit reads."},
+            {"role": "user", "content": [
+                {"type": "text", "text": summaries[frame["id"]]},
+                {"type": "image_url", "image_url": {"url": frame["dataUri"]}},
+            ]},
+        ]
+        data, raw = gw.json_schema_chat(PLANNER_FREE, request, name="auto_frame_review",
+                                        schema=strict_schema(AutoFrameVerdict), reasoning={"enabled": False},
+                                        max_tokens=180, temperature=0.1)
+        verdict = AutoFrameVerdict.model_validate(data)
+        requests.append({"call": f"preview frame {frame['id']}", **usage_of(raw)})
+        if verdict.visible_issue:
+            findings.append({"id": frame["id"], "message": verdict.observation, "at": round(frame["at"], 2)})
+    return findings, requests

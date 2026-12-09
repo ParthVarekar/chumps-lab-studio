@@ -59,7 +59,7 @@ def test_memelib_exact_id_and_zip_slip(tmp_path: Path, monkeypatch):
 def test_planned_visual_optional_fields_default_none_and_normalize_beats():
     pv = PlannedVisual(beat=0, device="title", anchor_word=0, reason="intro")
     assert pv.end_word is None and pv.color is None and pv.mood is None
-    assert planner.usage_of({"usage": None}) == {"prompt_tokens": None, "completion_tokens": None, "reasoning_tokens": None}
+    assert planner.usage_of({"usage": None}) == {"model": None, "prompt_tokens": None, "completion_tokens": None, "reasoning_tokens": None}
     norm = planner._normalize_beats(BeatSheet(beats=[
         PlannedBeat(first_word=0, intent="a", pacing="standard", tone="neutral"),
         PlannedBeat(first_word=99, intent="b", pacing="standard", tone="neutral"),
@@ -174,6 +174,7 @@ def test_gateway_http_date_retry_after_final_403_and_timeout(monkeypatch):
             return item
 
     gw = OpenRouterGateway.__new__(OpenRouterGateway)
+    gw._local = None
     gw._client = Client()
     gw.max_retries = 2
     gw._log = lambda entry: None

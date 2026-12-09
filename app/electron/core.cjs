@@ -38,7 +38,7 @@ function createCore({ onLog }) {
 
 	function run(cmd, args, opts, collect) {
 		return new Promise((resolve) => {
-			job = spawn(cmd, args, { ...opts, shell: process.platform === 'win32' });
+			job = spawn(cmd, args, { shell: process.platform === 'win32', ...opts });
 			let out = '';
 			const forward = (buf) => {
 				const s = buf.toString();
@@ -47,6 +47,7 @@ function createCore({ onLog }) {
 			};
 			job.stdout.on('data', forward);
 			job.stderr.on('data', forward);
+			job.on('error', (error) => onLog(error.message + '\n'));
 			job.on('close', (code) => {
 				job = null;
 				resolve({ code, out });
@@ -57,6 +58,7 @@ function createCore({ onLog }) {
 	return {
 		PROJECTS,
 		safeDir,
+		serveProject,
 
 		listProjects() {
 			if (!fs.existsSync(PROJECTS)) return [];
@@ -103,12 +105,13 @@ function createCore({ onLog }) {
 			return { code, output: m ? m[1].trim() : null };
 		},
 
-		// AI re-plan: runs the sidecar planner on the project. Locked / user-edited items are kept (merge.py).
-		async startReplan(dirIn) {
+		// The Premiere editor uses the v2 intent compiler. Preserve the classic editor's EDD pipeline.
+		async startReplan(dirIn, legacy = false) {
 			const dir = safeDir(dirIn);
 			if (job) return { error: 'a job is already running' };
-			const { code } = await run('uv', ['run', 'python', '-m', 'cls_sidecar.prototype', dir, '--replan', '--no-vl'],
-				{ cwd: SIDECAR, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, false);
+			const { code } = await run('uv', ['run', '--no-sync', '--no-env-file', 'python', '-m', 'cls_sidecar.prototype', dir, '--replan', '--no-vl',
+				legacy ? '--legacy-v1' : '--edit-only'],
+				{ cwd: SIDECAR, shell: false, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, false);
 			return { code };
 		},
 	};

@@ -1,10 +1,10 @@
-"""Prototype N: narration + footage → AI-planned, rendered edit, with QA report. One command.
+"""Narration and footage to a checked Studio sequence, with an optional rendered export.
 
   uv run python -m cls_sidecar.prototype D:\\ChumpsLabStudio\\projects\\proto-linux-1001 [--replan] [--no-vl]
 
 Expects in the project folder: media/footage.mp4, media/narration.m4a, media/narration_16k.wav.
 Optional: reference/changes.json (scene-change events of the original edit, for the pacing comparison).
-Model requests: two planning passes, optional pacing top-ups, and one vision review per contact sheet.
+Use --legacy-v1 for the original EDD compiler and render. The default pipeline writes v2.
 """
 
 from __future__ import annotations
@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from cls_sidecar.planner import BeatSheet, VisualPlan
 
 ENGINE = Path(__file__).resolve().parents[3] / "engine"
+APP = ENGINE.parent / "app"
+TSX = ENGINE.parent / "node_modules" / "tsx" / "dist" / "cli.mjs"
 
 
 def find_shortfalls(compiled, sheet: BeatSheet, plan: VisualPlan) -> list[dict]:
@@ -158,24 +160,24 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
     }
 
 
-def run(project: Path, replan: bool, use_vl: bool) -> Path:
+def _run_v1(project: Path, replan: bool, use_vl: bool) -> Path:
     t0 = time.perf_counter()
     project = project.resolve()
     # Exit the ASR/OCR and layout worker before Chrome starts. This releases their native memory even when Qwen is resident.
     with tempfile.TemporaryDirectory(prefix=".planner-", dir=project) as work:
         plan_report = Path(work) / "report.json"
-        args = [sys.executable, "-m", "cls_sidecar.prototype", str(project), "--prepare-report", str(plan_report)]
+        args = [sys.executable, "-m", "cls_sidecar.prototype", str(project), "--legacy-v1",
+                "--prepare-report", str(plan_report)]
         subprocess.run(args + (["--replan"] if replan else []), check=True)
         report = json.loads(plan_report.read_text(encoding="utf-8"))
 
     edd_path = project / "edd.json"
     t3 = time.perf_counter()
-    npx_bin = "npx.cmd" if sys.platform == "win32" else "npx"
-    r = subprocess.run([npx_bin, "tsx", "scripts/render.ts", str(edd_path), "--concurrency", "6"], cwd=ENGINE,
+    render = project / "renders" / "legacy-auto-edit.mp4"
+    r = subprocess.run(["node", str(TSX), "scripts/render.ts", str(edd_path), "--out", str(render), "--concurrency", "6"], cwd=ENGINE,
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"render failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
-    render = project / "renders" / "edd-1080p-x264-veryfast-crf18.mp4"
     render_report = json.loads((render.parent / (render.name + ".report.json")).read_text(encoding="utf-8"))
     timings = report["timings_s"]
     timings["render"] = time.perf_counter() - t3
@@ -210,6 +212,159 @@ def run(project: Path, replan: bool, use_vl: bool) -> Path:
     (project / "prototype_report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     write_markdown(project, report, edd, [])
     return project / "prototype_report.md"
+
+
+def _studio(action: str, project: Path, payload: dict | None = None) -> dict:
+    process = subprocess.run(["node", str(TSX), "scripts/auto-edit.mts", action, str(project)], cwd=APP,
+                             input=None if payload is None else json.dumps(payload), capture_output=True,
+                             text=True, encoding="utf-8", errors="replace")
+    if process.returncode:
+        raise RuntimeError(f"Studio {action}: {process.stderr.strip()[-1500:]}")
+    return json.loads(process.stdout)
+
+
+def _save_json(path: Path, value: dict) -> None:
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+    temp.replace(path)
+
+
+def _prepare_v2(project: Path, use_vl: bool) -> dict:
+    from pydantic import ValidationError
+    from cls_sidecar import asr, ocr
+    from cls_sidecar.compiler import auto_edit_steps
+    from cls_sidecar.gateway import GatewayError, OpenRouterGateway
+    from cls_sidecar.planner import plan_auto_intents, plan_beats, usage_of
+    from cls_sidecar.qa import review_v2_frames, v2_findings
+
+    started = time.perf_counter()
+    _load_or(project / "words.json", lambda: asr.transcribe(project / "media" / "narration_16k.wav"))
+    _load_or(project / "ocr.json", lambda: ocr.scan(project / "media" / "footage.mp4"))
+    snapshot = _studio("snapshot", project)
+    words = snapshot["words"]
+    if not words:
+        raise RuntimeError("Auto edit needs timed words in the active sequence.")
+    requests = []
+    perception = time.perf_counter() - started
+
+    def timed(name, stage):
+        mark = time.perf_counter()
+        value, raw = stage()
+        requests.append({"call": name, "latency_s": round(time.perf_counter() - mark, 2), **usage_of(raw)})
+        return value
+
+    def payload(steps, **extra):
+        return {"version": snapshot["version"], "evidence": snapshot["evidence"], "steps": steps, **extra}
+
+    with OpenRouterGateway() as gw:
+        sheet = timed("v2 beat sheet", lambda: plan_beats(gw, words))
+        plan = timed("v2 intent plan", lambda: plan_auto_intents(gw, snapshot, sheet))
+    steps, conversion = auto_edit_steps(plan, snapshot)
+    initial = _studio("preview", project, payload(steps))
+    before = v2_findings(snapshot, sheet, initial, conversion)
+    before["frame_findings"] = []
+    if use_vl and initial["accepted"]:
+        try:
+            reviewed = _studio("preview", project, payload(steps, review=True))
+            with OpenRouterGateway(timeout_s=90, max_retries=1) as gw:
+                before["frame_findings"], frame_requests = review_v2_frames(gw, reviewed)
+            requests.extend(frame_requests)
+        except (GatewayError, RuntimeError, ValidationError) as exc:
+            before["frame_review_error"] = str(exc)[:240]
+
+    rejected_by_frame = {issue["id"] for issue in before["frame_findings"]}
+    accepted = {event["id"] for event in initial["accepted"]} - rejected_by_frame
+    final_steps = [step for step in steps if step["id"] in accepted]
+    repair_info: dict = {"requested": False}
+    if before["rejected"] or before["shortfalls"] or rejected_by_frame:
+        repair_info = {"requested": True}
+        feedback = {
+            "rejected": before["rejected"][:15],
+            "shortfalls": before["shortfalls"][:18],
+            "frame_findings": before["frame_findings"],
+            "accepted": [event for event in before["accepted"] if event["id"] in accepted],
+        }
+        try:
+            with OpenRouterGateway(timeout_s=150, max_retries=1) as gw:
+                repair = timed("v2 QA repair", lambda: plan_auto_intents(gw, snapshot, sheet, feedback))
+            replacements, errors = auto_edit_steps(repair, snapshot, "repair")
+            revised = _studio("preview", project, payload([*final_steps, *replacements]))
+            repaired = {event["id"] for event in revised["accepted"]}
+            if not accepted <= repaired:
+                raise RuntimeError("A repair would displace an already checked visual.")
+            final_steps += [step for step in replacements if step["id"] in repaired]
+            repair_info.update({"accepted": len(repaired - accepted), "rejected": [*errors, *revised["issues"]]})
+        except (GatewayError, RuntimeError, ValidationError) as exc:
+            repair_info["error"] = str(exc)[:240]
+
+    if not final_steps:
+        raise RuntimeError("Auto edit could not place a checked visual. Existing edits were kept.")
+    result = _studio("commit", project, payload(final_steps))
+    if not result["committed"]:
+        raise RuntimeError("Auto edit did not update the sequence.")
+    after = v2_findings(snapshot, sheet, result)
+    _save_json(project / "plan.beats.v2.json", sheet.model_dump())
+    _save_json(project / "plan.intents.json", {"steps": final_steps})
+    return {
+        "format": "v2", "duration_s": snapshot["duration"], "beats": len(sheet.beats),
+        "planned_visuals": len(plan.steps), "placed": result["accepted"], "removed": result["removed"],
+        "preserved_clips": result["preserved"], "version": result["version"], "requests": requests,
+        "qa_before": before, "qa_after": after, "repair": repair_info,
+        "timings_s": {"perception": round(perception, 2), "plan_check_commit": round(time.perf_counter() - started - perception, 2)},
+    }
+
+
+def _write_v2_markdown(project: Path, report: dict) -> Path:
+    path = project / "prototype_report.md"
+    qa = report["qa_after"]
+    rows = [
+        f"# Studio auto edit for {project.name}", "",
+        f"{report['duration_s']:.2f} s across {report['beats']} beats. "
+        f"Placed {len(report['placed'])} checked visuals, preserved {report['preserved_clips']} protected clips.", "",
+        f"QA rejected {len(report['qa_before']['rejected'])} initial steps. "
+        f"Repair placed {report['repair'].get('accepted', 0)} additional visuals. "
+        f"The pacing target was met in {report['beats'] - len(qa['shortfalls'])} of {report['beats']} beats.", "",
+        "## Applied visuals", "", "| Time | Intent | Placement |", "|---:|---|---|",
+        *(f"| {step['at']:.2f} s | {step['intent']} | {step['summary'].replace('|', '/')} |" for step in report["placed"]),
+    ]
+    if report.get("render"):
+        rows += ["", f"Render at {report['render']}."]
+    elif report.get("render_error"):
+        rows += ["", report["render_error"]]
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return path
+
+
+def run(project: Path, replan: bool, use_vl: bool, legacy_v1: bool = False,
+        edit_only: bool = False, scale: float = 1.0) -> Path:
+    if legacy_v1:
+        return _run_v1(project, replan, use_vl)
+    started = time.perf_counter()
+    project = project.resolve()
+    # The perception and planning worker exits before the full export starts.
+    with tempfile.TemporaryDirectory(prefix=".planner-v2-", dir=project) as work:
+        report_path = Path(work) / "report.json"
+        args = [sys.executable, "-m", "cls_sidecar.prototype", str(project), "--prepare-report", str(report_path)]
+        subprocess.run(args + ([] if use_vl else ["--no-vl"]), check=True)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    if not edit_only:
+        render = project / "renders" / "auto-edit-v2.mp4"
+        mark = time.perf_counter()
+        try:
+            subprocess.run(["node", str(TSX), "scripts/export-seq.ts", str(project), "--out", str(render),
+                            "--scale", str(scale)], cwd=ENGINE, check=True)
+        except subprocess.CalledProcessError as exc:
+            report["render_error"] = f"Studio export exited with code {exc.returncode}."
+            report["timings_s"]["total"] = round(time.perf_counter() - started, 2)
+            _save_json(project / "prototype_report.json", report)
+            _write_v2_markdown(project, report)
+            raise
+        report["render"] = str(render)
+        report["render_stats"] = json.loads(Path(str(render) + ".report.json").read_text(encoding="utf-8"))
+        report["timings_s"]["render"] = round(time.perf_counter() - mark, 2)
+    report["timings_s"]["total"] = round(time.perf_counter() - started, 2)
+    _save_json(project / "prototype_report.json", report)
+    return _write_v2_markdown(project, report)
 
 
 def write_markdown(project: Path, rep: dict, edd: dict, words: list[dict]) -> None:
@@ -262,16 +417,19 @@ def main() -> None:
     ap.add_argument("project", type=Path)
     ap.add_argument("--replan", action="store_true")
     ap.add_argument("--no-vl", action="store_true")
+    ap.add_argument("--legacy-v1", action="store_true")
+    ap.add_argument("--edit-only", action="store_true")
+    ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--prepare-report", type=Path, help=argparse.SUPPRESS)
     args = ap.parse_args()
     # The report has characters like "≥"; a Windows console (cp1252) would crash on them at the very end
     # and the app's AI re-plan button would report a failed run.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if args.prepare_report:
-        report = _prepare_edit(args.project, args.replan)
+        report = _prepare_edit(args.project, args.replan) if args.legacy_v1 else _prepare_v2(args.project, not args.no_vl)
         args.prepare_report.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
         return
-    out = run(args.project, args.replan, not args.no_vl)
+    out = run(args.project, args.replan, not args.no_vl, args.legacy_v1, args.edit_only, args.scale)
     print(out.read_text(encoding="utf-8"))
 
 

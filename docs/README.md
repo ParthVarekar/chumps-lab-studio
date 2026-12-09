@@ -55,7 +55,9 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [effects/antigravity-brief.md](effects/antigravity-brief.md) | Research and build the effects creators need: Chumps Lab's style first, combos of motion + camera + sound |
 | [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
 | [ai/local-model.md](ai/local-model.md) | Run the assistant, designer, and planner on local Qwen |
+| [ai/auto-edit.md](ai/auto-edit.md) | Generate and repair a checked v2 sequence from narration and footage |
 | [ai/results.md](ai/results.md) | Benchmarks and QA measurements for the AI editing paths |
+| [ai/report.md](ai/report.md) | AI editing project report with phase results and remaining work |
 | [ai/test-video-qwen.md](ai/test-video-qwen.md) | End-to-end local Qwen video baseline test, issues table, and editor review (T-0012) |
 | [launch/launch-video.md](launch/launch-video.md) | Launch video production report (edited in Studio without LLM calls), renders, agent API notes |
 | [launch/launch-video-extended.md](launch/launch-video-extended.md) | Extended 2:50 product-tour launch video (all shipped features, no LLM), GPU/CPU parity, stills |

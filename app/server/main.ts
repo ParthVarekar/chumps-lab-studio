@@ -231,7 +231,7 @@ const routes: Record<string, Handler> = {
 
 	'POST /api/render': (b) => core.startRender(b.dir),
 	'POST /api/replan': async (b) => {
-		const r = await core.startReplan(b.dir);
+		const r = await core.startReplan(b.dir, true);
 		if (r.code === 0) {
 			const { doc } = await openDoc(b.dir);
 			emit({ type: 'doc', dir: doc.dir, rev: ++doc.rev, edd: doc.edd, by: 'ai', note: 're-plan' });
@@ -250,7 +250,7 @@ const routes: Record<string, Handler> = {
 // The Premiere-style editor's API (studio.json projects): see routes2.ts.
 Object.assign(routes, routes2({
 	safeDir: core.safeDir,
-	serve: async (dir) => (await core.openProject(dir)).assetBase,
+	serve: core.serveProject,
 	emit,
 	replan: (dir) => core.startReplan(dir),
 }));

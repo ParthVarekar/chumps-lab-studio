@@ -13,7 +13,7 @@ import json
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 
 from cls_sidecar.gateway import PLANNER_FREE, GatewayError, OpenRouterGateway
 from cls_sidecar.ocr import elements_between
@@ -65,6 +65,22 @@ class VisualPlan(BaseModel):
     visuals: list[PlannedVisual]
 
 
+class AutoIntentChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    intent: Literal["zoom_on", "highlight", "spotlight", "label", "title", "lower_third", "combo"]
+    word: str
+    target: str | None = None
+    text: str | None = Field(default=None, max_length=120)
+    subtitle: str | None = Field(default=None, max_length=100)
+    style: Literal["box", "circle", "underline"] | None = None
+    recipe: str | None = None
+
+
+class AutoIntentPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    steps: list[AutoIntentChoice] = Field(max_length=120)
+
+
 # ----------------------------------------------------------------------------- prompts
 
 STYLE = """You plan edits for "Chumps Lab", a faceless tech YouTube channel. The base footage is a screen
@@ -102,6 +118,75 @@ How this editor works (measured from his best-paced footage):
 """
 
 RATE = {"standard": 15, "screen-carries": 7, "dense": 35}  # visual events per minute
+
+AUTO_STYLE = """Plan readable overlays for a screen-recorded tutorial. Use zoom_on or highlight to point at relevant
+content already visible. Use label to name an on-screen item. Use title at a real topic change, or lower_third to
+introduce a name. For combo, choose a supplied recipe and give it short text from the narration. Every step needs a
+supplied word ID. For zoom_on, label, highlight, or spotlight choose an OCR ID visible at that word or a named region.
+Prefer actual code over window chrome. Avoid consecutive overlapping camera moves and avoid repeating the same
+device. Use the requested beat pacing and skip overlays when the screen carries the explanation. Code resolves
+positions, duration, and track placement. Do not supply coordinates, times, or clip IDs. Never invent facts or numbers."""
+
+
+def _auto_catalogue(snapshot: dict, sheet: BeatSheet) -> tuple[list[str], list[dict]]:
+    words = snapshot["words"]
+    starts = [words[min(beat.first_word, len(words) - 1)]["start"] for beat in sheet.beats]
+    rows, targets = [], set(snapshot["regions"])
+    for index, beat in enumerate(sheet.beats):
+        start = starts[index]
+        end = starts[index + 1] if index + 1 < len(starts) else snapshot["duration"]
+        # Give the model candidates spread across this beat rather than only its first dense screen.
+        screens = [entry for entry in snapshot["screen"] if entry["from"] < end and entry["to"] > start]
+        chosen = {}
+        for lo, hi in zip([start, (start + end) / 2], [(start + end) / 2, end]):
+            block = sorted((entry for entry in screens if entry["from"] < hi and entry["to"] > lo),
+                           key=lambda entry: (-min(entry["to"] - entry["from"], 8), abs(entry["from"] - lo), entry["id"]))
+            for entry in block[:9]:
+                chosen.setdefault(entry["id"], entry)
+        targets.update(chosen)
+        rows.append({
+            "beat": index, "intent": beat.intent, "pacing": beat.pacing, "from": round(start, 2), "to": round(end, 2),
+            "target_count": beat_target(end - start, beat.pacing),
+            "screen": [[entry["id"], entry["text"][:65], round(entry["from"], 2), round(entry["to"], 2)] for entry in chosen.values()],
+        })
+    return sorted(targets), rows
+
+
+def plan_auto_intents(gw: OpenRouterGateway, snapshot: dict, sheet: BeatSheet,
+                      feedback: dict | None = None) -> tuple[AutoIntentPlan, dict]:
+    """The v2 planner chooses only IDs and short text. The same catalogue is reused for repair."""
+    words = snapshot["words"]
+    targets, beats = _auto_catalogue(snapshot, sheet)
+    word_ids = tuple(dict.fromkeys(word["id"] for word in words))
+    recipe_ids = tuple(recipe["id"] for recipe in snapshot["recipes"])
+    recipe_type = Literal.__getitem__(recipe_ids) | None if recipe_ids else type(None)
+    choice = create_model(
+        "GroundedAutoIntent", __base__=AutoIntentChoice,
+        word=(Literal.__getitem__(word_ids), ...),
+        target=(Literal.__getitem__(tuple(targets)) | None, None),
+        recipe=(recipe_type, None),
+    )
+    limit = 12 if feedback else min(120, max(3, sum(beat["target_count"] for beat in beats) + 2))
+    result = create_model("GroundedAutoPlan", __base__=AutoIntentPlan,
+                          steps=(list[choice], Field(max_length=limit)))
+    transcripts = "\n".join(f"{word['id']} {word['text']} @{word['start']:.2f}" for word in words)
+    catalogue = json.dumps({"beats": beats, "regions": snapshot["regions"], "recipes": snapshot["recipes"]}, ensure_ascii=False)
+    task = f"Plan up to {limit} visual steps. Use the supplied word and target IDs. Catalogue:\n{catalogue}"
+    if feedback:
+        task = (
+            f"Propose up to {limit} new steps to address these deterministic checks. Existing accepted steps stay. "
+            f"Use new anchors separated from accepted camera holds. Add only visuals that fit the narrated topic. "
+            f"Catalogue:\n{catalogue}\nChecks and accepted timings:\n{json.dumps(feedback, ensure_ascii=False)}"
+        )
+    messages = [
+        {"role": "system", "content": AUTO_STYLE},
+        {"role": "user", "content": "Narration (ID, text and sequence seconds):\n" + transcripts},
+        {"role": "assistant", "content": "I have the word IDs and their sequence timing."},
+        {"role": "user", "content": task},
+    ]
+    return _planner_tool(gw, messages, "repair_v2_intents" if feedback else "plan_v2_intents", result,
+                         "Choose checked editing intents anchored to the supplied IDs.",
+                         reasoning_budget=1500, max_tokens=6500, local_tokens=3200 if not feedback else 1600)
 
 
 

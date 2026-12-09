@@ -155,7 +155,10 @@ to `engine/src` makes a new hash and rebuilds it.
   then the context and brief. It normalizes common generated numeric expressions and checks the shape, formulas,
   and rendered motion before returning a spec for the `Generated` component.
 - **Auto-edit planner** (sidecar `planner.py`) asks for a beat sheet and visual choices through forced tools. Qwen
-  sees the numbered narration, target IDs and their visible time ranges. The compiler computes geometry and timing.
+  sees the numbered narration, target IDs and their visible time ranges. `app/server/auto-edit.ts` compiles the plan
+  with the same intent compiler as the assistant. `qa.py` sends invalid placements, sparse beats and optional
+  program-frame findings into one repair pass. The project is saved as a single v2 revision with undo history and
+  protection for locked and user-edited clips. [Auto-edit workflow](../ai/auto-edit.md)
 
 See [Running on a local model](../ai/local-model.md) for setup and [AI results](../ai/results.md) for measurements.
 

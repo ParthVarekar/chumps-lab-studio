@@ -19,7 +19,7 @@ import numpy as np
 from cls_sidecar.footage import Motion
 from cls_sidecar.memelib import MemeLib
 from cls_sidecar.ocr import is_overlay, locate, read_region
-from cls_sidecar.planner import BeatSheet, PlannedVisual, VisualPlan
+from cls_sidecar.planner import AutoIntentPlan, BeatSheet, PlannedVisual, VisualPlan
 from cls_sidecar.sfxlib import Sfx
 
 SAFE_PCT = 5.5  # keep graphics this far from the frame edge (qa.SAFE is 5)
@@ -46,6 +46,50 @@ CAPTION_PREFER = ["middle", "lower", "upper", "lower-band", "corner-br", "corner
 TITLE_SLOTS = {"middle": (8, 38, 84, 22), "upper": (8, 10, 84, 18), "lower": (8, 70, 84, 18), "compact": (22, 42, 56, 13)}
 # A box may cover at most this share of on-screen text, and this much edge density (UI graphics OCR can't read).
 MAX_TEXT_COVER, MAX_BUSY = 0.08, 0.10
+
+
+def auto_edit_steps(plan: AutoIntentPlan, snapshot: dict, prefix: str = "plan") -> tuple[list[dict], list[dict]]:
+    """Translate the grounded choices into the shared v2 intent schema. Studio computes all geometry."""
+    timeline = {word["id"]: (index, word) for index, word in enumerate(snapshot["words"])}
+    output, issues = [], []
+    focus = {"zoom_on", "highlight", "spotlight", "label"}
+    for index, choice in enumerate(plan.steps, 1):
+        key = f"{prefix}-{index}"
+        ref = timeline.get(choice.word)
+        edit = {"intent": choice.intent}
+        if not ref:
+            issues.append({"id": key, "message": "The spoken anchor is unavailable."})
+            continue
+        word_index, word = ref
+        text = choice.text.strip() if choice.text else ""
+        if choice.intent in focus:
+            if not choice.target:
+                issues.append({"id": key, "message": "Choose a visible OCR or frame region ID."})
+                continue
+            tail = snapshot["words"][word_index:word_index + 8]
+            clause = next((item for item in tail if item["text"].endswith((".", "?", "!"))), tail[-1])
+            hold = min(3.5, max(1.1, clause["end"] - word["start"] + 0.2))
+            edit.update({"target": choice.target, "from": choice.word, "duration": round(hold, 2)})
+            if choice.intent == "highlight" and choice.style:
+                edit["style"] = choice.style
+            if choice.intent == "label" and text:
+                edit["text"] = text
+        elif choice.intent == "combo":
+            if not choice.recipe or not text:
+                issues.append({"id": key, "message": "Choose a recipe ID and give the graphic a short caption."})
+                continue
+            edit.update({"recipe": choice.recipe, "at": choice.word, "text": text})
+            if choice.target:
+                edit["target"] = choice.target
+        else:
+            if not text:
+                issues.append({"id": key, "message": "Use short text grounded in the narration."})
+                continue
+            edit.update({"at": choice.word, "title" if choice.intent == "lower_third" else "text": text})
+            if choice.intent == "lower_third" and choice.subtitle:
+                edit["subtitle"] = choice.subtitle.strip()
+        output.append({"id": key, "edit": edit})
+    return output, issues
 
 BRAND_ALIASES = {"photoshop": "adobephotoshop", "vscode": "visualstudiocode", "visualstudio": "visualstudiocode",
                  "chatgpt": "openai", "gpt": "openai", "zorinos": "zorin", "windows11": "windows", "windows10": "windows",

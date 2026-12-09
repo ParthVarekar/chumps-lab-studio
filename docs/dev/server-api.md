@@ -30,7 +30,7 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | `POST /api/v2/library` | `{ dir, kind, id }` | Library assets for Quick Effects. `kind` `icon` / `sticker` returns component content to place; `sfx` copies the sound into `media/` and returns its path, duration and role. |
 | `POST /api/v2/assistant` | `{ dir, message, time, selection, history?, route?, vision? }` | Returns the planned intents, summaries, checks, preview ops and base `rev`. `vision: true` adds optional rendered-frame checks. Pass the returned revision as `expectedRev` to `/api/v2/ops` when applying the preview. |
 | `POST /api/v2/transcribe` | `{ dir }` | Transcribes the project's audio (GPU or CPU, chosen from the probe) into `words.json`. |
-| `POST /api/v2/replan` | `{ dir }` | Re-runs the AI auto-edit over the project, keeping locked and hand-made clips. |
+| `POST /api/v2/replan` | `{ dir }` | Runs checked auto-edit on the active sequence. Returns the planner exit `code` and emits `doc2` after a successful update. The timeline changes in one undo step and export is a separate action. |
 
 ## Shared
 

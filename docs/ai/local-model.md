@@ -25,7 +25,8 @@ set `CLS_QWEN_URL` and, if needed, `CLS_QWEN_MODEL` for the Studio and sidecar p
 - The element designer checks the generated drawing and motion. It can retry with the validation failures and
   normalizes numeric ternaries to the renderer's `if(condition, trueValue, falseValue)` form.
 - The planner uses forced tool calls over the numbered transcript and OCR timeline. Its local requests start with
-  reasoning off and omit unused fields. The compiler places the visual choices and reports pacing and layout.
+  reasoning off and omit unused fields. Studio previews the visual intents, then sends placement and pacing feedback
+  into one repair pass. Sidecar runs can include rendered-frame review. [Auto-edit workflow](auto-edit.md)
 
 ## Verify on a copy
 

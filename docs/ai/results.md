@@ -174,3 +174,27 @@ App typecheck, 30 sequence checks, the intent regression, the Vite production bu
 dry run also passed.
 
 The live export test used an asynchronous job and polled until the server reported completion at 60/60 frames.
+
+## Phase 4 native v2 auto-edit
+
+The sidecar generated word- and screen-ID intents on two QA copies using Qwen4-35B-A3B. Studio's shared compiler checked every placement. The table counts new visuals only. The long project already had graphics, camera effects and user edits.
+
+| QA project | Initial accepted | Initial rejected | Removed by frame review | Accepted from repair | Saved | Beats below target before → after | Longest gap between new placements before → after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fresh 8 s, deterministic QA | 1 | 3 | — | 2 | 3 | 1 → 0 | 7.37 → 4.10 s |
+| Existing 144 s, rendered-frame QA | 7 | 12 | 3 | 7 | 11 | 8 → 8 | 62.20 → 46.60 s |
+
+The fresh edit placed a title, highlight and label. Repair raised the event rate from 7.5 to 22.5 per minute. A third repair proposal would have overwritten a previously accepted clip and was rejected. The run took 150.8 s, including a 42.4 s NVENC render with Qwen still loaded. FFprobe decoded all 240 frames at 1920×1080 and confirmed an 8.000 s H.264/AAC MP4. The earlier v1 run of the excerpt took 131.6 s for four visuals and 240 frames. The v1 and v2 models chose different pacing targets and used different effect catalogues.
+
+On the existing project, Qwen identified three overlays that obscured code or output on actual program frames. The repair raised the new event rate from 2.92 to 4.58 per minute. Five repair proposals failed checks, including four off-screen OCR targets. The 144-second replan took 220.0 s with frame review and preservation of 64 clips. `edd.json` had the same SHA-256 before and after. The required beat and visual requests took 106.2 s, compared with the 196.8 s tuned v1 requests on the same source. The v1 run measured geometry on its full generated edit and v2 measured new checked placements on an existing timeline. The 144-second v2 run stopped after committing the timeline, while the fresh 8-second run included export.
+
+The preservation regression covers a manually authored title, a locked AI clip, manual edits to an AI clip's text and track, replacement of an untouched AI title, captions, atomic rejection, undo, and stale timeline or analysis. The sidecar regression checks the offered IDs, pacing and frame QA, and the bounded repair before commit.
+
+The live Studio API opened an eight-second v2 copy with no `edd.json`. Re-plan replaced three generated clips with five checked visuals in 121.8 s and emitted a `doc2` change. One undo restored the original project exactly. The editor workflow saved the timeline without starting an export.
+
+The classic `--legacy-v1` path also compiled the saved eight-second plan and rendered all 240 frames to `renders/legacy-auto-edit.mp4`.
+
+| Local Qwen regression | Assistant | Median | Designer | Median |
+|---|---:|---:|---:|---:|
+| Phase 3 CLI | 22/22 | 5.2 s | 5/5 | 13.5 s |
+| Phase 4 native auto-edit | 22/22 | 6.9 s | 5/5 | 14.7 s |

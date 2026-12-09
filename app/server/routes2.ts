@@ -22,7 +22,7 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { invalidateContext, loadContext } from './context';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
 import { kindOf, listMedia } from './media';
-import { loadStudio, remigrate, restoreStudioHistory, saveStudio, stepStudioHistory, studioHistoryEntries, studioRevision, updateStudioHistory, type StudioHistory } from './studio';
+import { loadStudio, restoreStudioHistory, saveStudio, stepStudioHistory, studioHistoryEntries, studioRevision, updateStudioHistory, type StudioHistory } from './studio';
 
 interface Doc2 { dir: string; project: Project; rev: number; diskVersion: string; history: StudioHistory }
 export const docs2 = new Map<string, Doc2>();
@@ -285,13 +285,12 @@ export function routes2(deps: Deps): Record<string, Handler> {
 
 		'POST /api/v2/replan': async (b) => {
 			const dir = safeDir(b.dir);
-			const d = openDoc2(dir), version = d.diskVersion;
+			const version = openDoc2(dir).diskVersion;
 			const r = await deps.replan(dir);
 			if (r.code === 0) {
-				if (studioRevision(dir) !== version) throw new Error('The project changed during the re-plan. Create a new preview.');
-				remigrate(dir, { project: d.project, version });
+				invalidateContext(dir);
 				const fresh = openDoc2(dir);
-				emit({ type: 'doc2', dir, rev: fresh.rev, project: fresh.project, by: 'ai', note: 're-plan' });
+				if (fresh.diskVersion !== version) emit({ type: 'doc2', dir, rev: fresh.rev, project: fresh.project, by: 'ai', note: 're-plan' });
 			}
 			return r;
 		},
