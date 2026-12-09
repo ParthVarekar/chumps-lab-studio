@@ -154,6 +154,13 @@ export const TypewriterTitleProps = z.object({
 	backdrop: z.boolean().default(false),
 });
 
+export function typewriterTitleBeats(raw: Record<string, unknown>): Record<string, number> {
+	const p = TypewriterTitleProps.partial().parse(raw);
+	const text = p.text ?? 'Wait for it...';
+	const cps = Math.max(1, p.charsPerSecond ?? 18);
+	return { typingEnd: Math.max(0.1, text.length / cps) };
+}
+
 /** Deterministic typed-on title with blinking cursor; ideal for triggering a camera push right as typing completes. */
 export const TypewriterTitle: React.FC<ComponentProps<z.infer<typeof TypewriterTitleProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
@@ -217,6 +224,12 @@ export const StampProps = z.object({
 	bordered: z.boolean().default(true),
 });
 
+export function stampBeats(raw: Record<string, unknown>, fps: number): Record<string, number> {
+	const p = StampProps.partial().parse(raw);
+	const sf = Math.max(3, p.slamFrames ?? 5);
+	return { impact: Math.max(0, sf - 1) / Math.max(1, fps || 30) };
+}
+
 /** Bold verdict stamp ("FAILED" / "WORKS") slamming down onto the frame with crisp double border. */
 export const Stamp: React.FC<ComponentProps<z.infer<typeof StampProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
@@ -278,6 +291,12 @@ export const StrikeReplaceProps = z.object({
 	color: z.string().default('white'),
 	delay: z.number().min(0.1).max(2.0).default(0.45).describe('seconds before strikethrough sweeps'),
 });
+
+export function strikeReplaceBeats(raw: Record<string, unknown>): Record<string, number> {
+	const p = StrikeReplaceProps.partial().parse(raw);
+	const delay = p.delay ?? 0.45;
+	return { strike: delay, replace: delay + 0.18 };
+}
 
 /** Shows oldText, strikes a red bar cleanly across it, then pops newText in below. */
 export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplaceProps>>> = ({ props, layer, elapsed }) => {

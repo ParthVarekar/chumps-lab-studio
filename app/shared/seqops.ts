@@ -7,11 +7,12 @@
  * trims stop at the media's first and last frame; everything snaps to frames.
  */
 import { z } from 'zod';
+import { componentBeats } from '@cls/engine/src/components/registry';
 import { EFFECT_BY_TYPE, TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { isAnimated, setKey, valueAt } from '@cls/engine/src/seq/keyframes';
 import { audioFixed, newTrack, videoFixed } from '@cls/engine/src/seq/migrate';
 import {
-	Clip as ClipZ, Effect as EffectZ, GraphicLayer, Interp, Item as ItemZ, LabelColor, MarkerColor, ParamValue, Project, TextStyle, Transition as TransitionZ,
+	Clip as ClipZ, ClipSync, Effect as EffectZ, GraphicLayer, Interp, Item as ItemZ, LabelColor, MarkerColor, ParamValue, Project, TextStyle, Transition as TransitionZ,
 	activeSequence, allTracks, type CaptionTrack, type Clip, type Effect, type Item, type Sequence, type Track,
 } from '@cls/engine/src/seq/schema';
 
@@ -23,7 +24,7 @@ const AnyValue = z.union([z.number(), z.string(), z.boolean(), z.array(z.number(
 export const SeqOp = z.discriminatedUnion('op', [
 	// ---- putting clips into a sequence
 	z.object({ op: z.literal('place'), ...seqRef, itemId: Id, at: Sec.describe('sequence time where the clip starts'), mode: z.enum(['overwrite', 'insert']).default('overwrite'), srcIn: Sec.optional(), srcOut: Sec.optional(), duration: Sec.optional().describe('for stills and synthetic items (default 5 s)'), video: z.string().nullable().optional().describe('video track id (e.g. V1); null = no video'), audio: z.string().nullable().optional().describe('audio track id (e.g. A1); null = no audio'), speed: z.number().positive().optional(), targetsOnly: z.boolean().optional().describe('insert: shift only the destination tracks') }),
-	z.object({ op: z.literal('add_clip'), ...seqRef, track: Id, at: Sec, duration: Sec.positive(), srcIn: Sec.optional(), mode: z.enum(['overwrite', 'insert']).default('overwrite'), name: z.string().optional(), itemId: z.string().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), component: z.record(z.string(), z.unknown()).optional(), effects: z.array(z.object({ type: z.string(), params: z.record(z.string(), ParamValue).optional() })).optional(), group: z.string().optional().describe('group tag: clips created with the same tag select and move together'), audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag for audio clips'), why: z.string().optional() }),
+	z.object({ op: z.literal('add_clip'), ...seqRef, track: Id, at: Sec, duration: Sec.positive(), srcIn: Sec.optional(), mode: z.enum(['overwrite', 'insert']).default('overwrite'), name: z.string().optional(), itemId: z.string().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), component: z.record(z.string(), z.unknown()).optional(), effects: z.array(z.object({ type: z.string(), params: z.record(z.string(), ParamValue).optional() })).optional(), group: z.string().optional().describe('group tag: clips created with the same tag select and move together'), audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag for audio clips'), comboStep: z.string().optional().describe('step key of this clip within its combo group'), sync: ClipSync.optional().describe('sync link tying this clip to a source step inside the same group'), why: z.string().optional() }),
 	z.object({ op: z.literal('add_clips'), ...seqRef, mode: z.enum(['overwrite', 'insert']).default('overwrite'), clips: z.array(z.object({ track: Id, clip: z.record(z.string(), z.unknown()) })).min(1).describe('pasted / duplicated clips (new ids are assigned)') }),
 	z.object({ op: z.literal('replace'), ...seqRef, id: Id, itemId: Id, srcIn: Sec.optional() }),
 	// ---- arranging
@@ -270,22 +271,166 @@ function ensureTrack(s: Sequence, kind: 'video' | 'audio', index: number): Track
 }
 
 // ------------------------------------------------------------------ apply
+const snapVal = (fps: number, t: number) => Math.round(Math.round(t * fps) / fps * 1e6) / 1e6;
+
+function resolveBeatSec(clip: Clip, beat: string, fps: number): number | null {
+	if (beat === 'start') return clip.start;
+	if (beat === 'end') return endOf(clip);
+	const beats = componentBeats(clip.component, fps);
+	const sec = beats[beat];
+	return typeof sec === 'number' && Number.isFinite(sec) ? clip.start + sec : null;
+}
+
+function mediaDurationOf(p: Project, clip: Clip): number {
+	const it = clip.itemId ? p.items.find((i) => i.id === clip.itemId) : undefined;
+	return it && (it.kind === 'video' || it.kind === 'audio') && it.duration ? it.duration : Infinity;
+}
+
+function resolveSyncedGroups(
+	p: Project,
+	touchedGroups: Map<string, Set<string>>,
+	manualMoved: Map<string, Set<string>>,
+	manualTrimmed: Map<string, Set<string>>,
+) {
+	for (const [seqId, gids] of touchedGroups) {
+		const s = p.sequences.find((q) => q.id === seqId);
+		if (!s || !gids.size) continue;
+		const fps = s.fps || 30;
+		const movedSet = manualMoved.get(seqId) ?? new Set<string>();
+		const trimmedSet = manualTrimmed.get(seqId) ?? new Set<string>();
+
+		for (const gid of gids) {
+			const groupClips = allTracks(s).flatMap((t) => t.clips.filter((c) => c.groupId === gid));
+			if (!groupClips.length) continue;
+			const byStep = new Map<string, Clip>();
+			for (const c of groupClips) if (c.meta?.comboStep) byStep.set(c.meta.comboStep, c);
+
+			for (const c of groupClips) {
+				if (!c.meta?.sync) continue;
+				if (trimmedSet.has(c.id)) delete c.meta.sync.trimTo;
+				if (movedSet.has(c.id)) {
+					const src = byStep.get(c.meta.sync.step);
+					const anchor = src ? resolveBeatSec(src, c.meta.sync.beat, fps) : null;
+					if (anchor !== null) {
+						const refPoint = c.meta.sync.align === 'end' ? endOf(c) : c.start;
+						c.meta.sync.offsetFrames = Math.round((refPoint - anchor) * fps);
+					}
+				}
+			}
+
+			for (let pass = 0; pass <= groupClips.length; pass++) {
+				let changed = false;
+				for (const c of groupClips) {
+					const sync = c.meta?.sync;
+					if (!sync || movedSet.has(c.id)) continue;
+					const src = byStep.get(sync.step);
+					if (!src) continue;
+					const anchor = resolveBeatSec(src, sync.beat, fps);
+					if (anchor === null) continue;
+					const cue = snapVal(fps, anchor + (sync.offsetFrames ?? 0) / fps);
+					if (sync.trimTo && !trimmedSet.has(c.id)) {
+						const trimEnd = resolveBeatSec(src, sync.trimTo, fps);
+						if (trimEnd !== null) {
+							const lim = mediaDurationOf(p, c);
+							const maxPlayable = isFinite(lim) ? Math.max(1 / fps, (lim - c.srcIn) / c.speed) : Infinity;
+							const nextDur = Math.max(1 / fps, snapVal(fps, Math.min(maxPlayable, Math.max(1 / fps, trimEnd - cue))));
+							if (Math.abs(nextDur - c.duration) > EPS) {
+								c.duration = nextDur;
+								changed = true;
+							}
+						}
+					}
+					const nextStart = Math.max(0, snapVal(fps, sync.align === 'end' ? cue - c.duration : cue));
+					if (Math.abs(nextStart - c.start) > EPS) {
+						c.start = nextStart;
+						changed = true;
+					}
+				}
+				if (!changed) break;
+			}
+		}
+		for (const t of allTracks(s)) sortTrack(t);
+	}
+}
+
 export function applySeqOps(project: Project, ops: SeqOp[], author: 'user' | 'ai' = 'user'): { project: Project; notes: SeqNote[] } {
 	let p = clone(project);
 	const notes: SeqNote[] = [];
+	const touchedGroups = new Map<string, Set<string>>();
+	const manualMoved = new Map<string, Set<string>>();
+	const manualTrimmed = new Map<string, Set<string>>();
+	const markGroup = (seqId: string, gid?: string) => {
+		if (!gid) return;
+		let set = touchedGroups.get(seqId);
+		if (!set) { set = new Set(); touchedGroups.set(seqId, set); }
+		set.add(gid);
+	};
+	const markSet = (map: Map<string, Set<string>>, seqId: string, id: string) => {
+		let set = map.get(seqId);
+		if (!set) { set = new Set(); map.set(seqId, set); }
+		set.add(id);
+	};
+
 	for (const raw of ops) {
 		const draft = clone(p);
 		try {
 			const op = SeqOp.parse(raw);
 			const s = 'seq' in op && op.seq ? seqOf(draft, op.seq) : activeSequence(draft);
+			const before = new Map<string, { start: number; duration: number; groupId?: string; sig: string }>();
+			for (const t of allTracks(s)) for (const c of t.clips) before.set(c.id, { start: c.start, duration: c.duration, groupId: c.groupId, sig: JSON.stringify([c.start, c.duration, c.srcIn, c.speed, c.component, c.effects]) });
+
 			const x: Ctx = { p: draft, s, fps: s.fps, author, n: 1, links: new Map() };
 			const res = apply(x, op);
 			for (const t of allTracks(s)) { t.clips = t.clips.filter((c) => c.duration > EPS); sortTrack(t); }
+
+			const after = new Map<string, Clip>();
+			for (const t of allTracks(s)) for (const c of t.clips) {
+				after.set(c.id, c);
+				const prev = before.get(c.id);
+				if (!prev) markGroup(s.id, c.groupId);
+				else {
+					const nowSig = JSON.stringify([c.start, c.duration, c.srcIn, c.speed, c.component, c.effects]);
+					if (prev.groupId !== c.groupId || nowSig !== prev.sig) {
+						markGroup(s.id, prev.groupId);
+						markGroup(s.id, c.groupId);
+					}
+				}
+			}
+
+			// Detect dependents moved/trimmed independently of their sync source (e.g. Alt-drag)
+			const opIds = new Set<string>([...(res.ids ?? []), ...(res.id ? [res.id] : [])]);
+			for (const id of opIds) {
+				const c = after.get(id);
+				const sync = c?.meta?.sync;
+				if (!c || !sync || !c.groupId) continue;
+				const prev = before.get(c.id);
+				if (!prev) continue;
+				const src = [...after.values()].find((k) => k.groupId === c.groupId && k.meta?.comboStep === sync.step);
+				const prevSrc = src ? before.get(src.id) : undefined;
+				const depStartDelta = c.start - prev.start;
+				const srcStartDelta = src && prevSrc ? src.start - prevSrc.start : 0;
+				const depDurDelta = c.duration - prev.duration;
+				const srcDurDelta = src && prevSrc ? src.duration - prevSrc.duration : 0;
+				if ((op.op === 'move' || op.op === 'slide') && Math.abs(depStartDelta - srcStartDelta) > EPS) {
+					markSet(manualMoved, s.id, c.id);
+				} else if (op.op === 'trim') {
+					if (op.edge === 'in' && Math.abs(depStartDelta - srcStartDelta) > EPS) markSet(manualMoved, s.id, c.id);
+					if (op.edge === 'out' && Math.abs(depDurDelta - srcDurDelta) > EPS) markSet(manualTrimmed, s.id, c.id);
+				} else if (op.op === 'rate_stretch' && Math.abs(depDurDelta - srcDurDelta) > EPS) {
+					markSet(manualTrimmed, s.id, c.id);
+				}
+			}
+
 			p = Project.parse(draft);
 			notes.push({ ok: true, op: raw, message: res.message, id: res.id, ids: res.ids });
 		} catch (e) {
 			notes.push({ ok: false, op: raw, message: e instanceof OpError || e instanceof Error ? e.message : String(e) });
 		}
+	}
+
+	if (touchedGroups.size) {
+		resolveSyncedGroups(p, touchedGroups, manualMoved, manualTrimmed);
+		p = Project.parse(p);
 	}
 	return { project: p, notes };
 }
@@ -339,7 +484,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			}
 			const c = ClipZ.parse({
 				id: newId(x), name: op.name ?? it?.name ?? (op.graphic ? 'Graphic' : op.component ? String(op.component.component ?? 'Component') : 'Clip'), start: at, duration: sn(x, op.duration), srcIn: Math.max(0, op.srcIn ?? 0), speed: 1,
-				itemId: it?.id, graphic: op.graphic, component: op.component, enabled: true, fit: 'fit', effects, groupId: op.group, meta: { origin: x.author, reason: op.why, ...(op.audioType ? { audioType: op.audioType } : {}) },
+				itemId: it?.id, graphic: op.graphic, component: op.component, enabled: true, fit: 'fit', effects, groupId: op.group, meta: { origin: x.author, reason: op.why, ...(op.audioType ? { audioType: op.audioType } : {}), ...(op.comboStep ? { comboStep: op.comboStep } : {}), ...(op.sync ? { sync: op.sync } : {}) },
 			});
 			placeClip(x, t, c, op.mode, op.mode === 'insert' ? rippleTracks(s, [t]) : []);
 			return { message: `Added ${c.name} on ${t.name}`, id: c.id, ids: [c.id] };
@@ -609,7 +754,14 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			return { message: `Grouped ${op.ids.length} clips` };
 		}
 		case 'ungroup': {
-			for (const id of op.ids) { const c = must(x, id).clip; const g = c.groupId; if (g) for (const t of allTracks(s)) for (const k of t.clips) if (k.groupId === g) delete k.groupId; }
+			for (const id of op.ids) {
+				const c = must(x, id).clip;
+				const g = c.groupId;
+				if (g) for (const t of allTracks(s)) for (const k of t.clips) if (k.groupId === g) {
+					delete k.groupId;
+					if (k.meta) { delete k.meta.comboStep; delete k.meta.sync; }
+				}
+			}
 			return { message: 'Ungrouped' };
 		}
 		case 'nest': {

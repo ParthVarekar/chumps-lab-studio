@@ -2,7 +2,8 @@
  * Declarative Quick Effect Combos: plain data recipes linking motion components, camera moves, moods, and sound effects
  * in one click and one undo step (shared groupId, compiled through quick.ts + seqops.ts builders).
  */
-import type { Project, Sequence } from '@cls/engine/src/seq/schema';
+import { componentBeats } from '@cls/engine/src/components/registry';
+import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { applySeqOps, snapT, type SeqOp } from '../../shared/seqops';
 import {
 	cameraTiltOps, componentContent, defaultBoxFor, defaultLenFor, defaultSpaceFor,
@@ -26,13 +27,13 @@ export interface CatalogSfxItem {
 
 export type TimeRef =
 	| number
-	| { stepId: string; edge: 'start' | 'end' | 'typingEnd'; offsetSec?: number; offsetFrames?: number };
+	| { stepId: string; edge: string; offsetSec?: number; offsetFrames?: number };
 
 export type ComboStep =
 	| { id?: string; kind: 'zoom'; at: TimeRef; len: number; to?: 'anchor' | Region; inFrames?: number; outFrames?: number; tilt?: number; name?: string }
 	| { id?: string; kind: 'component'; at: TimeRef; len: number; component: string; props: Record<string, unknown>; space?: 'stage' | 'screen'; box?: 'anchor' | Region; size?: { w: number; h: number }; name?: string }
 	| { id?: string; kind: 'mood'; at: TimeRef; len: number; mood: string; intensity?: number }
-	| { id?: string; kind: 'sfx'; at: TimeRef; role: string; volumeDb?: number; maxDuration?: number; trimToTyping?: string; key?: string };
+	| { id?: string; kind: 'sfx'; at: TimeRef; role: string; volumeDb?: number; maxDuration?: number; trimToTyping?: string; align?: 'start' | 'end'; key?: string };
 
 export interface Combo {
 	id: string;
@@ -40,6 +41,7 @@ export interface Combo {
 	hint: string;
 	priority: 'P0' | 'P1';
 	placement: 'region' | 'point' | 'moment';
+	anchor?: 'start' | 'center';
 	defaultSize?: { w: number; h: number };
 	steps: ComboStep[];
 }
@@ -106,9 +108,9 @@ export const COMBOS: Combo[] = [
 		hint: 'Bold white section title slides with motion blur + swish',
 		priority: 'P0',
 		placement: 'point',
-		defaultSize: { w: 80, h: 18 },
+		defaultSize: { w: 36, h: 14 },
 		steps: [
-			{ id: 'title', kind: 'component', at: 0, len: 2.0, component: 'SlideTitle', space: 'screen', box: 'anchor', size: { w: 80, h: 18 }, props: { text: 'User Input', direction: 'left', color: 'white', blurAmount: 24, inFrames: 9 } },
+			{ id: 'title', kind: 'component', at: 0, len: 2.0, component: 'SlideTitle', space: 'screen', box: 'anchor', size: { w: 36, h: 14 }, props: { text: 'User Input', direction: 'left', color: 'white', blurAmount: 24, inFrames: 9 } },
 			{ kind: 'sfx', at: { stepId: 'title', edge: 'start', offsetFrames: -2 }, role: 'whoosh_short', volumeDb: -10 },
 		],
 	},
@@ -134,13 +136,13 @@ export const COMBOS: Combo[] = [
 		defaultSize: { w: 68, h: 22 },
 		steps: [
 			{ id: 'slam', kind: 'component', at: 0, len: 1.8, component: 'Stamp', space: 'screen', box: 'anchor', size: { w: 68, h: 22 }, props: { text: 'BIG POINT', color: 'white', angle: -4, slamFrames: 5, bordered: false } },
-			{ kind: 'mood', at: { stepId: 'slam', edge: 'start', offsetFrames: 4 }, len: 0.35, mood: 'shake', intensity: 0.45 },
-			{ kind: 'sfx', at: { stepId: 'slam', edge: 'start', offsetFrames: 4 }, role: 'stamp_hit', volumeDb: -8 },
+			{ kind: 'mood', at: { stepId: 'slam', edge: 'impact', offsetFrames: 0 }, len: 0.35, mood: 'shake', intensity: 0.45 },
+			{ kind: 'sfx', at: { stepId: 'slam', edge: 'impact', offsetFrames: 0 }, role: 'stamp_hit', volumeDb: -8 },
 		],
 	},
 	{
 		id: 'type-then-push',
-		label: 'Typewriter -> Push',
+		label: 'Typewriter → Push',
 		hint: 'Types out over key clicks, then pushes camera onto your box',
 		priority: 'P0',
 		placement: 'region',
@@ -161,8 +163,8 @@ export const COMBOS: Combo[] = [
 		defaultSize: { w: 68, h: 24 },
 		steps: [
 			{ id: 'term', kind: 'component', at: 0, len: 3.2, component: 'Terminal', space: 'screen', box: 'anchor', props: { prompt: '$', command: 'npm run build', output: ['compiled cleanly in 0.4s'], charsPerSecond: 24, title: 'Terminal' } },
-			{ kind: 'sfx', at: { stepId: 'term', edge: 'start', offsetFrames: 0 }, role: 'typing', trimToTyping: 'term', volumeDb: -14 },
-			{ kind: 'sfx', at: { stepId: 'term', edge: 'typingEnd', offsetFrames: 9 }, role: 'chime', volumeDb: -12 },
+			{ kind: 'sfx', at: { stepId: 'term', edge: 'typingStart', offsetFrames: 0 }, role: 'typing', trimToTyping: 'term', volumeDb: -14 },
+			{ kind: 'sfx', at: { stepId: 'term', edge: 'outputAt', offsetFrames: 0 }, role: 'chime', volumeDb: -12 },
 		],
 	},
 	{
@@ -171,6 +173,7 @@ export const COMBOS: Combo[] = [
 		hint: 'White flash + camera shake + sub boom right on the punchline',
 		priority: 'P0',
 		placement: 'moment',
+		anchor: 'center',
 		steps: [
 			{ id: 'fl', kind: 'component', at: 0, len: 0.24, component: 'Flash', space: 'screen', box: { x: 0, y: 0, w: 100, h: 100 }, props: { color: 'white', intensity: 0.85 } },
 			{ kind: 'mood', at: 0, len: 0.45, mood: 'shake', intensity: 0.7 },
@@ -181,15 +184,15 @@ export const COMBOS: Combo[] = [
 	// ------------------------------------------------------------------ P1 (Recommended creators)
 	{
 		id: 'cursor-click-toast',
-		label: 'Cursor -> Click -> Toast',
+		label: 'Cursor → Click → Toast',
 		hint: 'Cursor glides into target box, clicks with sound & toast alert',
 		priority: 'P1',
 		placement: 'region',
 		defaultSize: { w: 32, h: 26 },
 		steps: [
 			{ id: 'cur', kind: 'component', at: 0, len: 2.2, component: 'CursorGlide', space: 'stage', box: 'anchor', props: { startX: 15, startY: 78, endX: 74, endY: 28, clickAt: 0.55, color: 'accent', rings: 2, halo: true } },
-			{ kind: 'sfx', at: { stepId: 'cur', edge: 'start', offsetSec: 0.55 }, role: 'mouse_click', volumeDb: -11 },
-			{ id: 'toast', kind: 'component', at: { stepId: 'cur', edge: 'start', offsetSec: 0.55, offsetFrames: 4 }, len: 2.2, component: 'ToastCard', space: 'screen', box: { x: 54, y: 78, w: 40, h: 13 }, props: { kind: 'success', title: 'Action complete', subtitle: 'Saved to project', color: '#30D158' } },
+			{ kind: 'sfx', at: { stepId: 'cur', edge: 'click', offsetFrames: 0 }, role: 'mouse_click', volumeDb: -11 },
+			{ id: 'toast', kind: 'component', at: { stepId: 'cur', edge: 'click', offsetFrames: 4 }, len: 2.2, component: 'ToastCard', space: 'screen', box: { x: 54, y: 78, w: 40, h: 13 }, props: { kind: 'success', title: 'Action complete', subtitle: 'Saved to project', color: '#30D158' } },
 			{ kind: 'sfx', at: { stepId: 'toast', edge: 'start', offsetFrames: 0 }, role: 'blip', volumeDb: -13 },
 		],
 	},
@@ -202,21 +205,21 @@ export const COMBOS: Combo[] = [
 		defaultSize: { w: 44, h: 22 },
 		steps: [
 			{ id: 'st', kind: 'component', at: 0, len: 2.0, component: 'Stamp', space: 'screen', box: 'anchor', size: { w: 44, h: 22 }, props: { text: 'FAILED', color: '#FF453A', angle: -14, slamFrames: 5, bordered: true } },
-			{ kind: 'mood', at: { stepId: 'st', edge: 'start', offsetFrames: 4 }, len: 0.28, mood: 'shake', intensity: 0.45 },
-			{ kind: 'sfx', at: { stepId: 'st', edge: 'start', offsetFrames: 4 }, role: 'stamp_hit', volumeDb: -8 },
+			{ kind: 'mood', at: { stepId: 'st', edge: 'impact', offsetFrames: 0 }, len: 0.28, mood: 'shake', intensity: 0.45 },
+			{ kind: 'sfx', at: { stepId: 'st', edge: 'impact', offsetFrames: 0 }, role: 'stamp_hit', volumeDb: -8 },
 		],
 	},
 	{
 		id: 'strike-replace-sfx',
-		label: 'Strike Old -> New',
+		label: 'Strike Old → New',
 		hint: 'Red slash crosses out old term, new term pops in with swish + pop',
 		priority: 'P1',
 		placement: 'point',
 		defaultSize: { w: 60, h: 26 },
 		steps: [
 			{ id: 'sr', kind: 'component', at: 0, len: 2.6, component: 'StrikeReplace', space: 'screen', box: 'anchor', size: { w: 60, h: 26 }, props: { oldText: 'SLOW WAY', newText: 'FAST WAY', delay: 0.45 } },
-			{ kind: 'sfx', at: { stepId: 'sr', edge: 'start', offsetSec: 0.45 }, role: 'whoosh_short', volumeDb: -12 },
-			{ kind: 'sfx', at: { stepId: 'sr', edge: 'start', offsetSec: 0.63 }, role: 'pop', volumeDb: -11 },
+			{ kind: 'sfx', at: { stepId: 'sr', edge: 'strike', offsetFrames: 0 }, role: 'whoosh_short', volumeDb: -12 },
+			{ kind: 'sfx', at: { stepId: 'sr', edge: 'replace', offsetFrames: 0 }, role: 'pop', volumeDb: -11 },
 		],
 	},
 	{
@@ -229,7 +232,7 @@ export const COMBOS: Combo[] = [
 		steps: [
 			{ id: 'doc', kind: 'component', at: 0, len: 3.4, component: 'DocHighlightCard', space: 'screen', box: 'anchor', props: { headline: 'Documentation', quote: 'Every change is applied cleanly through typed ops.', highlightText: 'through typed ops', badge: 'VERIFIED', highlightDelay: 0.45 } },
 			{ kind: 'sfx', at: { stepId: 'doc', edge: 'start', offsetFrames: 0 }, role: 'camera_shutter', volumeDb: -12 },
-			{ kind: 'sfx', at: { stepId: 'doc', edge: 'start', offsetSec: 0.45 }, role: 'bloom', volumeDb: -14 },
+			{ kind: 'sfx', at: { stepId: 'doc', edge: 'highlight', offsetFrames: 0 }, role: 'bloom', volumeDb: -14 },
 		],
 	},
 	{
@@ -247,15 +250,15 @@ export const COMBOS: Combo[] = [
 	{
 		id: 'diagram-build',
 		label: 'Diagram Flow + Chime',
-		hint: 'Node A pops -> arrow draws with swish -> Node B pops + chime',
+		hint: 'Node A pops → arrow draws with swish → Node B pops + chime',
 		priority: 'P1',
 		placement: 'region',
 		defaultSize: { w: 66, h: 28 },
 		steps: [
 			{ id: 'dg', kind: 'component', at: 0, len: 3.2, component: 'DiagramFlow', space: 'screen', box: 'anchor', props: { fromLabel: 'CLIENT', arrowLabel: 'PROMPTS', toLabel: 'CLAUDE' } },
 			{ kind: 'sfx', at: { stepId: 'dg', edge: 'start', offsetFrames: 0 }, role: 'pop', volumeDb: -12, key: 'dg1' },
-			{ kind: 'sfx', at: { stepId: 'dg', edge: 'start', offsetSec: 0.35 }, role: 'whoosh_short', volumeDb: -12, key: 'dg2' },
-			{ kind: 'sfx', at: { stepId: 'dg', edge: 'start', offsetSec: 0.72 }, role: 'chime', volumeDb: -11, key: 'dg3' },
+			{ kind: 'sfx', at: { stepId: 'dg', edge: 'arrow', offsetFrames: 0 }, role: 'whoosh_short', volumeDb: -12, key: 'dg2' },
+			{ kind: 'sfx', at: { stepId: 'dg', edge: 'arrive', offsetFrames: 0 }, role: 'chime', volumeDb: -11, key: 'dg3' },
 		],
 	},
 	{
@@ -267,21 +270,22 @@ export const COMBOS: Combo[] = [
 		defaultSize: { w: 34, h: 24 },
 		steps: [
 			{ id: 'ctr', kind: 'component', at: 0, len: 2.6, component: 'CounterRoll', space: 'screen', box: 'anchor', size: { w: 34, h: 24 }, props: { from: 0, to: 100, suffix: '%', label: 'FASTER', rollDuration: 1.1 } },
-			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'start', offsetSec: 0.15 }, role: 'tock', volumeDb: -14, key: 'tk1' },
-			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'start', offsetSec: 0.48 }, role: 'tock', volumeDb: -14, key: 'tk2' },
-			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'start', offsetSec: 0.8 }, role: 'tock', volumeDb: -14, key: 'tk3' },
-			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'start', offsetSec: 1.1 }, role: 'chime', volumeDb: -11, key: 'ch' },
+			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'tick1', offsetFrames: 0 }, role: 'tock', volumeDb: -14, key: 'tk1' },
+			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'tick2', offsetFrames: 0 }, role: 'tock', volumeDb: -14, key: 'tk2' },
+			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'tick3', offsetFrames: 0 }, role: 'tock', volumeDb: -14, key: 'tk3' },
+			{ kind: 'sfx', at: { stepId: 'ctr', edge: 'rollEnd', offsetFrames: 0 }, role: 'chime', volumeDb: -11, key: 'ch' },
 		],
 	},
 	{
 		id: 'chapter-riser',
 		label: 'Chapter + Riser Hit',
-		hint: 'Tension riser leads into full-frame Chapter Card + impact hit',
+		hint: 'Tension riser builds up to end on full-frame Chapter Card + impact hit',
 		priority: 'P1',
 		placement: 'moment',
+		anchor: 'start',
 		steps: [
 			{ id: 'ch', kind: 'component', at: 0, len: 2.2, component: 'ChapterCard', space: 'screen', box: { x: 0, y: 0, w: 100, h: 100 }, props: { number: '01', title: 'The Setup', subtitle: 'Why standard tools fall short' } },
-			{ kind: 'sfx', at: { stepId: 'ch', edge: 'start', offsetFrames: -18 }, role: 'riser', volumeDb: -12 },
+			{ kind: 'sfx', at: { stepId: 'ch', edge: 'start', offsetFrames: 0 }, align: 'end', role: 'riser', volumeDb: -12 },
 			{ kind: 'sfx', at: { stepId: 'ch', edge: 'start', offsetFrames: 0 }, role: 'impact', volumeDb: -9 },
 		],
 	},
@@ -291,6 +295,7 @@ export const COMBOS: Combo[] = [
 		hint: 'Comparison wipe sweeps across frame with Before/After tags + swish',
 		priority: 'P1',
 		placement: 'moment',
+		anchor: 'start',
 		steps: [
 			{ id: 'ba', kind: 'component', at: 0, len: 2.4, component: 'BeforeAfter', space: 'screen', box: { x: 0, y: 0, w: 100, h: 100 }, props: { beforeLabel: 'BEFORE', afterLabel: 'AFTER', startPct: 10, endPct: 85 } },
 			{ kind: 'sfx', at: { stepId: 'ba', edge: 'start', offsetFrames: 2 }, role: 'whoosh_out', volumeDb: -12 },
@@ -302,6 +307,7 @@ export const COMBOS: Combo[] = [
 		hint: 'RGB digital tear bars synced tightly with granular glitch audio',
 		priority: 'P1',
 		placement: 'moment',
+		anchor: 'center',
 		steps: [
 			{ id: 'gl', kind: 'component', at: 0, len: 0.45, component: 'Glitch', space: 'screen', box: { x: 0, y: 0, w: 100, h: 100 }, props: { intensity: 0.75 } },
 			{ kind: 'sfx', at: { stepId: 'gl', edge: 'start', offsetFrames: 0 }, role: 'glitch_stutter', volumeDb: -10 },
@@ -315,9 +321,9 @@ export const COMBOS: Combo[] = [
 		placement: 'region',
 		defaultSize: { w: 46, h: 16 },
 		steps: [
-			{ id: 'pb', kind: 'component', at: 0, len: 2.5, component: 'ProgressBar', space: 'screen', box: 'anchor', props: { label: 'INSTALLING', fromPct: 0, toPct: 100 } },
+			{ id: 'pb', kind: 'component', at: 0, len: 2.5, component: 'ProgressBar', space: 'screen', box: 'anchor', props: { label: 'INSTALLING', fromPct: 0, toPct: 100, fillDuration: 1.15 } },
 			{ kind: 'sfx', at: { stepId: 'pb', edge: 'start', offsetFrames: 0 }, role: 'blip', volumeDb: -14 },
-			{ kind: 'sfx', at: { stepId: 'pb', edge: 'start', offsetSec: 1.15 }, role: 'chime', volumeDb: -12 },
+			{ kind: 'sfx', at: { stepId: 'pb', edge: 'complete', offsetFrames: 0 }, role: 'chime', volumeDb: -12 },
 		],
 	},
 ];
@@ -333,24 +339,10 @@ export function pickCatalogSfx(catalog: CatalogSfxItem[], role: string, key: str
 	return pool[h % pool.length];
 }
 
-function typingSec(step: Extract<ComboStep, { kind: 'component' }>): number {
-	if (step.component === 'TypewriterTitle') {
-		const txt = String(step.props.text ?? '');
-		const cps = Number(step.props.charsPerSecond ?? 18);
-		return Math.max(0.2, txt.length / Math.max(1, cps));
-	}
-	if (step.component === 'Terminal') {
-		const cmd = String(step.props.command ?? '');
-		const cps = Number(step.props.charsPerSecond ?? 24);
-		return Math.max(0.2, cmd.length / Math.max(1, cps));
-	}
-	return step.len;
-}
-
 export interface CompiledCombo {
 	ops: SeqOp[];
 	groupId: string;
-	cues: { role: string; at: number; cueAt: number; offsetFrames: number; maxDuration?: number }[];
+	cues: { role: string; at: number; cueAt: number; offsetFrames: number; maxDuration?: number; align?: 'start' | 'end' }[];
 }
 
 /**
@@ -360,22 +352,41 @@ export interface CompiledCombo {
 export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geometry, resolveSfx: SfxResolver): CompiledCombo {
 	const fps = seq.fps || 30;
 	const groupId = `C${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+	const momentAnchor = combo.anchor ?? 'center';
 	const baseAt = combo.placement === 'moment' && combo.steps[0]?.kind === 'component'
-		? Math.max(0, g.time - (combo.steps[0].len ?? 1) / 2)
+		? momentAnchor === 'start'
+			? Math.max(0, g.time)
+			: Math.max(0, g.time - (combo.steps[0].len ?? 1) / 2)
 		: Math.max(0, g.time);
 
-	const spans = new Map<string, { start: number; end: number; typingEnd: number }>();
+	const spans = new Map<string, { start: number; end: number; beats: Record<string, number> }>();
 	const resolveRef = (ref: TimeRef): { cueAt: number; offsetFrames: number; targetAt: number } => {
 		if (typeof ref === 'number') {
 			const t = Math.max(0, snapT(baseAt + ref, fps));
 			return { cueAt: baseAt + ref, offsetFrames: 0, targetAt: t };
 		}
-		const prev = spans.get(ref.stepId) ?? { start: baseAt, end: baseAt, typingEnd: baseAt };
-		const edgeT = ref.edge === 'start' ? prev.start : ref.edge === 'typingEnd' ? prev.typingEnd : prev.end;
+		const prev = spans.get(ref.stepId) ?? { start: baseAt, end: baseAt, beats: {} };
+		const edgeT = ref.edge === 'start'
+			? prev.start
+			: ref.edge === 'end'
+				? prev.end
+				: prev.start + (prev.beats[ref.edge] ?? (prev.end - prev.start));
 		const cueAt = edgeT + (ref.offsetSec ?? 0);
 		const off = ref.offsetFrames ?? 0;
 		const targetAt = Math.max(0, snapT(cueAt + off / fps, fps));
 		return { cueAt: snapT(cueAt, fps), offsetFrames: off, targetAt };
+	};
+
+	const syncOf = (step: ComboStep): ClipSync | undefined => {
+		if (typeof step.at === 'number') return undefined;
+		const off = (step.at.offsetFrames ?? 0) + (step.at.offsetSec ? Math.round(step.at.offsetSec * fps) : 0);
+		return {
+			step: step.at.stepId,
+			beat: step.at.edge,
+			offsetFrames: off,
+			...(step.kind === 'sfx' && step.trimToTyping ? { trimTo: 'typingEnd' } : {}),
+			...(step.kind === 'sfx' && step.align ? { align: step.align } : {}),
+		};
 	};
 
 	const anchorBox = (size?: { w: number; h: number }, comp?: string): Region => {
@@ -390,17 +401,21 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 		};
 	};
 
-	// First pass: resolve visual spans in recipe order so references ("after typingEnd") work cleanly.
+	// First pass: resolve visual spans and component beat maps in recipe order.
 	const resolvedTimes = combo.steps.map((step) => {
 		const r = resolveRef(step.at);
 		const len = step.kind === 'sfx' ? 0 : step.len;
-		const span = {
-			start: r.targetAt,
-			end: snapT(r.targetAt + len, fps),
-			typingEnd: step.kind === 'component' ? snapT(r.targetAt + typingSec(step), fps) : snapT(r.targetAt + len, fps),
-		};
+		let content: Record<string, unknown> | undefined;
+		let beats: Record<string, number> = {};
+		if (step.kind === 'component') {
+			const space = step.space ?? defaultSpaceFor(step.component);
+			const box = step.box && step.box !== 'anchor' ? step.box : anchorBox(step.size, step.component);
+			content = componentContent(step.component, step.props, box, space);
+			beats = componentBeats(content as { component?: string; props?: Record<string, unknown>; enter?: { durationFrames?: number } }, fps);
+		}
+		const span = { start: r.targetAt, end: snapT(r.targetAt + len, fps), beats };
 		if (step.id) spans.set(step.id, span);
-		return { step, ...r, span };
+		return { step, content, ...r, span };
 	});
 
 	let curP = p;
@@ -418,15 +433,16 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 		if (item.step.kind !== 'component') continue;
 		const space = item.step.space ?? defaultSpaceFor(item.step.component);
 		if (space !== 'stage') continue;
-		const box = item.step.box && item.step.box !== 'anchor' ? item.step.box : anchorBox(item.step.size, item.step.component);
 		const tr = pickTrack(curP, curSeq(), item.span.start, item.step.len, 'stage');
 		maxStageIdx = Math.max(maxStageIdx, tr.index);
+		const sync = syncOf(item.step);
 		pushAndApply([
 			...tr.ops,
 			{
 				op: 'add_clip', track: tr.track, at: item.span.start, duration: item.step.len,
 				name: item.step.name ?? combo.label, group: groupId,
-				component: componentContent(item.step.component, item.step.props, box, 'stage'),
+				...(item.step.id ? { comboStep: item.step.id } : {}), ...(sync ? { sync } : {}),
+				component: item.content!,
 				why: `${combo.label} (combo)`,
 			},
 		]);
@@ -440,6 +456,7 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 			at: item.span.start, len: item.step.len, to, name: item.step.name ?? combo.label,
 			inFrames: item.step.inFrames ?? 6, outFrames: item.step.outFrames ?? 10, tilt: item.step.tilt ?? 0,
 			group: groupId, minIndex: maxStageIdx + 1,
+			comboStep: item.step.id, sync: syncOf(item.step),
 		}));
 	}
 
@@ -449,19 +466,22 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 			const space = item.step.space ?? defaultSpaceFor(item.step.component);
 			if (space === 'stage') continue;
 			const len = item.step.len ?? defaultLenFor(item.step.component);
-			const box = item.step.box && item.step.box !== 'anchor' ? item.step.box : anchorBox(item.step.size, item.step.component);
 			const tr = pickTrack(curP, curSeq(), item.span.start, len, 'screen');
+			const sync = syncOf(item.step);
 			pushAndApply([
 				...tr.ops,
 				{
 					op: 'add_clip', track: tr.track, at: item.span.start, duration: len,
 					name: item.step.name ?? item.step.component, group: groupId,
-					component: componentContent(item.step.component, item.step.props, box, 'screen'),
+					...(item.step.id ? { comboStep: item.step.id } : {}), ...(sync ? { sync } : {}),
+					component: item.content!,
 					why: `${combo.label} (combo)`,
 				},
 			]);
 		} else if (item.step.kind === 'mood') {
-			pushAndApply(moodGroupOps(curP, curSeq(), item.step.mood, item.span.start, item.step.len, item.step.intensity ?? 0.6, groupId));
+			pushAndApply(moodGroupOps(curP, curSeq(), item.step.mood, item.span.start, item.step.len, item.step.intensity ?? 0.6, groupId, {
+				comboStep: item.step.id, sync: syncOf(item.step),
+			}));
 		}
 	}
 
@@ -475,14 +495,22 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 		let maxDuration = s.maxDuration;
 		if (s.trimToTyping) {
 			const refSpan = spans.get(s.trimToTyping);
-			if (refSpan) maxDuration = Math.max(1 / fps, refSpan.typingEnd - refSpan.start);
+			if (refSpan) {
+				const endBeat = refSpan.start + (refSpan.beats.typingEnd ?? (refSpan.end - refSpan.start));
+				maxDuration = Math.max(1 / fps, endBeat - item.targetAt);
+			}
 		}
-		cues.push({ role: s.role, at: item.targetAt, cueAt: item.cueAt, offsetFrames: item.offsetFrames, maxDuration });
+		const dur = resolved
+			? Math.max(1 / fps, Math.min(resolved.duration || 1, maxDuration ?? (resolved.duration || 1)))
+			: (maxDuration ?? 1);
+		const startAt = s.align === 'end' ? Math.max(0, snapT(item.targetAt - dur, fps)) : item.targetAt;
+		cues.push({ role: s.role, at: startAt, cueAt: item.cueAt, offsetFrames: item.offsetFrames, maxDuration, ...(s.align ? { align: s.align } : {}) });
 		if (!resolved) continue;
-		const sfxOps = sfxClipOps(curP, curSeq(), resolved, item.targetAt, {
+		const sfxOps = sfxClipOps(curP, curSeq(), resolved, startAt, {
 			duration: maxDuration, volumeDb: s.volumeDb ?? -11, group: groupId,
 			name: `${resolved.role.replace(/_/g, ' ')} (${combo.label})`,
 			why: `${combo.label} audio`, knownItemIds,
+			comboStep: s.id, sync: syncOf(s),
 		});
 		pushAndApply(sfxOps.ops);
 	}

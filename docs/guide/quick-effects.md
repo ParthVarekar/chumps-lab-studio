@@ -38,8 +38,8 @@ Select its clip in the timeline:
   Every change is one undo step.
 - **On the Program Monitor**, drag the box to move it and its handles to resize it. Under a zoom, the box follows the
   zoomed picture.
-- **On the timeline**, move or trim the clip like any other. Grouped pairs (Zoom + spotlight, Zoom + highlight) move
-  together; `Ctrl+Shift+G` ungroups them.
+- **On the timeline**, move or trim the clip like any other. Grouped pairs (Zoom + spotlight, Zoom + highlight) and combos move together; `Ctrl+Shift+G` ungroups them (and releases any automatic combo sync links).
+- **Combos stay in sync after edits.** Whenever you change a combo component's text, typing speed, terminal command, click timing, highlight delay, counter roll duration, progress fill duration, or slam frames in Effect Controls, the paired sound effects, camera push-ins, and follow-up cards re-align and re-trim automatically inside the same undo step (`Ctrl+Z` reverts everything at once). Alt-dragging (`alone`) an individual sound or child clip keeps your manual timing offset across later edits.
 - Zooms and moods are adjustment-layer clips with the **Zoom (camera)** or **Mood** effect. Edit their region,
   timing and intensity in Effect Controls.
 
@@ -65,8 +65,8 @@ Like the original editor, quick effects keep two layers apart, using track order
 
 One-click declarative recipes (`app/src/pro/combos.ts`) combining visual components, camera moves, moods, and synchronized sound effects (placed on a free audio track `A2+` tagged `sfx`, at dialogue-safe dB levels) inside one shared `groupId` and **one undo step**:
 
-- Drag a combo onto a clip/time, or click to arm the Program Monitor (`point`, `region`, or immediate `moment`).
-- After placing, the primary component (or zoom layer) is automatically selected so you can immediately tweak text, colours, or speed in **Effect Controls**. Press `Ctrl+Shift+G` if you want to ungroup and edit parts independently.
+- Drag a combo onto a clip/time, or click to arm the Program Monitor (`point`, `region`, or immediate `moment`). Openers (**Chapter + Riser Hit**, **Before / After + Swish**) start at the playhead (`anchor: 'start'`), while cut accents (**Meme Impact + Boom**, **Glitch + Stutter SFX**) stay centred on it (`anchor: 'center'`). Risers end-align (`align: 'end'`) so their peak lands right on the impact frame.
+- After placing, the primary component (or zoom layer) is automatically selected so you can immediately tweak text, colours, or speed in **Effect Controls** — every linked SFX, push-in, and toast follows automatically. Press `Ctrl+Shift+G` if you want to ungroup and edit parts independently.
 
 | Combo | Priority | Placement | What it places (timing & sound) |
 |---|---|---|---|
@@ -77,17 +77,17 @@ One-click declarative recipes (`app/src/pro/combos.ts`) combining visual compone
 | Slide Title + Whoosh | P0 | point | Directional motion-blur `SlideTitle` (`9f`) + `whoosh_short` (`-2f`) |
 | Tilted Label + Pop | P0 | point | Diagonal `-26°` outlined `TiltedLabel` on stage + `whoosh_short` + `pop` |
 | Title Slam + Thud | P0 | point | Slamming `Stamp` (`5f`) + `stamp_hit` + micro camera `shake` (`+4f`) |
-| Typewriter -> Push | P0 | region | `TypewriterTitle` with trimmed `typing` key clicks → camera push + `whoosh_short` |
+| Typewriter → Push | P0 | region | `TypewriterTitle` with trimmed `typing` key clicks → camera push + `whoosh_short` |
 | Terminal Type & Chime | P0 | region | `Terminal` typing + trimmed `typing` loop + completion `chime` |
 | Meme Impact + Boom | P0 | moment | Full-frame `Flash` + camera `shake` mood + sub `boom` |
-| Cursor -> Click -> Toast | P1 | region | Stage `CursorGlide` → ripple + `mouse_click` → `ToastCard` + `blip` (`+4f`) |
+| Cursor → Click → Toast | P1 | region | Stage `CursorGlide` → ripple + `mouse_click` → `ToastCard` + `blip` (`+4f`) |
 | Verdict Stamp + Slam | P1 | point | `"FAILED"` angled double-bordered `Stamp` + `stamp_hit` + `shake` |
-| Strike Old -> New | P1 | point | `StrikeReplace` slash (`whoosh_short`) followed by new term (`pop`) |
+| Strike Old → New | P1 | point | `StrikeReplace` slash (`whoosh_short`) followed by new term (`pop`) |
 | Evidence Card + Sweep | P1 | region | Off-white `DocHighlightCard` + `camera_shutter` + highlighter `bloom` |
 | Bracket + Knock | P1 | region | Stage `BracketCallout` draw-on + woody `knock` |
 | Diagram Flow + Chime | P1 | region | Two-node `DiagramFlow` (`pop` → `whoosh_short` arrow → `chime` arrival) |
 | Counter Roll + Chime | P1 | point | Rolling `CounterRoll` stat + 3 discrete `tock` ticks + `chime` |
-| Chapter + Riser Hit | P1 | moment | Rising `riser` (`-18f`) into full-frame `ChapterCard` + `impact` |
+| Chapter + Riser Hit | P1 | moment | Rising `riser` (`align: 'end'`) cresting on full-frame `ChapterCard` + `impact` |
 | Before / After + Swish | P1 | moment | Full-frame `BeforeAfter` comparison divider sweep + `whoosh_out` |
 | Glitch + Stutter SFX | P1 | moment | `Glitch` RGB bars synced tightly to granular `glitch_stutter` |
 | Progress Bar + Chime | P1 | region | `ProgressBar` meter (`blip` start → `chime` completion) |

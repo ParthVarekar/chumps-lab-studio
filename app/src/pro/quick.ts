@@ -12,7 +12,7 @@
  * go above everything.
  */
 import { cameraViewAt } from '@cls/engine/src/seq/render';
-import type { Project, Sequence } from '@cls/engine/src/seq/schema';
+import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { LAYER_DEFAULTS } from '../../shared/ops';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../ui/tiles';
@@ -118,7 +118,7 @@ function adjustmentItem(p: Project, seq: Sequence): { ops: SeqOp[]; id: string }
 
 /** Default geometry & entrance presets for Task H creator components (additive so shared/ops.ts stays untouched). */
 const NEW_COMPONENT_DEFAULTS: Record<string, { len: number; box: Region & { rotation?: number }; space: 'stage' | 'screen'; enter: { preset: string; direction?: string; durationFrames: number }; exitPreset: string; props: Record<string, unknown> }> = {
-	SlideTitle: { len: 2.0, box: { x: 10, y: 74, w: 80, h: 18, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'Section Title', direction: 'left', color: 'white', blurAmount: 24, inFrames: 9, uppercase: false, align: 'center' } },
+	SlideTitle: { len: 2.0, box: { x: 32, y: 74, w: 36, h: 14, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'Section Title', direction: 'left', color: 'white', blurAmount: 24, inFrames: 9, uppercase: false, align: 'center' } },
 	TiltedLabel: { len: 2.0, box: { x: 22, y: 36, w: 56, h: 28, rotation: 0 }, space: 'stage', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'Operators', angle: -26, color: 'white', outlineColor: 'black', uppercase: false } },
 	TypewriterTitle: { len: 2.8, box: { x: 16, y: 40, w: 68, h: 16, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'Wait for it...', charsPerSecond: 18, color: 'white', cursorColor: 'accent', showCursor: true, mono: false, backdrop: false } },
 	Stamp: { len: 1.8, box: { x: 28, y: 38, w: 44, h: 22, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { text: 'FAILED', color: '#FF453A', angle: -14, slamFrames: 5, bordered: true } },
@@ -160,7 +160,7 @@ export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[
 	const space = t.space ?? (t.component ? defaultSpaceFor(t.component) : 'screen');
 	let at = g.time;
 	let box: Region & { rotation?: number };
-	if (t.placement === 'moment') { at = Math.max(0, g.time - len / 2); box = t.component ? defaultBoxFor(t.component) : { x: 0, y: 0, w: 100, h: 100 }; }
+	if (t.placement === 'moment') { at = t.anchor === 'start' ? Math.max(0, g.time) : Math.max(0, g.time - len / 2); box = t.component ? defaultBoxFor(t.component) : { x: 0, y: 0, w: 100, h: 100 }; }
 	else if (t.placement === 'vector') {
 		const v = g.vector ?? { x0: (g.point?.x ?? 40) - 8, y0: g.point?.y ?? 50, x1: (g.point?.x ?? 40) + 8, y1: g.point?.y ?? 50 };
 		const dx = (v.x1 - v.x0) * ASPECT, dy = v.y1 - v.y0;
@@ -356,7 +356,7 @@ export function pickAudioTrack(seq: Sequence, at: number, len: number): { ops: S
 /** Add an SFX audio clip in one step (tagged `audioType: 'sfx'`, optional groupId and volume dB). */
 export function sfxClipOps(
 	p: Project, seq: Sequence, sfx: ResolvedSfx, at: number,
-	opts: { duration?: number; volumeDb?: number; group?: string; name?: string; why?: string; knownItemIds?: Map<string, string> } = {},
+	opts: { duration?: number; volumeDb?: number; group?: string; name?: string; why?: string; knownItemIds?: Map<string, string>; comboStep?: string; sync?: ClipSync } = {},
 ): { ops: SeqOp[]; itemId: string } {
 	const start = Math.max(0, at);
 	const dur = Math.max(1 / seq.fps, Math.min(sfx.duration || 1, opts.duration ?? (sfx.duration || 1)));
@@ -378,7 +378,7 @@ export function sfxClipOps(
 		op: 'add_clip', track: tr.track, at: start, duration: dur, itemId,
 		name: opts.name ?? `${sfx.role.replace(/_/g, ' ')}`,
 		effects: [{ type: 'volume', params: { level: vol } }],
-		group: opts.group, audioType: 'sfx', why: opts.why ?? `SFX ${sfx.role} (combo)`,
+		group: opts.group, audioType: 'sfx', ...(opts.comboStep ? { comboStep: opts.comboStep } : {}), ...(opts.sync ? { sync: opts.sync } : {}), why: opts.why ?? `SFX ${sfx.role} (combo)`,
 	});
 	return { ops, itemId };
 }
@@ -386,7 +386,7 @@ export function sfxClipOps(
 /** Camera zoom + optional 3D perspective tilt adjustment clip inside the zoom band. */
 export function cameraTiltOps(
 	p: Project, seq: Sequence,
-	opts: { at: number; len: number; to: Region; name?: string; inFrames?: number; outFrames?: number; tilt?: number; group?: string; minIndex?: number },
+	opts: { at: number; len: number; to: Region; name?: string; inFrames?: number; outFrames?: number; tilt?: number; group?: string; minIndex?: number; comboStep?: string; sync?: ClipSync },
 ): SeqOp[] {
 	const adj = adjustmentItem(p, seq);
 	const tr = zoomTrack(p, seq, opts.at, opts.len, opts.minIndex);
@@ -394,7 +394,7 @@ export function cameraTiltOps(
 		...adj.ops, ...tr.ops,
 		{
 			op: 'add_clip', track: tr.track, at: opts.at, duration: opts.len, name: opts.name ?? 'Zoom',
-			itemId: adj.id, group: opts.group,
+			itemId: adj.id, group: opts.group, ...(opts.comboStep ? { comboStep: opts.comboStep } : {}), ...(opts.sync ? { sync: opts.sync } : {}),
 			effects: [{ type: 'zoom', params: { to: [opts.to.x / 100, opts.to.y / 100, opts.to.w / 100, opts.to.h / 100], inFrames: opts.inFrames ?? 6, outFrames: opts.outFrames ?? 10, tilt: opts.tilt ?? 0 } }],
 			why: `${opts.name ?? 'Zoom'} (combo)`,
 		},
@@ -402,10 +402,10 @@ export function cameraTiltOps(
 }
 
 /** Mood adjustment clip that supports groupId and custom intensity. */
-export function moodGroupOps(p: Project, seq: Sequence, kind: string, at: number, len = 1.2, intensity = 0.6, group?: string): SeqOp[] {
+export function moodGroupOps(p: Project, seq: Sequence, kind: string, at: number, len = 1.2, intensity = 0.6, group?: string, extra?: { comboStep?: string; sync?: ClipSync }): SeqOp[] {
 	const adj = adjustmentItem(p, seq);
 	const tr = pickTrack(p, seq, at, len, 'screen');
-	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at: Math.max(0, at), duration: len, name: `Mood · ${kind}`, itemId: adj.id, group, effects: [{ type: 'mood', params: { kind, intensity } }], why: `${kind} (combo)` }];
+	return [...adj.ops, ...tr.ops, { op: 'add_clip', track: tr.track, at: Math.max(0, at), duration: len, name: `Mood · ${kind}`, itemId: adj.id, group, ...(extra?.comboStep ? { comboStep: extra.comboStep } : {}), ...(extra?.sync ? { sync: extra.sync } : {}), effects: [{ type: 'mood', params: { kind, intensity } }], why: `${kind} (combo)` }];
 }
 
 /** Place a combo at the playhead (moment combos run immediately; point/region combos arm the Program Monitor). */

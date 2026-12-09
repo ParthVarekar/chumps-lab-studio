@@ -23,4 +23,6 @@ export interface ComponentDef {
 	Component: React.FC<ComponentProps<any>>;
 	/** Default space for this component when the planner doesn't say. */
 	space?: 'stage' | 'screen';
+	/** Optional named animation beat timestamps (seconds from clip start) for combo/editing sync. */
+	beats?: (props: Record<string, unknown>, fps: number, enterFrames?: number) => Record<string, number>;
 }

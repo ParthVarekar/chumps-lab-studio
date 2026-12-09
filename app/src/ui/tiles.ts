@@ -21,6 +21,7 @@ export interface Tile {
 	len?: number; // seconds
 	size?: { w: number; h: number }; // default box, % of frame (point / drop)
 	space?: 'screen' | 'stage';
+	anchor?: 'start' | 'center'; // moment placement relative to playhead (default: 'center')
 	special?: 'zoom-punch' | 'shake';
 	why?: string;
 }
@@ -76,7 +77,7 @@ export const ADD_TILES: Tile[] = [
 	{ id: 'chip', label: 'Colour chip', hint: 'Swatch + name', placement: 'point', component: 'ColorChip', props: { color: '#0A84FF', label: 'blue' }, len: 1.8, size: { w: 9, h: 16 } },
 	{ id: 'code', label: 'Code', hint: 'Highlighted block', placement: 'region', component: 'CodeBlock', props: { code: 'int main() {\n  return 0;\n}', reveal: 'lines', language: 'text' }, len: 3.5, size: { w: 60, h: 50 } },
 	{ id: 'terminal', label: 'Terminal', hint: 'Typed command', placement: 'region', component: 'Terminal', props: { prompt: '$', command: 'echo hello', output: [], title: 'Terminal' }, len: 3, size: { w: 70, h: 24 } },
-	{ id: 'slide-title', label: 'Slide title', hint: 'Motion-blur section title slide-in', placement: 'point', component: 'SlideTitle', props: { text: 'Section Title', direction: 'left' }, len: 2.0, size: { w: 80, h: 18 } },
+	{ id: 'slide-title', label: 'Slide title', hint: 'Motion-blur section title slide-in', placement: 'point', component: 'SlideTitle', props: { text: 'Section Title', direction: 'left' }, len: 2.0, size: { w: 36, h: 14 } },
 	{ id: 'tilted-label', label: 'Tilted label', hint: 'Diagonal -26 deg outlined callout', placement: 'point', component: 'TiltedLabel', space: 'stage', props: { text: 'Operators', angle: -26 }, len: 2.0, size: { w: 56, h: 28 } },
 	{ id: 'typewriter-title', label: 'Typewriter', hint: 'Typed title with blinking cursor', placement: 'point', component: 'TypewriterTitle', props: { text: 'Wait for it...', charsPerSecond: 18 }, len: 2.8, size: { w: 68, h: 16 } },
 	{ id: 'stamp', label: 'Stamp', hint: 'Slams "FAILED" / "WORKS" at an angle', placement: 'point', component: 'Stamp', props: { text: 'FAILED', color: '#FF453A', angle: -14 }, len: 1.8, size: { w: 44, h: 22 } },
@@ -86,7 +87,7 @@ export const ADD_TILES: Tile[] = [
 	{ id: 'diagram-flow', label: 'Diagram flow', hint: 'Two nodes + animated arrow', placement: 'region', component: 'DiagramFlow', props: { fromLabel: 'CLIENT', arrowLabel: 'PROMPTS', toLabel: 'CLAUDE' }, len: 3.2, size: { w: 66, h: 28 } },
 	{ id: 'doc-highlight', label: 'Evidence card', hint: 'Quote card + highlight sweep + badge', placement: 'region', component: 'DocHighlightCard', props: { headline: 'Documentation', quote: 'Every change is applied cleanly through typed ops.', highlightText: 'through typed ops', badge: 'VERIFIED' }, len: 3.4, size: { w: 58, h: 42 } },
 	{ id: 'progress-bar', label: 'Progress bar', hint: 'Smooth percentage fill bar', placement: 'region', component: 'ProgressBar', props: { label: 'INSTALLING', fromPct: 0, toPct: 100 }, len: 2.5, size: { w: 46, h: 16 } },
-	{ id: 'chapter-card', label: 'Chapter card', hint: 'Full-frame numbered chapter opener', placement: 'moment', component: 'ChapterCard', props: { number: '01', title: 'The Setup', subtitle: 'Why standard tools fall short' }, len: 2.2 },
+	{ id: 'chapter-card', label: 'Chapter card', hint: 'Full-frame numbered chapter opener', placement: 'moment', anchor: 'start', component: 'ChapterCard', props: { number: '01', title: 'The Setup', subtitle: 'Why standard tools fall short' }, len: 2.2 },
 ];
 
 export const EFFECT_TILES: Tile[] = [
@@ -115,7 +116,7 @@ export const TRANSITION_TILES: Tile[] = [
 	{ id: 'shake', label: 'Shake', hint: 'Camera shake', placement: 'moment', special: 'shake' },
 	{ id: 'vignette', label: 'Vignette', hint: 'Darken the edges', placement: 'moment', component: 'Vignette', props: {}, len: 3 },
 	{ id: 'letterbox', label: 'Letterbox', hint: 'Cinematic bars', placement: 'moment', component: 'Letterbox', props: {}, len: 4 },
-	{ id: 'before-after', label: 'Before / after', hint: 'Animated comparison wipe divider', placement: 'moment', component: 'BeforeAfter', props: {}, len: 2.4 },
+	{ id: 'before-after', label: 'Before / after', hint: 'Animated comparison wipe divider', placement: 'moment', anchor: 'start', component: 'BeforeAfter', props: {}, len: 2.4 },
 ];
 
 export const CAPTION_STYLES: { id: 'pop' | 'line' | 'karaoke'; label: string; hint: string; props: Record<string, unknown> }[] = [

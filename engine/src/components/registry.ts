@@ -2,10 +2,10 @@ import { Generated, GeneratedProps } from '../element/Element';
 import { Arrow, ArrowProps, BlurRegion, BlurRegionProps, Captions, CaptionsProps, ClickRipple, ClickRippleProps, FadeBlack, FadeBlackProps, Flash, FlashProps, Glitch, GlitchProps, Highlight, HighlightProps, Letterbox, LetterboxProps, LowerThird, LowerThirdProps, Spotlight, SpotlightProps, StepBadge, StepBadgeProps, Vignette, VignetteProps, Wipe, WipeProps, Reveal, RevealProps } from './Effects';
 import { ColorChip, ColorChipProps, EvidenceCard, EvidenceCardProps, MemeCut, MemeCutProps, MemeSticker, MemeStickerProps, PopImage, PopImageProps, VideoClip, VideoClipProps } from './Media';
 import { BarChart, BarChartProps, Gauge, GaugeProps } from './tech/Charts';
-import { CodeBlock, CodeBlockProps, Terminal, TerminalProps } from './tech/Code';
+import { CodeBlock, CodeBlockProps, Terminal, TerminalProps, terminalBeats } from './tech/Code';
 import { NeuralNet, NeuralNetProps } from './tech/NeuralNet';
-import { SlideTitle, SlideTitleProps, Stamp, StampProps, StrikeReplace, StrikeReplaceProps, TiltedLabel, TiltedLabelProps, TypewriterTitle, TypewriterTitleProps } from './CreatorTitles';
-import { BeforeAfter, BeforeAfterProps, BracketCallout, BracketCalloutProps, ChapterCard, ChapterCardProps, CounterRoll, CounterRollProps, CursorGlide, CursorGlideProps, DiagramFlow, DiagramFlowProps, DocHighlightCard, DocHighlightCardProps, ProgressBar, ProgressBarProps, ToastCard, ToastCardProps } from './CreatorGraphics';
+import { SlideTitle, SlideTitleProps, Stamp, StampProps, stampBeats, StrikeReplace, StrikeReplaceProps, strikeReplaceBeats, TiltedLabel, TiltedLabelProps, TypewriterTitle, TypewriterTitleProps, typewriterTitleBeats } from './CreatorTitles';
+import { BeforeAfter, BeforeAfterProps, BracketCallout, BracketCalloutProps, ChapterCard, ChapterCardProps, CounterRoll, CounterRollProps, counterRollBeats, CursorGlide, CursorGlideProps, cursorGlideBeats, DiagramFlow, DiagramFlowProps, diagramFlowBeats, DocHighlightCard, DocHighlightCardProps, docHighlightCardBeats, ProgressBar, ProgressBarProps, progressBarBeats, ToastCard, ToastCardProps } from './CreatorGraphics';
 import { TextBlock, TextProps } from './TextBlock';
 import type { ComponentDef } from './types';
 import { UILabel, UILabelProps } from './UILabel';
@@ -29,7 +29,7 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	ColorChip: { description: 'Colour swatch when a colour is named', props: ColorChipProps, Component: ColorChip },
 	// Technical visuals (Phase 4)
 	CodeBlock: { description: 'Syntax-highlighted code on a dark panel; lines appear, key lines get highlighted', props: CodeBlockProps, Component: CodeBlock },
-	Terminal: { description: 'A terminal where the command types out and the output appears', props: TerminalProps, Component: Terminal },
+	Terminal: { description: 'A terminal where the command types out and the output appears', props: TerminalProps, Component: Terminal, beats: terminalBeats },
 	BarChart: { description: 'Animated bar chart comparison (benchmarks, prices, counts) with a highlighted bar', props: BarChartProps, Component: BarChart },
 	Gauge: { description: 'Speedometer-style gauge whose needle swings to a value (performance, usage, temperature)', props: GaugeProps, Component: Gauge },
 	NeuralNet: { description: 'Neural network diagram that builds layer by layer, then activation pulses flow through it', props: NeuralNetProps, Component: NeuralNet },
@@ -52,16 +52,28 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	Generated: { description: 'An animated element defined by a spec (speedometer, wifi pulse, plant…), with its own settings', props: GeneratedProps, Component: Generated, space: 'screen' },
 	SlideTitle: { description: 'Bold display section title that slides in with directional motion blur and crisp dark stroke', props: SlideTitleProps, Component: SlideTitle, space: 'screen' },
 	TiltedLabel: { description: 'Energetic rotated keyword label with thick outline ("Variables", "Operators")', props: TiltedLabelProps, Component: TiltedLabel, space: 'stage' },
-	TypewriterTitle: { description: 'Typed-on title with blinking cursor (exact duration scales from text length / charsPerSecond)', props: TypewriterTitleProps, Component: TypewriterTitle, space: 'screen' },
-	Stamp: { description: 'Verdict stamp ("FAILED" / "WORKS") that slams onto screen at an angle with double border', props: StampProps, Component: Stamp, space: 'screen' },
-	StrikeReplace: { description: 'Strikes through oldText and pops newText cleanly below', props: StrikeReplaceProps, Component: StrikeReplace, space: 'screen' },
-	CounterRoll: { description: 'Animated numerical stat counter rolling cleanly from start to end with prefix/suffix/label', props: CounterRollProps, Component: CounterRoll, space: 'screen' },
-	CursorGlide: { description: 'Eased cursor gliding between coordinates on the picture, clicking with expanding ripple rings', props: CursorGlideProps, Component: CursorGlide, space: 'stage' },
+	TypewriterTitle: { description: 'Typed-on title with blinking cursor (exact duration scales from text length / charsPerSecond)', props: TypewriterTitleProps, Component: TypewriterTitle, space: 'screen', beats: typewriterTitleBeats },
+	Stamp: { description: 'Verdict stamp ("FAILED" / "WORKS") that slams onto screen at an angle with double border', props: StampProps, Component: Stamp, space: 'screen', beats: stampBeats },
+	StrikeReplace: { description: 'Strikes through oldText and pops newText cleanly below', props: StrikeReplaceProps, Component: StrikeReplace, space: 'screen', beats: strikeReplaceBeats },
+	CounterRoll: { description: 'Animated numerical stat counter rolling cleanly from start to end with prefix/suffix/label', props: CounterRollProps, Component: CounterRoll, space: 'screen', beats: counterRollBeats },
+	CursorGlide: { description: 'Eased cursor gliding between coordinates on the picture, clicking with expanding ripple rings', props: CursorGlideProps, Component: CursorGlide, space: 'stage', beats: cursorGlideBeats },
 	ToastCard: { description: 'Slide-in notification toast card with status badge, title and subtitle', props: ToastCardProps, Component: ToastCard, space: 'screen' },
 	BracketCallout: { description: 'Progressive bracket drawing along one edge with bold uppercase label', props: BracketCalloutProps, Component: BracketCallout, space: 'stage' },
-	DiagramFlow: { description: 'Two-node architecture diagram with animated labelled arrow connecting boxes', props: DiagramFlowProps, Component: DiagramFlow, space: 'screen' },
-	DocHighlightCard: { description: 'Evidence quote or document card with corner badge and animated highlighter sweep', props: DocHighlightCardProps, Component: DocHighlightCard, space: 'screen' },
-	ProgressBar: { description: 'Smooth animated percentage progress meter', props: ProgressBarProps, Component: ProgressBar, space: 'screen' },
+	DiagramFlow: { description: 'Two-node architecture diagram with animated labelled arrow connecting boxes', props: DiagramFlowProps, Component: DiagramFlow, space: 'screen', beats: diagramFlowBeats },
+	DocHighlightCard: { description: 'Evidence quote or document card with corner badge and animated highlighter sweep', props: DocHighlightCardProps, Component: DocHighlightCard, space: 'screen', beats: docHighlightCardBeats },
+	ProgressBar: { description: 'Smooth animated percentage progress meter', props: ProgressBarProps, Component: ProgressBar, space: 'screen', beats: progressBarBeats },
 	BeforeAfter: { description: 'Animated vertical comparison divider sweeping across before/after tags', props: BeforeAfterProps, Component: BeforeAfter, space: 'screen' },
 	ChapterCard: { description: 'Numbered section or chapter opener card', props: ChapterCardProps, Component: ChapterCard, space: 'screen' },
 };
+
+/** Compute named internal animation beat timestamps (seconds from clip start) for any component object. */
+export function componentBeats(
+	comp: { component?: unknown; props?: unknown; enter?: { durationFrames?: number } } | undefined,
+	fps: number,
+): Record<string, number> {
+	if (!comp || typeof comp.component !== 'string') return {};
+	const def = REGISTRY[comp.component];
+	if (!def?.beats) return {};
+	const props = comp.props && typeof comp.props === 'object' ? (comp.props as Record<string, unknown>) : {};
+	return def.beats(props, fps, Number(comp.enter?.durationFrames ?? 0));
+}

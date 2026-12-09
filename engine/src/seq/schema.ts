@@ -89,11 +89,22 @@ export type GraphicLayer = z.infer<typeof GraphicLayer>;
 export const LabelColor = z.enum(['violet', 'iris', 'caribbean', 'lavender', 'cerulean', 'forest', 'rose', 'mango', 'purple', 'blue', 'teal', 'magenta', 'tan', 'green', 'brown', 'yellow']);
 export type LabelColor = z.infer<typeof LabelColor>;
 
+export const ClipSync = z.object({
+	step: z.string(),
+	beat: z.string(),
+	offsetFrames: z.number().int().default(0),
+	trimTo: z.string().optional(),
+	align: z.enum(['start', 'end']).optional(),
+});
+export type ClipSync = z.infer<typeof ClipSync>;
+
 export const ClipMeta = z.object({
 	origin: z.enum(['ai', 'user', 'template']).default('user'),
 	reason: z.string().optional(),
 	locked: z.boolean().optional().describe('AI passes must not change it'),
 	audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag of an audio clip'),
+	comboStep: z.string().optional().describe('step key of this clip within its combo group'),
+	sync: ClipSync.optional().describe('keeps this clip anchored to another step inside the same groupId'),
 });
 
 export const TimeInterp = z.enum(['frame_sampling', 'frame_blending', 'optical_flow']);

@@ -89,6 +89,15 @@ export const TerminalProps = z.object({
 	title: z.string().default('Terminal'),
 });
 
+export function terminalBeats(raw: Record<string, unknown>, fps: number, enterFrames = 0): Record<string, number> {
+	const p = TerminalProps.partial().parse(raw);
+	const cmd = p.command ?? '';
+	const cps = Math.max(1, p.charsPerSecond ?? 28);
+	const enterSec = Math.max(0, enterFrames) / Math.max(1, fps || 30);
+	const typingEnd = enterSec + Math.max(0.1, cmd.length / cps);
+	return { typingStart: enterSec, typingEnd, outputAt: typingEnd + 0.3 };
+}
+
 /** A terminal: the command types out, then output lines appear. */
 export const Terminal: React.FC<ComponentProps<z.infer<typeof TerminalProps>>> = ({ props, layer, frame }) => {
 	const { look } = useStudio();

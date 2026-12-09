@@ -12,7 +12,7 @@
  */
 import { fitText } from '@remotion/layout-utils';
 import React from 'react';
-import { Easing, Img, interpolate, useVideoConfig } from 'remotion';
+import { Easing, Img, useVideoConfig } from 'remotion';
 import { z } from 'zod';
 import { useAsset, useStudio } from '../context';
 import type { Look } from '../look/looks';
@@ -37,6 +37,13 @@ export const CounterRollProps = z.object({
 	textColor: z.string().default('white'),
 	card: z.boolean().default(true),
 });
+
+export function counterRollBeats(raw: Record<string, unknown>): Record<string, number> {
+	const p = CounterRollProps.partial().parse(raw);
+	const roll = Math.max(0.15, p.rollDuration ?? 1.1);
+	const k = roll / 1.1;
+	return { tick1: 0.15 * k, tick2: 0.48 * k, tick3: 0.8 * k, rollEnd: roll };
+}
 
 export const CounterRoll: React.FC<ComponentProps<z.infer<typeof CounterRollProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
@@ -121,6 +128,11 @@ export const CursorGlideProps = z.object({
 	rings: z.number().int().min(1).max(4).default(2),
 	halo: z.boolean().default(true).describe('soft glowing halo around cursor'),
 });
+
+export function cursorGlideBeats(raw: Record<string, unknown>): Record<string, number> {
+	const p = CursorGlideProps.partial().parse(raw);
+	return { click: Math.max(0.1, p.clickAt ?? 0.55) };
+}
 
 /** Smooth eased cursor moving from start to end inside its stage box, then clicking with ripple rings. */
 export const CursorGlide: React.FC<ComponentProps<z.infer<typeof CursorGlideProps>>> = ({ props, elapsed }) => {
@@ -310,6 +322,10 @@ export const DiagramFlowProps = z.object({
 	color: z.string().default('white'),
 });
 
+export function diagramFlowBeats(): Record<string, number> {
+	return { arrow: 0.35, arrive: 0.72 };
+}
+
 export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
 	const { width: W, height: H } = useVideoConfig();
@@ -400,6 +416,11 @@ export const DocHighlightCardProps = z.object({
 });
 
 const DocOptionalImg: React.FC<{ src: string }> = ({ src }) => <Img src={useAsset(src)} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />;
+
+export function docHighlightCardBeats(raw: Record<string, unknown>): Record<string, number> {
+	const p = DocHighlightCardProps.partial().parse(raw);
+	return { highlight: Math.max(0, p.highlightDelay ?? 0.45) };
+}
 
 export const DocHighlightCard: React.FC<ComponentProps<z.infer<typeof DocHighlightCardProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
@@ -496,10 +517,16 @@ export const ProgressBarProps = z.object({
 	label: z.string().default('INSTALLING'),
 	fromPct: z.number().min(0).max(100).default(0),
 	toPct: z.number().min(0).max(100).default(100),
+	fillDuration: z.number().min(0.15).max(4).default(1.15),
 	color: z.string().default('accent'),
 	background: z.string().default('#141821'),
 	showPercent: z.boolean().default(true),
 });
+
+export function progressBarBeats(raw: Record<string, unknown>): Record<string, number> {
+	const p = ProgressBarProps.partial().parse(raw);
+	return { complete: Math.max(0.15, p.fillDuration ?? 1.15) };
+}
 
 export const ProgressBar: React.FC<ComponentProps<z.infer<typeof ProgressBarProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
@@ -507,7 +534,7 @@ export const ProgressBar: React.FC<ComponentProps<z.infer<typeof ProgressBarProp
 	const barH = (layer.box.h / 100) * H;
 	const fillCol = tone(look, props.color);
 	const bgCol = tone(look, props.background);
-	const u = outCubic(clamp01(elapsed / 1.15));
+	const u = outCubic(clamp01(elapsed / Math.max(0.15, props.fillDuration ?? 1.15)));
 	const pct = props.fromPct + (props.toPct - props.fromPct) * u;
 
 	return (
