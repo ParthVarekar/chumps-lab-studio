@@ -1,0 +1,229 @@
+{
+  "id": "pro-saas-launch",
+  "name": "Kinetic Product Launch",
+  "version": 1,
+  "family": "pro",
+  "description": "High-craft launch reel with motion-blur slide titles, stat counters, progress fills, slatted reveals, and an energetic driving synth score.",
+  "fit": {
+    "topics": [
+      "product-launch",
+      "release-trailer",
+      "changelog",
+      "keynote-opener",
+      "funding-announce"
+    ],
+    "audiences": [
+      "early-adopters",
+      "investors",
+      "product-hunt",
+      "developers"
+    ],
+    "moods": [
+      "ambitious",
+      "sleek",
+      "exciting",
+      "modern"
+    ],
+    "platforms": [
+      "youtube",
+      "twitter",
+      "linkedin"
+    ],
+    "aspects": [
+      "16:9",
+      "1:1"
+    ],
+    "energy": 0.84,
+    "humor": 0.05,
+    "lengthSec": [
+      45,
+      180
+    ],
+    "keywords": [
+      "launch video",
+      "trailer",
+      "product hunt",
+      "saas launch",
+      "kinetic"
+    ],
+    "references": [
+      "Vercel / Raycast / Linear Launch Films"
+    ],
+    "avoidWhen": [
+      "long debugging walkthrough",
+      "casual stream"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "launch-obsidian",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        28,
+        38
+      ],
+      "body": [
+        22,
+        30
+      ],
+      "demo": [
+        18,
+        26
+      ],
+      "outro": [
+        24,
+        32
+      ]
+    },
+    "minGapSec": 0.8,
+    "maxHoldSec": 3.5,
+    "leadSec": 0.35,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.2
+    }
+  },
+  "devices": {
+    "title": {
+      "weight": 0.95,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "component": "SlideTitle",
+        "blurAmount": 28,
+        "inFrames": 8
+      }
+    },
+    "counter_roll": {
+      "weight": 0.85,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "before_after": {
+      "weight": 0.8,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "progress_bar": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "zoom_hold": {
+      "weight": 0.85,
+      "maxPerMin": 6,
+      "minGapSec": 5.0,
+      "recipe": {
+        "inFrames": 7,
+        "outFrames": 9,
+        "tiltDeg": -8
+      }
+    },
+    "toast_card": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "terminal": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0,
+      "recipe": {
+        "charsPerSecond": 34
+      }
+    },
+    "diagram_flow": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 18.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 7,
+      "outFrames": 9,
+      "scale": [
+        1.45,
+        2.2
+      ],
+      "holdSec": [
+        1.0,
+        2.6
+      ],
+      "tiltDeg": -8,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.22,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "title",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "SlideTitle",
+      "case": "title",
+      "enter": "slide-blur",
+      "maxPerMin": 4
+    },
+    "labels": {
+      "component": "ToastCard",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "slats",
+    "betweenSections": "whip",
+    "accentPerMin": 3.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.8,
+      "onZoom": "whoosh",
+      "onTitle": "impact",
+      "onCut": "chime",
+      "levelDb": -10
+    },
+    "music": {
+      "mood": "synth-pulse",
+      "energy": 0.8,
+      "duckDb": -20,
+      "presence": "bed"
+    },
+    "loudnessLufs": -13
+  },
+  "color": {
+    "mood": "mono-contrast",
+    "vignette": 0.15,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "hype",
+    "humor": 0.05,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Lead with bold SlideTitles, BeforeAfter wipes, and rapid CounterRolls.",
+    "Keep music energetic (-20 dB duck) with riser -> impact on feature reveals.",
+    "Use subtle 3D tilt zooms on hero UI screens; never use comedy stickers."
+  ]
+}

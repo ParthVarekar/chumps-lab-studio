@@ -1,0 +1,226 @@
+{
+  "id": "comedy-roast",
+  "name": "Sharp Satirical Takedown",
+  "version": 1,
+  "family": "comedy",
+  "description": "Biting critique format combining harsh red verdict stamps, strikethrough myth-busting, rolling absurd stats, whip cuts, and thudding impacts.",
+  "fit": {
+    "topics": [
+      "product-roast",
+      "bad-code",
+      "scam-exposes",
+      "hot-takes",
+      "pricing-critique"
+    ],
+    "audiences": [
+      "tech-cynics",
+      "consumers",
+      "commentary-viewers"
+    ],
+    "moods": [
+      "biting",
+      "irreverent",
+      "critical",
+      "punchy"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.8,
+    "humor": 0.74,
+    "lengthSec": [
+      240,
+      1080
+    ],
+    "keywords": [
+      "roast",
+      "takedown",
+      "critique",
+      "failed",
+      "scam",
+      "satire"
+    ],
+    "references": [
+      "Fireship (roast bits)",
+      "Coffeezilla (callout punchlines)",
+      "Linus Tech Tips (rant cuts)"
+    ],
+    "avoidWhen": [
+      "kid-friendly lesson",
+      "corporate sponsor showcase"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "terminal-noir",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        26,
+        36
+      ],
+      "body": [
+        22,
+        30
+      ],
+      "demo": [
+        16,
+        22
+      ],
+      "outro": [
+        20,
+        28
+      ]
+    },
+    "minGapSec": 0.8,
+    "maxHoldSec": 4.0,
+    "leadSec": 0.4,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.25
+    }
+  },
+  "devices": {
+    "stamp": {
+      "weight": 0.95,
+      "maxPerMin": 4,
+      "minGapSec": 12.0,
+      "recipe": {
+        "color": "#FF453A",
+        "angle": -14,
+        "slamFrames": 5
+      }
+    },
+    "strike_replace": {
+      "weight": 0.9,
+      "maxPerMin": 4,
+      "minGapSec": 12.0,
+      "recipe": {
+        "strikeColor": "#FF453A"
+      }
+    },
+    "evidence_card": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 7.0
+    },
+    "bracket_callout": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "counter_roll": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "mood": {
+      "weight": 0.65,
+      "maxPerMin": 2.5,
+      "minGapSec": 20.0,
+      "recipe": {
+        "intensity": 0.65
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.75,
+      "maxPerMin": 6,
+      "minGapSec": 5.0,
+      "recipe": {
+        "inFrames": 5,
+        "outFrames": 8,
+        "tiltDeg": -10
+      }
+    },
+    "meme": {
+      "weight": 0.45,
+      "maxPerMin": 1.5,
+      "minGapSec": 35.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 5,
+      "outFrames": 8,
+      "scale": [
+        1.6,
+        2.4
+      ],
+      "holdSec": [
+        1.0,
+        3.0
+      ],
+      "tiltDeg": -10,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.3,
+      "frames": 4
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.65
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "upper",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "Stamp",
+      "case": "upper",
+      "enter": "pop",
+      "maxPerMin": 3
+    },
+    "labels": {
+      "component": "BracketCallout",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "whip",
+    "accentPerMin": 2.5
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.8,
+      "onZoom": "whoosh_short",
+      "onTitle": "stamp_hit",
+      "onCut": "error",
+      "levelDb": -9
+    },
+    "music": {
+      "mood": "rock-tension",
+      "energy": 0.6,
+      "duckDb": -22,
+      "presence": "sections"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "mono-contrast",
+    "vignette": 0.25,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "hype",
+    "humor": 0.74,
+    "memes": true,
+    "case": "upper"
+  },
+  "rules": [
+    "Slam red Stamps with stamp_hit + micro camera shake on broken claims.",
+    "Use StrikeReplace to contrast marketing claims vs reality.",
+    "Anchor every critique in a visible EvidenceCard quote."
+  ]
+}

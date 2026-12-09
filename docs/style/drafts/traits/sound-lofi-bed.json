@@ -1,0 +1,31 @@
+{
+  "id": "sound-lofi-bed",
+  "name": "Lo-fi chill bed",
+  "group": "sound",
+  "description": "Sets background music mood to warm lo-fi chill beats.",
+  "fit": {
+    "moods": [
+      "chill",
+      "cozy",
+      "friendly"
+    ],
+    "keywords": [
+      "lofi",
+      "chill music",
+      "beats"
+    ],
+    "avoidWhen": [
+      "dark horror"
+    ]
+  },
+  "conflicts": [
+    "sound-music-off",
+    "sound-synth-bed"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "sound.music.mood": "lofi-chill",
+    "sound.music.presence": "bed",
+    "sound.music.duckDb": -24
+  }
+}

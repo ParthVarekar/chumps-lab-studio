@@ -1,0 +1,221 @@
+{
+  "id": "gaming-esports",
+  "name": "Tactical Esports Breakdown",
+  "version": 1,
+  "family": "gaming",
+  "description": "Broadcast-grade match breakdown using spotlighted minimap/HUD regions, play diagrams, rolling KDA/economy counters, and round chapter cards.",
+  "fit": {
+    "topics": [
+      "esports",
+      "match-analysis",
+      "vod-review",
+      "tournament-recap",
+      "meta-breakdown"
+    ],
+    "audiences": [
+      "competitive-gamers",
+      "esports-fans",
+      "coaches"
+    ],
+    "moods": [
+      "analytical",
+      "exciting",
+      "broadcast"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.7,
+    "humor": 0.15,
+    "lengthSec": [
+      360,
+      1500
+    ],
+    "keywords": [
+      "esports",
+      "vod review",
+      "match breakdown",
+      "tactical",
+      "tournament"
+    ],
+    "references": [
+      "theScore esports",
+      "Valorant/League Pro VOD Analysts"
+    ],
+    "avoidWhen": [
+      "cozy lo-fi study",
+      "meme chaos"
+    ]
+  },
+  "footage": [
+    "gameplay",
+    "screen",
+    "mixed"
+  ],
+  "look": "esports-broadcast",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        20,
+        26
+      ],
+      "body": [
+        15,
+        21
+      ],
+      "demo": [
+        12,
+        16
+      ],
+      "outro": [
+        14,
+        20
+      ]
+    },
+    "minGapSec": 1.5,
+    "maxHoldSec": 5.5,
+    "leadSec": 0.3,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.35
+    }
+  },
+  "devices": {
+    "spotlight": {
+      "weight": 0.9,
+      "maxPerMin": 5,
+      "minGapSec": 7.0,
+      "recipe": {
+        "dim": 0.68
+      }
+    },
+    "arrow": {
+      "weight": 0.85,
+      "maxPerMin": 6,
+      "minGapSec": 6.0
+    },
+    "diagram_flow": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "chapter_card": {
+      "weight": 0.8,
+      "maxPerMin": 1.5,
+      "minGapSec": 45.0
+    },
+    "counter_roll": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "stat_chart": {
+      "weight": 0.7,
+      "maxPerMin": 2.5,
+      "minGapSec": 20.0
+    },
+    "lower_third": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "zoom_hold": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "inFrames": 7,
+        "outFrames": 10,
+        "tiltDeg": 0
+      }
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 7,
+      "outFrames": 10,
+      "scale": [
+        1.45,
+        2.2
+      ],
+      "holdSec": [
+        1.8,
+        4.5
+      ],
+      "tiltDeg": -6,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.2,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "upper",
+      "maxWords": 5,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "upper",
+      "enter": "slide",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "wipe",
+    "accentPerMin": 1.5
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.65,
+      "onZoom": "whoosh_short",
+      "onTitle": "riser",
+      "onCut": "impact",
+      "levelDb": -11
+    },
+    "music": {
+      "mood": "sports-electronic",
+      "energy": 0.6,
+      "duckDb": -23,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "cool-teal",
+    "vignette": 0.15,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.15,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Spotlight minimaps, ability cooldowns, and positioning before zooming.",
+    "Introduce players and teams with broadcast LowerThirds.",
+    "Track round numbers or tournament stages with ChapterCards."
+  ]
+}

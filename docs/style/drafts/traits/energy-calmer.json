@@ -1,0 +1,38 @@
+{
+  "id": "energy-calmer",
+  "name": "Calmer pacing",
+  "group": "energy",
+  "description": "Slows overlay frequency, widens gaps between edits, and softens camera movement.",
+  "fit": {
+    "moods": [
+      "calm",
+      "relaxed",
+      "measured"
+    ],
+    "keywords": [
+      "calmer",
+      "slower",
+      "chill",
+      "less intense"
+    ],
+    "avoidWhen": [
+      "meme chaos"
+    ]
+  },
+  "conflicts": [
+    "energy-hype-intro",
+    "energy-punchier",
+    "pacing-hyper-cut"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.visualsPerMin.body": [
+      7,
+      11
+    ],
+    "pacing.minGapSec": 3.0,
+    "camera.zoom.inFrames": 22,
+    "camera.zoom.outFrames": 24,
+    "sound.sfx.density": 0.25
+  }
+}

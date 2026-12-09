@@ -1,0 +1,32 @@
+{
+  "id": "energy-hype-intro",
+  "name": "High-energy intro hook",
+  "group": "energy",
+  "description": "Raises opening visual density and punchiness for the intro hook section.",
+  "fit": {
+    "moods": [
+      "hook",
+      "exciting"
+    ],
+    "keywords": [
+      "stronger intro",
+      "hype hook",
+      "fast opening"
+    ],
+    "avoidWhen": [
+      "slow meditative opener"
+    ]
+  },
+  "conflicts": [
+    "energy-calmer"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.visualsPerMin.intro": [
+      30,
+      48
+    ],
+    "camera.punchIn.scale": 1.28,
+    "camera.punchIn.frames": 4
+  }
+}

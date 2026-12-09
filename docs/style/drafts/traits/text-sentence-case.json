@@ -1,0 +1,29 @@
+{
+  "id": "text-sentence-case",
+  "name": "Sentence-case typography",
+  "group": "text",
+  "description": "Uses calm, readable sentence-case titles and labels.",
+  "fit": {
+    "moods": [
+      "calm",
+      "approachable",
+      "editorial"
+    ],
+    "keywords": [
+      "sentence case",
+      "lowercase",
+      "less shouty"
+    ],
+    "avoidWhen": [
+      "brutalist"
+    ]
+  },
+  "conflicts": [
+    "text-all-caps"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.titles.case": "sentence",
+    "copy.case": "sentence"
+  }
+}

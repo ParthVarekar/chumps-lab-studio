@@ -1,0 +1,32 @@
+{
+  "id": "pacing-hyper-cut",
+  "name": "Hyper-cut retention",
+  "group": "pacing",
+  "description": "Caps max hold at 2.2 s and trims pauses over 0.15 s for maximum retention.",
+  "fit": {
+    "platforms": [
+      "shorts",
+      "tiktok"
+    ],
+    "keywords": [
+      "hyper cut",
+      "max retention",
+      "never static"
+    ],
+    "avoidWhen": [
+      "deep dive",
+      "calm"
+    ]
+  },
+  "conflicts": [
+    "energy-calmer",
+    "pacing-natural-pauses"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.deadAir.trim": true,
+    "pacing.deadAir.maxPauseSec": 0.15,
+    "pacing.maxHoldSec": 2.2,
+    "pacing.minGapSec": 0.5
+  }
+}

@@ -1,0 +1,231 @@
+{
+  "id": "tech-news-recap",
+  "name": "Rapid Tech News Digest",
+  "version": 1,
+  "family": "tech",
+  "description": "Multi-story tech & AI news roundup powered by dated quote cards, headline strikethroughs, rolling metrics, and brisk topic transitions.",
+  "fit": {
+    "topics": [
+      "ai-news",
+      "tech-industry",
+      "releases",
+      "funding",
+      "open-source"
+    ],
+    "audiences": [
+      "tech-followers",
+      "builders",
+      "executives"
+    ],
+    "moods": [
+      "upbeat",
+      "timely",
+      "informative"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.76,
+    "humor": 0.3,
+    "lengthSec": [
+      240,
+      720
+    ],
+    "keywords": [
+      "news",
+      "recap",
+      "weekly",
+      "roundup",
+      "release",
+      "headline"
+    ],
+    "references": [
+      "Matthew Berman",
+      "Wes Roth",
+      "Theo"
+    ],
+    "avoidWhen": [
+      "deep coding tutorial",
+      "meditative essay"
+    ]
+  },
+  "footage": [
+    "screen",
+    "talking-head",
+    "mixed"
+  ],
+  "look": "newsroom-dark",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        24,
+        34
+      ],
+      "body": [
+        18,
+        26
+      ],
+      "demo": [
+        12,
+        18
+      ],
+      "outro": [
+        18,
+        26
+      ]
+    },
+    "minGapSec": 0.9,
+    "maxHoldSec": 4.5,
+    "leadSec": 0.4,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.28
+    }
+  },
+  "devices": {
+    "evidence_card": {
+      "weight": 0.95,
+      "maxPerMin": 7,
+      "minGapSec": 5.0
+    },
+    "chapter_card": {
+      "weight": 0.75,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "lower_third": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "word_illustration": {
+      "weight": 0.8,
+      "maxPerMin": 8,
+      "minGapSec": 3.5
+    },
+    "counter_roll": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "strike_replace": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "stat_chart": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "zoom_hold": {
+      "weight": 0.6,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "inFrames": 7,
+        "outFrames": 9,
+        "tiltDeg": 0
+      }
+    },
+    "toast_card": {
+      "weight": 0.5,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "before_after": {
+      "weight": 0.45,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "meme": {
+      "weight": 0.25,
+      "maxPerMin": 1,
+      "minGapSec": 50.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 7,
+      "outFrames": 9,
+      "scale": [
+        1.35,
+        1.9
+      ],
+      "holdSec": [
+        1.2,
+        3.2
+      ],
+      "tiltDeg": 0,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.18,
+      "frames": 5
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 5,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "slide",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "slide",
+    "accentPerMin": 2.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.6,
+      "onZoom": "whoosh_short",
+      "onTitle": "camera_shutter",
+      "onCut": "blip",
+      "levelDb": -12
+    },
+    "music": {
+      "mood": "news-electronic",
+      "energy": 0.5,
+      "duckDb": -23,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.12,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.3,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Separate every news story with a ChapterCard and slide transition.",
+    "Trigger camera_shutter + bloom when landing source EvidenceCards.",
+    "Highlight quoted sentences synchronously with spoken key phrases.",
+    "Use CounterRoll and BarChart for benchmarks, valuations, and token counts."
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "sound-music-up",
+  "name": "Music forward",
+  "group": "sound",
+  "description": "Keeps a continuous bed louder (-19 dB duck) for rhythmic momentum.",
+  "fit": {
+    "moods": [
+      "hype",
+      "stylish"
+    ],
+    "keywords": [
+      "music up",
+      "louder music",
+      "stronger beat"
+    ],
+    "avoidWhen": [
+      "dense speech course"
+    ]
+  },
+  "conflicts": [
+    "sound-music-off",
+    "sound-music-subtle"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "sound.music.presence": "bed",
+    "sound.music.duckDb": -19,
+    "sound.music.energy": 0.7
+  }
+}

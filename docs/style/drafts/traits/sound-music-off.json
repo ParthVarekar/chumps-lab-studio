@@ -1,0 +1,31 @@
+{
+  "id": "sound-music-off",
+  "name": "No music",
+  "group": "sound",
+  "description": "Removes all background music for pure voice and UI foley.",
+  "fit": {
+    "topics": [
+      "course",
+      "tutorial"
+    ],
+    "keywords": [
+      "no music",
+      "music off",
+      "voice only"
+    ],
+    "avoidWhen": [
+      "hype launch trailer"
+    ]
+  },
+  "conflicts": [
+    "sound-lofi-bed",
+    "sound-music-subtle",
+    "sound-music-up",
+    "sound-synth-bed"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "sound.music.presence": "none",
+    "sound.music.energy": 0.0
+  }
+}

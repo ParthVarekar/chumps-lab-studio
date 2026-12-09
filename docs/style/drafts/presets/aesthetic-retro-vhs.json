@@ -1,0 +1,220 @@
+{
+  "id": "aesthetic-retro-vhs",
+  "name": "Retro CRT & Glitch Archive",
+  "version": 1,
+  "family": "aesthetic",
+  "description": "Analog tape-and-CRT homage built on RGB glitch tears, monospace typewriter cards, heavy film grain, vignette framing, and warm VHS color fade.",
+  "fit": {
+    "topics": [
+      "retro-computing",
+      "90s-gaming",
+      "synth-music",
+      "analog-horror",
+      "nostalgia"
+    ],
+    "audiences": [
+      "retro-enthusiasts",
+      "design-nerds",
+      "gamers"
+    ],
+    "moods": [
+      "nostalgic",
+      "gritty",
+      "analog",
+      "eerie"
+    ],
+    "platforms": [
+      "youtube",
+      "shorts"
+    ],
+    "aspects": [
+      "16:9",
+      "9:16"
+    ],
+    "energy": 0.52,
+    "humor": 0.25,
+    "lengthSec": [
+      120,
+      1200
+    ],
+    "keywords": [
+      "vhs",
+      "retro",
+      "crt",
+      "glitch",
+      "90s",
+      "analog",
+      "tape"
+    ],
+    "references": [
+      "RetroAhoy / VHS digital essay aesthetics"
+    ],
+    "avoidWhen": [
+      "clean SaaS product demo",
+      "modern minimal B2B"
+    ]
+  },
+  "footage": [
+    "screen",
+    "gameplay",
+    "broll",
+    "mixed"
+  ],
+  "look": "retro-crt",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        16,
+        22
+      ],
+      "body": [
+        12,
+        18
+      ],
+      "demo": [
+        10,
+        14
+      ],
+      "outro": [
+        12,
+        18
+      ]
+    },
+    "minGapSec": 1.6,
+    "maxHoldSec": 6.0,
+    "leadSec": 0.25,
+    "deadAir": {
+      "trim": false,
+      "maxPauseSec": 0.9
+    }
+  },
+  "devices": {
+    "typewriter_title": {
+      "weight": 0.9,
+      "maxPerMin": 4,
+      "minGapSec": 12.0,
+      "recipe": {
+        "mono": true,
+        "charsPerSecond": 16
+      }
+    },
+    "chapter_card": {
+      "weight": 0.75,
+      "maxPerMin": 1.5,
+      "minGapSec": 40.0
+    },
+    "evidence_card": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "zoom_hold": {
+      "weight": 0.65,
+      "maxPerMin": 4,
+      "minGapSec": 10.0,
+      "recipe": {
+        "inFrames": 12,
+        "outFrames": 14,
+        "tiltDeg": 0
+      }
+    },
+    "stamp": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "terminal": {
+      "weight": 0.65,
+      "maxPerMin": 2,
+      "minGapSec": 20.0,
+      "recipe": {
+        "charsPerSecond": 18
+      }
+    },
+    "meme": {
+      "weight": 0.15,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 12,
+      "outFrames": 14,
+      "scale": [
+        1.3,
+        1.8
+      ],
+      "holdSec": [
+        2.0,
+        5.5
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.15,
+      "frames": 10
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.25
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "upper",
+      "maxWords": 5,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "TypewriterTitle",
+      "case": "upper",
+      "enter": "cut",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "glitch",
+    "accentPerMin": 2.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.55,
+      "onZoom": "whoosh_out",
+      "onTitle": "glitch_stutter",
+      "onCut": "glitch_stutter",
+      "levelDb": -11
+    },
+    "music": {
+      "mood": "synthwave-ambient",
+      "energy": 0.45,
+      "duckDb": -23,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "warm-film",
+    "vignette": 0.5,
+    "grain": 0.45
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.25,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Apply heavy analog grain (0.45) and deep edge vignette (0.50).",
+    "Use monospace TypewriterTitle and Glitch + glitch_stutter at scene breaks.",
+    "Avoid glossy modern SaaS ToastCards."
+  ]
+}

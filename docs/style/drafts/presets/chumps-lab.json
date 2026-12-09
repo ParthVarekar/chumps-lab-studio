@@ -1,0 +1,320 @@
+{
+  "id": "chumps-lab",
+  "name": "Screen-First Tech Storytelling",
+  "version": 1,
+  "family": "tech",
+  "description": "Default screen-recording storytelling cadence: literal word illustrations 0.5 s early, 6-frame snap zooms into UI/code, tilted section callouts, and sparing meme punctuation.",
+  "fit": {
+    "topics": [
+      "software",
+      "linux",
+      "programming",
+      "developer-tools",
+      "ai-tools",
+      "os"
+    ],
+    "audiences": [
+      "developers",
+      "tech-curious",
+      "youtube-general"
+    ],
+    "moods": [
+      "witty",
+      "energetic",
+      "conversational",
+      "informative"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.68,
+    "humor": 0.55,
+    "lengthSec": [
+      300,
+      1200
+    ],
+    "keywords": [
+      "chumps lab",
+      "tech story",
+      "screen recording",
+      "linux",
+      "coding",
+      "memes",
+      "snap zoom"
+    ],
+    "references": [
+      "Chumps Lab (Linux 9:19 baseline & C++ video)"
+    ],
+    "avoidWhen": [
+      "corporate compliance",
+      "strictly serious news",
+      "zero-meme enterprise demo"
+    ]
+  },
+  "footage": [
+    "screen"
+  ],
+  "look": "footage-first",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        25,
+        45
+      ],
+      "body": [
+        12,
+        18
+      ],
+      "demo": [
+        5,
+        8
+      ],
+      "outro": [
+        12,
+        22
+      ]
+    },
+    "minGapSec": 1.2,
+    "maxHoldSec": 6.0,
+    "leadSec": 0.5,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.45
+    }
+  },
+  "devices": {
+    "word_illustration": {
+      "weight": 0.95,
+      "maxPerMin": 10,
+      "minGapSec": 2.5,
+      "recipe": {
+        "slot": "center-or-corner",
+        "shadow": false
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.9,
+      "maxPerMin": 8,
+      "minGapSec": 4.0,
+      "recipe": {
+        "inFrames": 6,
+        "outFrames": 10,
+        "tiltDeg": -10
+      }
+    },
+    "ui_label": {
+      "weight": 0.7,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "outline": true
+      }
+    },
+    "kinetic_caption": {
+      "weight": 0.65,
+      "maxPerMin": 6,
+      "minGapSec": 10.0,
+      "recipe": {
+        "uppercase": false,
+        "variant": "word"
+      }
+    },
+    "title": {
+      "weight": 0.5,
+      "maxPerMin": 2,
+      "minGapSec": 30.0,
+      "recipe": {
+        "component": "SlideTitle",
+        "blurAmount": 24,
+        "inFrames": 9
+      }
+    },
+    "tilted_label": {
+      "weight": 0.6,
+      "maxPerMin": 3,
+      "minGapSec": 15.0,
+      "recipe": {
+        "angle": -26,
+        "outlineColor": "#000000"
+      }
+    },
+    "section_header": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 25.0,
+      "recipe": {
+        "color": "accent"
+      }
+    },
+    "color_chip": {
+      "weight": 0.35,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "meme": {
+      "weight": 0.55,
+      "maxPerMin": 1.33,
+      "minGapSec": 45.0,
+      "recipe": {
+        "maxDurationSec": 3.5
+      }
+    },
+    "mood": {
+      "weight": 0.4,
+      "maxPerMin": 1.33,
+      "minGapSec": 45.0,
+      "recipe": {
+        "intensity": 0.6
+      }
+    },
+    "highlight": {
+      "weight": 0.65,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "shape": "box",
+        "thickness": 6
+      }
+    },
+    "spotlight": {
+      "weight": 0.45,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "dim": 0.65,
+        "ring": true
+      }
+    },
+    "terminal": {
+      "weight": 0.6,
+      "maxPerMin": 3,
+      "minGapSec": 15.0,
+      "recipe": {
+        "charsPerSecond": 24
+      }
+    },
+    "code_block": {
+      "weight": 0.5,
+      "maxPerMin": 3,
+      "minGapSec": 15.0,
+      "recipe": {
+        "reveal": "lines"
+      }
+    },
+    "typewriter_title": {
+      "weight": 0.4,
+      "maxPerMin": 2,
+      "minGapSec": 25.0,
+      "recipe": {
+        "charsPerSecond": 18
+      }
+    },
+    "stat_chart": {
+      "weight": 0.3,
+      "maxPerMin": 1.5,
+      "minGapSec": 30.0
+    },
+    "gauge": {
+      "weight": 0.25,
+      "maxPerMin": 1.5,
+      "minGapSec": 30.0
+    },
+    "neural_net": {
+      "weight": 0.2,
+      "maxPerMin": 1,
+      "minGapSec": 45.0
+    },
+    "arrow": {
+      "weight": 0.45,
+      "maxPerMin": 4,
+      "minGapSec": 8.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 6,
+      "outFrames": 10,
+      "scale": [
+        1.6,
+        2.6
+      ],
+      "holdSec": [
+        1.5,
+        4.5
+      ],
+      "tiltDeg": -10,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.28,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.45
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "SlideTitle",
+      "case": "title",
+      "enter": "slide-blur",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "whip",
+    "accentPerMin": 1.5
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.65,
+      "onZoom": "whoosh_short",
+      "onTitle": "whoosh_short",
+      "onCut": "pop",
+      "levelDb": -11
+    },
+    "music": {
+      "mood": "lofi-chill",
+      "energy": 0.35,
+      "duckDb": -24,
+      "presence": "sections"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "playful",
+    "humor": 0.55,
+    "memes": true,
+    "case": "title"
+  },
+  "rules": [
+    "Land every visual 0.5 s before its spoken anchor word.",
+    "Run 12-18 visuals/min in narration, drop to 5-8/min when screen typing carries.",
+    "Only illustrate real brands/software with logos; never misheard names.",
+    "Cap memes and mood effects at max 1 per 45 s.",
+    "Cap kinetic captions at max 1 per 10 s and titles at max 1 per 30 s.",
+    "Never zoom into window chrome; zoom into actual commands or UI targets.",
+    "Never repeat the same device three times in a row."
+  ]
+}

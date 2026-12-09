@@ -1,0 +1,33 @@
+{
+  "id": "humor-no-memes",
+  "name": "No memes",
+  "group": "humor",
+  "description": "Removes all meme cuts, reaction stickers, and slapstick copy.",
+  "fit": {
+    "moods": [
+      "clean",
+      "professional",
+      "serious"
+    ],
+    "keywords": [
+      "no memes",
+      "drop memes",
+      "clean",
+      "professional"
+    ],
+    "avoidWhen": [
+      "shitpost"
+    ]
+  },
+  "conflicts": [
+    "humor-meme-heavy",
+    "humor-more-memes"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "copy.memes": false,
+    "copy.humor": 0.1,
+    "devices.meme.weight": 0.0,
+    "devices.meme.maxPerMin": 0
+  }
+}

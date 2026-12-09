@@ -1,0 +1,37 @@
+{
+  "id": "energy-punchier",
+  "name": "Punchier pacing",
+  "group": "energy",
+  "description": "Increases visual change density, speeds up zoom snaps, and shortens minimum gaps.",
+  "fit": {
+    "moods": [
+      "energetic",
+      "punchy",
+      "fast"
+    ],
+    "keywords": [
+      "punchier",
+      "faster",
+      "more energy",
+      "snappier"
+    ],
+    "avoidWhen": [
+      "calm study"
+    ]
+  },
+  "conflicts": [
+    "camera-slow-push",
+    "energy-calmer"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.visualsPerMin.body": [
+      22,
+      32
+    ],
+    "pacing.minGapSec": 0.8,
+    "camera.zoom.inFrames": 5,
+    "camera.zoom.outFrames": 7,
+    "sound.sfx.density": 0.8
+  }
+}

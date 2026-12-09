@@ -1,0 +1,29 @@
+{
+  "id": "transitions-whip-heavy",
+  "name": "Whip & push transitions",
+  "group": "transitions",
+  "description": "Adds energetic whip-blur pans between sections.",
+  "fit": {
+    "moods": [
+      "fast",
+      "dynamic"
+    ],
+    "keywords": [
+      "whip cuts",
+      "whip transitions",
+      "fast pans"
+    ],
+    "avoidWhen": [
+      "calm study"
+    ]
+  },
+  "conflicts": [
+    "transitions-dissolves",
+    "transitions-hard-cuts"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "transitions.betweenSections": "whip",
+    "transitions.accentPerMin": 3.0
+  }
+}

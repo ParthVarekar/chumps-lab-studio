@@ -1,0 +1,219 @@
+{
+  "id": "review-benchmark",
+  "name": "Data & Benchmark Versus",
+  "version": 1,
+  "family": "review",
+  "description": "Quantitative A-vs-B comparison built around animated bar charts, gauges, progress bars, and before/after sweeps.",
+  "fit": {
+    "topics": [
+      "cpu-gpu-benchmarks",
+      "llm-evals",
+      "speed-comparison",
+      "framework-versus"
+    ],
+    "audiences": [
+      "engineers",
+      "pc-builders",
+      "data-driven-buyers"
+    ],
+    "moods": [
+      "analytical",
+      "competitive",
+      "precise"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.64,
+    "humor": 0.12,
+    "lengthSec": [
+      300,
+      1200
+    ],
+    "keywords": [
+      "benchmark",
+      "versus",
+      "vs",
+      "comparison",
+      "fps",
+      "latency",
+      "eval"
+    ],
+    "references": [
+      "Gamers Nexus (chart segments)",
+      "Jarrod'sTech",
+      "Artificial Analysis"
+    ],
+    "avoidWhen": [
+      "vibes-based vlog",
+      "storytelling drama"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "terminal-noir",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        18,
+        24
+      ],
+      "body": [
+        16,
+        22
+      ],
+      "demo": [
+        14,
+        20
+      ],
+      "outro": [
+        14,
+        18
+      ]
+    },
+    "minGapSec": 1.4,
+    "maxHoldSec": 5.5,
+    "leadSec": 0.3,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.35
+    }
+  },
+  "devices": {
+    "stat_chart": {
+      "weight": 0.95,
+      "maxPerMin": 5,
+      "minGapSec": 8.0
+    },
+    "gauge": {
+      "weight": 0.85,
+      "maxPerMin": 4,
+      "minGapSec": 12.0
+    },
+    "counter_roll": {
+      "weight": 0.85,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "progress_bar": {
+      "weight": 0.8,
+      "maxPerMin": 4,
+      "minGapSec": 12.0
+    },
+    "before_after": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "evidence_card": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "zoom_hold": {
+      "weight": 0.65,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "inFrames": 8,
+        "outFrames": 10,
+        "tiltDeg": 0
+      }
+    },
+    "stamp": {
+      "weight": 0.5,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 8,
+      "outFrames": 10,
+      "scale": [
+        1.35,
+        1.9
+      ],
+      "holdSec": [
+        2.0,
+        4.8
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.15,
+      "frames": 7
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "upper",
+      "maxWords": 5,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "Title",
+      "case": "upper",
+      "enter": "slide",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "BracketCallout",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "wipe",
+    "accentPerMin": 1.4
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.55,
+      "onZoom": "whoosh_short",
+      "onTitle": "tock",
+      "onCut": "chime",
+      "levelDb": -12
+    },
+    "music": {
+      "mood": "ambient-tech",
+      "energy": 0.4,
+      "duckDb": -24,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "cool-teal",
+    "vignette": 0.1,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.12,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Every numeric bar, gauge, or counter must reflect spoken test numbers.",
+    "Pair every CounterRoll with tock ticks and a final chime.",
+    "Highlight the winning bar explicitly on BarChart."
+  ]
+}

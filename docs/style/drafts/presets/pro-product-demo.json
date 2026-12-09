@@ -1,0 +1,232 @@
+{
+  "id": "pro-product-demo",
+  "name": "Clean SaaS Product Demo",
+  "version": 1,
+  "family": "pro",
+  "description": "Polished B2B product walkthrough with eased zooms, cursor glides, toast notifications, before/after splits, and restrained corporate polish.",
+  "fit": {
+    "topics": [
+      "saas-demo",
+      "onboarding",
+      "feature-walkthrough",
+      "enterprise-software"
+    ],
+    "audiences": [
+      "buyers",
+      "customers",
+      "product-managers",
+      "executives"
+    ],
+    "moods": [
+      "polished",
+      "trustworthy",
+      "clear",
+      "modern"
+    ],
+    "platforms": [
+      "youtube",
+      "linkedin",
+      "course"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.45,
+    "humor": 0.05,
+    "lengthSec": [
+      90,
+      480
+    ],
+    "keywords": [
+      "product demo",
+      "saas",
+      "walkthrough",
+      "b2b",
+      "onboarding"
+    ],
+    "references": [
+      "Linear Product Videos",
+      "Stripe Docs Demos",
+      "Notion Releases"
+    ],
+    "avoidWhen": [
+      "meme edits",
+      "camera shakes",
+      "slang captions"
+    ]
+  },
+  "footage": [
+    "screen"
+  ],
+  "look": "corporate-slate",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        14,
+        18
+      ],
+      "body": [
+        11,
+        15
+      ],
+      "demo": [
+        9,
+        13
+      ],
+      "outro": [
+        10,
+        14
+      ]
+    },
+    "minGapSec": 2.2,
+    "maxHoldSec": 6.5,
+    "leadSec": 0.25,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.45
+    }
+  },
+  "devices": {
+    "cursor_glide": {
+      "weight": 0.9,
+      "maxPerMin": 5,
+      "minGapSec": 7.0,
+      "recipe": {
+        "halo": true
+      }
+    },
+    "spotlight": {
+      "weight": 0.85,
+      "maxPerMin": 4,
+      "minGapSec": 10.0,
+      "recipe": {
+        "dim": 0.58,
+        "ring": true
+      }
+    },
+    "toast_card": {
+      "weight": 0.8,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "zoom_hold": {
+      "weight": 0.85,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "inFrames": 14,
+        "outFrames": 16,
+        "tiltDeg": 0
+      }
+    },
+    "before_after": {
+      "weight": 0.7,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "lower_third": {
+      "weight": 0.65,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "highlight": {
+      "weight": 0.7,
+      "maxPerMin": 4,
+      "minGapSec": 9.0,
+      "recipe": {
+        "shape": "box",
+        "thickness": 4
+      }
+    },
+    "diagram_flow": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 14,
+      "outFrames": 16,
+      "scale": [
+        1.35,
+        1.9
+      ],
+      "holdSec": [
+        2.2,
+        5.5
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.12,
+      "frames": 12
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "sentence",
+      "maxWords": 7,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "LowerThird",
+      "case": "title",
+      "enter": "slide",
+      "maxPerMin": 1.5
+    },
+    "labels": {
+      "component": "ToastCard",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "cross_dissolve",
+    "accentPerMin": 0.8
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.45,
+      "onZoom": "whoosh_out",
+      "onTitle": "blip",
+      "onCut": "mouse_click",
+      "levelDb": -14
+    },
+    "music": {
+      "mood": "corporate-minimal",
+      "energy": 0.3,
+      "duckDb": -26,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.05,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.05,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Zero memes, zero shakes, zero aggressive impacts.",
+    "Showcase UI workflows with eased 14f zooms, CursorGlide, and ToastCards.",
+    "Keep music understated (-26 dB) and SFX tactile (-14 dB)."
+  ]
+}

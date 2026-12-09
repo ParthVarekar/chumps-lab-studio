@@ -1,0 +1,34 @@
+{
+  "id": "humor-more-memes",
+  "name": "More memes",
+  "group": "humor",
+  "description": "Enables meme cuts and reaction stickers up to twice per minute.",
+  "fit": {
+    "moods": [
+      "funny",
+      "playful",
+      "witty"
+    ],
+    "keywords": [
+      "more memes",
+      "add memes",
+      "funnier"
+    ],
+    "avoidWhen": [
+      "corporate compliance"
+    ]
+  },
+  "conflicts": [
+    "humor-no-memes",
+    "humor-serious-tone"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "copy.memes": true,
+    "copy.tone": "playful",
+    "copy.humor": 0.72,
+    "devices.meme.weight": 0.75,
+    "devices.meme.maxPerMin": 2.0,
+    "devices.meme.minGapSec": 25.0
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "sound-synth-bed",
+  "name": "Synth pulse bed",
+  "group": "sound",
+  "description": "Sets background music mood to driving modern synth pulse.",
+  "fit": {
+    "topics": [
+      "tech",
+      "ai",
+      "launch"
+    ],
+    "keywords": [
+      "synth",
+      "electronic music",
+      "cyber"
+    ],
+    "avoidWhen": [
+      "acoustic cozy"
+    ]
+  },
+  "conflicts": [
+    "sound-lofi-bed",
+    "sound-music-off"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "sound.music.mood": "synth-pulse",
+    "sound.music.presence": "bed",
+    "sound.music.duckDb": -22
+  }
+}

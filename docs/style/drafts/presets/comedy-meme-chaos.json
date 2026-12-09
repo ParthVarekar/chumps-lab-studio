@@ -1,0 +1,236 @@
+{
+  "id": "comedy-meme-chaos",
+  "name": "High-Octane Meme Edit",
+  "version": 1,
+  "family": "comedy",
+  "description": "Relentless comedic pacing stacked with full-frame meme cuts, animated reaction stickers, flash/shake impacts, loud bass booms, and pop captions.",
+  "fit": {
+    "topics": [
+      "internet-culture",
+      "coding-memes",
+      "shitposts",
+      "gaming-fails",
+      "comedy-skits"
+    ],
+    "audiences": [
+      "gen-z",
+      "meme-literate",
+      "youtube-entertainment"
+    ],
+    "moods": [
+      "chaotic",
+      "hilarious",
+      "hyper",
+      "absurd"
+    ],
+    "platforms": [
+      "youtube",
+      "shorts",
+      "tiktok"
+    ],
+    "aspects": [
+      "16:9",
+      "9:16"
+    ],
+    "energy": 0.96,
+    "humor": 0.95,
+    "lengthSec": [
+      45,
+      600
+    ],
+    "keywords": [
+      "meme",
+      "chaos",
+      "funny",
+      "brainrot",
+      "shitpost",
+      "comedy"
+    ],
+    "references": [
+      "Twomad-style edits",
+      "Max0r (tamed for screen)",
+      "Beluga"
+    ],
+    "avoidWhen": [
+      "B2B LinkedIn",
+      "calm study",
+      "serious investigative journalism"
+    ]
+  },
+  "footage": [
+    "screen",
+    "gameplay",
+    "mixed"
+  ],
+  "look": "footage-first",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        45,
+        65
+      ],
+      "body": [
+        38,
+        55
+      ],
+      "demo": [
+        25,
+        38
+      ],
+      "outro": [
+        35,
+        55
+      ]
+    },
+    "minGapSec": 0.45,
+    "maxHoldSec": 2.4,
+    "leadSec": 0.55,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.15
+    }
+  },
+  "devices": {
+    "meme": {
+      "weight": 0.95,
+      "maxPerMin": 6,
+      "minGapSec": 8.0,
+      "recipe": {
+        "maxDurationSec": 2.2
+      }
+    },
+    "mood": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 10.0,
+      "recipe": {
+        "intensity": 0.8
+      }
+    },
+    "kinetic_caption": {
+      "weight": 0.9,
+      "maxPerMin": 12,
+      "minGapSec": 3.0,
+      "recipe": {
+        "uppercase": true
+      }
+    },
+    "tilted_label": {
+      "weight": 0.85,
+      "maxPerMin": 6,
+      "minGapSec": 6.0,
+      "recipe": {
+        "angle": -28
+      }
+    },
+    "stamp": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 10.0,
+      "recipe": {
+        "slamFrames": 4
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.85,
+      "maxPerMin": 10,
+      "minGapSec": 3.0,
+      "recipe": {
+        "inFrames": 4,
+        "outFrames": 6,
+        "tiltDeg": -14
+      }
+    },
+    "word_illustration": {
+      "weight": 0.85,
+      "maxPerMin": 12,
+      "minGapSec": 2.0
+    },
+    "arrow": {
+      "weight": 0.6,
+      "maxPerMin": 5,
+      "minGapSec": 6.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 4,
+      "outFrames": 6,
+      "scale": [
+        1.8,
+        3.0
+      ],
+      "holdSec": [
+        0.6,
+        1.8
+      ],
+      "tiltDeg": -14,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.38,
+      "frames": 3
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.85
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "pop",
+      "case": "upper",
+      "maxWords": 3,
+      "position": "middle",
+      "highlight": true
+    },
+    "titles": {
+      "component": "Stamp",
+      "case": "upper",
+      "enter": "pop",
+      "maxPerMin": 4
+    },
+    "labels": {
+      "component": "TiltedLabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "glitch",
+    "accentPerMin": 4.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.95,
+      "onZoom": "whoosh_short",
+      "onTitle": "boom",
+      "onCut": "vine_boom_or_thud",
+      "levelDb": -8
+    },
+    "music": {
+      "mood": "quirky-upbeat",
+      "energy": 0.75,
+      "duckDb": -21,
+      "presence": "sections"
+    },
+    "loudnessLufs": -13
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "hype",
+    "humor": 0.95,
+    "memes": true,
+    "case": "upper"
+  },
+  "rules": [
+    "Keep visual change rate 38-55/min; never let a frame sit static over 2.4 s.",
+    "Layer Flash + Shake + boom on hard punchlines.",
+    "Drop music abruptly on comedic anti-climaxes.",
+    "Keep captions large, uppercase, max 3 words."
+  ]
+}

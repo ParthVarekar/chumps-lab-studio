@@ -1,0 +1,215 @@
+{
+  "id": "short-micro-tutorial",
+  "name": "Vertical Micro-Tutorial",
+  "version": 1,
+  "family": "short",
+  "description": "9:16 screen-first how-to framed for phone readability: tight spotlight zooms into UI controls, cursor glides, toast confirmations, and top-safe captions.",
+  "fit": {
+    "topics": [
+      "app-tips",
+      "mobile-tricks",
+      "code-snippets",
+      "ai-prompts",
+      "figma-tips"
+    ],
+    "audiences": [
+      "creators",
+      "developers",
+      "mobile-learners"
+    ],
+    "moods": [
+      "practical",
+      "clear",
+      "snappy"
+    ],
+    "platforms": [
+      "shorts",
+      "reels",
+      "tiktok"
+    ],
+    "aspects": [
+      "9:16"
+    ],
+    "energy": 0.68,
+    "humor": 0.1,
+    "lengthSec": [
+      20,
+      60
+    ],
+    "keywords": [
+      "vertical tutorial",
+      "shorts howto",
+      "phone screen",
+      "spotlight",
+      "cursor"
+    ],
+    "references": [
+      "Figma/Webflow 45s vertical tips"
+    ],
+    "avoidWhen": [
+      "horizontal multi-pane IDE walkthrough",
+      "comedy roast"
+    ]
+  },
+  "footage": [
+    "screen"
+  ],
+  "look": "clean-light-ui",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        22,
+        30
+      ],
+      "body": [
+        18,
+        26
+      ],
+      "demo": [
+        14,
+        22
+      ],
+      "outro": [
+        16,
+        22
+      ]
+    },
+    "minGapSec": 1.0,
+    "maxHoldSec": 3.5,
+    "leadSec": 0.3,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.22
+    }
+  },
+  "devices": {
+    "zoom_hold": {
+      "weight": 0.95,
+      "maxPerMin": 8,
+      "minGapSec": 3.5,
+      "recipe": {
+        "inFrames": 7,
+        "outFrames": 9,
+        "tiltDeg": 0
+      }
+    },
+    "spotlight": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "dim": 0.65,
+        "ring": true
+      }
+    },
+    "cursor_glide": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 6.0
+    },
+    "highlight": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "shape": "box",
+        "thickness": 6
+      }
+    },
+    "toast_card": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "step_badge": {
+      "weight": 0.65,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 7,
+      "outFrames": 9,
+      "scale": [
+        1.8,
+        2.8
+      ],
+      "holdSec": [
+        1.2,
+        3.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.25,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "pop",
+      "case": "sentence",
+      "maxWords": 4,
+      "position": "top",
+      "highlight": true
+    },
+    "titles": {
+      "component": "StepBadge",
+      "case": "upper",
+      "enter": "pop",
+      "maxPerMin": 3
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "slide",
+    "accentPerMin": 1.8
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.6,
+      "onZoom": "whoosh_short",
+      "onTitle": "blip",
+      "onCut": "mouse_click",
+      "levelDb": -12
+    },
+    "music": {
+      "mood": "upbeat-tech",
+      "energy": 0.45,
+      "duckDb": -24,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.1,
+    "memes": false,
+    "case": "sentence"
+  },
+  "rules": [
+    "Place captions in the top safe zone so lower screen UI stays readable.",
+    "Zoom 1.8x-2.8x onto exact buttons; never leave 16:9 UI tiny in 9:16.",
+    "Use CursorGlide + Spotlight so mobile viewers track every click."
+  ]
+}

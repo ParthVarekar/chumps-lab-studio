@@ -1,0 +1,31 @@
+{
+  "id": "energy-demo-breathe",
+  "name": "Let demos breathe",
+  "group": "energy",
+  "description": "Drops overlay rate during live demos and terminal typing so footage carries.",
+  "fit": {
+    "topics": [
+      "coding",
+      "walkthrough"
+    ],
+    "keywords": [
+      "screen carries",
+      "quiet demo",
+      "let demo breathe"
+    ],
+    "avoidWhen": [
+      "short-form montage"
+    ]
+  },
+  "conflicts": [
+    "overlay-dense"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.visualsPerMin.demo": [
+      4,
+      7
+    ],
+    "pacing.maxHoldSec": 10.0
+  }
+}

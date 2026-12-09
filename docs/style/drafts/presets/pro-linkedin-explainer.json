@@ -1,0 +1,216 @@
+{
+  "id": "pro-linkedin-explainer",
+  "name": "B2B Social Feed Explainer",
+  "version": 1,
+  "family": "pro",
+  "description": "Feed-optimized 1:1 / 16:9 professional explainer built for muted autoplay: persistent high-contrast captions, clean charts, flow diagrams, and myth-busting strikethroughs.",
+  "fit": {
+    "topics": [
+      "b2b-growth",
+      "ai-workflows",
+      "leadership",
+      "case-studies",
+      "analytics"
+    ],
+    "audiences": [
+      "linkedin-professionals",
+      "founders",
+      "marketers"
+    ],
+    "moods": [
+      "authoritative",
+      "crisp",
+      "actionable"
+    ],
+    "platforms": [
+      "linkedin",
+      "twitter",
+      "youtube"
+    ],
+    "aspects": [
+      "1:1",
+      "16:9",
+      "4:5"
+    ],
+    "energy": 0.6,
+    "humor": 0.12,
+    "lengthSec": [
+      45,
+      240
+    ],
+    "keywords": [
+      "linkedin",
+      "b2b",
+      "muted autoplay",
+      "square",
+      "executive explainer"
+    ],
+    "references": [
+      "Slidebean / Gartner / LinkedIn B2B video explainers"
+    ],
+    "avoidWhen": [
+      "gaming slang",
+      "meme chaos"
+    ]
+  },
+  "footage": [
+    "screen",
+    "talking-head",
+    "mixed"
+  ],
+  "look": "corporate-slate",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        18,
+        26
+      ],
+      "body": [
+        14,
+        20
+      ],
+      "demo": [
+        12,
+        16
+      ],
+      "outro": [
+        14,
+        18
+      ]
+    },
+    "minGapSec": 1.5,
+    "maxHoldSec": 4.5,
+    "leadSec": 0.3,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.3
+    }
+  },
+  "devices": {
+    "stat_chart": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 14.0
+    },
+    "diagram_flow": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 14.0
+    },
+    "strike_replace": {
+      "weight": 0.8,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "counter_roll": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "evidence_card": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 12.0
+    },
+    "lower_third": {
+      "weight": 0.7,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "zoom_hold": {
+      "weight": 0.6,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "inFrames": 10,
+        "outFrames": 12,
+        "tiltDeg": 0
+      }
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 10,
+      "outFrames": 12,
+      "scale": [
+        1.3,
+        1.8
+      ],
+      "holdSec": [
+        1.5,
+        4.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.14,
+      "frames": 8
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "sentence",
+      "maxWords": 5,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "Title",
+      "case": "title",
+      "enter": "slide",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "slide",
+    "accentPerMin": 1.2
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.4,
+      "onZoom": "whoosh_out",
+      "onTitle": "blip",
+      "onCut": "knock",
+      "levelDb": -13
+    },
+    "music": {
+      "mood": "corporate-minimal",
+      "energy": 0.4,
+      "duckDb": -24,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.05,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.12,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Always burn in high-contrast bottom line captions for muted LinkedIn autoplay.",
+    "Use StrikeReplace and BarChart to make business takeaways scannable without audio.",
+    "Keep text <= 5 words per line so 1:1 and 4:5 crops stay legible."
+  ]
+}

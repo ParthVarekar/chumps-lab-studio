@@ -1,0 +1,29 @@
+{
+  "id": "camera-more-zooms",
+  "name": "More UI zooms",
+  "group": "camera",
+  "description": "Increases zoom-and-hold frequency for dense software walkthroughs.",
+  "fit": {
+    "topics": [
+      "software",
+      "ui"
+    ],
+    "keywords": [
+      "more zooms",
+      "zoom in more"
+    ],
+    "avoidWhen": [
+      "static camera"
+    ]
+  },
+  "conflicts": [
+    "camera-fewer-zooms",
+    "camera-static"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "devices.zoom_hold.weight": 0.95,
+    "devices.zoom_hold.maxPerMin": 10,
+    "devices.zoom_hold.minGapSec": 3.0
+  }
+}

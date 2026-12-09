@@ -1,0 +1,32 @@
+{
+  "id": "color-cool-noir",
+  "name": "Cool noir grade",
+  "group": "color",
+  "description": "Applies deep night-blue contrast and a 0.40 vignette for investigative tension.",
+  "fit": {
+    "moods": [
+      "mysterious",
+      "tense",
+      "noir"
+    ],
+    "keywords": [
+      "dark",
+      "noir",
+      "moody",
+      "investigative"
+    ],
+    "avoidWhen": [
+      "kid friendly"
+    ]
+  },
+  "conflicts": [
+    "color-clean-neutral",
+    "color-warm-film"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "color.mood": "night-blue",
+    "color.vignette": 0.4,
+    "color.grain": 0.08
+  }
+}

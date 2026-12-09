@@ -1,0 +1,222 @@
+{
+  "id": "doc-history",
+  "name": "Archival & History Retrospective",
+  "version": 1,
+  "family": "doc",
+  "description": "Warm archival chronicle featuring period-toned document cards, year counters, subtle film grain, lower thirds, and measured Ken-Burns-style creeps.",
+  "fit": {
+    "topics": [
+      "computing-history",
+      "history",
+      "retrospective",
+      "museum",
+      "biography"
+    ],
+    "audiences": [
+      "history-fans",
+      "retro-tech-fans",
+      "general-public"
+    ],
+    "moods": [
+      "nostalgic",
+      "reverent",
+      "informative"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.28,
+    "humor": 0.08,
+    "lengthSec": [
+      600,
+      3600
+    ],
+    "keywords": [
+      "history",
+      "retrospective",
+      "archive",
+      "timeline",
+      "origin",
+      "vintage"
+    ],
+    "references": [
+      "Ahoy",
+      "Asianometry",
+      "The History Guy"
+    ],
+    "avoidWhen": [
+      "fast TikTok trend",
+      "hyperactive gaming"
+    ]
+  },
+  "footage": [
+    "broll",
+    "screen",
+    "mixed"
+  ],
+  "look": "archival-sepia",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        9,
+        13
+      ],
+      "body": [
+        7,
+        10
+      ],
+      "demo": [
+        5,
+        8
+      ],
+      "outro": [
+        6,
+        9
+      ]
+    },
+    "minGapSec": 3.2,
+    "maxHoldSec": 11.0,
+    "leadSec": 0.15,
+    "deadAir": {
+      "trim": false,
+      "maxPauseSec": 1.3
+    }
+  },
+  "devices": {
+    "evidence_card": {
+      "weight": 0.9,
+      "maxPerMin": 4,
+      "minGapSec": 12.0
+    },
+    "lower_third": {
+      "weight": 0.85,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "chapter_card": {
+      "weight": 0.8,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    },
+    "counter_roll": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 25.0,
+      "recipe": {
+        "rollDuration": 1.2
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "inFrames": 28,
+        "outFrames": 28,
+        "tiltDeg": 0
+      }
+    },
+    "highlight": {
+      "weight": 0.55,
+      "maxPerMin": 3,
+      "minGapSec": 14.0,
+      "recipe": {
+        "shape": "underline",
+        "thickness": 3
+      }
+    },
+    "diagram_flow": {
+      "weight": 0.45,
+      "maxPerMin": 1.5,
+      "minGapSec": 30.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 28,
+      "outFrames": 28,
+      "scale": [
+        1.12,
+        1.38
+      ],
+      "holdSec": [
+        4.5,
+        9.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.08,
+      "frames": 24
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 8,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "film_dissolve",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 0.3
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.14,
+      "onZoom": "none",
+      "onTitle": "camera_shutter",
+      "onCut": "bloom",
+      "levelDb": -15
+    },
+    "music": {
+      "mood": "orchestral-warm",
+      "energy": 0.25,
+      "duckDb": -24,
+      "presence": "bed"
+    },
+    "loudnessLufs": -16
+  },
+  "color": {
+    "mood": "warm-film",
+    "vignette": 0.38,
+    "grain": 0.28
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.08,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Identify dates, people, and artifacts consistently with LowerThirds.",
+    "Keep 28-frame gentle archival creeps with zero motion blur.",
+    "Use subtle warm film grain (0.25) and vignette (0.38) across archival stills."
+  ]
+}

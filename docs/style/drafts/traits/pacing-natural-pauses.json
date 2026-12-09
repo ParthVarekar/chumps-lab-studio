@@ -1,0 +1,31 @@
+{
+  "id": "pacing-natural-pauses",
+  "name": "Preserve natural pauses",
+  "group": "pacing",
+  "description": "Keeps spoken breath pauses up to 1.5 s intact and anchors visuals near word onset.",
+  "fit": {
+    "moods": [
+      "natural",
+      "human",
+      "calm"
+    ],
+    "keywords": [
+      "keep pauses",
+      "dont cut silence",
+      "natural pacing"
+    ],
+    "avoidWhen": [
+      "retention Shorts"
+    ]
+  },
+  "conflicts": [
+    "pacing-hyper-cut",
+    "pacing-tight-trim"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.deadAir.trim": false,
+    "pacing.deadAir.maxPauseSec": 1.5,
+    "pacing.leadSec": 0.15
+  }
+}

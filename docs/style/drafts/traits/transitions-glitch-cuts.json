@@ -1,0 +1,31 @@
+{
+  "id": "transitions-glitch-cuts",
+  "name": "Digital glitch cuts",
+  "group": "transitions",
+  "description": "Uses RGB glitch bars and stutter SFX at section transitions.",
+  "fit": {
+    "topics": [
+      "cyber",
+      "retro",
+      "gaming"
+    ],
+    "keywords": [
+      "glitch",
+      "glitch transitions"
+    ],
+    "avoidWhen": [
+      "corporate demo",
+      "photosensitive"
+    ]
+  },
+  "conflicts": [
+    "safety-no-flash",
+    "transitions-dissolves",
+    "transitions-hard-cuts"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "transitions.betweenSections": "glitch",
+    "transitions.accentPerMin": 2.2
+  }
+}

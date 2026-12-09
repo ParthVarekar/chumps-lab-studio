@@ -1,0 +1,32 @@
+{
+  "id": "captions-off",
+  "name": "Captions off",
+  "group": "captions",
+  "description": "Disables burned-in transcript captions.",
+  "fit": {
+    "platforms": [
+      "youtube"
+    ],
+    "keywords": [
+      "no captions",
+      "captions off",
+      "hide subtitles"
+    ],
+    "avoidWhen": [
+      "muted feed",
+      "Shorts"
+    ]
+  },
+  "conflicts": [
+    "captions-center",
+    "captions-karaoke",
+    "captions-line",
+    "captions-pop",
+    "captions-top",
+    "safety-accessible-captions"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.mode": "none"
+  }
+}

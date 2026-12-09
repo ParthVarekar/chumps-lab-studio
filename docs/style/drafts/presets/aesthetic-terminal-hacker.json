@@ -1,0 +1,229 @@
+{
+  "id": "aesthetic-terminal-hacker",
+  "name": "Monospace Terminal Matrix",
+  "version": 1,
+  "family": "aesthetic",
+  "description": "Pure phosphor-on-black CLI aesthetic using JetBrains Mono across every title and label, typed terminal sequences, code blocks, and mechanical key clicks.",
+  "fit": {
+    "topics": [
+      "cli-tools",
+      "neovim",
+      "linux-ricing",
+      "security",
+      "rust",
+      "dotfiles"
+    ],
+    "audiences": [
+      "terminal-powerusers",
+      "hackers",
+      "systems-devs"
+    ],
+    "moods": [
+      "focused",
+      "underground",
+      "technical",
+      "crisp"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.56,
+    "humor": 0.18,
+    "lengthSec": [
+      180,
+      1200
+    ],
+    "keywords": [
+      "terminal",
+      "hacker",
+      "cli",
+      "monospace",
+      "phosphor",
+      "vim",
+      "ricing"
+    ],
+    "references": [
+      "Terminal/CLI screencast showcases & Mr. Robot UI aesthetics"
+    ],
+    "avoidWhen": [
+      "pastel study vlog",
+      "bright kids explainer"
+    ]
+  },
+  "footage": [
+    "screen"
+  ],
+  "look": "phosphor-cli",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        18,
+        24
+      ],
+      "body": [
+        14,
+        20
+      ],
+      "demo": [
+        8,
+        12
+      ],
+      "outro": [
+        12,
+        18
+      ]
+    },
+    "minGapSec": 1.4,
+    "maxHoldSec": 6.0,
+    "leadSec": 0.3,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.45
+    }
+  },
+  "devices": {
+    "terminal": {
+      "weight": 0.95,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "charsPerSecond": 26,
+        "prompt": "$"
+      }
+    },
+    "code_block": {
+      "weight": 0.9,
+      "maxPerMin": 4,
+      "minGapSec": 10.0,
+      "recipe": {
+        "reveal": "typewriter"
+      }
+    },
+    "typewriter_title": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 15.0,
+      "recipe": {
+        "mono": true,
+        "charsPerSecond": 22
+      }
+    },
+    "bracket_callout": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "zoom_hold": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 7.0,
+      "recipe": {
+        "inFrames": 7,
+        "outFrames": 9,
+        "tiltDeg": -6
+      }
+    },
+    "highlight": {
+      "weight": 0.7,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "shape": "box",
+        "thickness": 4
+      }
+    },
+    "progress_bar": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 7,
+      "outFrames": 9,
+      "scale": [
+        1.5,
+        2.3
+      ],
+      "holdSec": [
+        1.8,
+        5.0
+      ],
+      "tiltDeg": -6,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.18,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "lower",
+      "maxWords": 6,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "TypewriterTitle",
+      "case": "upper",
+      "enter": "cut",
+      "maxPerMin": 2.5
+    },
+    "labels": {
+      "component": "BracketCallout",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "glitch",
+    "accentPerMin": 1.2
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.65,
+      "onZoom": "whoosh_short",
+      "onTitle": "typing",
+      "onCut": "key",
+      "levelDb": -12
+    },
+    "music": {
+      "mood": "dark-minimal-pulse",
+      "energy": 0.4,
+      "duckDb": -25,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.25,
+    "grain": 0.08
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.18,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Every title and code reveal uses typewriter/monospace timing synced to key SFX.",
+    "Ban stock photos, emoji stickers, and rounded colorful cards.",
+    "Keep palette strictly deep black + phosphor green/amber."
+  ]
+}

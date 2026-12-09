@@ -1,0 +1,31 @@
+{
+  "id": "captions-center",
+  "name": "Center-screen captions",
+  "group": "captions",
+  "description": "Places captions in the middle safe zone for vertical social feeds.",
+  "fit": {
+    "platforms": [
+      "shorts",
+      "tiktok",
+      "reels"
+    ],
+    "aspects": [
+      "9:16"
+    ],
+    "keywords": [
+      "middle captions",
+      "center captions"
+    ],
+    "avoidWhen": [
+      "dense bottom code"
+    ]
+  },
+  "conflicts": [
+    "captions-off",
+    "captions-top"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.position": "middle"
+  }
+}

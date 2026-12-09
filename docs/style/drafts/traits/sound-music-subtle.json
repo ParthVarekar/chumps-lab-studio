@@ -1,0 +1,30 @@
+{
+  "id": "sound-music-subtle",
+  "name": "Subtle music tuck",
+  "group": "sound",
+  "description": "Plays soft music only in intro/outro/transitions tucked deep at -28 dB.",
+  "fit": {
+    "moods": [
+      "clear",
+      "professional"
+    ],
+    "keywords": [
+      "quieter music",
+      "subtle music",
+      "tuck music"
+    ],
+    "avoidWhen": [
+      "music montage"
+    ]
+  },
+  "conflicts": [
+    "sound-music-off",
+    "sound-music-up"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "sound.music.presence": "sections",
+    "sound.music.duckDb": -28,
+    "sound.music.energy": 0.25
+  }
+}

@@ -1,0 +1,223 @@
+{
+  "id": "comedy-reaction",
+  "name": "Reaction & Commentary Highlight",
+  "version": 1,
+  "family": "comedy",
+  "description": "Conversational commentary over posts, apps, and videos using reactive stickers, mood shifts, highlighted screenshots, and bouncy zooms.",
+  "fit": {
+    "topics": [
+      "commentary",
+      "reddit-threads",
+      "bad-takes",
+      "react",
+      "tech-drama"
+    ],
+    "audiences": [
+      "general-youtube",
+      "community-members"
+    ],
+    "moods": [
+      "expressive",
+      "funny",
+      "conversational"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.72,
+    "humor": 0.78,
+    "lengthSec": [
+      300,
+      1200
+    ],
+    "keywords": [
+      "reaction",
+      "commentary",
+      "reddit",
+      "twitter",
+      "funny review"
+    ],
+    "references": [
+      "Penguinz0 (edited highlight clips)",
+      "Ludwig (commentary)",
+      "Pyrocynical"
+    ],
+    "avoidWhen": [
+      "enterprise SaaS launch",
+      "calm sleep study"
+    ]
+  },
+  "footage": [
+    "screen",
+    "talking-head",
+    "mixed"
+  ],
+  "look": "footage-first",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        22,
+        30
+      ],
+      "body": [
+        16,
+        24
+      ],
+      "demo": [
+        14,
+        20
+      ],
+      "outro": [
+        16,
+        22
+      ]
+    },
+    "minGapSec": 1.1,
+    "maxHoldSec": 4.8,
+    "leadSec": 0.4,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.35
+    }
+  },
+  "devices": {
+    "evidence_card": {
+      "weight": 0.9,
+      "maxPerMin": 6,
+      "minGapSec": 5.0
+    },
+    "meme": {
+      "weight": 0.8,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "mood": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 18.0,
+      "recipe": {
+        "intensity": 0.65
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.85,
+      "maxPerMin": 7,
+      "minGapSec": 5.0,
+      "recipe": {
+        "inFrames": 6,
+        "outFrames": 9,
+        "tiltDeg": -8
+      }
+    },
+    "highlight": {
+      "weight": 0.7,
+      "maxPerMin": 5,
+      "minGapSec": 7.0,
+      "recipe": {
+        "shape": "ellipse",
+        "thickness": 6
+      }
+    },
+    "tilted_label": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0,
+      "recipe": {
+        "angle": -22
+      }
+    },
+    "kinetic_caption": {
+      "weight": 0.6,
+      "maxPerMin": 4,
+      "minGapSec": 12.0
+    },
+    "arrow": {
+      "weight": 0.55,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 6,
+      "outFrames": 9,
+      "scale": [
+        1.5,
+        2.4
+      ],
+      "holdSec": [
+        1.2,
+        3.8
+      ],
+      "tiltDeg": -8,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.25,
+      "frames": 5
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.5
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "pop",
+      "case": "sentence",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "TiltedLabel",
+      "case": "title",
+      "enter": "pop",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "whip",
+    "accentPerMin": 1.8
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.7,
+      "onZoom": "whoosh_short",
+      "onTitle": "pop",
+      "onCut": "bloop",
+      "levelDb": -10
+    },
+    "music": {
+      "mood": "quirky-upbeat",
+      "energy": 0.4,
+      "duckDb": -24,
+      "presence": "sections"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "playful",
+    "humor": 0.78,
+    "memes": true,
+    "case": "sentence"
+  },
+  "rules": [
+    "Zoom into absurd lines on EvidenceCards before adding a reaction sticker.",
+    "Trigger confusion or shock mood effects on plot twists.",
+    "Keep reaction stickers under 2 s so they punch and exit."
+  ]
+}

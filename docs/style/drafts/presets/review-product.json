@@ -1,0 +1,222 @@
+{
+  "id": "review-product",
+  "name": "Balanced Product Review",
+  "version": 1,
+  "family": "review",
+  "description": "Structured hardware or software review pairing spec lower thirds, before/after demos, rolling price/battery stats, and a clear closing verdict stamp.",
+  "fit": {
+    "topics": [
+      "app-review",
+      "saas-review",
+      "hardware-review",
+      "gear",
+      "hands-on"
+    ],
+    "audiences": [
+      "buyers",
+      "enthusiasts",
+      "consumers"
+    ],
+    "moods": [
+      "objective",
+      "practical",
+      "balanced"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.54,
+    "humor": 0.25,
+    "lengthSec": [
+      360,
+      1200
+    ],
+    "keywords": [
+      "review",
+      "hands on",
+      "worth it",
+      "pros and cons",
+      "verdict"
+    ],
+    "references": [
+      "MKBHD (pacing & clean spec cards)",
+      "Dave2D",
+      "Fireship (app review segments)"
+    ],
+    "avoidWhen": [
+      "pure comedy skit",
+      "retro CRT glitch aesthetic"
+    ]
+  },
+  "footage": [
+    "mixed",
+    "screen",
+    "broll"
+  ],
+  "look": "review-studio",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        16,
+        22
+      ],
+      "body": [
+        11,
+        16
+      ],
+      "demo": [
+        8,
+        12
+      ],
+      "outro": [
+        10,
+        14
+      ]
+    },
+    "minGapSec": 1.8,
+    "maxHoldSec": 6.0,
+    "leadSec": 0.25,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.45
+    }
+  },
+  "devices": {
+    "chapter_card": {
+      "weight": 0.8,
+      "maxPerMin": 1.5,
+      "minGapSec": 45.0
+    },
+    "lower_third": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "before_after": {
+      "weight": 0.8,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "counter_roll": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "stamp": {
+      "weight": 0.75,
+      "maxPerMin": 1.5,
+      "minGapSec": 40.0,
+      "recipe": {
+        "angle": -10
+      }
+    },
+    "toast_card": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "zoom_hold": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "inFrames": 10,
+        "outFrames": 14,
+        "tiltDeg": 0
+      }
+    },
+    "progress_bar": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "meme": {
+      "weight": 0.15,
+      "maxPerMin": 0.8,
+      "minGapSec": 70.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 10,
+      "outFrames": 14,
+      "scale": [
+        1.35,
+        2.0
+      ],
+      "holdSec": [
+        2.0,
+        5.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.15,
+      "frames": 8
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 6,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1.2
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "film_dissolve",
+    "accentPerMin": 1.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.45,
+      "onZoom": "whoosh_out",
+      "onTitle": "chime",
+      "onCut": "tick",
+      "levelDb": -13
+    },
+    "music": {
+      "mood": "chill-beats",
+      "energy": 0.35,
+      "duckDb": -24,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.12,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.25,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Organize sections (Design, Performance, Pricing, Verdict) with ChapterCards.",
+    "Show price and key numeric claims via CounterRoll or LowerThird.",
+    "Reserve Stamp strictly for pros/cons or final Buy/Skip verdict."
+  ]
+}

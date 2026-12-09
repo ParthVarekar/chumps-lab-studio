@@ -1,0 +1,211 @@
+{
+  "id": "pro-conference-recap",
+  "name": "Event & Keynote Highlight",
+  "version": 1,
+  "family": "pro",
+  "description": "Polished summit/keynote recap combining speaker lower thirds, evidence quote cards, chapter dividers, PiP stage clips, and warm broadcast polish.",
+  "fit": {
+    "topics": [
+      "conference",
+      "keynote",
+      "meetup",
+      "panel-recap",
+      "customer-story"
+    ],
+    "audiences": [
+      "attendees",
+      "industry-peers",
+      "enterprise-teams"
+    ],
+    "moods": [
+      "credible",
+      "warm",
+      "inspiring"
+    ],
+    "platforms": [
+      "youtube",
+      "linkedin"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.54,
+    "humor": 0.1,
+    "lengthSec": [
+      120,
+      600
+    ],
+    "keywords": [
+      "conference",
+      "keynote",
+      "recap",
+      "speaker",
+      "summit",
+      "event"
+    ],
+    "references": [
+      "Vercel Ship Recaps",
+      "AWS re:Invent Highlights",
+      "Figma Config Recaps"
+    ],
+    "avoidWhen": [
+      "gaming montage",
+      "meme roast"
+    ]
+  },
+  "footage": [
+    "mixed",
+    "broll",
+    "talking-head"
+  ],
+  "look": "broadcast-warm",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        16,
+        22
+      ],
+      "body": [
+        12,
+        16
+      ],
+      "demo": [
+        10,
+        14
+      ],
+      "outro": [
+        12,
+        16
+      ]
+    },
+    "minGapSec": 1.8,
+    "maxHoldSec": 6.0,
+    "leadSec": 0.25,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.4
+    }
+  },
+  "devices": {
+    "lower_third": {
+      "weight": 0.95,
+      "maxPerMin": 4,
+      "minGapSec": 12.0
+    },
+    "chapter_card": {
+      "weight": 0.8,
+      "maxPerMin": 1.5,
+      "minGapSec": 40.0
+    },
+    "evidence_card": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "broll_pip": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "counter_roll": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "zoom_hold": {
+      "weight": 0.55,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "inFrames": 14,
+        "outFrames": 16,
+        "tiltDeg": 0
+      }
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 14,
+      "outFrames": 16,
+      "scale": [
+        1.25,
+        1.65
+      ],
+      "holdSec": [
+        2.2,
+        5.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.12,
+      "frames": 12
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "sentence",
+      "maxWords": 7,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1.5
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "film_dissolve",
+    "betweenSections": "slide",
+    "accentPerMin": 1.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.35,
+      "onZoom": "none",
+      "onTitle": "riser",
+      "onCut": "bloom",
+      "levelDb": -13
+    },
+    "music": {
+      "mood": "uplifting-indie",
+      "energy": 0.5,
+      "duckDb": -23,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "warm-film",
+    "vignette": 0.15,
+    "grain": 0.05
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.1,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Display speaker name and title LowerThird on first appearance in each section.",
+    "Pull key talk takeaways into DocHighlightCard quotes.",
+    "Keep transitions smooth (film_dissolve and clean slide)."
+  ]
+}

@@ -1,0 +1,227 @@
+{
+  "id": "doc-narrative",
+  "name": "Dramatic Story & Case Study",
+  "version": 1,
+  "family": "doc",
+  "description": "Plot-driven rise-and-fall narrative using typewriter prompts, verdict stamps, before/after reveals, and escalating music cues.",
+  "fit": {
+    "topics": [
+      "startup-postmortem",
+      "scam-breakdown",
+      "business-story",
+      "drama-recap"
+    ],
+    "audiences": [
+      "youtube-general",
+      "founders",
+      "story-lovers"
+    ],
+    "moods": [
+      "dramatic",
+      "suspenseful",
+      "engaging"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.62,
+    "humor": 0.22,
+    "lengthSec": [
+      480,
+      1800
+    ],
+    "keywords": [
+      "story",
+      "rise and fall",
+      "case study",
+      "postmortem",
+      "drama"
+    ],
+    "references": [
+      "MagnatesMedia",
+      "Moon",
+      "Patrick Cc:"
+    ],
+    "avoidWhen": [
+      "dry API documentation",
+      "calm meditation"
+    ]
+  },
+  "footage": [
+    "mixed",
+    "screen",
+    "broll"
+  ],
+  "look": "dramatic-crimson",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        22,
+        30
+      ],
+      "body": [
+        15,
+        22
+      ],
+      "demo": [
+        10,
+        15
+      ],
+      "outro": [
+        12,
+        18
+      ]
+    },
+    "minGapSec": 1.3,
+    "maxHoldSec": 5.5,
+    "leadSec": 0.35,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.5
+    }
+  },
+  "devices": {
+    "evidence_card": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 8.0
+    },
+    "stamp": {
+      "weight": 0.75,
+      "maxPerMin": 2,
+      "minGapSec": 20.0,
+      "recipe": {
+        "angle": -14,
+        "slamFrames": 5
+      }
+    },
+    "typewriter_title": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "counter_roll": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "before_after": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "chapter_card": {
+      "weight": 0.7,
+      "maxPerMin": 1.5,
+      "minGapSec": 40.0
+    },
+    "zoom_hold": {
+      "weight": 0.7,
+      "maxPerMin": 5,
+      "minGapSec": 7.0,
+      "recipe": {
+        "inFrames": 8,
+        "outFrames": 12,
+        "tiltDeg": -6
+      }
+    },
+    "mood": {
+      "weight": 0.45,
+      "maxPerMin": 1.5,
+      "minGapSec": 35.0
+    },
+    "lower_third": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "meme": {
+      "weight": 0.15,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 8,
+      "outFrames": 12,
+      "scale": [
+        1.4,
+        2.1
+      ],
+      "holdSec": [
+        1.8,
+        4.5
+      ],
+      "tiltDeg": -6,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.2,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.35
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "upper",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "TypewriterTitle",
+      "case": "upper",
+      "enter": "cut",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 1.5
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.6,
+      "onZoom": "whoosh",
+      "onTitle": "riser",
+      "onCut": "impact",
+      "levelDb": -11
+    },
+    "music": {
+      "mood": "dramatic-pulse",
+      "energy": 0.55,
+      "duckDb": -22,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "bleach-bypass",
+    "vignette": 0.35,
+    "grain": 0.15
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.22,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Build turning points with TypewriterTitle + riser into Stamp or impact.",
+    "Use CounterRoll for financial stakes, user losses, and timelines.",
+    "Vary pacing: dense 22-30/min hook, steady 15-22/min story, slow dramatic pauses at twists."
+  ]
+}

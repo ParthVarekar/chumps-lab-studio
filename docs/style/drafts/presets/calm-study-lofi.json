@@ -1,0 +1,216 @@
+{
+  "id": "calm-study-lofi",
+  "name": "Cozy Study & Walkthrough",
+  "version": 1,
+  "family": "calm",
+  "description": "Low-stimulation cozy study vibe featuring warm faded pastel grading, constant lo-fi music bed, ultra-slow drifts, and soft vignette framing.",
+  "fit": {
+    "topics": [
+      "study-with-me",
+      "notion-setup",
+      "journaling",
+      "reading-notes",
+      "cozy-tech"
+    ],
+    "audiences": [
+      "students",
+      "knowledge-workers",
+      "night-owls"
+    ],
+    "moods": [
+      "cozy",
+      "soothing",
+      "aesthetic",
+      "gentle"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.18,
+    "humor": 0.08,
+    "lengthSec": [
+      600,
+      3600
+    ],
+    "keywords": [
+      "study",
+      "lofi",
+      "cozy",
+      "aesthetic",
+      "calm walkthrough",
+      "desk"
+    ],
+    "references": [
+      "Kharma Medic (study vlogs)",
+      "lavendaire",
+      "Joma (cozy segments)"
+    ],
+    "avoidWhen": [
+      "urgent news",
+      "action gaming",
+      "sarcastic roast"
+    ]
+  },
+  "footage": [
+    "screen",
+    "broll",
+    "mixed"
+  ],
+  "look": "pastel-cozy",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        5,
+        8
+      ],
+      "body": [
+        4,
+        7
+      ],
+      "demo": [
+        3,
+        6
+      ],
+      "outro": [
+        4,
+        7
+      ]
+    },
+    "minGapSec": 4.5,
+    "maxHoldSec": 14.0,
+    "leadSec": 0.1,
+    "deadAir": {
+      "trim": false,
+      "maxPauseSec": 1.8
+    }
+  },
+  "devices": {
+    "zoom_hold": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 18.0,
+      "recipe": {
+        "inFrames": 30,
+        "outFrames": 30,
+        "tiltDeg": 0
+      }
+    },
+    "lower_third": {
+      "weight": 0.55,
+      "maxPerMin": 1,
+      "minGapSec": 45.0
+    },
+    "highlight": {
+      "weight": 0.5,
+      "maxPerMin": 2,
+      "minGapSec": 18.0,
+      "recipe": {
+        "shape": "underline",
+        "thickness": 3
+      }
+    },
+    "chapter_card": {
+      "weight": 0.55,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    },
+    "color_chip": {
+      "weight": 0.4,
+      "maxPerMin": 2,
+      "minGapSec": 30.0
+    },
+    "toast_card": {
+      "weight": 0.35,
+      "maxPerMin": 1,
+      "minGapSec": 35.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 30,
+      "outFrames": 30,
+      "scale": [
+        1.15,
+        1.4
+      ],
+      "holdSec": [
+        5.0,
+        11.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.08,
+      "frames": 24
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "lower",
+      "maxWords": 7,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "LowerThird",
+      "case": "sentence",
+      "enter": "fade",
+      "maxPerMin": 0.8
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "film_dissolve",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 0.2
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.1,
+      "onZoom": "none",
+      "onTitle": "none",
+      "onCut": "none",
+      "levelDb": -18
+    },
+    "music": {
+      "mood": "lofi-chill",
+      "energy": 0.3,
+      "duckDb": -22,
+      "presence": "bed"
+    },
+    "loudnessLufs": -16
+  },
+  "color": {
+    "mood": "faded-pastel",
+    "vignette": 0.3,
+    "grain": 0.12
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.08,
+    "memes": false,
+    "case": "sentence"
+  },
+  "rules": [
+    "Keep music continuous at -22 dB ducked under warm voice.",
+    "Zero sharp transients (no whooshes, slams, or glitches).",
+    "Use 30-frame slow drifts and soft film dissolves between thoughts."
+  ]
+}

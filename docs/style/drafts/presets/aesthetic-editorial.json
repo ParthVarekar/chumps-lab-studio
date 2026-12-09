@@ -1,0 +1,223 @@
+{
+  "id": "aesthetic-editorial",
+  "name": "Swiss Editorial Minimal",
+  "version": 1,
+  "family": "aesthetic",
+  "description": "Gallery-grade editorial restraint with generous negative space, crisp typographic hierarchy, underline highlights, pure cross-dissolves, and zero visual clutter.",
+  "fit": {
+    "topics": [
+      "design",
+      "architecture",
+      "typography",
+      "product-craft",
+      "brand-story",
+      "art"
+    ],
+    "audiences": [
+      "designers",
+      "creative-directors",
+      "architects"
+    ],
+    "moods": [
+      "refined",
+      "quiet",
+      "architectural",
+      "poised"
+    ],
+    "platforms": [
+      "youtube",
+      "linkedin"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.24,
+    "humor": 0.05,
+    "lengthSec": [
+      180,
+      1200
+    ],
+    "keywords": [
+      "editorial",
+      "swiss",
+      "minimal",
+      "typography",
+      "design essay",
+      "clean"
+    ],
+    "references": [
+      "Vox (minimal design essays)",
+      "Apple Design Reels",
+      "Monocle Video"
+    ],
+    "avoidWhen": [
+      "meme chaos",
+      "gaming montage",
+      "clickbait Shorts"
+    ]
+  },
+  "footage": [
+    "screen",
+    "broll",
+    "mixed"
+  ],
+  "look": "swiss-editorial",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        9,
+        12
+      ],
+      "body": [
+        7,
+        11
+      ],
+      "demo": [
+        5,
+        8
+      ],
+      "outro": [
+        6,
+        9
+      ]
+    },
+    "minGapSec": 3.0,
+    "maxHoldSec": 10.0,
+    "leadSec": 0.15,
+    "deadAir": {
+      "trim": false,
+      "maxPauseSec": 1.2
+    }
+  },
+  "devices": {
+    "evidence_card": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 14.0
+    },
+    "lower_third": {
+      "weight": 0.8,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "highlight": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "shape": "underline",
+        "thickness": 3
+      }
+    },
+    "chapter_card": {
+      "weight": 0.75,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    },
+    "zoom_hold": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 14.0,
+      "recipe": {
+        "inFrames": 24,
+        "outFrames": 24,
+        "tiltDeg": 0
+      }
+    },
+    "before_after": {
+      "weight": 0.55,
+      "maxPerMin": 1.5,
+      "minGapSec": 30.0
+    },
+    "color_chip": {
+      "weight": 0.5,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 24,
+      "outFrames": 24,
+      "scale": [
+        1.15,
+        1.45
+      ],
+      "holdSec": [
+        3.5,
+        8.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.08,
+      "frames": 20
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "sentence",
+      "maxWords": 7,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "Title",
+      "case": "sentence",
+      "enter": "fade",
+      "maxPerMin": 1.2
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cross_dissolve",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 0.3
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.12,
+      "onZoom": "none",
+      "onTitle": "none",
+      "onCut": "knock",
+      "levelDb": -17
+    },
+    "music": {
+      "mood": "minimal-acoustic",
+      "energy": 0.22,
+      "duckDb": -27,
+      "presence": "bed"
+    },
+    "loudnessLufs": -16
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.06
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.05,
+    "memes": false,
+    "case": "sentence"
+  },
+  "rules": [
+    "Use pure cross_dissolve transitions and 24-frame quiet optical zooms.",
+    "Ban whooshes, shakes, stickers, tilted labels, and neon strokes.",
+    "Keep card corners crisp and grid margins generous."
+  ]
+}

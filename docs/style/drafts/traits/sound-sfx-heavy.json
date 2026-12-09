@@ -1,0 +1,29 @@
+{
+  "id": "sound-sfx-heavy",
+  "name": "Punchy SFX",
+  "group": "sound",
+  "description": "Raises SFX density to 0.85 at -9 dB with whoosh, pop, and impact accents.",
+  "fit": {
+    "moods": [
+      "energetic",
+      "fast"
+    ],
+    "keywords": [
+      "more sfx",
+      "more whooshes",
+      "louder sound effects"
+    ],
+    "avoidWhen": [
+      "study lofi"
+    ]
+  },
+  "conflicts": [
+    "sound-sfx-minimal"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "sound.sfx.density": 0.85,
+    "sound.sfx.levelDb": -9,
+    "sound.sfx.onZoom": "whoosh_short"
+  }
+}

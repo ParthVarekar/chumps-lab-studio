@@ -1,0 +1,32 @@
+{
+  "id": "humor-dry-deadpan",
+  "name": "Dry deadpan wit",
+  "group": "humor",
+  "description": "Keeps comedic irony via understated labels while disabling noisy meme stickers.",
+  "fit": {
+    "moods": [
+      "dry",
+      "sarcastic",
+      "deadpan"
+    ],
+    "keywords": [
+      "deadpan",
+      "dry humor",
+      "ironic"
+    ],
+    "avoidWhen": [
+      "hype"
+    ]
+  },
+  "conflicts": [
+    "humor-meme-heavy",
+    "humor-serious-tone"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "copy.memes": false,
+    "copy.humor": 0.65,
+    "devices.meme.weight": 0.0,
+    "devices.mood.weight": 0.0
+  }
+}

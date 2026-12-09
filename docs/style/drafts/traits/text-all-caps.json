@@ -1,0 +1,29 @@
+{
+  "id": "text-all-caps",
+  "name": "All-caps display text",
+  "group": "text",
+  "description": "Sets titles, labels, and copy to bold uppercase.",
+  "fit": {
+    "moods": [
+      "bold",
+      "urgent",
+      "graphic"
+    ],
+    "keywords": [
+      "all caps",
+      "uppercase",
+      "loud text"
+    ],
+    "avoidWhen": [
+      "gentle prose"
+    ]
+  },
+  "conflicts": [
+    "text-sentence-case"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.titles.case": "upper",
+    "copy.case": "upper"
+  }
+}

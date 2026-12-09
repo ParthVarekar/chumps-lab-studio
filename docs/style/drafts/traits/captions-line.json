@@ -1,0 +1,34 @@
+{
+  "id": "captions-line",
+  "name": "Clean subtitle line",
+  "group": "captions",
+  "description": "Sentence-case readable bottom subtitle line.",
+  "fit": {
+    "platforms": [
+      "youtube",
+      "course",
+      "linkedin"
+    ],
+    "keywords": [
+      "subtitles",
+      "line captions",
+      "clean captions"
+    ],
+    "avoidWhen": [
+      "TikTok hype"
+    ]
+  },
+  "conflicts": [
+    "captions-karaoke",
+    "captions-off",
+    "captions-pop"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.mode": "line",
+    "text.captions.case": "sentence",
+    "text.captions.maxWords": 7,
+    "text.captions.position": "bottom",
+    "text.captions.highlight": false
+  }
+}

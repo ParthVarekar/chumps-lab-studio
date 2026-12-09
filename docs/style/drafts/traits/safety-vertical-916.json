@@ -1,0 +1,37 @@
+{
+  "id": "safety-vertical-916",
+  "name": "9:16 vertical safe layout",
+  "group": "platform-safety",
+  "description": "Adapts caption count (3 words), middle-safe placement, and tighter zoom scale for 9:16 feeds.",
+  "fit": {
+    "platforms": [
+      "shorts",
+      "tiktok",
+      "reels"
+    ],
+    "aspects": [
+      "9:16"
+    ],
+    "keywords": [
+      "vertical",
+      "9:16",
+      "shorts safe",
+      "mobile"
+    ],
+    "avoidWhen": [
+      "16:9 widescreen"
+    ]
+  },
+  "conflicts": [
+    "safety-square-11"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.maxWords": 3,
+    "text.captions.position": "middle",
+    "camera.zoom.scale": [
+      1.6,
+      2.6
+    ]
+  }
+}

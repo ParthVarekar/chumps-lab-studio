@@ -1,0 +1,252 @@
+{
+  "id": "doc-investigative",
+  "name": "OSINT & Digital Investigation",
+  "version": 1,
+  "family": "doc",
+  "description": "Forensic screen/map investigation style with cursor glides, spotlighted UI clues, blurred redactions, muted backgrounds, and measured chapter drops.",
+  "fit": {
+    "topics": [
+      "osint",
+      "cybersecurity",
+      "mystery",
+      "internet-detective",
+      "forensics",
+      "privacy"
+    ],
+    "audiences": [
+      "tech-curious",
+      "true-crime-internet",
+      "security-enthusiasts"
+    ],
+    "moods": [
+      "mysterious",
+      "tense",
+      "forensic",
+      "focused"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.48,
+    "humor": 0.1,
+    "lengthSec": [
+      720,
+      2700
+    ],
+    "keywords": [
+      "investigation",
+      "osint",
+      "mystery",
+      "leaks",
+      "trace",
+      "forensics",
+      "colsto"
+    ],
+    "references": [
+      "colsto (UytYrhYLOKI)",
+      "Barely Sociable",
+      "LEMMiNO"
+    ],
+    "avoidWhen": [
+      "cheerful kids lesson",
+      "comedic meme roast"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "noir-investigation",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        16,
+        22
+      ],
+      "body": [
+        12,
+        17
+      ],
+      "demo": [
+        8,
+        12
+      ],
+      "outro": [
+        10,
+        14
+      ]
+    },
+    "minGapSec": 1.8,
+    "maxHoldSec": 7.5,
+    "leadSec": 0.3,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.8
+    }
+  },
+  "devices": {
+    "cursor_glide": {
+      "weight": 0.9,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "clickAt": 0.6,
+        "halo": true
+      }
+    },
+    "spotlight": {
+      "weight": 0.85,
+      "maxPerMin": 4,
+      "minGapSec": 10.0,
+      "recipe": {
+        "dim": 0.72,
+        "ring": true
+      }
+    },
+    "evidence_card": {
+      "weight": 0.85,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "chapter_card": {
+      "weight": 0.8,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    },
+    "blur_region": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 10.0,
+      "recipe": {
+        "mode": "blur"
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "inFrames": 10,
+        "outFrames": 14,
+        "tiltDeg": 0
+      }
+    },
+    "toast_card": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "highlight": {
+      "weight": 0.7,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "shape": "box",
+        "thickness": 5
+      }
+    },
+    "typewriter_title": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 30.0,
+      "recipe": {
+        "charsPerSecond": 16,
+        "mono": true
+      }
+    },
+    "before_after": {
+      "weight": 0.45,
+      "maxPerMin": 1,
+      "minGapSec": 35.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 10,
+      "outFrames": 14,
+      "scale": [
+        1.5,
+        2.3
+      ],
+      "holdSec": [
+        2.5,
+        6.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.2,
+      "frames": 10
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 6,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "upper",
+      "enter": "fade",
+      "maxPerMin": 1.2
+    },
+    "labels": {
+      "component": "TypewriterTitle",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 0.9
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.45,
+      "onZoom": "whoosh_out",
+      "onTitle": "riser",
+      "onCut": "mouse_click",
+      "levelDb": -13
+    },
+    "music": {
+      "mood": "dark-tension",
+      "energy": 0.35,
+      "duckDb": -24,
+      "presence": "bed"
+    },
+    "loudnessLufs": -15
+  },
+  "color": {
+    "mood": "night-blue",
+    "vignette": 0.4,
+    "grain": 0.1
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.1,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Dim backgrounds via Spotlight or BlurRegion whenever presenting a foreground clue.",
+    "Pair map/UI inspections with CursorGlide -> mouse_click -> ToastCard.",
+    "Build section reveals with a 0.65 s riser into ChapterCard + impact.",
+    "Blur sensitive identifiers or coordinates via BlurRegion."
+  ]
+}

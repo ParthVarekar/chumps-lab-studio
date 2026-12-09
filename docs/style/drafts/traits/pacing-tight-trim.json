@@ -1,0 +1,29 @@
+{
+  "id": "pacing-tight-trim",
+  "name": "Tight silence trim",
+  "group": "pacing",
+  "description": "Trims pauses over 0.25 s and sets 0.5 s visual anticipation lead.",
+  "fit": {
+    "moods": [
+      "tight",
+      "snappy"
+    ],
+    "keywords": [
+      "trim silences",
+      "cut dead air",
+      "tighter edit"
+    ],
+    "avoidWhen": [
+      "live coding"
+    ]
+  },
+  "conflicts": [
+    "pacing-natural-pauses"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.deadAir.trim": true,
+    "pacing.deadAir.maxPauseSec": 0.25,
+    "pacing.leadSec": 0.5
+  }
+}

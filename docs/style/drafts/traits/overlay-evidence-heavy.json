@@ -1,0 +1,32 @@
+{
+  "id": "overlay-evidence-heavy",
+  "name": "Evidence & diagram focus",
+  "group": "overlay-density",
+  "description": "Prioritises source EvidenceCards, DiagramFlows, and charts over decorative stickers.",
+  "fit": {
+    "topics": [
+      "research",
+      "tech",
+      "journalism"
+    ],
+    "keywords": [
+      "evidence",
+      "diagrams",
+      "charts",
+      "citations"
+    ],
+    "avoidWhen": [
+      "meme edit"
+    ]
+  },
+  "conflicts": [
+    "humor-meme-heavy"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "devices.evidence_card.weight": 0.9,
+    "devices.diagram_flow.weight": 0.85,
+    "devices.stat_chart.weight": 0.75,
+    "devices.meme.weight": 0.0
+  }
+}

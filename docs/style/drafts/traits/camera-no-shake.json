@@ -1,0 +1,27 @@
+{
+  "id": "camera-no-shake",
+  "name": "No camera shake",
+  "group": "camera",
+  "description": "Prevents all camera shake and earthquake mood effects.",
+  "fit": {
+    "moods": [
+      "clean",
+      "professional"
+    ],
+    "keywords": [
+      "no shake",
+      "steady"
+    ],
+    "avoidWhen": [
+      "meme chaos"
+    ]
+  },
+  "conflicts": [
+    "humor-meme-heavy"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "camera.shake.allowed": false,
+    "camera.shake.intensity": 0.0
+  }
+}

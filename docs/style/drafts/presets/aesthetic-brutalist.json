@@ -1,0 +1,223 @@
+{
+  "id": "aesthetic-brutalist",
+  "name": "Brutalist Bold Poster",
+  "version": 1,
+  "family": "aesthetic",
+  "description": "Unapologetic stark poster energy: raw hard cuts only, giant uppercase KineticWords, tilted heavy outlines, acid-yellow stamps, and punchy thuds.",
+  "fit": {
+    "topics": [
+      "manifestos",
+      "creative-direction",
+      "streetwear",
+      "indie-games",
+      "provocative-essays"
+    ],
+    "audiences": [
+      "creatives",
+      "gen-z-designers",
+      "indie-makers"
+    ],
+    "moods": [
+      "bold",
+      "confrontational",
+      "raw",
+      "graphic"
+    ],
+    "platforms": [
+      "youtube",
+      "shorts",
+      "twitter"
+    ],
+    "aspects": [
+      "16:9",
+      "9:16",
+      "1:1"
+    ],
+    "energy": 0.88,
+    "humor": 0.35,
+    "lengthSec": [
+      30,
+      360
+    ],
+    "keywords": [
+      "brutalist",
+      "poster",
+      "bold",
+      "acid yellow",
+      "stark",
+      "kinetic type"
+    ],
+    "references": [
+      "Brutalist poster motion & bold typographic reels"
+    ],
+    "avoidWhen": [
+      "soft pastel study",
+      "gentle B2B onboarding"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "brutalist-acid",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        30,
+        42
+      ],
+      "body": [
+        24,
+        34
+      ],
+      "demo": [
+        18,
+        26
+      ],
+      "outro": [
+        24,
+        34
+      ]
+    },
+    "minGapSec": 0.65,
+    "maxHoldSec": 3.0,
+    "leadSec": 0.45,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.2
+    }
+  },
+  "devices": {
+    "kinetic_caption": {
+      "weight": 0.95,
+      "maxPerMin": 10,
+      "minGapSec": 4.0,
+      "recipe": {
+        "uppercase": true
+      }
+    },
+    "stamp": {
+      "weight": 0.9,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "angle": -8,
+        "slamFrames": 4
+      }
+    },
+    "tilted_label": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "angle": -18,
+        "uppercase": true
+      }
+    },
+    "strike_replace": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "bracket_callout": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "zoom_hold": {
+      "weight": 0.75,
+      "maxPerMin": 6,
+      "minGapSec": 5.0,
+      "recipe": {
+        "inFrames": 3,
+        "outFrames": 3,
+        "tiltDeg": 0
+      }
+    },
+    "meme": {
+      "weight": 0.2,
+      "maxPerMin": 1,
+      "minGapSec": 45.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 3,
+      "outFrames": 3,
+      "scale": [
+        1.5,
+        2.4
+      ],
+      "holdSec": [
+        0.8,
+        2.2
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.3,
+      "frames": 2
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.55
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "pop",
+      "case": "upper",
+      "maxWords": 3,
+      "position": "middle",
+      "highlight": true
+    },
+    "titles": {
+      "component": "KineticWord",
+      "case": "upper",
+      "enter": "cut",
+      "maxPerMin": 5
+    },
+    "labels": {
+      "component": "TiltedLabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "wipe",
+    "accentPerMin": 3.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.85,
+      "onZoom": "stamp_hit",
+      "onTitle": "boom",
+      "onCut": "thud",
+      "levelDb": -9
+    },
+    "music": {
+      "mood": "industrial-beat",
+      "energy": 0.78,
+      "duckDb": -20,
+      "presence": "bed"
+    },
+    "loudnessLufs": -13
+  },
+  "color": {
+    "mood": "mono-contrast",
+    "vignette": 0.0,
+    "grain": 0.15
+  },
+  "copy": {
+    "tone": "hype",
+    "humor": 0.35,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Zero soft fades or dissolves; use instant hard cuts and sharp bar wipes only.",
+    "Keep border radii at 0 and typography oversized uppercase.",
+    "Punch key nouns with Stamp or KineticWord + stamp_hit."
+  ]
+}

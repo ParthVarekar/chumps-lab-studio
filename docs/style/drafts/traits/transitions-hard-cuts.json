@@ -1,0 +1,33 @@
+{
+  "id": "transitions-hard-cuts",
+  "name": "Pure hard cuts",
+  "group": "transitions",
+  "description": "Strips away dissolves, wipes, and whips in favor of instant hard cuts.",
+  "fit": {
+    "moods": [
+      "snappy",
+      "raw",
+      "deadpan"
+    ],
+    "keywords": [
+      "hard cuts only",
+      "no dissolves",
+      "no wipes"
+    ],
+    "avoidWhen": [
+      "documentary essay"
+    ]
+  },
+  "conflicts": [
+    "transitions-chapter-cards",
+    "transitions-dissolves",
+    "transitions-glitch-cuts",
+    "transitions-whip-heavy"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "transitions.withinSection": "cut",
+    "transitions.betweenSections": "cut",
+    "transitions.accentPerMin": 0.0
+  }
+}

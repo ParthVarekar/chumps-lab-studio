@@ -1,0 +1,29 @@
+{
+  "id": "camera-snap-zoom",
+  "name": "Snap zooms",
+  "group": "camera",
+  "description": "Fast 6-frame snap zooms with motion blur.",
+  "fit": {
+    "moods": [
+      "punchy",
+      "energetic"
+    ],
+    "keywords": [
+      "snap zoom",
+      "fast zoom"
+    ],
+    "avoidWhen": [
+      "calm documentary"
+    ]
+  },
+  "conflicts": [
+    "camera-slow-push",
+    "camera-static"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "camera.zoom.inFrames": 6,
+    "camera.zoom.outFrames": 10,
+    "camera.zoom.motionBlur": true
+  }
+}

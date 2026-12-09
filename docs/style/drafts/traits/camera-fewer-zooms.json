@@ -1,0 +1,28 @@
+{
+  "id": "camera-fewer-zooms",
+  "name": "Fewer zooms",
+  "group": "camera",
+  "description": "Reduces zoom frequency to major focus moments only.",
+  "fit": {
+    "moods": [
+      "calm",
+      "restrained"
+    ],
+    "keywords": [
+      "fewer zooms",
+      "less zooming"
+    ],
+    "avoidWhen": [
+      "micro-UI on mobile"
+    ]
+  },
+  "conflicts": [
+    "camera-more-zooms"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "devices.zoom_hold.weight": 0.35,
+    "devices.zoom_hold.maxPerMin": 3,
+    "devices.zoom_hold.minGapSec": 12.0
+  }
+}

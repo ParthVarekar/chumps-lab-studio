@@ -1,0 +1,29 @@
+{
+  "id": "sound-sfx-minimal",
+  "name": "Minimal SFX",
+  "group": "sound",
+  "description": "Drops SFX density to 0.15 at -16 dB and removes zoom whooshes.",
+  "fit": {
+    "moods": [
+      "calm",
+      "editorial"
+    ],
+    "keywords": [
+      "fewer sfx",
+      "no whoosh",
+      "quiet foley"
+    ],
+    "avoidWhen": [
+      "meme chaos"
+    ]
+  },
+  "conflicts": [
+    "sound-sfx-heavy"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "sound.sfx.density": 0.15,
+    "sound.sfx.levelDb": -16,
+    "sound.sfx.onZoom": "none"
+  }
+}

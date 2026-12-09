@@ -1,0 +1,33 @@
+{
+  "id": "overlay-dense",
+  "name": "Dense overlays",
+  "group": "overlay-density",
+  "description": "Increases graphic overlay rate and lowers min gap to 0.65 s.",
+  "fit": {
+    "moods": [
+      "fast",
+      "dense"
+    ],
+    "keywords": [
+      "more graphics",
+      "dense overlays",
+      "busier"
+    ],
+    "avoidWhen": [
+      "live coding"
+    ]
+  },
+  "conflicts": [
+    "energy-demo-breathe",
+    "overlay-sparse"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.visualsPerMin.body": [
+      24,
+      34
+    ],
+    "pacing.minGapSec": 0.65,
+    "devices.word_illustration.maxPerMin": 12
+  }
+}

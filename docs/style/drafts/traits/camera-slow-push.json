@@ -1,0 +1,37 @@
+{
+  "id": "camera-slow-push",
+  "name": "Slow optical push",
+  "group": "camera",
+  "description": "Smooth 26-frame gentle push-ins without motion blur.",
+  "fit": {
+    "moods": [
+      "calm",
+      "cinematic"
+    ],
+    "keywords": [
+      "slow zoom",
+      "gentle push",
+      "no snap zoom"
+    ],
+    "avoidWhen": [
+      "hype Shorts"
+    ]
+  },
+  "conflicts": [
+    "camera-3d-tilt",
+    "camera-snap-zoom",
+    "camera-static",
+    "energy-punchier"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "camera.zoom.inFrames": 26,
+    "camera.zoom.outFrames": 28,
+    "camera.zoom.scale": [
+      1.2,
+      1.55
+    ],
+    "camera.zoom.motionBlur": false,
+    "camera.zoom.tiltDeg": 0
+  }
+}

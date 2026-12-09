@@ -1,0 +1,31 @@
+{
+  "id": "color-warm-film",
+  "name": "Warm film grade",
+  "group": "color",
+  "description": "Applies subtle warm film tint, soft vignette (0.25), and fine grain (0.15).",
+  "fit": {
+    "moods": [
+      "warm",
+      "nostalgic",
+      "editorial"
+    ],
+    "keywords": [
+      "warm",
+      "film look",
+      "filmic"
+    ],
+    "avoidWhen": [
+      "sterile UI docs"
+    ]
+  },
+  "conflicts": [
+    "color-clean-neutral",
+    "color-cool-noir"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "color.mood": "warm-film",
+    "color.vignette": 0.25,
+    "color.grain": 0.15
+  }
+}

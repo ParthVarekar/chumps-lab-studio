@@ -1,0 +1,29 @@
+{
+  "id": "color-vhs-grain",
+  "name": "Analog VHS grain",
+  "group": "color",
+  "description": "Adds heavy tape grain (0.42) and deep CRT vignette (0.48).",
+  "fit": {
+    "topics": [
+      "retro",
+      "90s"
+    ],
+    "keywords": [
+      "vhs",
+      "grain",
+      "crt",
+      "analog"
+    ],
+    "avoidWhen": [
+      "modern SaaS"
+    ]
+  },
+  "conflicts": [
+    "color-clean-neutral"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "color.grain": 0.42,
+    "color.vignette": 0.48
+  }
+}

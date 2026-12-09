@@ -1,0 +1,31 @@
+{
+  "id": "transitions-dissolves",
+  "name": "Soft dissolves",
+  "group": "transitions",
+  "description": "Uses cross dissolves and film dissolves for calm, seamless flow.",
+  "fit": {
+    "moods": [
+      "calm",
+      "cinematic"
+    ],
+    "keywords": [
+      "dissolves",
+      "smooth transitions",
+      "fades"
+    ],
+    "avoidWhen": [
+      "brutalist"
+    ]
+  },
+  "conflicts": [
+    "transitions-glitch-cuts",
+    "transitions-hard-cuts",
+    "transitions-whip-heavy"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "transitions.withinSection": "cross_dissolve",
+    "transitions.betweenSections": "film_dissolve",
+    "transitions.accentPerMin": 0.5
+  }
+}

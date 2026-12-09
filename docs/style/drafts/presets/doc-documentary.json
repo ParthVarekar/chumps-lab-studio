@@ -1,0 +1,223 @@
+{
+  "id": "doc-documentary",
+  "name": "Cinematic Video Essay",
+  "version": 1,
+  "family": "doc",
+  "description": "Prestige video-essay treatment with cinematic letterboxing, slow optical creeps, film dissolves, archival evidence cards, and orchestral/ambient score.",
+  "fit": {
+    "topics": [
+      "film-essay",
+      "culture",
+      "technology-impact",
+      "profiles",
+      "long-form-story"
+    ],
+    "audiences": [
+      "general-thoughtful",
+      "essay-viewers",
+      "documentary-fans"
+    ],
+    "moods": [
+      "cinematic",
+      "reflective",
+      "immersive",
+      "serious"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.34,
+    "humor": 0.08,
+    "lengthSec": [
+      600,
+      3600
+    ],
+    "keywords": [
+      "documentary",
+      "video essay",
+      "cinematic",
+      "letterbox",
+      "film",
+      "storytelling"
+    ],
+    "references": [
+      "Johnny Harris",
+      "Nerdwriter1",
+      "Polymatter"
+    ],
+    "avoidWhen": [
+      "meme chaos",
+      "quick 30s software tip"
+    ]
+  },
+  "footage": [
+    "broll",
+    "screen",
+    "mixed"
+  ],
+  "look": "cinema-amber",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        9,
+        13
+      ],
+      "body": [
+        6,
+        9
+      ],
+      "demo": [
+        5,
+        7
+      ],
+      "outro": [
+        6,
+        9
+      ]
+    },
+    "minGapSec": 3.0,
+    "maxHoldSec": 12.0,
+    "leadSec": 0.15,
+    "deadAir": {
+      "trim": false,
+      "maxPauseSec": 1.4
+    }
+  },
+  "devices": {
+    "chapter_card": {
+      "weight": 0.85,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    },
+    "lower_third": {
+      "weight": 0.8,
+      "maxPerMin": 2,
+      "minGapSec": 30.0
+    },
+    "evidence_card": {
+      "weight": 0.8,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "zoom_hold": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "inFrames": 30,
+        "outFrames": 30,
+        "tiltDeg": 0
+      }
+    },
+    "broll_pip": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "spotlight": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 20.0,
+      "recipe": {
+        "dim": 0.7
+      }
+    },
+    "counter_roll": {
+      "weight": 0.45,
+      "maxPerMin": 2,
+      "minGapSec": 30.0,
+      "recipe": {
+        "rollDuration": 1.5
+      }
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 30,
+      "outFrames": 30,
+      "scale": [
+        1.15,
+        1.45
+      ],
+      "holdSec": [
+        4.0,
+        9.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.1,
+      "frames": 24
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 8,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1
+    },
+    "labels": {
+      "component": "LowerThird",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "film_dissolve",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 0.4
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.32,
+      "onZoom": "none",
+      "onTitle": "riser",
+      "onCut": "bloom",
+      "levelDb": -14
+    },
+    "music": {
+      "mood": "cinematic-ambient",
+      "energy": 0.35,
+      "duckDb": -22,
+      "presence": "bed"
+    },
+    "loudnessLufs": -15
+  },
+  "color": {
+    "mood": "teal-orange",
+    "vignette": 0.35,
+    "grain": 0.1
+  },
+  "copy": {
+    "tone": "serious",
+    "humor": 0.08,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Let dramatic pauses breathe up to 1.4 s between sentences.",
+    "Open chapters with riser -> ChapterCard + dip_to_black.",
+    "Keep camera moves slow (30f push); never snap-zoom or shake.",
+    "Use subtle Letterbox (8%) and film grain for cohesive documentary tone."
+  ]
+}

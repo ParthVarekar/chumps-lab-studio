@@ -1,0 +1,28 @@
+{
+  "id": "text-typewriter-titles",
+  "name": "Typewriter titles",
+  "group": "text",
+  "description": "Uses typed-on TypewriterTitle for section headers.",
+  "fit": {
+    "topics": [
+      "coding",
+      "mystery",
+      "retro"
+    ],
+    "keywords": [
+      "typewriter",
+      "typed title"
+    ],
+    "avoidWhen": [
+      "slapstick comedy"
+    ]
+  },
+  "conflicts": [
+    "text-clean-lower-thirds"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.titles.component": "TypewriterTitle",
+    "devices.typewriter_title.weight": 0.8
+  }
+}

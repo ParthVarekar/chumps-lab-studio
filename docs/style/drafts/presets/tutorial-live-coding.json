@@ -1,0 +1,215 @@
+{
+  "id": "tutorial-live-coding",
+  "name": "Chill Live-Coding Session",
+  "version": 1,
+  "family": "tutorial",
+  "description": "Unedited-feel coding stream or pair-programming session where typing and terminal output carry the video over a soft lo-fi bed.",
+  "fit": {
+    "topics": [
+      "live-coding",
+      "build-with-me",
+      "debugging",
+      "gamedev-log",
+      "pair-programming"
+    ],
+    "audiences": [
+      "developers",
+      "indie-hackers",
+      "learners"
+    ],
+    "moods": [
+      "relaxed",
+      "authentic",
+      "focused"
+    ],
+    "platforms": [
+      "youtube",
+      "twitch"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.25,
+    "humor": 0.2,
+    "lengthSec": [
+      900,
+      5400
+    ],
+    "keywords": [
+      "live coding",
+      "chill",
+      "build in public",
+      "lofi coding",
+      "pair programming"
+    ],
+    "references": [
+      "Tsoding",
+      "Low Level Learning (live streams)",
+      "devaslife"
+    ],
+    "avoidWhen": [
+      "60-second Shorts",
+      "high-pressure sales launch"
+    ]
+  },
+  "footage": [
+    "screen"
+  ],
+  "look": "terminal-noir",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        6,
+        9
+      ],
+      "body": [
+        4,
+        7
+      ],
+      "demo": [
+        3,
+        5
+      ],
+      "outro": [
+        4,
+        7
+      ]
+    },
+    "minGapSec": 5.0,
+    "maxHoldSec": 18.0,
+    "leadSec": 0.1,
+    "deadAir": {
+      "trim": false,
+      "maxPauseSec": 2.5
+    }
+  },
+  "devices": {
+    "terminal": {
+      "weight": 0.75,
+      "maxPerMin": 2,
+      "minGapSec": 20.0,
+      "recipe": {
+        "charsPerSecond": 18
+      }
+    },
+    "highlight": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "shape": "underline",
+        "thickness": 3
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.45,
+      "maxPerMin": 2,
+      "minGapSec": 20.0,
+      "recipe": {
+        "inFrames": 22,
+        "outFrames": 24,
+        "tiltDeg": 0
+      }
+    },
+    "toast_card": {
+      "weight": 0.4,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "section_header": {
+      "weight": 0.45,
+      "maxPerMin": 1,
+      "minGapSec": 45.0
+    },
+    "code_block": {
+      "weight": 0.4,
+      "maxPerMin": 2,
+      "minGapSec": 30.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 22,
+      "outFrames": 24,
+      "scale": [
+        1.2,
+        1.55
+      ],
+      "holdSec": [
+        5.0,
+        12.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.1,
+      "frames": 18
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 7,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "Header",
+      "case": "sentence",
+      "enter": "fade",
+      "maxPerMin": 0.8
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "cross_dissolve",
+    "accentPerMin": 0.2
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.15,
+      "onZoom": "none",
+      "onTitle": "none",
+      "onCut": "key",
+      "levelDb": -17
+    },
+    "music": {
+      "mood": "lofi-chill",
+      "energy": 0.22,
+      "duckDb": -27,
+      "presence": "bed"
+    },
+    "loudnessLufs": -16
+  },
+  "color": {
+    "mood": "warm-film",
+    "vignette": 0.15,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.2,
+    "memes": false,
+    "case": "sentence"
+  },
+  "rules": [
+    "Do not trim natural thinking pauses under 2.5 s.",
+    "Keep overlay rate 3-7/min so the live editor remains legible.",
+    "Avoid snap zooms and whoosh SFX; use gentle 22f pans only when line size is tiny."
+  ]
+}

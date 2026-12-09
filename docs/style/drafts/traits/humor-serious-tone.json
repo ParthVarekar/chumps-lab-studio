@@ -1,0 +1,33 @@
+{
+  "id": "humor-serious-tone",
+  "name": "Strictly serious",
+  "group": "humor",
+  "description": "Sets serious editorial tone with zero jokes, memes, or comedic stickers.",
+  "fit": {
+    "moods": [
+      "serious",
+      "authoritative",
+      "forensic"
+    ],
+    "keywords": [
+      "serious",
+      "formal",
+      "no jokes"
+    ],
+    "avoidWhen": [
+      "comedy"
+    ]
+  },
+  "conflicts": [
+    "humor-dry-deadpan",
+    "humor-meme-heavy",
+    "humor-more-memes"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "copy.tone": "serious",
+    "copy.humor": 0.0,
+    "copy.memes": false,
+    "devices.meme.weight": 0.0
+  }
+}

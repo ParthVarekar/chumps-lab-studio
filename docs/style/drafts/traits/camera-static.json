@@ -1,0 +1,32 @@
+{
+  "id": "camera-static",
+  "name": "Locked static camera",
+  "group": "camera",
+  "description": "Disables all zooms, punch-ins, and camera shakes.",
+  "fit": {
+    "topics": [
+      "live-coding",
+      "accessibility"
+    ],
+    "keywords": [
+      "no zoom",
+      "static camera",
+      "no motion"
+    ],
+    "avoidWhen": [
+      "mobile vertical UI"
+    ]
+  },
+  "conflicts": [
+    "camera-3d-tilt",
+    "camera-more-zooms",
+    "camera-slow-push",
+    "camera-snap-zoom"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "devices.zoom_hold.weight": 0.0,
+    "devices.zoom_hold.maxPerMin": 0,
+    "camera.shake.allowed": false
+  }
+}

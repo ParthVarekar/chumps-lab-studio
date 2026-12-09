@@ -1,0 +1,32 @@
+{
+  "id": "overlay-sparse",
+  "name": "Sparse overlays",
+  "group": "overlay-density",
+  "description": "Halves overlay density and widens minimum gap to 3.5 s so footage stays clean.",
+  "fit": {
+    "moods": [
+      "minimal",
+      "clean"
+    ],
+    "keywords": [
+      "fewer graphics",
+      "less clutter",
+      "sparse overlays"
+    ],
+    "avoidWhen": [
+      "retention Shorts"
+    ]
+  },
+  "conflicts": [
+    "overlay-dense"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "pacing.visualsPerMin.body": [
+      5,
+      9
+    ],
+    "pacing.minGapSec": 3.5,
+    "devices.word_illustration.maxPerMin": 3
+  }
+}

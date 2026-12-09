@@ -1,0 +1,33 @@
+{
+  "id": "captions-pop",
+  "name": "Pop word captions",
+  "group": "captions",
+  "description": "Short 3-word uppercase bursts with active word highlight.",
+  "fit": {
+    "platforms": [
+      "shorts",
+      "tiktok",
+      "reels"
+    ],
+    "keywords": [
+      "pop captions",
+      "big captions",
+      "word captions"
+    ],
+    "avoidWhen": [
+      "quiet academic lecture"
+    ]
+  },
+  "conflicts": [
+    "captions-karaoke",
+    "captions-line",
+    "captions-off"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.mode": "pop",
+    "text.captions.case": "upper",
+    "text.captions.maxWords": 3,
+    "text.captions.highlight": true
+  }
+}

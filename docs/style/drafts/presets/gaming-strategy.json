@@ -1,0 +1,223 @@
+{
+  "id": "gaming-strategy",
+  "name": "Patient Strategy & Challenge Story",
+  "version": 1,
+  "family": "gaming",
+  "description": "Gameplay-first strategy and challenge narrative: sparse 3-6/min overlays so the board or match carries the tension, punctuated by clean arrows and verdict stamps.",
+  "fit": {
+    "topics": [
+      "chess",
+      "strategy-games",
+      "speedrun-story",
+      "challenge-run",
+      "roguelike",
+      "puzzles"
+    ],
+    "audiences": [
+      "strategy-gamers",
+      "story-viewers",
+      "chess-fans"
+    ],
+    "moods": [
+      "clever",
+      "suspenseful",
+      "restrained",
+      "witty"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.35,
+    "humor": 0.38,
+    "lengthSec": [
+      600,
+      2400
+    ],
+    "keywords": [
+      "strategy",
+      "chess",
+      "challenge run",
+      "board",
+      "speedrun",
+      "bog"
+    ],
+    "references": [
+      "bog (JfTrU4aV7AA)",
+      "GothamChess (analysis)",
+      "Summoning Salt (pacing)"
+    ],
+    "avoidWhen": [
+      "hyperactive Shorts",
+      "meme overload"
+    ]
+  },
+  "footage": [
+    "gameplay",
+    "screen"
+  ],
+  "look": "footage-first",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        8,
+        12
+      ],
+      "body": [
+        3,
+        6
+      ],
+      "demo": [
+        2,
+        5
+      ],
+      "outro": [
+        5,
+        9
+      ]
+    },
+    "minGapSec": 4.2,
+    "maxHoldSec": 18.0,
+    "leadSec": 0.2,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.75
+    }
+  },
+  "devices": {
+    "arrow": {
+      "weight": 0.95,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "color": "#FF453A",
+        "thickness": 12
+      }
+    },
+    "highlight": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 10.0,
+      "recipe": {
+        "shape": "box",
+        "thickness": 6
+      }
+    },
+    "stamp": {
+      "weight": 0.75,
+      "maxPerMin": 1.5,
+      "minGapSec": 30.0,
+      "recipe": {
+        "angle": -14,
+        "slamFrames": 5
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.65,
+      "maxPerMin": 2,
+      "minGapSec": 18.0,
+      "recipe": {
+        "inFrames": 10,
+        "outFrames": 14,
+        "tiltDeg": 8
+      }
+    },
+    "chapter_card": {
+      "weight": 0.6,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    },
+    "counter_roll": {
+      "weight": 0.5,
+      "maxPerMin": 1.5,
+      "minGapSec": 30.0
+    },
+    "meme": {
+      "weight": 0.25,
+      "maxPerMin": 0.8,
+      "minGapSec": 60.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 10,
+      "outFrames": 14,
+      "scale": [
+        1.3,
+        1.85
+      ],
+      "holdSec": [
+        2.5,
+        6.5
+      ],
+      "tiltDeg": 8,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.15,
+      "frames": 8
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.35
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "upper",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 0.4
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.3,
+      "onZoom": "whoosh_short",
+      "onTitle": "riser",
+      "onCut": "stamp_hit",
+      "levelDb": -13
+    },
+    "music": {
+      "mood": "tension-synth",
+      "energy": 0.3,
+      "duckDb": -25,
+      "presence": "bed"
+    },
+    "loudnessLufs": -15
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.15,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "playful",
+    "humor": 0.38,
+    "memes": true,
+    "case": "upper"
+  },
+  "rules": [
+    "Let the game board or live strategy carry the story (3-6 visuals/min).",
+    "Use clean red Arrows and Highlight boxes to explain key moves instead of full-frame cuts.",
+    "Save Stamps and boom SFX strictly for major blunders or checkmate reveals."
+  ]
+}

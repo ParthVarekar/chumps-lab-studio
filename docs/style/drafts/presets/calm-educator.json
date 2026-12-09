@@ -1,0 +1,236 @@
+{
+  "id": "calm-educator",
+  "name": "Warm Analytical Educator",
+  "version": 1,
+  "family": "calm",
+  "description": "Thoughtful long-form explanation with warm editorial colors, slow optical-feel zooms, clean flow diagrams, and gentle acoustic/piano underscore.",
+  "fit": {
+    "topics": [
+      "math",
+      "science",
+      "economics",
+      "philosophy",
+      "ai-concepts",
+      "design-theory"
+    ],
+    "audiences": [
+      "curious-adults",
+      "students",
+      "lifelong-learners"
+    ],
+    "moods": [
+      "calm",
+      "thoughtful",
+      "curious",
+      "trustworthy"
+    ],
+    "platforms": [
+      "youtube",
+      "course"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.3,
+    "humor": 0.1,
+    "lengthSec": [
+      480,
+      2400
+    ],
+    "keywords": [
+      "calm",
+      "educator",
+      "gentle",
+      "explainer",
+      "thoughtful",
+      "warm"
+    ],
+    "references": [
+      "3Blue1Brown",
+      "Kurzgesagt (pacing)",
+      "Ali Abdaal (calm explainer segments)"
+    ],
+    "avoidWhen": [
+      "hype gaming",
+      "aggressive roast",
+      "retention-hack Shorts"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "warm-paper",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        8,
+        12
+      ],
+      "body": [
+        6,
+        10
+      ],
+      "demo": [
+        5,
+        8
+      ],
+      "outro": [
+        6,
+        9
+      ]
+    },
+    "minGapSec": 3.2,
+    "maxHoldSec": 11.0,
+    "leadSec": 0.2,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.9
+    }
+  },
+  "devices": {
+    "diagram_flow": {
+      "weight": 0.9,
+      "maxPerMin": 3,
+      "minGapSec": 14.0
+    },
+    "evidence_card": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "zoom_hold": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 10.0,
+      "recipe": {
+        "inFrames": 24,
+        "outFrames": 26,
+        "tiltDeg": 0
+      }
+    },
+    "bracket_callout": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "highlight": {
+      "weight": 0.7,
+      "maxPerMin": 4,
+      "minGapSec": 9.0,
+      "recipe": {
+        "shape": "underline",
+        "thickness": 4
+      }
+    },
+    "counter_roll": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 22.0,
+      "recipe": {
+        "rollDuration": 1.4
+      }
+    },
+    "stat_chart": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "chapter_card": {
+      "weight": 0.65,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    },
+    "arrow": {
+      "weight": 0.55,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 24,
+      "outFrames": 26,
+      "scale": [
+        1.25,
+        1.65
+      ],
+      "holdSec": [
+        3.5,
+        8.5
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.12,
+      "frames": 20
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "sentence",
+      "maxWords": 8,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1
+    },
+    "labels": {
+      "component": "BracketCallout",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cross_dissolve",
+    "betweenSections": "film_dissolve",
+    "accentPerMin": 0.4
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.2,
+      "onZoom": "none",
+      "onTitle": "bloom",
+      "onCut": "pop",
+      "levelDb": -16
+    },
+    "music": {
+      "mood": "piano-warm",
+      "energy": 0.2,
+      "duckDb": -26,
+      "presence": "bed"
+    },
+    "loudnessLufs": -16
+  },
+  "color": {
+    "mood": "warm-film",
+    "vignette": 0.15,
+    "grain": 0.05
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.1,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Use 24-frame ease-in/out zooms with zero motion blur and zero whooshes.",
+    "Keep visual gaps at least 3.2 s so complex ideas settle.",
+    "Use bloom and soft chimes sparingly for conceptual breakthroughs.",
+    "Zero memes, zero glitches, zero camera shakes."
+  ]
+}

@@ -1,0 +1,225 @@
+{
+  "id": "aesthetic-synthwave",
+  "name": "Neon Synthwave Grid",
+  "version": 1,
+  "family": "aesthetic",
+  "description": "High-gloss cyber-neon palette (magenta/cyan on deep indigo) with glowing additive transitions, gauges, counters, and outrun synth propulsion.",
+  "fit": {
+    "topics": [
+      "ai-future",
+      "creative-coding",
+      "music-prod",
+      "cyberpunk",
+      "3d-renders"
+    ],
+    "audiences": [
+      "creators",
+      "tech-enthusiasts",
+      "gamers"
+    ],
+    "moods": [
+      "electric",
+      "futuristic",
+      "stylish",
+      "hypnotic"
+    ],
+    "platforms": [
+      "youtube",
+      "shorts"
+    ],
+    "aspects": [
+      "16:9",
+      "9:16"
+    ],
+    "energy": 0.78,
+    "humor": 0.15,
+    "lengthSec": [
+      60,
+      600
+    ],
+    "keywords": [
+      "synthwave",
+      "neon",
+      "cyberpunk",
+      "outrun",
+      "magenta",
+      "cyan",
+      "glow"
+    ],
+    "references": [
+      "Synthwave visualizers & creative-tech showcase reels"
+    ],
+    "avoidWhen": [
+      "minimal Swiss editorial",
+      "warm acoustic study"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed",
+    "gameplay"
+  ],
+  "look": "synthwave-neon",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        22,
+        30
+      ],
+      "body": [
+        16,
+        24
+      ],
+      "demo": [
+        14,
+        20
+      ],
+      "outro": [
+        18,
+        24
+      ]
+    },
+    "minGapSec": 1.0,
+    "maxHoldSec": 4.2,
+    "leadSec": 0.35,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.3
+    }
+  },
+  "devices": {
+    "title": {
+      "weight": 0.9,
+      "maxPerMin": 4,
+      "minGapSec": 10.0,
+      "recipe": {
+        "component": "SlideTitle",
+        "blurAmount": 28
+      }
+    },
+    "gauge": {
+      "weight": 0.8,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "counter_roll": {
+      "weight": 0.8,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "neural_net": {
+      "weight": 0.7,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "progress_bar": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "zoom_hold": {
+      "weight": 0.75,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "inFrames": 7,
+        "outFrames": 10,
+        "tiltDeg": -10
+      }
+    },
+    "highlight": {
+      "weight": 0.7,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "shape": "box",
+        "thickness": 5
+      }
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 7,
+      "outFrames": 10,
+      "scale": [
+        1.4,
+        2.1
+      ],
+      "holdSec": [
+        1.2,
+        3.2
+      ],
+      "tiltDeg": -10,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.22,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "karaoke",
+      "case": "upper",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "SlideTitle",
+      "case": "upper",
+      "enter": "slide-blur",
+      "maxPerMin": 3
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "additive_dissolve",
+    "betweenSections": "whip",
+    "accentPerMin": 2.2
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.7,
+      "onZoom": "whoosh",
+      "onTitle": "riser",
+      "onCut": "zap",
+      "levelDb": -10
+    },
+    "music": {
+      "mood": "outrun-synth",
+      "energy": 0.78,
+      "duckDb": -20,
+      "presence": "bed"
+    },
+    "loudnessLufs": -13
+  },
+  "color": {
+    "mood": "night-blue",
+    "vignette": 0.28,
+    "grain": 0.05
+  },
+  "copy": {
+    "tone": "hype",
+    "humor": 0.15,
+    "memes": false,
+    "case": "upper"
+  },
+  "rules": [
+    "Keep accent colors strictly magenta/cyan on deep indigo.",
+    "Ride the driving synth bed (-20 dB duck) with additive dissolves.",
+    "Favor Gauge, NeuralNet, and glowing SlideTitles."
+  ]
+}

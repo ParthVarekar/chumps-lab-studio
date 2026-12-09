@@ -1,0 +1,216 @@
+{
+  "id": "short-quick-facts",
+  "name": "Vertical Rapid Fact Listicle",
+  "version": 1,
+  "family": "short",
+  "description": "Structured 9:16 fact/stat explainer using numbered step badges, rolling counters, evidence snippets, and karaoke captions without meme clutter.",
+  "fit": {
+    "topics": [
+      "facts",
+      "stats",
+      "did-you-know",
+      "ai-tools-list",
+      "finance-facts"
+    ],
+    "audiences": [
+      "curious-scrollers",
+      "lifelong-learners"
+    ],
+    "moods": [
+      "crisp",
+      "informative",
+      "surprising"
+    ],
+    "platforms": [
+      "shorts",
+      "reels",
+      "tiktok"
+    ],
+    "aspects": [
+      "9:16"
+    ],
+    "energy": 0.76,
+    "humor": 0.15,
+    "lengthSec": [
+      25,
+      60
+    ],
+    "keywords": [
+      "quick facts",
+      "listicle",
+      "3 tools",
+      "did you know",
+      "vertical stats"
+    ],
+    "references": [
+      "Cleo Abram (Shorts)",
+      "VisualCapitalist Shorts"
+    ],
+    "avoidWhen": [
+      "shitpost meme edit",
+      "long slow documentary"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "terminal-noir",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        32,
+        42
+      ],
+      "body": [
+        26,
+        36
+      ],
+      "demo": [
+        20,
+        28
+      ],
+      "outro": [
+        24,
+        34
+      ]
+    },
+    "minGapSec": 0.7,
+    "maxHoldSec": 2.6,
+    "leadSec": 0.35,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.2
+    }
+  },
+  "devices": {
+    "step_badge": {
+      "weight": 0.9,
+      "maxPerMin": 6,
+      "minGapSec": 6.0
+    },
+    "counter_roll": {
+      "weight": 0.9,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "rollDuration": 0.8
+      }
+    },
+    "evidence_card": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 8.0
+    },
+    "progress_bar": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "word_illustration": {
+      "weight": 0.8,
+      "maxPerMin": 8,
+      "minGapSec": 4.0
+    },
+    "stat_chart": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "zoom_hold": {
+      "weight": 0.65,
+      "maxPerMin": 5,
+      "minGapSec": 6.0,
+      "recipe": {
+        "inFrames": 6,
+        "outFrames": 8,
+        "tiltDeg": 0
+      }
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 6,
+      "outFrames": 8,
+      "scale": [
+        1.35,
+        1.9
+      ],
+      "holdSec": [
+        0.8,
+        2.2
+      ],
+      "tiltDeg": 0,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.18,
+      "frames": 5
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "karaoke",
+      "case": "sentence",
+      "maxWords": 4,
+      "position": "middle",
+      "highlight": true
+    },
+    "titles": {
+      "component": "StepBadge",
+      "case": "upper",
+      "enter": "pop",
+      "maxPerMin": 4
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "wipe",
+    "accentPerMin": 2.5
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.7,
+      "onZoom": "whoosh_short",
+      "onTitle": "chime",
+      "onCut": "tock",
+      "levelDb": -11
+    },
+    "music": {
+      "mood": "curious-electronic",
+      "energy": 0.55,
+      "duckDb": -23,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.1,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.15,
+    "memes": false,
+    "case": "sentence"
+  },
+  "rules": [
+    "Number every fact with StepBadge and land stats with CounterRoll + tock + chime.",
+    "Keep karaoke captions crisp in the center-bottom safe band.",
+    "Zero memes or screen shakes; credibility comes from clean EvidenceCards."
+  ]
+}

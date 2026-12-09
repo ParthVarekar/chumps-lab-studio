@@ -1,0 +1,30 @@
+{
+  "id": "safety-no-flash",
+  "name": "No flashes or strobes",
+  "group": "platform-safety",
+  "description": "Disables Flash, Glitch, and shock strobes for photosensitive-safe viewing.",
+  "fit": {
+    "audiences": [
+      "general-accessible",
+      "enterprise"
+    ],
+    "keywords": [
+      "no flash",
+      "no strobe",
+      "epilepsy safe",
+      "no glitch"
+    ],
+    "avoidWhen": [
+      "glitch horror"
+    ]
+  },
+  "conflicts": [
+    "humor-meme-heavy",
+    "transitions-glitch-cuts"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "devices.mood.weight": 0.0,
+    "transitions.accentPerMin": 0.5
+  }
+}

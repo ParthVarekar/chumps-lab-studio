@@ -1,0 +1,27 @@
+{
+  "id": "captions-top",
+  "name": "Top-edge captions",
+  "group": "captions",
+  "description": "Moves captions to the top band so lower UI and code remain unobstructed.",
+  "fit": {
+    "topics": [
+      "tutorial",
+      "coding"
+    ],
+    "keywords": [
+      "top captions",
+      "keep bottom clear"
+    ],
+    "avoidWhen": [
+      "top title banners"
+    ]
+  },
+  "conflicts": [
+    "captions-center",
+    "captions-off"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.position": "top"
+  }
+}

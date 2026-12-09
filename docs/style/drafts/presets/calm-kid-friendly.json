@@ -1,0 +1,227 @@
+{
+  "id": "calm-kid-friendly",
+  "name": "Bright Accessible Explainer",
+  "version": 1,
+  "family": "calm",
+  "description": "Friendly, high-clarity educational edit with saturated primary accents, large bouncy labels, step badges, and playful non-aggressive sound cues.",
+  "fit": {
+    "topics": [
+      "stem-basics",
+      "nature",
+      "beginner-coding",
+      "scratch",
+      "educational-kids"
+    ],
+    "audiences": [
+      "kids",
+      "families",
+      "k12-learners",
+      "absolute-beginners"
+    ],
+    "moods": [
+      "cheerful",
+      "welcoming",
+      "playful",
+      "clear"
+    ],
+    "platforms": [
+      "youtube",
+      "course"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.56,
+    "humor": 0.4,
+    "lengthSec": [
+      180,
+      900
+    ],
+    "keywords": [
+      "kid friendly",
+      "accessible",
+      "beginner",
+      "cheerful",
+      "bright",
+      "classroom"
+    ],
+    "references": [
+      "SciShow Kids",
+      "CrashCourse Kids",
+      "Code.org Tutorials"
+    ],
+    "avoidWhen": [
+      "dark noir mystery",
+      "profanity roast",
+      "dense terminal hacking"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "bright-primary",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        14,
+        20
+      ],
+      "body": [
+        12,
+        16
+      ],
+      "demo": [
+        8,
+        12
+      ],
+      "outro": [
+        12,
+        16
+      ]
+    },
+    "minGapSec": 1.8,
+    "maxHoldSec": 6.5,
+    "leadSec": 0.35,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.55
+    }
+  },
+  "devices": {
+    "step_badge": {
+      "weight": 0.9,
+      "maxPerMin": 4,
+      "minGapSec": 12.0
+    },
+    "word_illustration": {
+      "weight": 0.9,
+      "maxPerMin": 8,
+      "minGapSec": 4.0
+    },
+    "color_chip": {
+      "weight": 0.7,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "arrow": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 8.0
+    },
+    "highlight": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "shape": "ellipse",
+        "thickness": 7
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.65,
+      "maxPerMin": 4,
+      "minGapSec": 9.0,
+      "recipe": {
+        "inFrames": 12,
+        "outFrames": 14,
+        "tiltDeg": 0
+      }
+    },
+    "generated_element": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "progress_bar": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "meme": {
+      "weight": 0.15,
+      "maxPerMin": 1,
+      "minGapSec": 60.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 12,
+      "outFrames": 14,
+      "scale": [
+        1.3,
+        1.8
+      ],
+      "holdSec": [
+        2.0,
+        5.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.15,
+      "frames": 10
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "pop",
+      "case": "sentence",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "Title",
+      "case": "title",
+      "enter": "pop",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "iris_round",
+    "accentPerMin": 1.2
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.55,
+      "onZoom": "boing",
+      "onTitle": "sparkle",
+      "onCut": "pop",
+      "levelDb": -12
+    },
+    "music": {
+      "mood": "playful-marimba",
+      "energy": 0.45,
+      "duckDb": -24,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "playful",
+    "humor": 0.4,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Keep large, high-contrast captions on screen for reading accessibility.",
+    "Use cheerful boing, pop, and sparkle SFX; never use harsh alarms, glitches, or flashes.",
+    "Illustrate every new noun with a clear icon or generated animation."
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "id": "calm-whiteboard",
+  "name": "Conceptual Diagram Explainer",
+  "version": 1,
+  "family": "calm",
+  "description": "Schematic-driven visual teacher building mental models from arrows, brackets, node flows, and annotated sketches over a bright paper canvas.",
+  "fit": {
+    "topics": [
+      "mental-models",
+      "finance-basics",
+      "algorithms",
+      "biology",
+      "productivity-systems"
+    ],
+    "audiences": [
+      "visual-learners",
+      "students",
+      "general-public"
+    ],
+    "moods": [
+      "clear",
+      "curious",
+      "didactic"
+    ],
+    "platforms": [
+      "youtube",
+      "course"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.36,
+    "humor": 0.15,
+    "lengthSec": [
+      360,
+      1500
+    ],
+    "keywords": [
+      "whiteboard",
+      "diagram",
+      "visual explanation",
+      "sketch",
+      "arrows"
+    ],
+    "references": [
+      "MinutePhysics",
+      "PolyMatter (diagram segments)",
+      "CGP Grey (clean vector style)"
+    ],
+    "avoidWhen": [
+      "dark hacker terminal",
+      "fast gameplay montage"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "paper-sketch",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        11,
+        15
+      ],
+      "body": [
+        9,
+        13
+      ],
+      "demo": [
+        7,
+        10
+      ],
+      "outro": [
+        7,
+        11
+      ]
+    },
+    "minGapSec": 2.4,
+    "maxHoldSec": 8.5,
+    "leadSec": 0.25,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.75
+    }
+  },
+  "devices": {
+    "diagram_flow": {
+      "weight": 0.95,
+      "maxPerMin": 5,
+      "minGapSec": 8.0
+    },
+    "arrow": {
+      "weight": 0.9,
+      "maxPerMin": 6,
+      "minGapSec": 6.0
+    },
+    "bracket_callout": {
+      "weight": 0.85,
+      "maxPerMin": 5,
+      "minGapSec": 7.0
+    },
+    "generated_element": {
+      "weight": 0.8,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "highlight": {
+      "weight": 0.75,
+      "maxPerMin": 5,
+      "minGapSec": 7.0,
+      "recipe": {
+        "shape": "ellipse",
+        "thickness": 5
+      }
+    },
+    "step_badge": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "strike_replace": {
+      "weight": 0.5,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "stat_chart": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "zoom_hold": {
+      "weight": 0.5,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "inFrames": 18,
+        "outFrames": 20,
+        "tiltDeg": 0
+      }
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 18,
+      "outFrames": 20,
+      "scale": [
+        1.25,
+        1.7
+      ],
+      "holdSec": [
+        3.0,
+        7.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.12,
+      "frames": 15
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "sentence",
+      "maxWords": 7,
+      "position": "bottom",
+      "highlight": false
+    },
+    "titles": {
+      "component": "Title",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1.2
+    },
+    "labels": {
+      "component": "BracketCallout",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "wipe",
+    "accentPerMin": 0.8
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.35,
+      "onZoom": "none",
+      "onTitle": "knock",
+      "onCut": "knock",
+      "levelDb": -14
+    },
+    "music": {
+      "mood": "marimba-curious",
+      "energy": 0.25,
+      "duckDb": -25,
+      "presence": "bed"
+    },
+    "loudnessLufs": -15
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.02
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.15,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Build concepts progressively with Arrow, BracketCallout, and DiagramFlow.",
+    "Prefer hand-drawn ellipse Highlights and woody knock SFX over tech whooshes.",
+    "Minimize hard camera cuts (2-4/min); let diagrams accumulate on screen."
+  ]
+}

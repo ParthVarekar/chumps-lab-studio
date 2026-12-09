@@ -1,0 +1,221 @@
+{
+  "id": "review-tier-list",
+  "name": "Ranked Tier Breakdown",
+  "version": 1,
+  "family": "review",
+  "description": "Opinionated category ranking featuring rapid item pop-ins, slanted verdict stamps, tilted labels, and punchy ranking transitions.",
+  "fit": {
+    "topics": [
+      "tier-list",
+      "top-10",
+      "ranking-tools",
+      "best-and-worst",
+      "retrospective-rank"
+    ],
+    "audiences": [
+      "enthusiasts",
+      "developers",
+      "gamers",
+      "youtube-general"
+    ],
+    "moods": [
+      "opinionated",
+      "playful",
+      "fast",
+      "conversational"
+    ],
+    "platforms": [
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.74,
+    "humor": 0.62,
+    "lengthSec": [
+      360,
+      1500
+    ],
+    "keywords": [
+      "tier list",
+      "ranking",
+      "s tier",
+      "top 10",
+      "best to worst"
+    ],
+    "references": [
+      "Fireship (tier/list rankings)",
+      "gaming & tool tier-list creators"
+    ],
+    "avoidWhen": [
+      "serious archival documentary",
+      "calm study guide"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "footage-first",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        24,
+        32
+      ],
+      "body": [
+        18,
+        26
+      ],
+      "demo": [
+        14,
+        20
+      ],
+      "outro": [
+        18,
+        24
+      ]
+    },
+    "minGapSec": 0.9,
+    "maxHoldSec": 4.2,
+    "leadSec": 0.4,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.3
+    }
+  },
+  "devices": {
+    "stamp": {
+      "weight": 0.95,
+      "maxPerMin": 6,
+      "minGapSec": 6.0,
+      "recipe": {
+        "angle": -14,
+        "slamFrames": 5
+      }
+    },
+    "word_illustration": {
+      "weight": 0.9,
+      "maxPerMin": 9,
+      "minGapSec": 3.0
+    },
+    "tilted_label": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "angle": -22
+      }
+    },
+    "toast_card": {
+      "weight": 0.65,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "strike_replace": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 18.0
+    },
+    "zoom_hold": {
+      "weight": 0.65,
+      "maxPerMin": 5,
+      "minGapSec": 7.0,
+      "recipe": {
+        "inFrames": 6,
+        "outFrames": 9,
+        "tiltDeg": -8
+      }
+    },
+    "meme": {
+      "weight": 0.45,
+      "maxPerMin": 1.5,
+      "minGapSec": 35.0
+    },
+    "mood": {
+      "weight": 0.35,
+      "maxPerMin": 1,
+      "minGapSec": 45.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 6,
+      "outFrames": 9,
+      "scale": [
+        1.45,
+        2.1
+      ],
+      "holdSec": [
+        1.0,
+        3.0
+      ],
+      "tiltDeg": -8,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.22,
+      "frames": 5
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.45
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "none",
+      "case": "upper",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "TiltedLabel",
+      "case": "upper",
+      "enter": "pop",
+      "maxPerMin": 3
+    },
+    "labels": {
+      "component": "Stamp",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "push",
+    "accentPerMin": 2.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.72,
+      "onZoom": "whoosh_short",
+      "onTitle": "stamp_hit",
+      "onCut": "pop",
+      "levelDb": -10
+    },
+    "music": {
+      "mood": "quirky-upbeat",
+      "energy": 0.55,
+      "duckDb": -23,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.05,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "playful",
+    "humor": 0.62,
+    "memes": true,
+    "case": "upper"
+  },
+  "rules": [
+    "Introduce each ranked entry with its logo/image + TiltedLabel.",
+    "Lock every tier placement with a colored Stamp (S/A/B/C/F) + stamp_hit.",
+    "Keep transitions brisk with directional Push cuts between tiers."
+  ]
+}

@@ -1,0 +1,241 @@
+{
+  "id": "tutorial-step-course",
+  "name": "Structured Step-by-Step Course",
+  "version": 1,
+  "family": "tutorial",
+  "description": "Curriculum-grade lesson format with numbered chapter openers, persistent step headers, progress meters, and accessible subtitle lines.",
+  "fit": {
+    "topics": [
+      "bootcamp",
+      "full-course",
+      "certification",
+      "curriculum",
+      "workshop"
+    ],
+    "audiences": [
+      "students",
+      "career-switchers",
+      "team-onboarding"
+    ],
+    "moods": [
+      "structured",
+      "encouraging",
+      "pedagogical"
+    ],
+    "platforms": [
+      "course",
+      "youtube"
+    ],
+    "aspects": [
+      "16:9"
+    ],
+    "energy": 0.45,
+    "humor": 0.1,
+    "lengthSec": [
+      600,
+      3600
+    ],
+    "keywords": [
+      "course",
+      "lesson",
+      "module",
+      "step by step",
+      "curriculum",
+      "udemy"
+    ],
+    "references": [
+      "freeCodeCamp",
+      "Traversy Media",
+      "Academind"
+    ],
+    "avoidWhen": [
+      "fast meme video",
+      "vertical Shorts"
+    ]
+  },
+  "footage": [
+    "screen",
+    "mixed"
+  ],
+  "look": "course-navy",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        10,
+        14
+      ],
+      "body": [
+        8,
+        12
+      ],
+      "demo": [
+        4,
+        7
+      ],
+      "outro": [
+        8,
+        12
+      ]
+    },
+    "minGapSec": 2.2,
+    "maxHoldSec": 9.0,
+    "leadSec": 0.2,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.75
+    }
+  },
+  "devices": {
+    "chapter_card": {
+      "weight": 0.9,
+      "maxPerMin": 1.5,
+      "minGapSec": 45.0
+    },
+    "step_badge": {
+      "weight": 0.85,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "section_header": {
+      "weight": 0.85,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "progress_bar": {
+      "weight": 0.65,
+      "maxPerMin": 1.5,
+      "minGapSec": 40.0
+    },
+    "code_block": {
+      "weight": 0.8,
+      "maxPerMin": 4,
+      "minGapSec": 12.0,
+      "recipe": {
+        "reveal": "lines"
+      }
+    },
+    "terminal": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 15.0,
+      "recipe": {
+        "charsPerSecond": 20
+      }
+    },
+    "zoom_hold": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "inFrames": 12,
+        "outFrames": 14,
+        "tiltDeg": 0
+      }
+    },
+    "highlight": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "shape": "underline",
+        "thickness": 4
+      }
+    },
+    "diagram_flow": {
+      "weight": 0.65,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "toast_card": {
+      "weight": 0.45,
+      "maxPerMin": 2,
+      "minGapSec": 25.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 12,
+      "outFrames": 14,
+      "scale": [
+        1.4,
+        2.1
+      ],
+      "holdSec": [
+        3.0,
+        7.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.15,
+      "frames": 10
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "line",
+      "case": "sentence",
+      "maxWords": 8,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "ChapterCard",
+      "case": "title",
+      "enter": "fade",
+      "maxPerMin": 1.5
+    },
+    "labels": {
+      "component": "StepBadge",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "dip_to_black",
+    "accentPerMin": 0.8
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.35,
+      "onZoom": "whoosh_out",
+      "onTitle": "chime",
+      "onCut": "confirm",
+      "levelDb": -14
+    },
+    "music": {
+      "mood": "none",
+      "energy": 0.0,
+      "duckDb": -30,
+      "presence": "none"
+    },
+    "loudnessLufs": -15
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.05,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.1,
+    "memes": false,
+    "case": "title"
+  },
+  "rules": [
+    "Always keep a persistent step Header or StepBadge visible during multi-step builds.",
+    "Disable background music during code typing so learners focus cleanly.",
+    "Keep clean bottom subtitle lines on for accessibility.",
+    "Use ProgressBar or chime at major lesson milestones."
+  ]
+}

@@ -1,0 +1,223 @@
+{
+  "id": "gaming-hype",
+  "name": "High-Energy Gameplay Highlight",
+  "version": 1,
+  "family": "gaming",
+  "description": "Adrenaline-packed gaming highlight reel with rapid 4-frame zoom punches, flash/glitch impacts, shake moods, karaoke captions, and driving electronic music.",
+  "fit": {
+    "topics": [
+      "fps",
+      "battle-royale",
+      "clutch-clips",
+      "streamer-highlights",
+      "challenge-montage"
+    ],
+    "audiences": [
+      "gamers",
+      "twitch-viewers",
+      "gen-z"
+    ],
+    "moods": [
+      "hyped",
+      "intense",
+      "energetic",
+      "competitive"
+    ],
+    "platforms": [
+      "youtube",
+      "shorts",
+      "tiktok"
+    ],
+    "aspects": [
+      "16:9",
+      "9:16"
+    ],
+    "energy": 0.94,
+    "humor": 0.65,
+    "lengthSec": [
+      60,
+      720
+    ],
+    "keywords": [
+      "hype gaming",
+      "montage",
+      "clutch",
+      "highlights",
+      "gameplay"
+    ],
+    "references": [
+      "TommyInnit (high-energy segments)",
+      "MrBeast Gaming",
+      "Valorant highlight editors"
+    ],
+    "avoidWhen": [
+      "calm chess analysis",
+      "B2B corporate demo"
+    ]
+  },
+  "footage": [
+    "gameplay",
+    "mixed"
+  ],
+  "look": "neon-arcade",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        38,
+        55
+      ],
+      "body": [
+        30,
+        44
+      ],
+      "demo": [
+        24,
+        34
+      ],
+      "outro": [
+        30,
+        45
+      ]
+    },
+    "minGapSec": 0.5,
+    "maxHoldSec": 2.8,
+    "leadSec": 0.45,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.18
+    }
+  },
+  "devices": {
+    "zoom_hold": {
+      "weight": 0.9,
+      "maxPerMin": 10,
+      "minGapSec": 3.0,
+      "recipe": {
+        "inFrames": 4,
+        "outFrames": 6,
+        "tiltDeg": -12
+      }
+    },
+    "kinetic_caption": {
+      "weight": 0.85,
+      "maxPerMin": 10,
+      "minGapSec": 4.0,
+      "recipe": {
+        "uppercase": true
+      }
+    },
+    "mood": {
+      "weight": 0.8,
+      "maxPerMin": 4,
+      "minGapSec": 12.0,
+      "recipe": {
+        "intensity": 0.75
+      }
+    },
+    "meme": {
+      "weight": 0.75,
+      "maxPerMin": 3,
+      "minGapSec": 18.0
+    },
+    "stamp": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    },
+    "arrow": {
+      "weight": 0.6,
+      "maxPerMin": 4,
+      "minGapSec": 10.0
+    },
+    "counter_roll": {
+      "weight": 0.55,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "tilted_label": {
+      "weight": 0.6,
+      "maxPerMin": 3,
+      "minGapSec": 15.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 4,
+      "outFrames": 6,
+      "scale": [
+        1.6,
+        2.6
+      ],
+      "holdSec": [
+        0.6,
+        2.0
+      ],
+      "tiltDeg": -12,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.35,
+      "frames": 3
+    },
+    "shake": {
+      "allowed": true,
+      "intensity": 0.8
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "karaoke",
+      "case": "upper",
+      "maxWords": 4,
+      "position": "middle",
+      "highlight": true
+    },
+    "titles": {
+      "component": "SlideTitle",
+      "case": "upper",
+      "enter": "slide-blur",
+      "maxPerMin": 3
+    },
+    "labels": {
+      "component": "TiltedLabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "whip",
+    "accentPerMin": 3.5
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.9,
+      "onZoom": "whoosh_short",
+      "onTitle": "impact",
+      "onCut": "zap",
+      "levelDb": -8
+    },
+    "music": {
+      "mood": "electronic-hype",
+      "energy": 0.85,
+      "duckDb": -19,
+      "presence": "bed"
+    },
+    "loudnessLufs": -13
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.15,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "hype",
+    "humor": 0.65,
+    "memes": true,
+    "case": "upper"
+  },
+  "rules": [
+    "Keep karaoke captions center-low and bold uppercase over gameplay.",
+    "Sync Flash + shake + impact on eliminations, clutches, or fails.",
+    "Cut dead downtime ruthlessly; max pause 0.18 s."
+  ]
+}

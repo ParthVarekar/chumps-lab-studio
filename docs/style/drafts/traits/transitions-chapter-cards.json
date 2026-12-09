@@ -1,0 +1,30 @@
+{
+  "id": "transitions-chapter-cards",
+  "name": "Numbered chapter cards",
+  "group": "transitions",
+  "description": "Enables full-frame ChapterCard dividers at major topic boundaries.",
+  "fit": {
+    "topics": [
+      "course",
+      "deep-dive",
+      "documentary"
+    ],
+    "keywords": [
+      "chapters",
+      "chapter cards",
+      "numbered sections"
+    ],
+    "avoidWhen": [
+      "30s Short"
+    ]
+  },
+  "conflicts": [
+    "transitions-hard-cuts"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "devices.chapter_card.weight": 0.85,
+    "devices.chapter_card.maxPerMin": 1.5,
+    "transitions.betweenSections": "dip_to_black"
+  }
+}

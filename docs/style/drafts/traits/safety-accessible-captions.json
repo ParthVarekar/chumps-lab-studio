@@ -1,0 +1,31 @@
+{
+  "id": "safety-accessible-captions",
+  "name": "Always-on accessible captions",
+  "group": "platform-safety",
+  "description": "Forces clear high-contrast highlighted line captions for muted and deaf/HoH viewers.",
+  "fit": {
+    "platforms": [
+      "linkedin",
+      "course",
+      "youtube"
+    ],
+    "keywords": [
+      "accessible",
+      "high contrast captions",
+      "muted autoplay"
+    ],
+    "avoidWhen": [
+      "captions off"
+    ]
+  },
+  "conflicts": [
+    "captions-off"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.mode": "line",
+    "text.captions.maxWords": 6,
+    "text.captions.highlight": true,
+    "text.captions.position": "bottom"
+  }
+}

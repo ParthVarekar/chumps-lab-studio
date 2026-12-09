@@ -1,0 +1,203 @@
+{
+  "id": "short-native-captions",
+  "name": "Vertical Native Captions",
+  "version": 1,
+  "family": "short",
+  "description": "Authentic social-native vertical edit where centered karaoke captions and gentle speaker punch-ins carry the clip with minimal graphic overlays.",
+  "fit": {
+    "topics": [
+      "founder-stories",
+      "opinions",
+      "daily-thoughts",
+      "creator-updates",
+      "podcasts"
+    ],
+    "audiences": [
+      "tiktok-natives",
+      "reels-audience",
+      "linkedin-mobile"
+    ],
+    "moods": [
+      "authentic",
+      "direct",
+      "conversational"
+    ],
+    "platforms": [
+      "tiktok",
+      "reels",
+      "shorts"
+    ],
+    "aspects": [
+      "9:16"
+    ],
+    "energy": 0.55,
+    "humor": 0.3,
+    "lengthSec": [
+      15,
+      90
+    ],
+    "keywords": [
+      "native captions",
+      "tiktok",
+      "talking head",
+      "minimal",
+      "karaoke captions"
+    ],
+    "references": [
+      "Native TikTok/Reels creator talking-head & screen clips"
+    ],
+    "avoidWhen": [
+      "complex multi-diagram system design",
+      "no-caption cinema"
+    ]
+  },
+  "footage": [
+    "talking-head",
+    "screen",
+    "mixed"
+  ],
+  "look": "clean-social-white",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        16,
+        22
+      ],
+      "body": [
+        12,
+        18
+      ],
+      "demo": [
+        10,
+        14
+      ],
+      "outro": [
+        12,
+        16
+      ]
+    },
+    "minGapSec": 1.6,
+    "maxHoldSec": 4.5,
+    "leadSec": 0.15,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.25
+    }
+  },
+  "devices": {
+    "zoom_hold": {
+      "weight": 0.7,
+      "maxPerMin": 5,
+      "minGapSec": 8.0,
+      "recipe": {
+        "inFrames": 8,
+        "outFrames": 10,
+        "tiltDeg": 0
+      }
+    },
+    "highlight": {
+      "weight": 0.55,
+      "maxPerMin": 3,
+      "minGapSec": 12.0,
+      "recipe": {
+        "shape": "underline",
+        "thickness": 5
+      }
+    },
+    "toast_card": {
+      "weight": 0.45,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "evidence_card": {
+      "weight": 0.45,
+      "maxPerMin": 2,
+      "minGapSec": 20.0
+    },
+    "meme": {
+      "weight": 0.15,
+      "maxPerMin": 1,
+      "minGapSec": 45.0
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 8,
+      "outFrames": 10,
+      "scale": [
+        1.2,
+        1.6
+      ],
+      "holdSec": [
+        1.5,
+        4.0
+      ],
+      "tiltDeg": 0,
+      "motionBlur": false
+    },
+    "punchIn": {
+      "scale": 1.15,
+      "frames": 6
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "karaoke",
+      "case": "sentence",
+      "maxWords": 4,
+      "position": "middle",
+      "highlight": true
+    },
+    "titles": {
+      "component": "Title",
+      "case": "sentence",
+      "enter": "fade",
+      "maxPerMin": 1.5
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": false
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "cut",
+    "accentPerMin": 0.5
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.25,
+      "onZoom": "none",
+      "onTitle": "blip",
+      "onCut": "pop",
+      "levelDb": -14
+    },
+    "music": {
+      "mood": "lofi-chill",
+      "energy": 0.35,
+      "duckDb": -22,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "playful",
+    "humor": 0.3,
+    "memes": false,
+    "case": "sentence"
+  },
+  "rules": [
+    "Let centered karaoke captions do 80% of the visual pacing.",
+    "Avoid heavy stickers, shakes, or giant titles that clash with native captions.",
+    "Respect top 15% and bottom 25% platform UI dead-zones."
+  ]
+}

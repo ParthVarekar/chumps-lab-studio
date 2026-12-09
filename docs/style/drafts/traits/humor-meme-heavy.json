@@ -1,0 +1,38 @@
+{
+  "id": "humor-meme-heavy",
+  "name": "Meme overload",
+  "group": "humor",
+  "description": "Maximum comedic meme density with reaction moods and impact flashes.",
+  "fit": {
+    "moods": [
+      "chaotic",
+      "absurd"
+    ],
+    "keywords": [
+      "meme chaos",
+      "lots of memes",
+      "unhinged"
+    ],
+    "avoidWhen": [
+      "serious",
+      "tutorial"
+    ]
+  },
+  "conflicts": [
+    "camera-no-shake",
+    "humor-dry-deadpan",
+    "humor-no-memes",
+    "humor-serious-tone",
+    "overlay-evidence-heavy",
+    "safety-no-flash"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "copy.memes": true,
+    "copy.humor": 0.95,
+    "devices.meme.weight": 0.95,
+    "devices.meme.maxPerMin": 4.0,
+    "devices.meme.minGapSec": 12.0,
+    "devices.mood.weight": 0.8
+  }
+}

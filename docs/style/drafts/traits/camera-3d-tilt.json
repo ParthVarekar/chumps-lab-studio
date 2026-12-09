@@ -1,0 +1,27 @@
+{
+  "id": "camera-3d-tilt",
+  "name": "3D perspective tilt",
+  "group": "camera",
+  "description": "Adds -12 deg 3D Y-axis perspective tilt to hero zooms.",
+  "fit": {
+    "topics": [
+      "tech",
+      "showcase"
+    ],
+    "keywords": [
+      "3d tilt",
+      "perspective zoom"
+    ],
+    "avoidWhen": [
+      "minimal tutorial"
+    ]
+  },
+  "conflicts": [
+    "camera-slow-push",
+    "camera-static"
+  ],
+  "sectionSafe": true,
+  "patch": {
+    "camera.zoom.tiltDeg": -12
+  }
+}

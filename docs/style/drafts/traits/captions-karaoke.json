@@ -1,0 +1,33 @@
+{
+  "id": "captions-karaoke",
+  "name": "Karaoke fill captions",
+  "group": "captions",
+  "description": "Word-by-word color-fill karaoke subtitles.",
+  "fit": {
+    "platforms": [
+      "shorts",
+      "tiktok",
+      "reels",
+      "youtube"
+    ],
+    "keywords": [
+      "karaoke",
+      "fill captions",
+      "word highlight"
+    ],
+    "avoidWhen": [
+      "traditional cinema"
+    ]
+  },
+  "conflicts": [
+    "captions-line",
+    "captions-off",
+    "captions-pop"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.mode": "karaoke",
+    "text.captions.maxWords": 5,
+    "text.captions.highlight": true
+  }
+}

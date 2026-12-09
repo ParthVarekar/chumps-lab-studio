@@ -1,0 +1,32 @@
+{
+  "id": "color-clean-neutral",
+  "name": "Clean neutral grade",
+  "group": "color",
+  "description": "Strips color moods, vignettes, and grain for crisp unmodified screen UI.",
+  "fit": {
+    "topics": [
+      "tutorial",
+      "demo"
+    ],
+    "keywords": [
+      "clean color",
+      "no filter",
+      "no grain",
+      "no vignette"
+    ],
+    "avoidWhen": [
+      "VHS retro"
+    ]
+  },
+  "conflicts": [
+    "color-cool-noir",
+    "color-vhs-grain",
+    "color-warm-film"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "color.mood": "none",
+    "color.vignette": 0.0,
+    "color.grain": 0.0
+  }
+}

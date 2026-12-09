@@ -1,0 +1,33 @@
+{
+  "id": "safety-square-11",
+  "name": "1:1 / 4:5 social feed safe",
+  "group": "platform-safety",
+  "description": "Tightens subtitle wrapping (4 words) and avoids edge-cropped UI corners for square/portrait feeds.",
+  "fit": {
+    "platforms": [
+      "linkedin",
+      "twitter"
+    ],
+    "aspects": [
+      "1:1",
+      "4:5"
+    ],
+    "keywords": [
+      "square",
+      "1:1",
+      "4:5",
+      "linkedin feed"
+    ],
+    "avoidWhen": [
+      "9:16"
+    ]
+  },
+  "conflicts": [
+    "safety-vertical-916"
+  ],
+  "sectionSafe": false,
+  "patch": {
+    "text.captions.maxWords": 4,
+    "text.captions.position": "bottom"
+  }
+}

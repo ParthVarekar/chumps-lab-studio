@@ -1,0 +1,235 @@
+{
+  "id": "tutorial-quick-tip",
+  "name": "60-Second Quick Tip",
+  "version": 1,
+  "family": "tutorial",
+  "description": "Snappy single-trick tutorial with zero fluff, immediate snap zoom into the setting or shortcut, pop captions, and toast confirmation.",
+  "fit": {
+    "topics": [
+      "keyboard-shortcuts",
+      "vscode-tips",
+      "browser-tricks",
+      "workflow-hacks"
+    ],
+    "audiences": [
+      "power-users",
+      "developers",
+      "creators"
+    ],
+    "moods": [
+      "snappy",
+      "practical",
+      "energetic"
+    ],
+    "platforms": [
+      "youtube",
+      "shorts",
+      "twitter",
+      "linkedin"
+    ],
+    "aspects": [
+      "16:9",
+      "1:1",
+      "9:16"
+    ],
+    "energy": 0.78,
+    "humor": 0.15,
+    "lengthSec": [
+      30,
+      120
+    ],
+    "keywords": [
+      "quick tip",
+      "shortcut",
+      "trick",
+      "in 60 seconds",
+      "productivity hack"
+    ],
+    "references": [
+      "Matt Pocock TS Tips",
+      "Wes Bos Quick Tips"
+    ],
+    "avoidWhen": [
+      "20-minute course module",
+      "calm sleep study"
+    ]
+  },
+  "footage": [
+    "screen"
+  ],
+  "look": "footage-first",
+  "pacing": {
+    "visualsPerMin": {
+      "intro": [
+        24,
+        34
+      ],
+      "body": [
+        20,
+        28
+      ],
+      "demo": [
+        16,
+        22
+      ],
+      "outro": [
+        18,
+        26
+      ]
+    },
+    "minGapSec": 0.8,
+    "maxHoldSec": 3.5,
+    "leadSec": 0.35,
+    "deadAir": {
+      "trim": true,
+      "maxPauseSec": 0.2
+    }
+  },
+  "devices": {
+    "zoom_hold": {
+      "weight": 0.95,
+      "maxPerMin": 8,
+      "minGapSec": 3.0,
+      "recipe": {
+        "inFrames": 6,
+        "outFrames": 8,
+        "tiltDeg": 0
+      }
+    },
+    "highlight": {
+      "weight": 0.9,
+      "maxPerMin": 7,
+      "minGapSec": 3.5,
+      "recipe": {
+        "shape": "box",
+        "thickness": 6
+      }
+    },
+    "cursor_glide": {
+      "weight": 0.8,
+      "maxPerMin": 5,
+      "minGapSec": 5.0
+    },
+    "toast_card": {
+      "weight": 0.7,
+      "maxPerMin": 3,
+      "minGapSec": 10.0
+    },
+    "before_after": {
+      "weight": 0.6,
+      "maxPerMin": 2,
+      "minGapSec": 15.0
+    },
+    "code_block": {
+      "weight": 0.75,
+      "maxPerMin": 4,
+      "minGapSec": 8.0,
+      "recipe": {
+        "reveal": "lines"
+      }
+    },
+    "terminal": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 10.0,
+      "recipe": {
+        "charsPerSecond": 30
+      }
+    },
+    "strike_replace": {
+      "weight": 0.65,
+      "maxPerMin": 3,
+      "minGapSec": 12.0
+    },
+    "ui_label": {
+      "weight": 0.65,
+      "maxPerMin": 5,
+      "minGapSec": 5.0
+    },
+    "meme": {
+      "weight": 0.0,
+      "maxPerMin": 0,
+      "minGapSec": 999
+    }
+  },
+  "camera": {
+    "zoom": {
+      "inFrames": 6,
+      "outFrames": 8,
+      "scale": [
+        1.7,
+        2.5
+      ],
+      "holdSec": [
+        1.0,
+        2.8
+      ],
+      "tiltDeg": 0,
+      "motionBlur": true
+    },
+    "punchIn": {
+      "scale": 1.25,
+      "frames": 5
+    },
+    "shake": {
+      "allowed": false,
+      "intensity": 0.0
+    }
+  },
+  "text": {
+    "captions": {
+      "mode": "pop",
+      "case": "sentence",
+      "maxWords": 4,
+      "position": "bottom",
+      "highlight": true
+    },
+    "titles": {
+      "component": "SlideTitle",
+      "case": "upper",
+      "enter": "slide-blur",
+      "maxPerMin": 2
+    },
+    "labels": {
+      "component": "UILabel",
+      "outline": true
+    }
+  },
+  "transitions": {
+    "withinSection": "cut",
+    "betweenSections": "wipe",
+    "accentPerMin": 2.0
+  },
+  "sound": {
+    "sfx": {
+      "density": 0.7,
+      "onZoom": "whoosh_short",
+      "onTitle": "pop",
+      "onCut": "mouse_click",
+      "levelDb": -11
+    },
+    "music": {
+      "mood": "upbeat-tech",
+      "energy": 0.55,
+      "duckDb": -23,
+      "presence": "bed"
+    },
+    "loudnessLufs": -14
+  },
+  "color": {
+    "mood": "none",
+    "vignette": 0.0,
+    "grain": 0.0
+  },
+  "copy": {
+    "tone": "neutral",
+    "humor": 0.15,
+    "memes": false,
+    "case": "sentence"
+  },
+  "rules": [
+    "Jump straight into the problem within the first 2 seconds; no intro card.",
+    "Pair every shortcut/command with an immediate tight zoom + Highlight.",
+    "Trim all silences longer than 0.2 s."
+  ]
+}
