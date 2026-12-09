@@ -2,23 +2,27 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Op } from '../shared/ops';
+import { getAppPaths, resolveIconsJsonPath, resolveLibraryAssetDir } from '../shared/app-paths';
 
-export const ROOT = path.resolve(import.meta.dirname, '..', '..');
-export const LIB = path.join(process.env.CLS_STUDIO_ROOT || 'D:\\ChumpsLabStudio', 'library');
+const _paths = getAppPaths();
+export const ROOT = _paths.repoRoot;
+export const LIB = existsSync(path.join(_paths.userLibraryDir, 'sfx', 'catalog.json'))
+	? _paths.userLibraryDir
+	: _paths.bundledLibraryDir;
 
 const readJson = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
 
 export interface SfxEntry { id: string; role: string; file: string; duration: number }
 export interface StickerEntry { id: string; file: string; tags: string[]; credit: string; sound?: string }
 
-export const sfxCatalog = (): SfxEntry[] => readJson(path.join(LIB, 'sfx', 'catalog.json')) ?? [];
-export const memeCatalog = (): { memes: StickerEntry[]; sounds: Record<string, { file: string }> } => readJson(path.join(LIB, 'memes', 'catalog.json')) ?? { memes: [], sounds: {} };
+export const sfxCatalog = (): SfxEntry[] => readJson(path.join(resolveLibraryAssetDir('sfx'), 'catalog.json')) ?? [];
+export const memeCatalog = (): { memes: StickerEntry[]; sounds: Record<string, { file: string }> } => readJson(path.join(resolveLibraryAssetDir('memes'), 'catalog.json')) ?? { memes: [], sounds: {} };
 
 type IconSet = { icons: Record<string, { body: string; width?: number; height?: number }>; width: number; height: number };
 let iconCache: IconSet | null = null;
 export const icons = (): IconSet => {
 	if (iconCache) return iconCache;
-	const data = readJson(path.join(ROOT, 'node_modules', '@iconify-json', 'simple-icons', 'icons.json'));
+	const data = readJson(resolveIconsJsonPath());
 	return (iconCache = { icons: data?.icons ?? {}, width: data?.width ?? 24, height: data?.height ?? 24 });
 };
 const BRAND_ALIASES: Record<string, string> = { photoshop: 'adobephotoshop', vscode: 'visualstudiocode', chatgpt: 'openai', gpt: 'openai', cpp: 'cplusplus', 'c++': 'cplusplus', windows11: 'windows', windows10: 'windows' };
@@ -54,17 +58,17 @@ export const sfxRoles = () => Array.from(new Set([...sfxCatalog().map((c) => c.r
 /** A sound by role: a generic effect (whoosh, pop, key…) or one of the comedic meme sounds (rimshot, laugh, sad…). */
 export function soundOp(dir: string, role: string, key: string, at: number, volume = 0.5, why?: string): Op | null {
 	const meme = memeCatalog().sounds[role];
-	if (meme) return { op: 'add_sfx', src: copyInto(dir, path.join(LIB, 'memes', meme.file), 'media/sfx'), at, volume: Math.max(volume, 0.55), role, why };
+	if (meme) return { op: 'add_sfx', src: copyInto(dir, path.join(resolveLibraryAssetDir('memes'), meme.file), 'media/sfx'), at, volume: Math.max(volume, 0.55), role, why };
 	const c = pickSfx(role, key);
 	return c ? sfxOp(dir, c, at, volume, why) : null;
 }
 
 export function sfxOp(dir: string, c: SfxEntry, at: number, volume = 0.5, why?: string): Op {
-	return { op: 'add_sfx', src: copyInto(dir, path.join(LIB, 'sfx', c.file), 'media/sfx'), at, volume, role: c.role, why };
+	return { op: 'add_sfx', src: copyInto(dir, path.join(resolveLibraryAssetDir('sfx'), c.file), 'media/sfx'), at, volume, role: c.role, why };
 }
 
 export function stickerOp(dir: string, m: StickerEntry, at: number, why?: string): Op {
-	return { op: 'add_layer', component: 'MemeSticker', at, props: { src: copyInto(dir, path.join(LIB, 'memes', m.file), 'media/memes'), credit: m.credit }, why: why ?? `sticker ${m.id}` };
+	return { op: 'add_layer', component: 'MemeSticker', at, props: { src: copyInto(dir, path.join(resolveLibraryAssetDir('memes'), m.file), 'media/memes'), credit: m.credit }, why: why ?? `sticker ${m.id}` };
 }
 
 export function iconOp(dir: string, id: string, at: number, why?: string): Op {

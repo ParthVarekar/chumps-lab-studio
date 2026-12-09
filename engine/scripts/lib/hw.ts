@@ -7,9 +7,10 @@
  * capped concurrency, no local LLM) so the CPU-laptop experience can be tested deterministically on a GPU PC.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statfsSync } from 'node:fs';
+import { existsSync, statfsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { getStudioRoot, resolveRemotionBrowser } from '../../../app/shared/app-paths';
 import { h264Args, h264Encoders, hardwareEncoders, probeFfmpeg, softwareEncoders, type EncoderName, type FfmpegBuild } from './ffmpeg';
 
 export type { EncoderName } from './ffmpeg';
@@ -109,24 +110,7 @@ export function concurrencyFor(cores: number, freeRamGb: number, forceCpu: boole
 
 /** Locate an already-installed Remotion chrome-headless-shell binary so startup probes never re-download Chrome to C:. */
 export function findRemotionBrowser(): string | null {
-	const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
-	const roots = [
-		path.join(repoRoot, 'engine', 'node_modules', '.remotion', 'chrome-headless-shell'),
-		path.join(repoRoot, 'app', 'node_modules', '.remotion', 'chrome-headless-shell'),
-		path.join(repoRoot, 'node_modules', '.remotion', 'chrome-headless-shell'),
-	];
-	const exeName = process.platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell';
-	const walk = (dir: string, depth = 0): string | null => {
-		if (depth > 4 || !existsSync(dir)) return null;
-		for (const ent of readdirSync(dir, { withFileTypes: true })) {
-			const full = path.join(dir, ent.name);
-			if (ent.isFile() && ent.name === exeName) return full;
-			if (ent.isDirectory()) { const hit = walk(full, depth + 1); if (hit) return hit; }
-		}
-		return null;
-	};
-	for (const r of roots) { const hit = walk(r); if (hit) return hit; }
-	return null;
+	return resolveRemotionBrowser();
 }
 
 async function probeChromeGl(forceCpu: boolean): Promise<{ gl: 'angle' | 'swangle'; detail: string }> {
@@ -214,7 +198,8 @@ export async function probeHardware(opts: { outputDir?: string; refresh?: boolea
 		const totalRamGb = r1(os.totalmem() / 1024 ** 3);
 		const freeRamGb = r1(os.freemem() / 1024 ** 3);
 		const gpu = forceCpu ? null : probeNvidiaGpu();
-		const outputDir = opts.outputDir ?? (existsSync('D:/ChumpsLabStudio') ? 'D:/ChumpsLabStudio' : process.cwd());
+		const studioRoot = getStudioRoot();
+		const outputDir = opts.outputDir ?? (existsSync(studioRoot) ? studioRoot : existsSync(path.dirname(studioRoot)) ? path.dirname(studioRoot) : process.cwd());
 		const disk = freeDiskSpaceGb(outputDir);
 		const ff = probeFfmpeg();
 		const { ok: ffmpegOk, executable, ...ffmpegBuild } = ff;

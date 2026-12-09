@@ -5,11 +5,13 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const handler = require('serve-handler');
+const { resolveAppPaths } = require('./paths.cjs');
 
-const STUDIO_ROOT = process.env.CLS_STUDIO_ROOT || 'D:\\ChumpsLabStudio';
-const PROJECTS = path.join(STUDIO_ROOT, 'projects');
-const ENGINE = path.resolve(__dirname, '..', '..', 'engine');
-const SIDECAR = path.resolve(__dirname, '..', '..', 'sidecar');
+const _paths = resolveAppPaths();
+const STUDIO_ROOT = _paths.studioRoot;
+const PROJECTS = _paths.projectsDir;
+const ENGINE = path.join(_paths.repoRoot, 'engine');
+const SIDECAR = path.join(_paths.repoRoot, 'sidecar');
 
 /** A project folder must be inside the studio's projects folder: the page is never allowed to name any other path. */
 function safeDir(dir) {

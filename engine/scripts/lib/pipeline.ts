@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import os from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getCacheDir, resolveRemotionBundleDir } from '../../../app/shared/app-paths';
 import { Edd, type Beat } from '../../src/edd/schema';
 import { beatFrameRange } from '../../src/edd/timing';
 import { fileFingerprint, hashTree, sha256, stableStringify } from './hash';
@@ -19,7 +20,6 @@ import { startMediaServer } from './media-server';
 import { renderH264 } from './render-h264';
 
 const ENGINE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const STUDIO_ROOT = process.env.CLS_STUDIO_ROOT ?? 'D:\\ChumpsLabStudio';
 
 export interface RenderOptions {
 	eddPath: string;
@@ -64,10 +64,12 @@ export interface RenderReport {
 	beats: BeatReport[];
 }
 
-/** Bundle the engine once per source version; reuse it across renders. */
+/** Bundle the engine once per source version, or return the prebuilt packaged bundle. */
 export const getBundle = async (quiet = false) => {
+	const prebuilt = resolveRemotionBundleDir();
+	if (prebuilt) return { serveUrl: prebuilt, engineHash: 'prebuilt' };
 	const engineHash = hashTree(join(ENGINE_DIR, 'src'), join(ENGINE_DIR, 'public')).slice(0, 16);
-	const outDir = join(STUDIO_ROOT, 'cache', 'bundles', engineHash);
+	const outDir = join(getCacheDir(), 'bundles', engineHash);
 	if (!existsSync(join(outDir, 'index.html'))) {
 		if (!quiet) console.log(`bundling engine ${engineHash}…`);
 		await bundle({ entryPoint: join(ENGINE_DIR, 'src', 'index.ts'), outDir, publicDir: join(ENGINE_DIR, 'public') });

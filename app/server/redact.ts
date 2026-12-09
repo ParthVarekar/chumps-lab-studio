@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence } from '@cls/engine/src/seq/schema';
+import { getTmpDir } from '../shared/app-paths';
 import type { SeqOp } from '../shared/seqops';
 
 export type RedactGroup = 'likely_secret' | 'possible_pii';
@@ -81,7 +82,6 @@ export interface RedactScanResult {
 	proposals: RedactProposal[];
 }
 
-const STUDIO_ROOT = process.env.CLS_STUDIO_ROOT || 'D:\\ChumpsLabStudio';
 const SIDECAR_DIR = path.resolve(import.meta.dirname, '..', '..', 'sidecar');
 const DISCLAIMER = 'Assistive review aid only — always visually verify sensitive frames before publishing.';
 const STYLES: MaskStyle[] = ['blur', 'pixelate', 'solid', 'lookalike'];
@@ -195,7 +195,7 @@ function matchingOcrPath(dir: string, videoAbs: string): string | null {
 }
 
 function runSidecarRedact(videoAbs: string, ocrFile: string | null, opts: RedactScanOptions): { duration: number; width: number; height: number; disclaimer?: string; hits: SidecarRedactHit[] } {
-	const tmpDir = path.join(STUDIO_ROOT, 'tmp');
+	const tmpDir = getTmpDir();
 	const args = ['run', '--no-sync', 'python', '-m', 'cls_sidecar.redact', '--video', videoAbs];
 	if (ocrFile) args.push('--ocr', ocrFile);
 	if (opts.step && opts.step > 0) args.push('--step', String(opts.step));

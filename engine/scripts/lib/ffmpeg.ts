@@ -1,18 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
+import { resolveFfmpegBinary } from '../../../app/shared/app-paths';
 
-const appDir = path.resolve(import.meta.dirname, '../../../app');
-
-function binary(name: 'ffmpeg' | 'ffprobe') {
-	const override = process.env[name === 'ffmpeg' ? 'CLS_FFMPEG' : 'CLS_FFPROBE']?.trim();
-	if (override) return override;
-	const bundled = path.join(appDir, 'bin', process.platform === 'win32' ? name + '.exe' : name);
-	return existsSync(bundled) ? bundled : name;
-}
-
-export const ffmpegPath = () => binary('ffmpeg');
-export const ffprobePath = () => binary('ffprobe');
+export const ffmpegPath = () => resolveFfmpegBinary('ffmpeg');
+export const ffprobePath = () => resolveFfmpegBinary('ffprobe');
 
 export function parseFfmpegBuild(versionOutput: string, encoderOutput: string) {
 	const configuration = /^configuration:\s*(.*)$/m.exec(versionOutput)?.[1] ?? '';

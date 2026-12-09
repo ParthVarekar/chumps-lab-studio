@@ -4,12 +4,18 @@ const { app, BrowserWindow, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const path = require('node:path');
+const { resolveAppPaths, pickFreePort } = require('./paths.cjs');
 
-const PORT = Number(process.env.CLS_WEB_PORT || 4173);
 const APP = path.resolve(__dirname, '..');
 let server = null;
 
-const up = () => new Promise((resolve) => http.get({ host: '127.0.0.1', port: PORT, path: '/index.html', timeout: 800 }, (r) => { r.resume(); resolve(true); }).on('error', () => resolve(false)));
+/** Probe only authentic Chumps Lab Studio servers on port `port` so foreign apps on 4173 are never attached to. */
+const isStudioUp = (port) => new Promise((resolve) => {
+	http.get({ host: '127.0.0.1', port, path: '/api/v2/schema', timeout: 800 }, (r) => {
+		r.resume();
+		resolve(r.statusCode === 200);
+	}).on('error', () => resolve(false));
+});
 
 // Strict Offline Mode (CLS_OFFLINE=1): the window may load only from this computer. The server and the Python
 // sidecar inherit the variable and guard their own sockets (server/offline.ts, cls_sidecar/offline.py).
@@ -30,16 +36,42 @@ app.whenReady().then(async () => {
 			cb({ cancel });
 		});
 	}
-	if (!(await up())) {
-		// tsx runs the TypeScript server; it is hoisted to the repo root's node_modules.
+	const paths = resolveAppPaths({
+		env: {
+			...process.env,
+			CLS_PACKAGED: app.isPackaged ? '1' : process.env.CLS_PACKAGED,
+			CLS_RESOURCES_DIR: process.env.CLS_RESOURCES_DIR || (app.isPackaged ? process.resourcesPath : undefined),
+		},
+	});
+	const explicitPort = Number(process.env.CLS_WEB_PORT || 0);
+	let port = explicitPort > 0 ? explicitPort : 4173;
+	const alreadyUp = explicitPort > 0 ? await isStudioUp(port) : false;
+
+	if (!alreadyUp) {
+		if (!(explicitPort > 0)) {
+			port = await pickFreePort(4173, '127.0.0.1');
+		}
+		// tsx runs the TypeScript server in development; T-0064 switches packaged builds to dist-server/main.cjs.
 		const tsx = path.resolve(APP, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs');
-		server = spawn(process.execPath.includes('electron') ? 'node' : process.execPath, [tsx, 'server/main.ts'], { cwd: APP, stdio: 'inherit', shell: process.platform === 'win32' });
-		for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+		const env = {
+			...process.env,
+			CLS_WEB_PORT: String(port),
+			CLS_STUDIO_ROOT: paths.studioRoot,
+			CLS_RESOURCES_DIR: paths.resourcesDir,
+			CLS_PACKAGED: paths.packaged ? '1' : '',
+		};
+		server = spawn(process.execPath.includes('electron') ? 'node' : process.execPath, [tsx, 'server/main.ts'], {
+			cwd: APP,
+			stdio: 'inherit',
+			shell: process.platform === 'win32',
+			env,
+		});
+		for (let i = 0; i < 60 && !(await isStudioUp(port)); i++) await new Promise((r) => setTimeout(r, 500));
 	}
 	const win = new BrowserWindow({ width: 1680, height: 1000, backgroundColor: '#101114', title: 'Chumps Lab Studio', webPreferences: { sandbox: true } });
 	win.removeMenu();
 	win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-	win.loadURL(`http://localhost:${PORT}/index.html`);
+	win.loadURL(`http://127.0.0.1:${port}/index.html`);
 });
 
 app.on('window-all-closed', () => { if (server) server.kill(); app.quit(); });
