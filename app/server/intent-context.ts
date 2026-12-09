@@ -63,7 +63,7 @@ export function makeIntentContext(project: Project, context: Ctx, time = 0): Int
 			return span ? [{ id, text: word.text, start: span[0], end: span[1] }] : [];
 		});
 	}).sort((a, b) => a.start - b.start);
-	const screen = context.ocr.flatMap((element) => video.filter(({ track, clip }) => !track.hidden && clip.enabled).flatMap(({ clip, item }) => {
+	const screen = mergeOcrRuns(context.ocr).flatMap((element) => video.filter(({ track, clip }) => !track.hidden && clip.enabled).flatMap(({ clip, item }) => {
 		const span = projectSpan(element.from - context.ocrStep, element.to, clip);
 		if (!span) return [];
 		const observed = projectSpan(element.from, element.to, clip);
@@ -72,6 +72,46 @@ export function makeIntentContext(project: Project, context: Ctx, time = 0): Int
 	}));
 	const cuts = clips.filter(({ track, clip }) => !track.locked && !clip.meta.locked).map(({ track, clip }) => ({ id: `cut:${clip.id}`, clipId: clip.id, track: track.id, at: clip.start }));
 	return { sequence, duration, clips, words, screen, cuts, ocrStep: context.ocrStep, time: Math.max(0, Math.min(duration, time)) };
+}
+
+/** Edit-distance similarity in [0, 1] (1 = identical). */
+function similarity(a: string, b: string) {
+	if (a === b) return 1;
+	const m = a.length, n = b.length;
+	if (!m || !n) return 0;
+	let prev = Array.from({ length: n + 1 }, (_, j) => j);
+	for (let i = 1; i <= m; i++) {
+		const row = [i];
+		for (let j = 1; j <= n; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+		prev = row;
+	}
+	return 1 - prev[n] / Math.max(m, n);
+}
+const overlap = (a: OcrEl['rect'], b: OcrEl['rect']) => {
+	const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+	const inter = Math.max(0, w) * Math.max(0, h);
+	return inter / (a.w * a.h + b.w * b.h - inter || 1);
+};
+const digits = (text: string) => text.replace(/\D/g, '');
+
+/**
+ * OCR reads a line that stays on screen as several elements when one sample misreads it ("Addres$ of var" between two
+ * "Address of var" samples): same place, nearly the same text, back to back. Those runs become one element spanning
+ * the whole time the line is visible, labelled with its longest-seen spelling, so a highlight lasts as long as the line
+ * does and summaries don't quote an OCR typo. Only contiguous samples merge (a gap may be a real scene change), and the
+ * digits must match: "Value: 10" then "Value: 11" is a real change, not a misread.
+ */
+export function mergeOcrRuns(elements: readonly OcrEl[]): OcrEl[] {
+	const runs: { el: OcrEl; spellings: Map<string, number> }[] = [];
+	for (const el of [...elements].sort((a, b) => a.from - b.from || a.to - b.to)) {
+		const run = runs.find(({ el: r }) => Math.abs(r.to - el.from) < 0.01 && overlap(r.rect, el.rect) >= 0.7
+			&& digits(r.text) === digits(el.text) && similarity(r.text.toLowerCase(), el.text.toLowerCase()) >= 0.85);
+		if (run) {
+			run.el = { ...run.el, to: Math.max(run.el.to, el.to) };
+			run.spellings.set(el.text, (run.spellings.get(el.text) ?? 0) + el.to - el.from);
+		} else runs.push({ el: { ...el }, spellings: new Map([[el.text, el.to - el.from]]) });
+	}
+	return runs.map(({ el, spellings }) => ({ ...el, text: [...spellings].sort((a, b) => b[1] - a[1])[0][0] }));
 }
 
 const round = (n: number) => +n.toFixed(2);

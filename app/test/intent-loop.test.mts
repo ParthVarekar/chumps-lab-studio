@@ -6,7 +6,7 @@ import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
 import { applySeqOps, seqDuration, type SeqOp } from '../shared/seqops';
 import { runIntentAssistant } from '../server/intent-assistant';
 import { IntentError, previewIntentPlan } from '../server/intent-compiler';
-import { explicitClipAction, intentCandidates, makeIntentContext } from '../server/intent-context';
+import { explicitClipAction, intentCandidates, makeIntentContext, mergeOcrRuns } from '../server/intent-context';
 import type { Ctx } from '../server/context';
 import type { chatJson } from '../server/llm';
 import { elementClipOps } from '../src/pro/panels/Graphics';
@@ -176,5 +176,25 @@ try {
 } finally {
 	if (configuredBudget === undefined) delete process.env.CLS_ASSISTANT_TIMEOUT_MS;
 	else process.env.CLS_ASSISTANT_TIMEOUT_MS = configuredBudget;
+}
+// One visible line that OCR misread in one sample (T-0052 bench, 79 s) is one element for its whole visibility, with
+// its longest-seen spelling; a real change, a different place or a gap stays separate (T-0073).
+{
+	const rect = { x: 23.65, y: 69.63, w: 16.46, h: 2.13 };
+	const merged = mergeOcrRuns([
+		{ id: 'a', text: 'Address of var: 0xf2817ffda4', rect, from: 76.5, to: 78 },
+		{ id: 'b', text: 'Addres$ of var: 0xf2817ffda4', rect, from: 78, to: 79.5 },
+		{ id: 'c', text: 'Address of var: 0xf2817ffda4', rect, from: 79.5, to: 85.5 },
+		{ id: 'd', text: 'Value of var: 10', rect: { ...rect, y: 67.13 }, from: 76.5, to: 120 },
+	]);
+	const line = merged.find((el) => el.id === 'a');
+	assert.equal(merged.length, 2);
+	assert.deepEqual([line?.from, line?.to, line?.text], [76.5, 85.5, 'Address of var: 0xf2817ffda4']);
+	const counter = mergeOcrRuns([{ id: 'x', text: 'Value: 10', rect, from: 0, to: 1.5 }, { id: 'y', text: 'Value: 11', rect, from: 1.5, to: 3 }]);
+	assert.equal(counter.length, 2, 'a changed number is a real change');
+	const moved = mergeOcrRuns([{ id: 'x', text: 'Address of var', rect, from: 0, to: 1.5 }, { id: 'y', text: 'Address of var', rect: { ...rect, y: 20 }, from: 1.5, to: 3 }]);
+	assert.equal(moved.length, 2, 'a different place is a different line');
+	const gap = mergeOcrRuns([{ id: 'x', text: 'Address of var', rect, from: 0, to: 1.5 }, { id: 'y', text: 'Address of var', rect, from: 4.5, to: 6 }]);
+	assert.equal(gap.length, 2, 'a gap may be a scene change');
 }
 console.log('Intent compilation, safety checks, and repair tests passed');
