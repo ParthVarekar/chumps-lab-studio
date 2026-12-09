@@ -253,3 +253,18 @@ The user's report: play/pause was laggy and audio "repeated" when pausing and pl
   - file-overlap warnings work;
   - in the web board: notes, status, new task (auto-routed), drag to a column.
 
+
+## 14. Review of Task H: combos and creator effects (9 Dec 2026, Claude)
+
+Verified live on `_qa-review-h` (a showcase copy) and with the full render suite.
+
+- **Works:**
+  - One click places a combo as one group with one undo step (Ctrl+Z removes all parts and any tracks it added).
+  - Sound cues land on the exact frame, e.g. the whoosh 3 frames before the zoom and the bloom as the zoom lands. The typing sound is trimmed to the typing, and the push-in starts 3 frames after the last letter.
+  - Stage effects sit below the zoom and titles above it.
+  - All 17 sound roles have files. The thumbnails are readable. Effect Controls edits every part.
+- **Full effects suite:** 185/189. All 21 combos and their timing checks pass. The 4 failures are new solo tiles that the legacy v1 path renders differently, and the new editor is the correct one in each case.
+- **Found and filed:**
+  - [T-0009] Combos only sync at placement: changing the title text leaves the typing sound and the push-in at the old timing. Also: the chapter riser peaks about 0.45 s after the hit, and openers are centred on the playhead instead of starting there.
+  - [T-0010] Green the suite to 189/189 and add an exported-audio onset check. Today's sound check compares the compiler with itself.
+  - [T-0011] Pre-existing: overlapping zooms multiply (about 10× at 12.2 s in showcase). The render should use one camera, matching `cameraViewAt`.
