@@ -10,6 +10,8 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | [guide/editor-guide.md](guide/editor-guide.md) | The whole interface: workspaces, every panel, editing, effects and keyframes, audio, captions, graphics, the AI assistant, export |
 | [guide/quick-effects.md](guide/quick-effects.md) | The one-click effects: placing, editing their settings, what follows the zoom, every tile |
 | [reference/shortcuts.md](reference/shortcuts.md) | Every menu command and keyboard shortcut |
+| [guide/otio.md](guide/otio.md) | Hand an edit to Premiere Pro or DaVinci Resolve (OpenTimelineIO) |
+| [guide/offline-mode.md](guide/offline-mode.md) | Strict Offline Mode: nothing leaves your computer |
 
 ## For developers (changing the app)
 
@@ -54,6 +56,8 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
 | [ai/local-model.md](ai/local-model.md) | Run the assistant, designer, and planner on local Qwen |
 | [ai/results.md](ai/results.md) | Benchmarks and QA measurements for the AI editing paths |
+| [business/monetization-triage.md](business/monetization-triage.md) | The monetization plan, fact-checked against the code, and who does each part |
+| [legal/licensing.md](legal/licensing.md), [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Licences we ship, the risks (Remotion, FFmpeg, TTS) and decisions to make; the full dependency inventory |
 | [style/design.md](style/design.md) | **Style-adaptive editing**: any style from words, presets or a reference video. The `StyleProfile`, devices, how a request flows, how we test it, the work split |
 | [ai/intents.md](ai/intents.md) | How the assistant plans, checks, repairs, and previews edits |
 

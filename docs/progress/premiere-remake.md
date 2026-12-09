@@ -311,3 +311,16 @@ At the user's request, the style system grows from about 12 presets to **about 4
   Typecheck, QA sequence checks, intent and formula regressions, and the Pro browser suite passed.
 - The final local Qwen benchmark passed 22/22 assistant cases at a 5.7 s median and 5/5 designer cases at 13.9 s.
   [Local Qwen benchmark and timings](../ai/results.md#phase-2-assistant-intent-loop)
+
+## 17. Monetization plan: triage, licence perimeter, offline mode, .otio export (9 Dec 2026, Claude)
+
+- **The plan, triaged** ([docs/business/monetization-triage.md](../business/monetization-triage.md), epic T-0025): every item fact-checked against the code and routed to Claude, Codex, Antigravity or the user. Items needing the user's accounts, money, legal judgement or a manual check are user tasks (T-0031 to T-0039), and everything that depends on them waits. Codex's style tasks moved to P2, per the plan's ranking.
+- **Licence audit** (T-0030): [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) and [docs/legal/licensing.md](../legal/licensing.md). Findings:
+  - 235 npm production packages, with no GPL;
+  - Remotion is exact-pinned to 4.0.541, and a guard test now enforces it. Our renders send no telemetry, which I verified in the installed code; passing `"free-license"` would turn the ping on;
+  - **the system FFmpeg and the `libx264` fallback are GPL** (→ T-0026);
+  - **Kokoro TTS pulls in GPL `phonemizer-fork` and `espeak-ng`** (keep TTS out of the paid app);
+  - there's no LICENSE file.
+- **Strict Offline Mode** (T-0029): with `CLS_OFFLINE=1`, the server, the sidecar and Electron refuse any non-loopback connection at the socket level and use only the local model. `offline.test.mts` passes 6/6; under the guard, local Qwen answers and OpenRouter is blocked. Guide: [guide/offline-mode.md](../guide/offline-mode.md).
+- **`.otio` export** (T-0028): a button in Export mode and `POST /api/v2/export/otio`. Media clips, gaps, transitions, speed and markers travel; graphics, zooms and effects become coloured markers listed in a manifest; captions go to an `.srt`. `otio.test.mts` passes 12/12, including showcase. Guide: [guide/otio.md](../guide/otio.md). Opening it in a real NLE is the user's check (T-0038).
+- **Codex's intent layer (T-0003) accepted** after an independent rerun: 22/22 on local Qwen, regression test and typecheck clean, safety reviewed.
