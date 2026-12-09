@@ -2,13 +2,14 @@
  * Export mode (File > Export > Media, Ctrl+M): Premiere's full-window export screen. Settings on the left, the sequence
  * preview with the range on the right, Export at the bottom. Renders through the server's chunk-cached pipeline.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Player } from '@remotion/player';
 import { SequenceVideo } from '@cls/engine/src/seq/render';
 import { allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration } from '../../shared/seqops';
 import { exportPreset, PRESETS } from '../../shared/export-presets';
 import { Icon } from './icons';
+import { InspectorPanel, runInspectorScan, useInspectorSummary } from './panels/InspectorPanel';
 import { tc, useEd, useProject, useSeq } from './store';
 
 export { PRESETS } from '../../shared/export-presets';
@@ -43,6 +44,14 @@ export const ExportMode: React.FC = () => {
 	const [useCache, setUseCache] = useState(true);
 	const [otioOverlays, setOtioOverlays] = useState(false);
 	const [msg, setMsg] = useState<string | null>(null);
+	const [rightTab, setRightTab] = useState<'preview' | 'inspector'>('preview');
+	const [confirmUnreviewed, setConfirmUnreviewed] = useState(false);
+	const inspector = useInspectorSummary(dir, seq ?? null);
+	useEffect(() => {
+		if (!open || (inspector.unreviewedLikelySecret === 0 && inspector.acceptedUnapplied === 0)) {
+			setConfirmUnreviewed(false);
+		}
+	}, [open, inspector.unreviewedLikelySecret, inspector.acceptedUnapplied]);
 	const props = useMemo(() => (project ? { project, assetBase, muteAll: true } : null), [project, assetBase]);
 	const offlineClipCount = useMemo(() => {
 		if (!seq || !offlineItems.length) return 0;
@@ -69,6 +78,7 @@ export const ExportMode: React.FC = () => {
 
 	const go = async () => {
 		setMsg(null);
+		setConfirmUnreviewed(false);
 		started.current = true;
 		useEd.setState({ exporting: { done: 0, total: 1, startedAt: Date.now() } });
 		try {
@@ -96,6 +106,14 @@ export const ExportMode: React.FC = () => {
 	};
 	const out = exporting?.output;
 	const rel = out ? out.replace(/\\/g, '/').split('/').slice(-2).join('/') : null; // renders/<file>.mp4
+	const hasExportRisk = inspector.unreviewedLikelySecret > 0 || inspector.acceptedUnapplied > 0;
+	const requestExport = () => {
+		if (hasExportRisk && !confirmUnreviewed) {
+			setConfirmUnreviewed(true);
+			return;
+		}
+		void go();
+	};
 	return (
 		<div className="export-mode">
 			<div className="ex-head">
@@ -150,28 +168,74 @@ export const ExportMode: React.FC = () => {
 						<div>Audio effects, loudness normalization, and track mix are applied cleanly.</div>
 						{offlineClipCount > 0 ? <div className="err" style={{ marginTop: 4 }}>Warning: {offlineClipCount} clip{offlineClipCount > 1 ? 's' : ''} in this sequence reference missing media files (Offline). Relink them in the Project panel before exporting.</div> : null}
 					</div>
-				</div>
-				<div className="ex-preview">
-					<div className="ex-player">
-						<Player component={SequenceVideo} inputProps={props} durationInFrames={Math.max(1, Math.round(dur * seq.fps) + 1)} fps={seq.fps} compositionWidth={seq.width} compositionHeight={seq.height} style={{ width: '100%', aspectRatio: `${seq.width} / ${seq.height}`, background: '#000' }} controls acknowledgeRemotionLicense />
-					</div>
-					<label className="ex-range">Range<select value={range} onChange={(e) => setRange(e.target.value as 'entire')}><option value="entire">Entire Source</option><option value="inout" disabled={seq.inPoint === null && seq.outPoint === null}>Source In/Out</option></select></label>
-					{exporting && (running || exporting.output || exporting.failed || exporting.cancelled) ? (
-						<div className="ex-progress">
-							<div className="bar"><div style={{ width: `${Math.round((exporting.done / Math.max(1, exporting.total)) * 100)}%` }} /></div>
-							<span>{exporting.cancelled ? 'Cancelled' : exporting.failed ? exporting.failed : exporting.output ? 'Done' : `Rendering ${Math.round((exporting.done / Math.max(1, exporting.total)) * 100)}% (${exporting.done}/${exporting.total} frames)${fmtEta(exporting.startedAt, exporting.done, exporting.total)}…`}</span>
+					{inspector.unreviewedLikelySecret > 0 ? (
+						<div className="ex-secret-warn" data-testid="export-secret-warning">
+							<div>
+								<b>Warning:</b> {inspector.unreviewedLikelySecret} unreviewed &ldquo;Likely secret&rdquo; item{inspector.unreviewedLikelySecret > 1 ? 's' : ''} remain. Review or mask them before exporting (review aid only, not a guarantee).
+							</div>
+							<button type="button" className="btn" onClick={() => setRightTab('inspector')}>Review in Inspector</button>
+						</div>
+					) : inspector.acceptedUnapplied > 0 ? (
+						<div className="ex-secret-warn" data-testid="export-unapplied-warning">
+							<div>
+								<b>Heads up:</b> {inspector.acceptedUnapplied} accepted redaction mask{inspector.acceptedUnapplied > 1 ? 's have' : ' has'} not been applied to the timeline yet.
+							</div>
+							<button type="button" className="btn" onClick={() => setRightTab('inspector')}>Open Inspector</button>
+						</div>
+					) : !inspector.scanned ? (
+						<div className="ex-secret-hint" data-testid="export-scan-hint">
+							<span>Optional privacy check (review aid only): scan frames locally for leaked keys or PII.</span>
+							<button type="button" className="btn" onClick={() => { setRightTab('inspector'); void runInspectorScan(dir, seq.id); }}>Scan for Secrets &amp; PII</button>
 						</div>
 					) : null}
-					{exporting?.notice ? <div className="ec-note-warn" style={{ margin: '8px 0 0' }}>{exporting.notice}</div> : null}
-					{msg ? <div className="dim ex-small">{msg}</div> : null}
-					{out && rel ? <div className="ex-done"><div>Saved to <code>{out}</code></div><video src={assetBase + rel.split('/').map(encodeURIComponent).join('/')} controls style={{ width: '100%', marginTop: 6 }} /></div> : null}
+				</div>
+				<div className="ex-preview">
+					<div className="ex-tabs">
+						<button type="button" className={`ex-tab${rightTab === 'preview' ? ' on' : ''}`} onClick={() => setRightTab('preview')}>Preview</button>
+						<button type="button" className={`ex-tab${rightTab === 'inspector' ? ' on' : ''}`} data-testid="export-inspector-tab" onClick={() => setRightTab('inspector')}>
+							Pre-Export Inspector
+							{inspector.unreviewedLikelySecret > 0 ? <span className="ex-tab-badge warn">{inspector.unreviewedLikelySecret}</span> : inspector.acceptedUnapplied > 0 ? <span className="ex-tab-badge">{inspector.acceptedUnapplied}</span> : null}
+						</button>
+					</div>
+					{rightTab === 'preview' ? (
+						<>
+							<div className="ex-player">
+								<Player component={SequenceVideo} inputProps={props} durationInFrames={Math.max(1, Math.round(dur * seq.fps) + 1)} fps={seq.fps} compositionWidth={seq.width} compositionHeight={seq.height} style={{ width: '100%', aspectRatio: `${seq.width} / ${seq.height}`, background: '#000' }} controls acknowledgeRemotionLicense />
+							</div>
+							<label className="ex-range">Range<select value={range} onChange={(e) => setRange(e.target.value as 'entire')}><option value="entire">Entire Source</option><option value="inout" disabled={seq.inPoint === null && seq.outPoint === null}>Source In/Out</option></select></label>
+							{exporting && (running || exporting.output || exporting.failed || exporting.cancelled) ? (
+								<div className="ex-progress">
+									<div className="bar"><div style={{ width: `${Math.round((exporting.done / Math.max(1, exporting.total)) * 100)}%` }} /></div>
+									<span>{exporting.cancelled ? 'Cancelled' : exporting.failed ? exporting.failed : exporting.output ? 'Done' : `Rendering ${Math.round((exporting.done / Math.max(1, exporting.total)) * 100)}% (${exporting.done}/${exporting.total} frames)${fmtEta(exporting.startedAt, exporting.done, exporting.total)}…`}</span>
+								</div>
+							) : null}
+							{exporting?.notice ? <div className="ec-note-warn" style={{ margin: '8px 0 0' }}>{exporting.notice}</div> : null}
+							{msg ? <div className="dim ex-small">{msg}</div> : null}
+							{out && rel ? <div className="ex-done"><div>Saved to <code>{out}</code></div><video src={assetBase + rel.split('/').map(encodeURIComponent).join('/')} controls style={{ width: '100%', marginTop: 6 }} /></div> : null}
+						</>
+					) : (
+						<div className="ex-inspector-wrap">
+							<InspectorPanel embeddedInExport />
+						</div>
+					)}
 				</div>
 			</div>
 			<div className="ex-foot">
 				<span className="dim">Hardware path: {resolvedEnc}</span>
 				<span className="grow" />
+				{confirmUnreviewed && hasExportRisk ? (
+					<div className="ex-confirm-bar" data-testid="export-confirm-warning">
+						<span>
+							{inspector.unreviewedLikelySecret > 0
+								? `${inspector.unreviewedLikelySecret} unreviewed "Likely secret" item${inspector.unreviewedLikelySecret > 1 ? 's' : ''} still unmasked.`
+								: `${inspector.acceptedUnapplied} accepted mask${inspector.acceptedUnapplied > 1 ? 's' : ''} not applied yet.`}
+						</span>
+						<button type="button" className="btn" onClick={() => { setConfirmUnreviewed(false); setRightTab('inspector'); }}>Review in Inspector</button>
+						<button type="button" className="btn primary" data-testid="export-anyway-btn" onClick={() => void go()}>Export Anyway</button>
+					</div>
+				) : null}
 				{running ? <button className="btn" style={{ marginRight: 8 }} onClick={() => void cancel()}>Cancel Export</button> : null}
-				<button className="btn primary big" disabled={running} onClick={() => void go()}>{running ? 'Exporting…' : 'Export'}</button>
+				<button className="btn primary big" disabled={running} onClick={requestExport}>{running ? 'Exporting…' : 'Export'}</button>
 			</div>
 		</div>
 	);

@@ -403,3 +403,10 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - Added ID-based lift, text edits, timeline moves, and graphic repositioning. Named visual times constrain the target and placement. Missing quoted OCR gets a grounded response without a timeline edit.
 - The assistant shares one configurable 60-second deadline across model calls and frame review. The Checked line identifies frame review, Node records model telemetry, and new screen-space elements land above zoom tracks.
 - The local repair benchmark passed 12/12 cases and the original assistant suite passed 22/22. The encoder ladder wrote all 12 passing exports under the D: cache. App typecheck, 39 sequence checks, and the intent regression passed. [Repair measurements](../ai/results.md#t-0052-assistant-clip-repairs)
+
+## 25. Pre-Export Inspector UI (10 Dec 2026, Antigravity)
+
+- Added the dockable **Pre-Export Inspector** panel (`app/src/pro/panels/InspectorPanel.tsx`, `panels.css`, wired into `Shell.tsx` and `ExportMode.tsx` without editing `store.ts`) on top of the offline secret/PII scanner (`POST /api/v2/redact/scan`).
+- Proposals are grouped under **Likely secret** and **Possible PII** with cropped frame thumbnails, time spans, playhead jump, mask style selection (`blur`, `pixelate`, `solid`, `lookalike`), per-item **Accept** / **Reject**, **Accept all in group**, and an always-visible assistive review-aid disclaimer.
+- Batching accepted proposals in `buildApplyMaskOps()` packs simultaneous masks across non-overlapping overlay tracks (`V2`, `V3`, …) and applies them in a single undoable transaction (`Ctrl+Z` removes the entire batch and restores live unapplied status). Export Mode and Quick Export warn and require confirmation before exporting while unreviewed Likely secrets or unapplied accepted masks remain.
+- Checked: `inspector-ui.test.mts` passed 26 checks (unit + live headless Chrome E2E on `_qa-inspector-*`), `redact.test.mts` passed, `seq.test.mts` passed, `engine` + `app` typecheck and `vite build` succeeded.

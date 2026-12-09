@@ -16,6 +16,7 @@ import { AudioMeters, AudioTrackMixer, EssentialSound } from './panels/AudioPane
 import { EffectControls, PropertiesPanel } from './panels/EffectControls';
 import { AssistantPanel, GraphicsTemplates } from './panels/Graphics';
 import { HistoryPanel, InfoPanel, MarkersPanel } from './panels/InfoPanels';
+import { InspectorPanel, useInspectorSummary } from './panels/InspectorPanel';
 import { EffectsPanel, ToolsPanel } from './panels/Library';
 import { ProgramMonitor, SourceMonitor } from './panels/Monitors';
 import { ProjectPanel } from './panels/ProjectPanel';
@@ -28,21 +29,24 @@ import { ContextMenuHost, openMenu, type MenuItem } from './ui';
 // ------------------------------------------------------------------ panels
 const MediaBrowser: React.FC = () => <div className="panel-empty">Import files with File &gt; Import (Ctrl+I), the Import button in the Project panel, or by dropping them on the Project panel or the Timeline.</div>;
 
-const PANEL_COMPONENTS: Record<PanelId, React.FC> = {
+type ShellPanelId = PanelId | 'inspector';
+
+const PANEL_COMPONENTS: Record<ShellPanelId, React.FC> = {
 	project: ProjectPanel, source: SourceMonitor, program: ProgramMonitor, timeline: TimelinePanel, tools: ToolsPanel, effects: EffectsPanel,
-	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, meters: AudioMeters,
+	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, inspector: InspectorPanel, meters: AudioMeters,
 	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser,
 };
 const TITLE: Record<string, string> = Object.fromEntries(PANELS.map((p) => [p.id, p.title]));
 TITLE.media = 'Media Browser';
+TITLE.inspector = 'Pre-Export Inspector';
 
-let hovered: PanelId | null = null;
-const PanelFrame: React.FC<IDockviewPanelProps<{ id: PanelId }>> = ({ params }) => {
+let hovered: ShellPanelId | null = null;
+const PanelFrame: React.FC<IDockviewPanelProps<{ id: ShellPanelId }>> = ({ params }) => {
 	const id = params.id;
 	const focus = useEd((s) => s.focus);
 	const Comp = PANEL_COMPONENTS[id];
 	return (
-		<div className={`panel-frame${focus === id ? ' focused' : ''}`} data-panel={id} onPointerDownCapture={() => { if (useEd.getState().focus !== id) useEd.setState({ focus: id }); }} onMouseEnter={() => { hovered = id; }}>
+		<div className={`panel-frame${focus === (id as PanelId) ? ' focused' : ''}`} data-panel={id} onPointerDownCapture={() => { if (useEd.getState().focus !== (id as PanelId)) useEd.setState({ focus: id as PanelId }); }} onMouseEnter={() => { hovered = id; }}>
 			{Comp ? <Comp /> : null}
 		</div>
 	);
@@ -51,7 +55,7 @@ const components = { panel: PanelFrame as React.FC<IDockviewPanelProps> };
 
 // ------------------------------------------------------------------ workspaces
 type Pos = { referencePanel: string; direction: 'left' | 'right' | 'above' | 'below' | 'within' } | { direction: 'left' | 'right' | 'above' | 'below' };
-function add(dv: DockviewApi, id: PanelId, position?: Pos, size?: { w?: number; h?: number }, inactive = false) {
+function add(dv: DockviewApi, id: ShellPanelId, position?: Pos, size?: { w?: number; h?: number }, inactive = false) {
 	if (dv.getPanel(id)) return dv.getPanel(id)!;
 	return dv.addPanel({ id, component: 'panel', title: TITLE[id], params: { id }, position: position as never, initialWidth: size?.w, initialHeight: size?.h, inactive });
 }
@@ -172,16 +176,16 @@ function saveAsWorkspace() {
 	useEd.setState({ workspace: name });
 	savePref('workspace', name);
 }
-export function showPanel(id: PanelId) {
+export function showPanel(id: ShellPanelId) {
 	if (!dock) return;
 	const p = dock.getPanel(id);
-	if (p) { p.api.setActive(); useEd.setState({ focus: id }); return; }
+	if (p) { p.api.setActive(); useEd.setState({ focus: id as PanelId }); return; }
 	const anchor = dock.getPanel('project') ?? dock.getPanel('program') ?? dock.panels[0];
 	add(dock, id, anchor ? { referencePanel: anchor.id, direction: 'within' } : undefined);
-	useEd.setState({ focus: id });
+	useEd.setState({ focus: id as PanelId });
 }
-function togglePanel(id: PanelId) { const p = dock?.getPanel(id); if (p) dock!.removePanel(p); else showPanel(id); }
-function toggleMax(id: PanelId | null) {
+function togglePanel(id: ShellPanelId) { const p = dock?.getPanel(id); if (p) dock!.removePanel(p); else showPanel(id); }
+function toggleMax(id: ShellPanelId | null) {
 	if (!dock) return;
 	if (dock.hasMaximizedGroup()) { dock.exitMaximizedGroup(); return; }
 	const p = id ? dock.getPanel(id) : null;
@@ -218,7 +222,9 @@ function menuItems(top: string): MenuItem[] {
 			] },
 			{ label: 'Maximize Frame', keys: 'Shift+`', run: () => toggleMax(useEd.getState().focus) },
 			{ sep: true },
-			...[...PANELS].sort((a, b) => a.title.localeCompare(b.title)).map((p) => ({ label: p.title, keys: p.key, checked: !!dock?.getPanel(p.id), run: () => togglePanel(p.id) })),
+			...[...PANELS, { id: 'inspector' as ShellPanelId, title: 'Pre-Export Inspector', key: undefined }]
+				.sort((a, b) => a.title.localeCompare(b.title))
+				.map((p) => ({ label: p.title, keys: p.key, checked: !!dock?.getPanel(p.id), run: () => togglePanel(p.id) })),
 		];
 	}
 	const own = COMMANDS.filter((c) => c.menu && !c.hidden && c.menu.split('/')[0] === top);
@@ -258,9 +264,11 @@ const MenuBar: React.FC = () => {
 const Header: React.FC = () => {
 	const project = useProject();
 	const seq = useSeq();
+	const dir = useEd((s) => s.dir);
 	const ws = useEd((s) => s.workspace);
 	const mode = useEd((s) => s.mode);
 	const [quick, setQuick] = useState(false);
+	const inspector = useInspectorSummary(dir, seq);
 	return (
 		<div className="header">
 			<button className="hd-home" title="Home" onClick={() => useEd.setState({ dialog: 'open-project' })}><Icon name="home" /></button>
@@ -273,6 +281,9 @@ const Header: React.FC = () => {
 				{WORKSPACES.filter((w) => w.name !== 'Color').map((w) => <span key={w.name} className={`hd-wtab${ws === w.name ? ' on' : ''}`} onClick={() => switchWorkspace(w.name)} title={w.key}>{w.name}</span>)}
 				<span className="hd-wtab more" onClick={(e) => openMenu(e, menuItems('Window')[0].sub!)}>»</span>
 			</div>
+			<button className="hd-btn" data-testid="header-inspector-btn" title="Pre-Export Inspector (review secrets & PII)" disabled={!project} onClick={() => showPanel('inspector')}>
+				Inspect{inspector.unreviewedLikelySecret > 0 ? <span className="hd-warn-badge">{inspector.unreviewedLikelySecret}</span> : null}
+			</button>
 			<button className="hd-btn" title="Quick Export" disabled={!project} onClick={() => setQuick(!quick)}><Icon name="export" /> Quick Export</button>
 			<button className="hd-btn primary" title="Export Media (Ctrl+M)" disabled={!project} onClick={() => useEd.setState({ exportOpen: true })}>Export</button>
 			{quick ? <QuickExport onClose={() => setQuick(false)} /> : null}
@@ -285,17 +296,37 @@ const QuickExport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 	const dir = useEd((s) => s.dir);
 	const [name, setName] = useState(seq?.name ?? 'export');
 	const [preset, setPreset] = useState('match-high');
+	const [confirmUnreviewed, setConfirmUnreviewed] = useState(false);
+	const inspector = useInspectorSummary(dir, seq);
 	if (!seq || !dir) return null;
+	const hasRisk = inspector.unreviewedLikelySecret > 0 || inspector.acceptedUnapplied > 0;
+	const startExport = () => {
+		useEd.setState({ exporting: { done: 0, total: 1 }, status: 'Exporting…' });
+		void fetch('/api/v2/export', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(exportBody(dir, seq.id, { name, presetId: preset, range: 'entire', captions: 'burn', loudness: seq.loudness, height: seq.height })) }).then((r) => r.json()).then((r) => useEd.setState({ status: r.code === 0 ? `Exported ${r.output}` : `Export failed: ${r.message ?? r.error}` }));
+		onClose();
+	};
 	return (
 		<div className="quick-export" onPointerDown={(e) => e.stopPropagation()}>
 			<div className="qe-title">Quick Export</div>
 			<label>File name<input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
 			<label>Preset<select value={preset} onChange={(e) => setPreset(e.target.value)}>{PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-			<div className="qe-row"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => {
-				useEd.setState({ exporting: { done: 0, total: 1 }, status: 'Exporting…' });
-				void fetch('/api/v2/export', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(exportBody(dir, seq.id, { name, presetId: preset, range: 'entire', captions: 'burn', loudness: seq.loudness, height: seq.height })) }).then((r) => r.json()).then((r) => useEd.setState({ status: r.code === 0 ? `Exported ${r.output}` : `Export failed: ${r.message ?? r.error}` }));
-				onClose();
-			}}>Export</button></div>
+			{hasRisk ? (
+				<div className="ex-secret-warn" style={{ margin: '2px 0' }}>
+					<div>
+						{inspector.unreviewedLikelySecret > 0
+							? `${inspector.unreviewedLikelySecret} unreviewed Likely secret item${inspector.unreviewedLikelySecret > 1 ? 's' : ''} remain.`
+							: `${inspector.acceptedUnapplied} accepted mask${inspector.acceptedUnapplied > 1 ? 's' : ''} not applied yet.`}
+					</div>
+					<button type="button" className="btn" onClick={() => { showPanel('inspector'); onClose(); }}>Review</button>
+				</div>
+			) : null}
+			<div className="qe-row">
+				<button className="btn" onClick={onClose}>Cancel</button>
+				<button className="btn primary" onClick={() => {
+					if (hasRisk && !confirmUnreviewed) { setConfirmUnreviewed(true); return; }
+					startExport();
+				}}>{confirmUnreviewed ? 'Export Anyway' : 'Export'}</button>
+			</div>
 		</div>
 	);
 };
