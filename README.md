@@ -72,8 +72,14 @@
   - an ffmpeg fast path for plain footage;
   - loudness normalisation;
   - NVENC/QSV/AMF on a GPU, x264 on a CPU, chosen automatically with a safe CPU retry.
-- **Free and local.** Free cloud models first, then Bonsai 2 27B on your own GPU. Parakeet transcription, Kokoro
-  TTS, CC0 sound library, CC-BY animated stickers.
+- **Hand off to Premiere Pro or DaVinci Resolve:** export the timeline as OpenTimelineIO (`.otio`). Cuts, tracks,
+  media, transitions, speed and markers carry over, and graphics and zooms arrive as markers
+  ([guide](docs/guide/otio.md)).
+- **Local first.** The assistant, element designer and auto-edit planner run on your own Qwen4-35B-A3B (llama.cpp),
+  with free cloud models only as an optional fallback ([local model](docs/ai/local-model.md)). **Strict Offline Mode**
+  (`CLS_OFFLINE=1`) makes sure nothing leaves your computer ([guide](docs/guide/offline-mode.md)). Parakeet
+  transcription, Kokoro TTS, CC0 sound library, CC-BY animated stickers. Licences:
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 <p align="center">
   <img alt="An edited clip: an AI-designed counter, karaoke captions, a zoom with a kinetic word, a colour wipe, a highlight, an arrow and blur" src="docs/assets/showcase.webp" width="100%">
@@ -94,7 +100,8 @@ npm install
 cd app && npx vite build && node ../node_modules/tsx/dist/cli.mjs server/main.ts
 ```
 
-- **Optional:** put `CLS_OPENROUTER_API_KEY=...` in `.env` for the free cloud models.
+- **AI:** run the local Qwen server ([local model](docs/ai/local-model.md)). Optionally, put `CLS_OPENROUTER_API_KEY=...` in
+  `.env` to use the free cloud models as a fallback.
 - Projects, caches and logs live under `D:\ChumpsLabStudio` (set `CLS_STUDIO_ROOT` to move them).
 - Full setup and your first edit: [Getting started](docs/guide/getting-started.md).
 
