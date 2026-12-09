@@ -16,7 +16,7 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | `GET /api/v2/intents/schema` | | The intent catalogue and plan schema. |
 | `POST /api/v2/intents` | `{ dir, steps, time?, dryRun?, expectedRev?, note? }` | Compiles an ID-based plan to v2 ops. `dryRun` defaults to `true`. A commit applies the checked batch as one undo step. |
 | `GET /api/v2/system` | `?refresh=1` | Hardware probe: GPU and VRAM, CPU cores and RAM, free disk, working encoders, Chrome GL, the recommended export settings, and whether `CLS_FORCE_CPU` is on. Cached; `refresh` re-probes. |
-| `POST /api/v2/import` | `{ dir, paths, binId? }` | Imports files (copied into `media/`, probed, proxied when the browser can't play them) as Project items. Uploads from the browser go through `POST /api/media/upload` first. |
+| `POST /api/v2/import` | `{ dir, paths, binId? }` | Registers media files that are already in the project's `media/` folder as Project items (probed, and proxied when the browser can't play them). It copies nothing: put files in `media/` first, or upload them from the browser with `POST /api/media/upload`. `paths` limits it to those files. |
 | `POST /api/v2/export` | `{ dir, seq, name, range, scale, crf, preset, captions, loudness, encoder, useCache }` | Exports a sequence to MP4. `range`: `entire`, `inout` or `{from, to}`; `captions`: `burn`, `srt` or `none`; `encoder`: `auto`, `gpu` or `cpu`. Progress and the ETA stream as events; the answer has the output path and a report. |
 | `POST /api/v2/export/cancel` | | Stops the running export. |
 | `POST /api/v2/export/otio` | `{ dir, seq?, name?, overlayMarkers? }` | Writes `renders/<name>.otio` (OpenTimelineIO, for Premiere Pro and DaVinci Resolve), `<name>.otio.manifest.json` and, when the sequence has captions, `<name>.srt`. Returns the manifest: what was exported, what became markers and why, and the media files used. See [guide/otio.md](../guide/otio.md). |
@@ -52,7 +52,7 @@ render to MP4), `POST /api/replan`, `POST /api/assistant`. Same shapes as v2, on
 ```powershell
 $dir = 'D:\ChumpsLabStudio\projects\_qa-showcase'
 $body = @{ dir = $dir; note = 'Add a marker'; ops = @(@{ op = 'add_marker'; at = 3; name = 'Intro' }) } | ConvertTo-Json -Depth 6
-Invoke-RestMethod -Method Post -Uri http://localhost:4173/api/v2/ops -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Method Post -Uri http://localhost:4173/api/v2/ops -Headers @{ 'X-Studio' = '1' } -ContentType 'application/json' -Body $body
 ```
 
 `app/test/ask.mts` talks to the assistant from the command line the same way the editor does.

@@ -34,7 +34,7 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 | `CLS_MODEL`, `CLS_FAST_MODEL`, `CLS_BIG_MODEL` | Inkling 2 Small (free) | Cloud models for the assistant and planner. |
 | `CLS_ELEMENT_MODEL` | dots-3-note-preview (free) | The element designer's model (chosen by `app/test/model-bench.mts`). |
 | `CLS_LOCAL_MODEL` | | Overrides the local model choice. |
-| `CLS_LLAMA_DIR`, `CLS_LLAMA_MODEL`, `CLS_LLAMA_PORT` | `D:/llama-prism/bin`, the Bonsai 2 GGUF, `8089` | Local model server (PrismML's llama.cpp build). Port 8080 is taken by other software on this PC. |
+| `CLS_LLAMA_DIR`, `CLS_LLAMA_MODEL`, `CLS_LLAMA_PORT` | `D:/llama-prism/bin`, the Bonsai 2 GGUF, `8089` | Older fallback local model (Bonsai 2 through PrismML's llama.cpp build), used only when Qwen isn't set up. The main local model is Qwen4-35B-A3B on `:8081` (`CLS_QWEN_URL`). Port 8080 is taken by other software on this PC. |
 | `CLS_FFMPEG`, `CLS_FFPROBE` | Studio `app/bin`, then PATH | Override the respective media executable. On Windows the installer layout is `app/bin/ffmpeg.exe` and `app/bin/ffprobe.exe`. Set both to test a separate build. |
 | `CLS_H264_ENCODER` | automatic | Force a working H.264 encoder for export tests. A missing encoder or GPU encoder with CPU mode produces an error. |
 | `CLS_FORCE_CPU` | off | `1` tests the 4-core CPU-only laptop path with software encoding and GL, capped render concurrency, and no local LLM. |
@@ -83,7 +83,7 @@ Keep heavy files on D:. The C: drive on this PC is nearly full.
 ## Logs and troubleshooting
 
 - Server output: the server's console window (or wherever you redirect it).
-- Local model: `logs\llama-server.log`. It loads ~6 GB onto the GPU in about a minute on first use.
+- Fallback Bonsai model: `logs\llama-server.log` (loads ~6 GB onto the GPU in about a minute). The main Qwen server is yours and logs where its own start script puts them (`D:\llama\qwen4`).
 - AI requests: `logs\llm-requests.jsonl` (metadata only, for request budgets).
 - Export: progress and errors on the Export screen; work files under `cache\`.
 - A project that won't open: `node ../node_modules/tsx/dist/cli.mjs test/studio-open.mts <dir>` (from `app/`)

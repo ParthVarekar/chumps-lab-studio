@@ -13,7 +13,7 @@ does the heavy work (rendering, export, transcription, AI) locally.
 - A GPU is optional. The editor detects it and uses it when present:
   - NVENC/QSV/AMF encoding;
   - GPU transcription;
-  - the local Bonsai model on an 8 GB NVIDIA GPU.
+  - the local Qwen4-35B-A3B model (llama.cpp) on an 8 GB NVIDIA GPU ([local model](../ai/local-model.md)).
   On a CPU-only laptop everything still works, on CPU paths ([operations](../dev/operations.md#cpu-and-gpu-laptops)).
 
 ## Start the editor

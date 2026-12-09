@@ -8,7 +8,7 @@
   <img alt="React 18" src="https://img.shields.io/badge/react-18-f5c400?style=flat-square&labelColor=eef1f5&logo=react&logoColor=149eca">
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-f5c400?style=flat-square&labelColor=eef1f5&logo=python&logoColor=3776ab">
   <img alt="Runs locally" src="https://img.shields.io/badge/AI-runs%20locally-12a26a?style=flat-square&labelColor=eef1f5">
-  <img alt="Effects harness: 140 of 140" src="https://img.shields.io/badge/effects-140%20of%20140%20render%20checks-12a26a?style=flat-square&labelColor=eef1f5">
+  <img alt="Effects harness: 185 of 189 (4 legacy-editor comparisons being fixed in T-0010)" src="https://img.shields.io/badge/effects-185%20of%20189%20render%20checks-d4a017?style=flat-square&labelColor=eef1f5">
 </p>
 
 <p align="center">

@@ -107,8 +107,8 @@ Premiere, you already know most of it. This guide is the tour; the complete key 
 - Clip gain and volume keyframes (rubber band on the clip, or Volume in Effect Controls), track volume and pan in
   the mixer, mute/solo.
 - Crossfades (constant power, constant gain, exponential) on audio cuts.
-- **Essential Sound:** tag clips as Dialogue, Music, SFX or Ambience. Music ducks under dialogue automatically, and
-  the export normalises loudness to the sequence target (-14 LUFS by default).
+- **Essential Sound:** tag clips as Dialogue, Music, SFX or Ambience. Select a music clip and click **Generate Keyframes** to duck it under dialogue (the AI assistant can do this too:
+  "duck the music under the narration"). The export normalises loudness to the sequence target (-14 LUFS by default).
 - Audio effects (EQ, compressor, limiter, reverb, delay, de-noise, de-esser…) play live in the browser preview
   where possible and always apply in the export.
 
@@ -125,8 +125,8 @@ Premiere, you already know most of it. This guide is the tour; the complete key 
 Type a request ("zoom on the code at 0:12 for 2 seconds", "add a cross dissolve between every clip on V1", "make the
 music duck under the voice"). The assistant sees the sequence, the playhead, your selection, the transcript nearby
 and the current frame, and answers with the same commands the editor uses, previewed live. Nothing changes until you
-press **Apply**. It uses free cloud models first, then the local model when the GPU can run it, and says which one
-answered.
+press **Apply**. It uses your local Qwen model first, with free cloud models only as an optional fallback, and says which one
+answered ([local model](../ai/local-model.md)).
 
 ## Export
 
