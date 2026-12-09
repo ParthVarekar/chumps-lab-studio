@@ -59,12 +59,73 @@ def _load_or(path: Path, build):
     return data
 
 
+def estimate_request_timeout_s(
+    prompt_tokens_est: int,
+    max_output_tokens: int,
+    measured_tok_per_s: float | None = None,
+    *,
+    local: bool = True,
+) -> float:
+    """Estimate HTTP + worker timeout from request size and measured decode speed."""
+    if not local:
+        return 240.0
+    tok_s = max(8.0, min(80.0, float(measured_tok_per_s or 14.0)))
+    prefill_s = max(2.0, prompt_tokens_est / 160.0)
+    decode_s = max(10.0, max_output_tokens / tok_s)
+    est = (prefill_s + decode_s) * 1.6 + 30.0
+    return round(max(120.0, min(480.0, est)), 1)
+
+
+class TopupHandle:
+    """Background top-up worker handle so late LLM completions are collected instead of dropped."""
+
+    def __init__(self, call_fn, label: str, out_path: Path) -> None:
+        self.label = label
+        self.out_path = out_path
+        self.box: dict = {}
+        self.started = time.perf_counter()
+        self.late = False
+        self.merged = False
+
+        def _run() -> None:
+            try:
+                self.box["result"] = call_fn()
+            except Exception as exc:  # noqa: BLE001
+                self.box["error"] = exc
+
+        self.worker = threading.Thread(target=_run, daemon=True)
+        self.worker.start()
+
+    def join_soft(self, timeout_s: float) -> bool:
+        self.worker.join(timeout=timeout_s)
+        return "result" in self.box or "error" in self.box
+
+    def collect(self, grace_timeout_s: float = 90.0) -> tuple[bool, float]:
+        if "result" not in self.box and "error" not in self.box and self.worker.is_alive():
+            self.late = True
+            self.worker.join(timeout=max(0.0, grace_timeout_s))
+        elapsed = round(time.perf_counter() - self.started, 2)
+        return ("result" in self.box), elapsed
+
+
+def run_topup_with_grace(call_fn, *, soft_timeout_s: float, grace_timeout_s: float = 90.0) -> tuple[str, object | None, float]:
+    """Run `call_fn` cleanly keeping results that finish after `soft_timeout_s` within `grace_timeout_s`."""
+    handle = TopupHandle(call_fn, "topup", Path("."))
+    finished_early = handle.join_soft(soft_timeout_s)
+    ok, elapsed = handle.collect(grace_timeout_s if not finished_early else 0.0)
+    if ok:
+        status = "on_time" if finished_early else "late_kept"
+        return status, handle.box["result"], elapsed
+    return "error" if "error" in handle.box else "timed_out", handle.box.get("error"), elapsed
+
+
 def _prepare_edit(project: Path, replan: bool) -> dict:
     from cls_sidecar import asr, ocr
     from cls_sidecar.compiler import compile_plan
     from cls_sidecar.gateway import OpenRouterGateway
     from cls_sidecar.merge import preserve_user_edits
     from cls_sidecar.planner import BeatSheet, VisualPlan, plan_beats, plan_topup, plan_visuals, usage_of
+    from cls_sidecar.vocab import restore_asr_result
 
     timings: dict[str, float] = {}
     requests: list[dict] = []
@@ -75,10 +136,21 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
     t1 = time.perf_counter()
     ocr_doc = _load_or(project / "ocr.json", lambda: ocr.scan(project / "media" / "footage.mp4"))
     timings["ocr"] = time.perf_counter() - t1
+    words_doc = restore_asr_result(words_doc, ocr=ocr_doc.get("elements"), project_dir=project)
     # The speech model writes "<unk>" for sounds it can't spell (it heard "C++" as "C<unk>"): strip it, drop empty words.
     words = [{**w, "text": w["text"].replace("<unk>", "")} for w in words_doc["words"]]
     words = [w for w in words if w["text"].strip()]
     duration = round(ocr_doc["duration"], 3)
+
+    measured_tok_s: float | None = None
+
+    def _update_tok_speed(raw: dict, lat: float) -> None:
+        nonlocal measured_tok_s
+        u = usage_of(raw)
+        comp = u.get("completion_tokens")
+        if comp and lat > 0.5:
+            rate = comp / lat
+            measured_tok_s = rate if measured_tok_s is None else (0.5 * measured_tok_s + 0.5 * rate)
 
     sheet_path, plan_path = project / "plan.beats.json", project / "plan.visuals.json"
     t2 = time.perf_counter()
@@ -86,24 +158,27 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
         started = time.perf_counter()
         with OpenRouterGateway() as gw:
             sheet, raw = plan_beats(gw, words)
+        lat = time.perf_counter() - started
+        _update_tok_speed(raw, lat)
         sheet_path.write_text(sheet.model_dump_json(indent=1), encoding="utf-8")
-        requests.append({"call": "beat sheet", "latency_s": round(time.perf_counter() - started, 2), **usage_of(raw)})
+        requests.append({"call": "beat sheet", "latency_s": round(lat, 2), **usage_of(raw)})
     sheet = BeatSheet.model_validate_json(sheet_path.read_text(encoding="utf-8"))
     if replan or not plan_path.exists():
         started = time.perf_counter()
         with OpenRouterGateway() as gw:
             plan, raw = plan_visuals(gw, words, sheet, ocr_doc)
+        lat = time.perf_counter() - started
+        _update_tok_speed(raw, lat)
         plan_path.write_text(plan.model_dump_json(indent=1), encoding="utf-8")
-        requests.append({"call": "visual plan", "latency_s": round(time.perf_counter() - started, 2), **usage_of(raw)})
+        requests.append({"call": "visual plan", "latency_s": round(lat, 2), **usage_of(raw)})
     plan = VisualPlan.model_validate_json(plan_path.read_text(encoding="utf-8"))
 
     compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project)
 
-    # Pacing top-up: one extra request for beats that came out short after layout rejected things.
+    # Pacing top-up: request extra visuals for short beats, sized from decode rate; keep late workers instead of discarding.
     shortfalls = find_shortfalls(compiled, sheet, plan)
     first_shortfalls = shortfalls
-    # Up to two top-up rounds. The first asks for every short beat; if the model skips some (raw-loop run:
-    # it planned beats 0-6 and ignored 7-9), the second asks only for beats still under half their target.
+    pending_handles: list[TopupHandle] = []
     for round_no, name in enumerate(["plan.topup.json", "plan.topup2.json"], start=1):
         if round_no == 2:
             shortfalls = [s_ for s_ in find_shortfalls(compiled, sheet, plan) if s_["have"] < s_["need"] / 2]
@@ -113,32 +188,49 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
         if replan and topup_path.exists():
             topup_path.unlink()
         if replan or not topup_path.exists():
-            # Optional request: a short timeout and one retry; the run continues without it if the free
-            # endpoint is overloaded. httpx timeouts only bound the gap between bytes (a "180 s" call took
-            # 420 s), so the deadline is enforced from outside, on a daemon thread that can't block exit.
-            box: dict = {}
-            def _call(sf=shortfalls):
-                try:
-                    with OpenRouterGateway(timeout_s=180, max_retries=1) as topup_gateway:
-                        box["result"] = plan_topup(topup_gateway, words, sheet, ocr_doc, sf)
-                except Exception as exc:  # noqa: BLE001
-                    box["error"] = exc
+            missing = sum(s_["need"] - s_["have"] for s_ in shortfalls)
+            est_prompt = max(1500, len(shortfalls) * 600)
+            est_out = min(4000, max(1800, missing * 140))
+            timeout_budget = estimate_request_timeout_s(est_prompt, est_out, measured_tok_s)
+
+            def _call(sf=shortfalls, http_timeout=timeout_budget):
+                with OpenRouterGateway(timeout_s=http_timeout, max_retries=1) as topup_gateway:
+                    return plan_topup(topup_gateway, words, sheet, ocr_doc, sf)
+
             label = f"pacing top-up round {round_no} for {len(shortfalls)} beats"
-            started = time.perf_counter()
-            worker = threading.Thread(target=_call, daemon=True)
-            worker.start()
-            worker.join(timeout=240)
-            if "result" in box:
-                extra, raw = box["result"]
-                topup_path.write_text(extra.model_dump_json(indent=1), encoding="utf-8")
-                requests.append({"call": label, "latency_s": round(time.perf_counter() - started, 2), **usage_of(raw)})
+            handle = TopupHandle(_call, label, topup_path)
+            if handle.join_soft(timeout_budget):
+                if "result" in handle.box:
+                    extra, raw = handle.box["result"]
+                    lat = round(time.perf_counter() - handle.started, 2)
+                    _update_tok_speed(raw, lat)
+                    topup_path.write_text(extra.model_dump_json(indent=1), encoding="utf-8")
+                    handle.merged = True
+                    requests.append({"call": label, "latency_s": lat, **usage_of(raw)})
+                else:
+                    why = str(handle.box.get("error", "request failed"))[:120]
+                    requests.append({"call": f"{label} - skipped: {why}", "latency_s": round(time.perf_counter() - handle.started, 2)})
             else:
-                why = str(box.get("error", "no answer within 240 s"))[:120]
-                requests.append({"call": f"{label} - skipped: {why}", "latency_s": round(time.perf_counter() - started, 2)})
+                # Worker is still generating: keep it alive and collect it before finalizing edd.json!
+                handle.late = True
+                pending_handles.append(handle)
         if topup_path.exists():
             extra = VisualPlan.model_validate_json(topup_path.read_text(encoding="utf-8"))
             plan = VisualPlan(visuals=plan.visuals + extra.visuals)
             compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project)
+
+    for handle in pending_handles:
+        ok, elapsed = handle.collect(grace_timeout_s=120.0)
+        if ok:
+            extra, raw = handle.box["result"]
+            handle.out_path.write_text(extra.model_dump_json(indent=1), encoding="utf-8")
+            handle.merged = True
+            plan = VisualPlan(visuals=plan.visuals + extra.visuals)
+            compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project)
+            requests.append({"call": f"{handle.label} (kept late)", "latency_s": elapsed, **usage_of(raw)})
+        else:
+            why = str(handle.box.get("error", "no answer after grace period"))[:120]
+            requests.append({"call": f"{handle.label} - skipped: {why}", "latency_s": elapsed})
     timings["planning"] = time.perf_counter() - t2
     edd_path = project / "edd.json"
     # Locked and user-edited items from the previous document survive the new AI plan.
@@ -236,10 +328,14 @@ def _prepare_v2(project: Path, use_vl: bool) -> dict:
     from cls_sidecar.gateway import GatewayError, OpenRouterGateway
     from cls_sidecar.planner import plan_auto_intents, plan_beats, usage_of
     from cls_sidecar.qa import review_v2_frames, v2_findings
+    from cls_sidecar.vocab import restore_asr_result
 
     started = time.perf_counter()
-    _load_or(project / "words.json", lambda: asr.transcribe(project / "media" / "narration_16k.wav"))
-    _load_or(project / "ocr.json", lambda: ocr.scan(project / "media" / "footage.mp4"))
+    words_doc = _load_or(project / "words.json", lambda: asr.transcribe(project / "media" / "narration_16k.wav"))
+    ocr_doc = _load_or(project / "ocr.json", lambda: ocr.scan(project / "media" / "footage.mp4"))
+    restored = restore_asr_result(words_doc, ocr=ocr_doc.get("elements"), project_dir=project)
+    if restored.get("words") != words_doc.get("words"):
+        _save_json(project / "words.json", restored)
     snapshot = _studio("snapshot", project)
     words = snapshot["words"]
     if not words:
@@ -376,7 +472,7 @@ def write_markdown(project: Path, rep: dict, edd: dict, words: list[dict]) -> No
         items = []
         for l in b["layers"]:
             pr = l["props"]
-            raw_what = pr.get("text") or pr.get("title") or pr.get("command") or (Path(str(pr["src"])).stem if pr.get("src") else None) or pr.get("color") or ""
+            raw_what = pr.get("text") or pr.get("title") or pr.get("command") or pr.get("code") or (Path(str(pr["src"])).stem if pr.get("src") else None) or pr.get("color") or ""
             items.append((b["start"] + l["enter"]["at"], l["component"], str(raw_what), str(l.get("meta", {}).get("reason", "") or "")))
         items += [(b["start"] + c["at"], "Camera", f"zoom to ({c['to']['x']:.0f},{c['to']['y']:.0f}) {c['to']['w']:.0f}%", str(c.get("meta", {}).get("reason", "") or "")) for c in b["camera"]]
         items += [(b["start"] + m["at"], "Mood", m["kind"], str(m.get("meta", {}).get("reason", "") or "")) for m in b["moods"]]

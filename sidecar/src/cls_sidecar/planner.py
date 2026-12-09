@@ -128,6 +128,45 @@ device. Use the requested beat pacing and skip overlays when the screen carries 
 positions, duration, and track placement. Do not supply coordinates, times, or clip IDs. Never invent facts or numbers."""
 
 
+_BREADCRUMB_RE = re.compile(r"\S\s*[>›]\s*\S")
+_TAB_CLOSE_RE = re.compile(r"\.[A-Za-z0-9]{1,5}\s*(?:\d+\s*)?[xX×]\s*$")
+_PANEL_CHROME_RE = re.compile(
+    r"^(?:EXPLORER|OPEN EDITORS|OUTLINE|TIMELINE|PROBLEMS|OUTPUT|DEBUG CONSOLE|TERMINAL|PORTS)$",
+    re.I,
+)
+_MENU_BAR_RE = re.compile(r"\bFile\b.*\bEdit\b.*\bSelection\b|\bPROBLEMS\b.*\bOUTPUT\b")
+
+
+def is_window_chrome(el: dict) -> bool:
+    """True when an OCR element is window chrome (title/tab bar, breadcrumbs, gutter, taskbar, sidebar chrome)."""
+    text = str(el.get("text") or "").strip()
+    rect = el.get("rect") if isinstance(el.get("rect"), dict) else None
+    y = float(rect.get("y", 50.0)) if rect else 50.0
+    x = float(rect.get("x", 50.0)) if rect else 50.0
+    w = float(rect.get("w", 20.0)) if rect else 20.0
+    h = float(rect.get("h", 3.0)) if rect else 3.0
+
+    if rect is not None:
+        if y < 7.0:
+            return True
+        if y >= 93.5 or y + h > 95.0:
+            return True
+        if x < 3.5 and w < 3.5:
+            return True
+        if re.fullmatch(r"\d{1,4}", text) and w <= 3.5 and x < 28.0:
+            return True
+
+    if _PANEL_CHROME_RE.fullmatch(text) or _MENU_BAR_RE.search(text):
+        return True
+    if _TAB_CLOSE_RE.search(text) and (rect is None or y < 22.0):
+        return True
+    if _BREADCRUMB_RE.search(text) and (rect is None or y < 22.0 or h < 4.5):
+        return True
+    if rect is not None and y < 16.0 and re.search(r"(?:^-\s*|\bFile:\s*|\.[a-z0-9]{1,5}$)", text, re.I):
+        return True
+    return False
+
+
 def _auto_catalogue(snapshot: dict, sheet: BeatSheet) -> tuple[list[str], list[dict]]:
     words = snapshot["words"]
     starts = [words[min(beat.first_word, len(words) - 1)]["start"] for beat in sheet.beats]
@@ -136,7 +175,7 @@ def _auto_catalogue(snapshot: dict, sheet: BeatSheet) -> tuple[list[str], list[d
         start = starts[index]
         end = starts[index + 1] if index + 1 < len(starts) else snapshot["duration"]
         # Give the model candidates spread across this beat rather than only its first dense screen.
-        screens = [entry for entry in snapshot["screen"] if entry["from"] < end and entry["to"] > start]
+        screens = [entry for entry in snapshot["screen"] if entry["from"] < end and entry["to"] > start and not is_window_chrome(entry)]
         chosen = {}
         for lo, hi in zip([start, (start + end) / 2], [(start + end) / 2, end]):
             block = sorted((entry for entry in screens if entry["from"] < hi and entry["to"] > lo),
@@ -191,13 +230,14 @@ def plan_auto_intents(gw: OpenRouterGateway, snapshot: dict, sheet: BeatSheet,
 
 
 def _meme_menu() -> str:
-    """The reaction stickers that actually exist (licensed library), so a planned meme is always one we can show."""
+    """The reaction stickers that actually exist (licensed library), compactly listed for prompt efficiency."""
     from cls_sidecar.memelib import MemeLib
     ms = MemeLib().catalog["memes"]
     if not ms:
         return "\n\nMEME LIBRARY: empty. Do not plan meme visuals."
-    lines = [f"- {m['id']}: {' '.join(m['tags'][:6])}" for m in ms]
-    header = "\n\nMEME LIBRARY (animated reaction stickers; for the meme device, text = one id below):\n"
+    entries = [f"{m['id']} ({','.join(m['tags'][:3])})" for m in ms]
+    lines = [" | ".join(entries[i:i + 4]) for i in range(0, len(entries), 4)]
+    header = "\n\nMEME LIBRARY (text = one id below):\n"
     return header + "\n".join(lines)
 
 
@@ -207,23 +247,33 @@ def _system_prompt() -> str:
 
 def _names_on_screen(ocr: dict, start: float, end: float) -> str:
     names = set()
-    for e in elements_between(ocr, start, end, limit=80):
+    for e in elements_between(ocr, start, end, limit=60):
+        if is_window_chrome(e):
+            continue
         for tok in re.findall(r"(?<!\w)[A-Z][A-Za-z0-9+#.-]{2,}(?![A-Za-z0-9_])", e["text"]):
             names.add(tok.strip(".-"))
-    return ", ".join(sorted(names)[:40]) or "(none)"
+    return ", ".join(sorted(names)[:25]) or "(none)"
 
 
 def _words_block(words: list[dict]) -> str:
-    return "\n".join(f"{i} {w['text']} @{w['start']:.2f}" for i, w in enumerate(words))
+    toks = [f"{i}:{w['text']}@{w['start']:.1f}" for i, w in enumerate(words)]
+    return "\n".join(" ".join(toks[i:i + 10]) for i in range(0, len(toks), 10))
 
 
-def _ocr_block(ocr: dict, start: float, end: float, limit: int = 30) -> str:
+def _ocr_block(ocr: dict, start: float, end: float, limit: int = 12) -> str:
     rows = []
-    for e in elements_between(ocr, start, end, limit):
-        r = e["rect"]
-        location = "window chrome" if r["y"] < 7 else "content"
-        rows.append(f"  {e['id']} [{e['from']:.1f}-{e['to']:.1f}s] ({location}): {e['text'][:60]!r}")
-    return "\n".join(rows) or "  (no readable text)"
+    seen_texts: set[str] = set()
+    for e in elements_between(ocr, start, end, max(limit * 3, 30)):
+        if is_window_chrome(e):
+            continue
+        norm_txt = re.sub(r"\s+", " ", e["text"].strip().lower())
+        if not norm_txt or norm_txt in seen_texts:
+            continue
+        seen_texts.add(norm_txt)
+        rows.append(f"  {e['id']}[{e['from']:.1f}-{e['to']:.1f}s] {e['text'][:55]!r}")
+        if len(rows) >= limit:
+            break
+    return "\n".join(rows) or "  (no readable content text)"
 
 
 def _planner_tool(gw: OpenRouterGateway, messages: list[dict], name: str, model_cls: type[BaseModel], description: str,
@@ -235,7 +285,7 @@ def _planner_tool(gw: OpenRouterGateway, messages: list[dict], name: str, model_
     schema = strict_schema(model_cls, require_optional=not local)
     reasoning = {"enabled": False} if local else {"max_tokens": reasoning_budget}
     budget = min(max_tokens, local_tokens) if local else max_tokens
-    temperature = 0.25 if local else 0.6
+    temperature = 0.2 if local else 0.6
 
     def ask(prompt: list[dict], effort: dict, tokens: int) -> tuple[BaseModel, dict]:
         args, raw = gw.call_tool_json(PLANNER_FREE, prompt, name=name, schema=schema, description=description,
@@ -252,8 +302,11 @@ def _planner_tool(gw: OpenRouterGateway, messages: list[dict], name: str, model_
         if not recoverable:
             raise
         if local:
-            task = messages[-1]["content"] + "\nReturn the complete plan by calling the requested tool. Omit unused fields."
-            return ask([*messages[:-1], {"role": "user", "content": task}], {"effort": "low"}, min(max_tokens, budget * 2))
+            task = (
+                messages[-1]["content"]
+                + "\nReturn a valid tool call now. Keep reasons under 6 words and omit all null/unused fields."
+            )
+            return ask([*messages[:-1], {"role": "user", "content": task}], {"effort": "low"}, min(max_tokens, int(budget * 1.5)))
         return ask(messages, {"enabled": False}, max_tokens)
 
 
@@ -303,21 +356,22 @@ def plan_visuals(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr
     for i, b in enumerate(sheet.beats):
         last = max(b.first_word, (sheet.beats[i + 1].first_word - 1) if i + 1 < len(sheet.beats) else len(words) - 1)
         start, end = words[b.first_word]["start"], words[last]["start"] + 0.5
-        text = " ".join(w["text"] for w in words[b.first_word:last + 1])
         target = beat_target(end - start, b.pacing)
         target_total += target
         parts.append(
-            f"BEAT {i}: words {b.first_word}-{last} ({start:.1f}-{end:.1f}s), pacing {b.pacing}, tone {b.tone}\n"
-            f"  plan AT LEAST {target} visuals for this beat (moods don't count)\n"
-            f"  intent: {b.intent}\n  narration: {text}\n  names seen on screen: {_names_on_screen(ocr, start, end)}\n"
-            f"  on-screen UI text elements visible during this beat:\n{_ocr_block(ocr, start, end)}"
+            f"BEAT {i} words {b.first_word}-{last} ({start:.1f}-{end:.1f}s, {b.pacing}, {b.tone}, need {target}): {b.intent}\n"
+            f"  names: {_names_on_screen(ocr, start, end)}\n"
+            f"  screen:\n{_ocr_block(ocr, start, end, limit=8)}"
         )
-    messages = _messages(words, "\n\n".join(parts) +
-                         "\n\nPlan all beats using the pacing targets. Use ocr_target only with an id listed for that beat. "
-                         "For word_illustration give the brand/software name. Use a short reason naming the word. "
-                         "Omit unused fields.")
+    messages = _messages(
+        words,
+        "\n\n".join(parts)
+        + "\n\nPlan all beats meeting `need` targets. Use only screen IDs listed in that beat (never window chrome, tabs, or breadcrumbs). "
+        "For word_illustration set `brand`. Use code/terminal only when snippet is visible/spoken and non-empty. "
+        "Keep `reason` <= 8 words and omit null/unused fields.",
+    )
     parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the visual plan.",
-                                reasoning_budget=8000, max_tokens=32000, local_tokens=max(1800, target_total * 120))
+                                reasoning_budget=8000, max_tokens=32000, local_tokens=min(6500, max(4000, target_total * 140)))
     return parsed, raw
 
 
@@ -345,22 +399,23 @@ def plan_topup(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: 
     for s in shortfalls:
         b = sheet.beats[s["beat"]]
         idx = [i for i, w in enumerate(words) if s["start"] <= w["start"] < s["end"]]
-        text = " ".join(f"{i}:{words[i]['text']}" for i in idx)
+        word_span = f"{idx[0]}-{idx[-1]}" if idx else "empty"
         parts.append(
-            f"BEAT {s['beat']} ({s['start']:.1f}-{s['end']:.1f}s, pacing {b.pacing}): has {s['have']} visuals, needs {s['need']}. "
-            f"Add {s['need'] - s['have']}.\n  narration (index:word): {text}\n"
-            f"  already planned: {'; '.join(s['planned']) or 'nothing'}\n"
-            f"  rejected by the layout engine (don't repeat these): {'; '.join(s['dropped']) or 'none'}\n"
+            f"BEAT {s['beat']} words {word_span} ({s['start']:.1f}-{s['end']:.1f}s, {b.pacing}): have {s['have']}, need {s['need']} (+{s['need'] - s['have']}).\n"
+            f"  planned: {'; '.join(s['planned']) or 'none'}\n"
+            f"  rejected: {'; '.join(s['dropped']) or 'none'}\n"
             f"{_room_line(s.get('room'))}"
-            f"  names seen on screen: {_names_on_screen(ocr, s['start'], s['end'])}\n"
-            f"  on-screen UI text elements:\n{_ocr_block(ocr, s['start'], s['end'])}"
+            f"  names: {_names_on_screen(ocr, s['start'], s['end'])}\n"
+            f"  screen:\n{_ocr_block(ocr, s['start'], s['end'], limit=6)}"
         )
-    messages = _messages(words, "After layout, these beats have fewer visuals than their pacing needs. Plan only the additional visuals. "
-                         "Choose different word indices from the existing visuals. Prefer real software logos and UI targets visible at the word. "
-                         "Use brief reasons and omit unused fields.\n\n" + "\n\n".join(parts))
+    messages = _messages(
+        words,
+        "Add only the missing visuals for these short beats. Pick new word indices from the transcript above, prefer software logos or listed UI content targets, "
+        "keep reasons <= 8 words, and omit null/unused fields.\n\n" + "\n\n".join(parts),
+    )
     missing = sum(s["need"] - s["have"] for s in shortfalls)
     parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the additional visuals.",
-                                reasoning_budget=8000, max_tokens=32000, local_tokens=max(1200, missing * 120))
+                                reasoning_budget=8000, max_tokens=32000, local_tokens=min(4500, max(2000, missing * 150)))
     return parsed, raw
 
 

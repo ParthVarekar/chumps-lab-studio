@@ -8,12 +8,14 @@ OCR-based rules: fact guards, text coverage, duplicate-of-footage checks and lab
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
-from cls_sidecar.compiler import CAPTION_PREFER, CAPTION_SLOTS, Composer, compile_plan
-from cls_sidecar.planner import BeatSheet, PlannedBeat, PlannedVisual, VisualPlan
+from cls_sidecar.compiler import CAPTION_PREFER, CAPTION_SAFE_BOTTOM_Y, CAPTION_SLOTS, MIN_ZOOM_GAP_S, Composer, auto_edit_steps, compile_plan
+from cls_sidecar.planner import AutoIntentChoice, AutoIntentPlan, BeatSheet, PlannedBeat, PlannedVisual, VisualPlan, _ocr_block, _planner_tool, is_window_chrome, plan_topup, plan_visuals
+from cls_sidecar.prototype import estimate_request_timeout_s, run_topup_with_grace
 
 
 def words_from(text: str, start: float = 0.0, step: float = 0.4) -> list[dict]:
@@ -259,3 +261,207 @@ def test_cpp_logo_also_chosen_when_the_screen_says_cpp(tmp_path):
     out = compile_one(tmp_path, words, shown, [visual(device="word_illustration", anchor_word=7, brand="c")])
     logos = [l for l in out.edd["beats"][0]["layers"] if l["component"] == "PopImage"]
     assert logos and logos[0]["props"]["src"].endswith("cplusplus.svg")
+
+
+# ------------------------------------------------------------------ T-0053 baseline fixes
+
+def test_late_topup_result_is_kept_and_merged():
+    import time
+
+    def slow_topup():
+        time.sleep(0.18)
+        return ("kept_plan", {"usage": {"completion_tokens": 120}})
+
+    status, res, elapsed = run_topup_with_grace(slow_topup, soft_timeout_s=0.05, grace_timeout_s=1.0)
+    assert status == "late_kept"
+    assert res[0] == "kept_plan"
+    assert elapsed >= 0.15
+
+
+def test_estimate_request_timeout_scales_with_request():
+    t_small = estimate_request_timeout_s(2000, 1000, measured_tok_per_s=25.0, local=True)
+    t_large = estimate_request_timeout_s(18000, 4500, measured_tok_per_s=12.0, local=True)
+    assert t_large > t_small >= 120.0
+
+
+def test_empty_components_are_rejected(tmp_path):
+    words = words_from("now look at this code and terminal output label title header right here")
+    els = [el("o1", "int main()", 15, 25, 25, 4)]
+    out = compile_one(tmp_path, words, els, [
+        visual(device="code", anchor_word=2, code="   \n  "),
+        visual(device="code", anchor_word=3, code="---"),
+        visual(device="terminal", anchor_word=4, code="  $   "),
+        visual(device="ui_label", anchor_word=5, text="   ", ocr_target="o1"),
+        visual(device="kinetic_caption", anchor_word=6, text="..."),
+        visual(device="title", anchor_word=7, text="  "),
+        visual(device="section_header", anchor_word=8, text="1.   "),
+    ])
+    comps = [l["component"] for l in out.edd["beats"][0]["layers"]]
+    assert "CodeBlock" not in comps
+    assert "Terminal" not in comps
+    assert "KineticWord" not in comps
+    assert "Header" not in comps
+
+    snapshot = {
+        "duration": 10.0,
+        "words": [{"id": f"w{i}", "text": w["text"], "start": w["start"], "end": w["end"]} for i, w in enumerate(words)],
+        "screen": [],
+        "regions": ["center"],
+        "recipes": [{"id": "title-card"}],
+    }
+    plan = AutoIntentPlan(steps=[
+        AutoIntentChoice(intent="label", word="w1", target="center", text="   "),
+        AutoIntentChoice(intent="title", word="w2", text="..."),
+    ])
+    steps, issues = auto_edit_steps(plan, snapshot)
+    assert steps == [] and len(issues) == 2
+
+
+def test_caption_safe_zone_keeps_overlays_above_75_pct(tmp_path):
+    words = words_from("check int ptr equals amp var and std cout prints the variable value now")
+    els = [
+        el("oCode", "int *ptr = &var;", 15, 25, 30, 4),
+        el("oLow", "bottom row", 40, 72, 20, 4),
+    ]
+    out = compile_one(tmp_path, words, els, [
+        visual(device="title", anchor_word=1, text="Address vs Value"),
+        visual(device="kinetic_caption", anchor_word=4, text="POINTER"),
+        visual(device="terminal", anchor_word=7, code="std::cout"),
+        visual(device="code", anchor_word=9, code="int *ptr = &var;"),
+        visual(device="ui_label", anchor_word=11, text="Bottom label", ocr_target="oLow"),
+    ])
+    for l in out.edd["beats"][0]["layers"]:
+        if l.get("space", "screen") == "screen":
+            bx = l["box"]
+            assert bx["y"] + bx["h"] <= CAPTION_SAFE_BOTTOM_Y + 0.05, (l["component"], bx)
+        elif l["component"] == "UILabel":
+            bx = l["box"]
+            assert bx["y"] + bx["h"] <= CAPTION_SAFE_BOTTOM_Y + 0.05, bx
+
+
+def test_zoom_spacing_merges_overlapping_and_drops_shorter_close_zooms(tmp_path):
+    words = words_from("first point at one item then quickly point elsewhere and hold for the explanation right now ok", step=0.5)
+    els = [
+        el("oSame1", "int x = 1;", 20, 30, 20, 4, 0.0, 20.0),
+        el("oSame2", "int y = 2;", 22, 32, 20, 4, 0.0, 20.0),
+        el("oFar", "std::cout << z;", 70, 68, 22, 4, 0.0, 20.0),
+    ]
+    merged_out = compile_one(tmp_path, words, els, [
+        visual(device="zoom_hold", anchor_word=1, end_word=3, ocr_target="oSame1"),
+        visual(device="zoom_hold", anchor_word=5, end_word=8, ocr_target="oSame2"),
+    ])
+    assert len(merged_out.edd["beats"][0]["camera"]) == 1
+
+    words_long = words_from(" ".join(f"w{i}" for i in range(40)), step=0.45)
+    sheet = BeatSheet(beats=[
+        PlannedBeat(first_word=0, intent="b0", pacing="standard", tone="neutral"),
+        PlannedBeat(first_word=12, intent="b1", pacing="standard", tone="neutral"),
+    ])
+    plan = VisualPlan(visuals=[
+        visual(beat=0, device="zoom_hold", anchor_word=2, end_word=10, ocr_target="oSame1"),
+        visual(beat=1, device="zoom_hold", anchor_word=12, end_word=14, ocr_target="oFar"),
+    ])
+    spaced = compile_plan(words_long, sheet, plan, {"elements": els, "step": 1.5, "duration": 25.0}, 25.0, tmp_path)
+    cams = sorted(
+        (b["start"] + c["at"], b["start"] + c["at"] + c["inFrames"] / 30 + c["hold"] + c["outFrames"] / 30)
+        for b in spaced.edd["beats"] for c in b["camera"]
+    )
+    for (s0, e0), (s1, e1) in zip(cams, cams[1:]):
+        assert s1 - e0 >= MIN_ZOOM_GAP_S - 1e-3, (s0, e0, s1, e1)
+
+
+def test_window_chrome_and_breadcrumbs_rejected_for_zoom_label_and_prompt(tmp_path):
+    chrome_els = [
+        el("oTab", "pointers.cpp X", 18, 9, 14, 3),
+        el("oCrumb", "programs > C pointers.cpp > main()", 20, 12, 32, 3),
+        el("oTitlebar", "Visual Studio Code", 40, 2, 18, 3),
+        el("oSidebar", "EXPLORER", 4, 15, 10, 3),
+        el("oTaskbar", "Ln 14, Col 2", 75, 96, 15, 3),
+        el("oGood", "int *ptr = &var;", 24, 42, 24, 4),
+    ]
+    for cid in ("oTab", "oCrumb", "oTitlebar", "oSidebar", "oTaskbar"):
+        assert is_window_chrome(next(e for e in chrome_els if e["id"] == cid)), cid
+    assert not is_window_chrome(chrome_els[-1])
+
+    prompt_txt = _ocr_block({"elements": chrome_els, "step": 1.5, "duration": 30.0}, 0.0, 20.0)
+    assert "oGood" in prompt_txt
+    for cid in ("oTab", "oCrumb", "oTitlebar", "oSidebar", "oTaskbar"):
+        assert cid not in prompt_txt
+
+    words = words_from("look at the breadcrumb bar and also inspect the pointer variable here")
+    out = compile_one(tmp_path, words, chrome_els, [
+        visual(device="ui_label", anchor_word=3, text="terminal output", ocr_target="oCrumb"),
+        visual(device="zoom_hold", anchor_word=6, end_word=8, ocr_target="oTab"),
+        visual(device="zoom_hold", anchor_word=9, end_word=12, ocr_target="oGood"),
+    ])
+    layers = out.edd["beats"][0]["layers"]
+    assert not [l for l in layers if l["component"] == "UILabel"]
+    assert len(out.edd["beats"][0]["camera"]) == 1
+
+
+def test_name_restoration_fixes_misheard_cpp_and_std_cout_on_titles(tmp_path):
+    (tmp_path / "voice").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "voice" / "script.json").write_text(
+        json.dumps([{"at": 0.0, "text": "Pointers in C++ with std::cout and g++."}], ensure_ascii=False),
+        encoding="utf-8",
+    )
+    words = words_from("pointers in c and std count then compile with g right now")
+    els = [el("oCpp", "pointers.cpp", 25, 35, 14, 3)]
+    out = compile_one(tmp_path, words, els, [
+        visual(device="title", anchor_word=0, text="Pointers in C"),
+        visual(device="kinetic_caption", anchor_word=4, text="STD, count."),
+        visual(device="section_header", anchor_word=7, text="Compile with G"),
+    ])
+    by_comp = {l["component"]: l["props"]["text"] for l in out.edd["beats"][0]["layers"]}
+    assert by_comp["Title"] == "Pointers in C++"
+    assert by_comp["KineticWord"] == "std::cout"
+    assert by_comp["Header"] == "Compile with g++"
+
+
+def test_planner_prompt_compact_and_local_retry_keeps_reasoning_off(tmp_path):
+    words = words_from(" ".join(f"word{i}" for i in range(60)), step=0.5)
+    sheet = BeatSheet(beats=[
+        PlannedBeat(first_word=0, intent="intro", pacing="standard", tone="neutral"),
+        PlannedBeat(first_word=30, intent="demo", pacing="standard", tone="excited"),
+    ])
+    els = [el(f"o{i}", f"line_{i} code", 20, 20 + (i % 10) * 5, 30, 3) for i in range(25)]
+    els.append(el("oBr", "programs > foo.cpp > main()", 20, 11, 30, 3))
+    ocr = {"elements": els, "step": 1.5, "duration": 35.0}
+
+    captured = []
+
+    class FakeGw:
+        local_model = "qwen4-test"
+
+        def __init__(self, fail_first=False):
+            self.fail_first = fail_first
+            self.calls = 0
+
+        def call_tool_json(self, model, messages, *, name, schema, description="", **params):
+            self.calls += 1
+            captured.append({"messages": messages, "params": params})
+            if self.fail_first and self.calls == 1:
+                from cls_sidecar.gateway import GatewayError
+                raise GatewayError("model returned no tool call (finish_reason=length)")
+            return {"visuals": [{"beat": 0, "device": "title", "anchor_word": 0, "text": "Demo", "reason": "open"}]}, {"usage": {}}
+
+    gw = FakeGw(fail_first=True)
+    plan, _ = plan_visuals(gw, words, sheet, ocr)
+    assert len(plan.visuals) == 1
+    assert gw.calls == 2
+    assert captured[0]["params"]["reasoning"] == {"enabled": False}
+    assert captured[1]["params"]["reasoning"] == {"effort": "low"}
+    assert len(captured[0]["messages"]) == 4
+    assert "oBr" not in captured[0]["messages"][3]["content"]
+    assert "word0@" not in captured[0]["messages"][3]["content"]
+    vis_prefix = captured[0]["messages"][:3]
+
+    top_gw = FakeGw(fail_first=False)
+    captured.clear()
+    plan_topup(top_gw, words, sheet, ocr, [{
+        "beat": 1, "start": 15.0, "end": 30.0, "have": 0, "need": 3,
+        "planned": [], "dropped": [], "room": 0.4,
+    }])
+    assert len(captured[0]["messages"]) == 4
+    assert captured[0]["messages"][:3] == vis_prefix
+    assert "word0@" not in captured[0]["messages"][3]["content"]

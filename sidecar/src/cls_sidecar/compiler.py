@@ -19,10 +19,13 @@ import numpy as np
 from cls_sidecar.footage import Motion
 from cls_sidecar.memelib import MemeLib
 from cls_sidecar.ocr import is_overlay, locate, read_region
-from cls_sidecar.planner import AutoIntentPlan, BeatSheet, PlannedVisual, VisualPlan
+from cls_sidecar.planner import AutoIntentPlan, BeatSheet, PlannedVisual, VisualPlan, is_window_chrome
 from cls_sidecar.sfxlib import Sfx
+from cls_sidecar.vocab import load_project_context
 
 SAFE_PCT = 5.5  # keep graphics this far from the frame edge (qa.SAFE is 5)
+CAPTION_SAFE_BOTTOM_Y = 75.0  # keep text graphics above bottom burned-in caption band (y = 75-100%)
+MIN_ZOOM_GAP_S = 1.5  # minimum gap between consecutive distinct zooms
 LEAD = 0.5  # measured: visuals land ~0.5 s before their word
 COMPONENT_LIBRARY = "cls-motion@0.3.0"
 ICONS_JSON = Path(__file__).resolve().parents[3] / "node_modules" / "@iconify-json" / "simple-icons" / "icons.json"
@@ -38,14 +41,73 @@ SLOT_DIRECTION = {"center": "center", "left": "left", "right": "right", "top-lef
 SMALL_LOGO_SLOTS = {
     "top-right": (85, 8, 9, 16), "top-left": (6, 14, 9, 16), "bottom-right": (85, 74, 9, 16), "bottom-left": (6, 74, 9, 16),
 }
-CAPTION_SLOTS = {"middle": (12, 38, 76, 24), "lower": (12, 64, 76, 20), "upper": (12, 12, 76, 20),
-                 # Smaller fallbacks for frames full of code/text (C++ test: big words kept covering the editor).
-                 "lower-band": (16, 78, 68, 12), "corner-br": (56, 74, 38, 14), "corner-bl": (6, 74, 38, 14),
-                 "corner-tr": (56, 10, 38, 14)}
-CAPTION_PREFER = ["middle", "lower", "upper", "lower-band", "corner-br", "corner-bl", "corner-tr"]
-TITLE_SLOTS = {"middle": (8, 38, 84, 22), "upper": (8, 10, 84, 18), "lower": (8, 70, 84, 18), "compact": (22, 42, 56, 13)}
+# All slots strictly stay above y=75% so KineticWord never collides with bottom burned-in captions.
+CAPTION_SLOTS = {
+    "middle": (12, 36, 76, 22),
+    "lower": (12, 53, 76, 19),
+    "upper": (12, 12, 76, 20),
+    "corner-mr": (56, 56, 38, 14),
+    "corner-ml": (6, 56, 38, 14),
+    "corner-tr": (56, 10, 38, 14),
+    "corner-tl": (6, 10, 38, 14),
+}
+CAPTION_PREFER = ["middle", "lower", "upper", "corner-mr", "corner-ml", "corner-tr", "corner-tl"]
+TITLE_SLOTS = {"middle": (8, 36, 84, 22), "upper": (8, 10, 84, 18), "lower": (8, 54, 84, 18), "compact": (22, 42, 56, 13)}
 # A box may cover at most this share of on-screen text, and this much edge density (UI graphics OCR can't read).
 MAX_TEXT_COVER, MAX_BUSY = 0.08, 0.10
+
+
+def _has_visible_text(s: str | None) -> bool:
+    return bool(s and re.search(r"[A-Za-z0-9]", s))
+
+
+def restore_text_with_context(text: str, *, cpp_mode: bool = False, canonical_tokens: set[str] | None = None) -> str:
+    """Repair common ASR misspellings (C vs C++, STD count -> std::cout, G -> g++) before rendering."""
+    cleaned = re.sub(r"<unk>", "", text or "", flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        return ""
+    tokens = canonical_tokens or set()
+    low_tokens = {t.lower(): t for t in tokens}
+
+    if cpp_mode or "c++" in low_tokens:
+        cleaned = re.sub(
+            r"(?i)\b(in|of|for|with|about|learn|using)\s+c\b(?!\+\+|#|\s*:|\s*=)",
+            lambda m: f"{m.group(1)} C++",
+            cleaned,
+        )
+        cleaned = re.sub(
+            r"(?i)\bc\s+(pointers?|loops?|tutorial|code|basics|guide|syntax|program)\b",
+            lambda m: f"C++ {m.group(1)}",
+            cleaned,
+        )
+        if re.fullmatch(r"c\.?", cleaned, re.I):
+            cleaned = "C++"
+
+    if "std::cout" in low_tokens or "cout" in low_tokens:
+        cleaned = re.sub(r"(?i)\bstd[,\s]+count\b\.?", "std::cout", cleaned)
+    if "std::endl" in low_tokens or "endl" in low_tokens:
+        cleaned = re.sub(r"(?i)\b(?:endle|endel)\b\.?", "endl", cleaned)
+    if "g++" in low_tokens:
+        cleaned = re.sub(r"(?i)\b(compile|build|run)\s+with\s+g\b\.?", lambda m: f"{m.group(1)} with g++", cleaned)
+        if re.fullmatch(r"g\+*", cleaned, re.I):
+            cleaned = "g++"
+
+    if low_tokens:
+        words_out: list[str] = []
+        for tok in cleaned.split(" "):
+            m_p = re.match(r"^([^A-Za-z0-9+#_:.-]*)([A-Za-z0-9+#_:.-]+?)([^A-Za-z0-9+#_:.-]*)$", tok)
+            if not m_p:
+                words_out.append(tok)
+                continue
+            lead, core, trail = m_p.groups()
+            hit = low_tokens.get(core.lower())
+            if hit:
+                words_out.append(f"{lead}{hit}{trail}")
+            else:
+                words_out.append(tok)
+        cleaned = " ".join(words_out)
+    return cleaned
 
 
 def auto_edit_steps(plan: AutoIntentPlan, snapshot: dict, prefix: str = "plan") -> tuple[list[dict], list[dict]]:
@@ -66,6 +128,9 @@ def auto_edit_steps(plan: AutoIntentPlan, snapshot: dict, prefix: str = "plan") 
             if not choice.target:
                 issues.append({"id": key, "message": "Choose a visible OCR or frame region ID."})
                 continue
+            if choice.intent == "label" and not _has_visible_text(text):
+                issues.append({"id": key, "message": "Label text cannot be empty."})
+                continue
             tail = snapshot["words"][word_index:word_index + 8]
             clause = next((item for item in tail if item["text"].endswith((".", "?", "!"))), tail[-1])
             hold = min(3.5, max(1.1, clause["end"] - word["start"] + 0.2))
@@ -75,14 +140,14 @@ def auto_edit_steps(plan: AutoIntentPlan, snapshot: dict, prefix: str = "plan") 
             if choice.intent == "label" and text:
                 edit["text"] = text
         elif choice.intent == "combo":
-            if not choice.recipe or not text:
+            if not choice.recipe or not _has_visible_text(text):
                 issues.append({"id": key, "message": "Choose a recipe ID and give the graphic a short caption."})
                 continue
             edit.update({"recipe": choice.recipe, "at": choice.word, "text": text})
             if choice.target:
                 edit["target"] = choice.target
         else:
-            if not text:
+            if not _has_visible_text(text):
                 issues.append({"id": key, "message": "Use short text grounded in the narration."})
                 continue
             edit.update({"at": choice.word, "title" if choice.intent == "lower_third" else "text": text})
@@ -174,8 +239,9 @@ def _ocr_at(ocr: dict, t: float) -> list[tuple]:
 
 
 class Composer:
-    def __init__(self, words: list[dict], sheet: BeatSheet, plan: VisualPlan, ocr: dict, duration: float, project: Path):
+    def __init__(self, words: list[dict], sheet: BeatSheet, plan: VisualPlan, ocr: dict, duration: float, project: Path, *, caption_safe: bool = True):
         self.words, self.sheet, self.plan, self.ocr, self.duration, self.project = words, sheet, plan, ocr, duration, project
+        self.caption_safe = caption_safe
         self.icons = IconLibrary()
         self.recent_entrances: list[tuple[str, str]] = []
         self.active: list[tuple[float, float, tuple]] = []  # (start, end, box) of placed screen layers, global time
@@ -197,8 +263,38 @@ class Composer:
         said = " ".join(w["text"].lower() for w in words)
         shown = sum(1 for e in ocr["elements"] if re.search(r"c\+\+|\.cpp\b", e["text"].lower()))  # the speech model may write "C<unk>"
         self._cpp = bool(re.search(r"\bc plus plus\b|c\+\+|\bcpp\b", said)) or shown >= 3
+        self._canonical_tokens = self._collect_canonical_tokens()
         self._punches: list[tuple[str, PlannedVisual, float, str]] = []  # (id, visual, time, why the original failed)
         self._last_label: tuple[dict, dict, float] | None = None  # (beat, layer, beat start) of the latest UI label
+
+    def _collect_canonical_tokens(self) -> set[str]:
+        tokens: set[str] = set()
+        try:
+            script, _, _ = load_project_context(self.project) if self.project.is_dir() else (None, None, None)
+        except Exception:
+            script = None
+        if isinstance(script, str):
+            script_text = script
+        elif isinstance(script, list):
+            script_text = " ".join(str(x.get("text", "")) for x in script if isinstance(x, dict))
+        else:
+            script_text = ""
+        for src in [script_text] + [str(e.get("text", "")) for e in self.ocr.get("elements", []) if not is_window_chrome(e)]:
+            for tok in re.findall(r"(?:std::[A-Za-z_][A-Za-z0-9_]*|[Cc]\+\+|[Gg]\+\+|#include|[A-Za-z][A-Za-z0-9+#.-]{2,})", src):
+                if "::" in tok or "++" in tok or tok.startswith("#"):
+                    tokens.add(tok.rstrip(".,;:!?"))
+        if self._cpp:
+            tokens.add("C++")
+        return tokens
+
+    def restore_display_text(self, text: str, at: float) -> str:
+        local_tokens = set(self._canonical_tokens)
+        for e in self.ocr.get("elements", []):
+            if e["from"] - 3.0 <= at <= e["to"] + 3.0 and not is_window_chrome(e):
+                for tok in re.findall(r"[A-Za-z0-9+#_:]{3,}", e["text"]):
+                    if "::" in tok or "++" in tok or any(ch.isupper() for ch in tok):
+                        local_tokens.add(tok.rstrip(".,;:!?"))
+        return restore_text_with_context(text, cpp_mode=self._cpp, canonical_tokens=local_tokens)
 
     # -------------------------------------------------------------- footage analysis
     def gray_at(self, t: float) -> np.ndarray | None:
@@ -327,15 +423,15 @@ class Composer:
         return found / len(tokens) >= 0.6
 
     def target_at(self, ocr_id: str | None, t: float) -> dict | None:
-        """The OCR element if it is UI text on screen at t; else the same text on screen at t; else None."""
+        """The OCR element if it is non-chrome UI text on screen at t; else matching non-chrome text at t; else None."""
         step = self.ocr.get("step", 1.5)  # OCR only samples every `step` s: allow for text appearing between samples
         def on_screen(e):
-            return e["from"] - step <= t <= e["to"] and not is_overlay(e)
+            return e["from"] - step <= t <= e["to"] and not is_overlay(e) and not is_window_chrome(e)
         el = self.ocr_by_id.get(ocr_id or "")
-        if el and on_screen(el):
-            return el
-        if not el:
+        if not el or is_window_chrome(el):
             return None
+        if on_screen(el):
+            return el
         same = [e for e in self.ocr["elements"] if on_screen(e) and difflib.SequenceMatcher(None, e["text"].lower(), el["text"].lower()).ratio() >= 0.8]
         return min(same, key=lambda e: abs(e["rect"]["y"] - el["rect"]["y"])) if same else None
 
@@ -508,6 +604,7 @@ class Composer:
                 beats_out.append(beat)
 
             self.carry_headers(beats_out)
+            self.enforce_zoom_spacing(beats_out)
             self.add_sfx(beats_out)
         finally:
             self._cap.release()
@@ -570,7 +667,7 @@ class Composer:
         step, t = self.ocr.get("step", 1.5), at + LEAD
         scored = []
         for e in self.ocr["elements"]:
-            if not (e["from"] - step <= t <= e["to"]) or is_overlay(e) or e["rect"]["y"] < 7:
+            if not (e["from"] - step <= t <= e["to"]) or is_overlay(e) or is_window_chrome(e):
                 continue
             s = len(_tokens(e["text"]) & heard)
             if s:
@@ -593,7 +690,12 @@ class Composer:
             nxt = self.motion.next_start(zat + 0.4)
             hold = 0.9 if nxt is None else min(0.9, nxt - 0.12 - zat - 0.17)
             z0, z1 = zat, zat + 5 / 30 + max(hold, 0) + 8 / 30
-            busy = z1 > b1 - 0.1 or hold < 0.6 or zat > at + LEAD + 1.2 or any(s < z1 + 0.2 and e > z0 - 0.2 for s, e in map(span, beat["camera"]))
+            busy = (
+                z1 > b1 - 0.1
+                or hold < 0.8
+                or zat > at + LEAD + 1.2
+                or any(s < z1 + MIN_ZOOM_GAP_S and e > z0 - MIN_ZOOM_GAP_S for s, e in map(span, beat["camera"]))
+            )
             el, loc = None, None
             if not busy:
                 for cand in self.spoken_targets(at)[:4]:
@@ -641,6 +743,71 @@ class Composer:
                 b["layers"].append({**base, "id": f"{current['id']}-{b['id']}",
                                     "enter": {**current["enter"], "at": 0, "preset": "cut", "durationFrames": 0},
                                     "meta": {**current["meta"], "reason": f"continues header '{current['props']['text']}'"}})
+
+    def enforce_zoom_spacing(self, beats: list[dict], min_gap: float = MIN_ZOOM_GAP_S) -> None:
+        """Prevent consecutive zooms closer than `min_gap` s: merge same-region zooms or drop the shorter one."""
+        entries: list[dict] = []
+        for bi, beat in enumerate(beats):
+            b0 = float(beat["start"])
+            for cam in beat["camera"]:
+                cs = b0 + float(cam["at"])
+                dur = float(cam.get("inFrames", 6)) / 30.0 + float(cam.get("hold", 0.0)) + float(cam.get("outFrames", 10)) / 30.0
+                entries.append({"bi": bi, "beat": beat, "cam": cam, "start": cs, "end": cs + dur, "dur": dur})
+        entries.sort(key=lambda x: x["start"])
+
+        def _iou_or_near(a: dict, b: dict) -> bool:
+            ax, ay, aw, ah = float(a["x"]), float(a["y"]), float(a["w"]), float(a["h"])
+            bx, by, bw, bh = float(b["x"]), float(b["y"]), float(b["w"]), float(b["h"])
+            inter = _overlap((ax, ay, aw, ah), (bx, by, bw, bh))
+            union = aw * ah + bw * bh - inter
+            if union > 0 and inter / union >= 0.45:
+                return True
+            cx1, cy1 = ax + aw / 2.0, ay + ah / 2.0
+            cx2, cy2 = bx + bw / 2.0, by + bh / 2.0
+            return abs(cx1 - cx2) < 18.0 and abs(cy1 - cy2) < 18.0
+
+        kept: list[dict] = []
+        for cur in entries:
+            if not kept:
+                kept.append(cur)
+                continue
+            prev = kept[-1]
+            if cur["start"] - prev["end"] >= min_gap:
+                kept.append(cur)
+                continue
+
+            # Within min_gap: merge only when same beat, overlapping target, and footage is still between them.
+            same_beat = prev["bi"] == cur["bi"]
+            nxt_cut = self.motion.next_start(max(0.0, prev["end"] - 0.1)) if same_beat else None
+            motion_between = nxt_cut is not None and nxt_cut < cur["start"] + 0.1
+            if same_beat and not motion_between and _iou_or_near(prev["cam"]["to"], cur["cam"]["to"]):
+                p_cam = prev["cam"]
+                b0 = float(prev["beat"]["start"])
+                b1 = float(prev["beat"]["end"])
+                in_s = float(p_cam.get("inFrames", 6)) / 30.0
+                out_s = float(p_cam.get("outFrames", 10)) / 30.0
+                merged_end = min(b1 - 0.1, max(prev["end"], cur["end"]), prev["start"] + 7.0)
+                new_hold = max(0.8, merged_end - prev["start"] - in_s - out_s)
+                p_cam["hold"] = round(new_hold, 3)
+                prev["end"] = prev["start"] + in_s + new_hold + out_s
+                prev["dur"] = prev["end"] - prev["start"]
+                if cur["cam"] in cur["beat"]["camera"]:
+                    cur["beat"]["camera"].remove(cur["cam"])
+                continue
+
+            # Otherwise drop the shorter zoom so there is no rapid zoom-out/zoom-in whiplash.
+            if cur["dur"] <= prev["dur"]:
+                victim = cur
+            else:
+                victim = prev
+                kept[-1] = cur
+            if victim["cam"] in victim["beat"]["camera"]:
+                victim["beat"]["camera"].remove(victim["cam"])
+            self.result.dropped.append({
+                "id": f"cam@{round(victim['start'], 2)}s",
+                "device": "zoom_hold",
+                "why": f"too close to another zoom (< {min_gap:.1f} s)",
+            })
 
     def add_visual(self, beat: dict, v: PlannedVisual, lid: str, b0: float, b1: float) -> None:
         at = max(b0, self.t(v.anchor_word) - LEAD)
@@ -721,8 +888,9 @@ class Composer:
                 self.result.dropped.append({"id": lid, "device": d, "why": f"footage already shows {dup['text'][:30]!r} in big text"})
                 return
         if d == "kinetic_caption":
-            kw_text = (v.text or "").strip() or anchor_txt.strip()
-            if not kw_text:
+            raw_kw = (v.text or "").strip() or anchor_txt.strip()
+            kw_text = self.restore_display_text(raw_kw, at + LEAD)
+            if not _has_visible_text(kw_text):
                 self.result.dropped.append({"id": lid, "device": d, "why": "empty kinetic caption"})
                 return
             slot = self.clear_slot(CAPTION_SLOTS, CAPTION_PREFER, at, at + 1.2)
@@ -734,8 +902,9 @@ class Composer:
             layer("KineticWord", {"text": kw_text, "uppercase": True, "variant": "word"},
                   CAPTION_SLOTS[slot], preset, direction, 7, self.span(at, self.word_end(v.anchor_word) + 0.2, 0.9, 1.6), z=15, exit_preset="scale-out")
         elif d == "title":
-            t_text = (v.text or "").strip() or anchor_txt.strip()
-            if not t_text:
+            raw_title = (v.text or "").strip() or anchor_txt.strip()
+            t_text = self.restore_display_text(raw_title, at + LEAD)
+            if not _has_visible_text(t_text):
                 self.result.dropped.append({"id": lid, "device": d, "why": "empty title"})
                 return
             _mark_seen(d, t_text)
@@ -761,7 +930,8 @@ class Composer:
             narration = " ".join(w["text"].lower() for w in self.words if b0 <= w["start"] < b1)
             if not re.search(r"\b(first|second|third|fourth|fifth|step (one|two|three|four|five|\d))\b", narration):
                 text = re.sub(r"^\s*\d+[.)]\s*", "", text).strip()  # numbering only when the narration numbers the step
-            if not text:
+            text = self.restore_display_text(text, at + LEAD)
+            if not _has_visible_text(text):
                 self.result.dropped.append({"id": lid, "device": d, "why": "empty section header"})
                 return
             # A title in the same beat within 2 s already says it (C++ raw run: "Loops Fix This" header under a
@@ -774,16 +944,21 @@ class Composer:
                 if pb0 + pl["enter"]["at"] < at:
                     pl["exit"] = {"at": round(max(0.0, at - pb0 - 0.05), 3), "preset": "fade", "durationFrames": 5}
             _mark_seen(d, text)
-            # Below the window chrome: in a screen recording the top ~8 % is tabs, address bar and menus.
+            # Clear of top chrome/tabs/breadcrumbs (top 13.5 % in IDE views like VS Code).
+            hdr_cands = [(5, 13.5, 40, 6), (55, 13.5, 40, 6), (5, 9.5, 40, 6)]
+            hdr_box = next((bx for bx in hdr_cands if self.text_cover(bx, at + 0.3) <= MAX_TEXT_COVER), hdr_cands[0])
             preset, direction = self.entrance([("slide", "left"), ("slide-blur", "left"), ("fade", "center")])
             layer("Header", {"text": text, "variant": "header", "align": "left", "color": "accent"},
-                  (5, 9.5, 40, 6), preset, direction, 7, b1 - at, z=25)
+                  hdr_box, preset, direction, 7, b1 - at, z=25)
             self._last_header = (beat["layers"][-1], b0)
         elif d == "color_chip":
             color = v.color if v.color and re.fullmatch(r"#[0-9a-fA-F]{6}", v.color) else "#0A84FF"
             # Label with the spoken colour word, never a hex code (run 3 showed "#0066CC").
             label = v.text if v.text and not re.fullmatch(r"#?[0-9a-fA-F]{3,8}", v.text.strip()) else anchor_txt.strip(".,!?")
             label = label.strip() or color
+            if not _has_visible_text(label):
+                self.result.dropped.append({"id": lid, "device": d, "why": "empty color chip label"})
+                return
             _mark_seen(d, label)
             props = {"color": color, "label": label[:14]}
             layer("ColorChip", props,
@@ -801,7 +976,8 @@ class Composer:
             slot = self.pick_slot(LOGO_SLOTS, at, at + 2.0, ["center", "right", "left", "top-right", "top-left"])
             x, y, w, h = LOGO_SLOTS[slot]
             big = (round(x + w / 2 - w * 0.65, 2), round(y + h / 2 - h * 0.65, 2), round(w * 1.3, 2), round(h * 1.3, 2))
-            big = (min(max(big[0], SAFE_PCT), 100 - SAFE_PCT - big[2]), min(max(big[1], SAFE_PCT), 100 - SAFE_PCT - big[3]), big[2], big[3])
+            max_bottom = (CAPTION_SAFE_BOTTOM_Y - big[3]) if self.caption_safe else (100 - SAFE_PCT - big[3])
+            big = (min(max(big[0], SAFE_PCT), 100 - SAFE_PCT - big[2]), min(max(big[1], SAFE_PCT), max_bottom), big[2], big[3])
             preset, direction = self.entrance([("pop", SLOT_DIRECTION[slot]), ("scale-in", "center"), ("drop", "up")])
             layer("MemeSticker", {"src": src, "credit": m.get("credit", "")}, big, preset, direction, 8,
                   self.span(at, self.word_end(v.anchor_word) + 1.0, 1.6, 2.4), z=30, exit_preset="scale-out")
@@ -813,19 +989,32 @@ class Composer:
                 self._meme_role[beat["layers"][-1]["id"]] = m.get("sound", "pop")
         elif d in ("terminal", "code"):
             snippet = (v.code or "").strip()
-            if not snippet or not self.seen_or_heard(snippet, at, b0, b1):
+            if not _has_visible_text(snippet):
+                self.result.dropped.append({"id": lid, "device": d, "why": f"empty {d} component"})
+                return
+            if not self.seen_or_heard(snippet, at, b0, b1):
                 self.result.dropped.append({"id": lid, "device": d, "why": "command/code is neither on screen nor in the narration"})
                 return
             _mark_seen(d, snippet)
             if d == "terminal":
-                cmd = snippet.splitlines()[0][:70]
+                cmd = self.restore_display_text(snippet.splitlines()[0][:70], at + LEAD)
+                cmd_clean = re.sub(r"^[$>#\s]+", "", cmd)
+                if not _has_visible_text(cmd_clean):
+                    self.result.dropped.append({"id": lid, "device": d, "why": "empty terminal command"})
+                    return
+                t_box = (14, 50, 72, 23) if self.caption_safe else (14, 62, 72, 24)
                 layer("Terminal", {"prompt": "$", "command": cmd, "output": [], "title": "Terminal"},
-                      (14, 62, 72, 24), *self.entrance([("slide", "up"), ("pop", "center")]), 8, max(2.5, len(cmd) / 28 + 1.2), z=22)
+                      t_box, *self.entrance([("slide", "up"), ("pop", "center")]), 8, max(2.5, len(cmd) / 28 + 1.2), z=22)
             else:
-                lines = snippet.splitlines()[:10]
-                h = min(70.0, 14 + 5.2 * len(lines))
-                layer("CodeBlock", {"code": "\n".join(lines), "reveal": "lines", "language": "text"},
-                      (16, round(50 - h / 2, 2), 68, round(h, 2)), *self.entrance([("scale-in", "center"), ("slide", "up")]), 10, 3.5, z=22)
+                lines = [ln.rstrip() for ln in snippet.splitlines() if ln.strip()][:10]
+                if not lines or not any(_has_visible_text(ln) for ln in lines):
+                    self.result.dropped.append({"id": lid, "device": d, "why": "empty code block"})
+                    return
+                h = min(58.0 if self.caption_safe else 70.0, 14 + 5.2 * len(lines))
+                y = round(min(50 - h / 2, (CAPTION_SAFE_BOTTOM_Y - 1.0 - h) if self.caption_safe else (94 - h)), 2)
+                reveal = "all" if len(lines) <= 1 else "lines"
+                layer("CodeBlock", {"code": "\n".join(lines), "reveal": reveal, "language": "text"},
+                      (16, max(SAFE_PCT, y), 68, round(h, 2)), *self.entrance([("scale-in", "center"), ("slide", "up")]), 10, 3.5, z=22)
         elif d == "neural_net":
             narration = self.beat_text(b0, b1)
             if not re.search(r"\b(neural|network|networks|model|models|layer|layers|ai|deep learning|machine learning|llm|gpt)\b", narration):
@@ -834,9 +1023,9 @@ class Composer:
             _mark_seen(d, said_raw)
             layer("NeuralNet", {"layers": [4, 6, 6, 3], "pulses": 2}, (20, 14, 60, 72), "fade", "center", 6, 3.5, z=22)
         elif d in ("stat_chart", "gauge"):
-            stats = [s for s in (v.stats or []) if self.number_spoken(s.value, b0, b1)]
+            stats = [s for s in (v.stats or []) if _has_visible_text(s.label) and self.number_spoken(s.value, b0, b1)]
             if (d == "stat_chart" and len(stats) < 2) or (d == "gauge" and not stats):
-                self.result.dropped.append({"id": lid, "device": d, "why": "numbers not spoken in the narration (never invent data)"})
+                self.result.dropped.append({"id": lid, "device": d, "why": "numbers or labels missing/not spoken (never invent data)"})
                 return
             _mark_seen(d, said_raw)
             if d == "stat_chart":
@@ -856,7 +1045,10 @@ class Composer:
         elif d in ("zoom_hold", "ui_label"):
             el = self.target_at(v.ocr_target, at + LEAD)
             if not el:
-                self.result.dropped.append({"id": lid, "device": d, "why": f"target {v.ocr_target!r} not on screen at {at + LEAD:.1f}s"})
+                self.result.dropped.append({"id": lid, "device": d, "why": f"target {v.ocr_target!r} is window chrome or not on screen at {at + LEAD:.1f}s"})
+                return
+            if is_window_chrome(el):
+                self.result.dropped.append({"id": lid, "device": d, "why": f"target {el['text'][:30]!r} is window chrome"})
                 return
             if el["id"] != v.ocr_target:
                 self.result.retargeted.append({"id": lid, "from": v.ocr_target, "to": el["id"], "text": el["text"][:40]})
@@ -867,10 +1059,6 @@ class Composer:
             step = self.ocr.get("step", 1.5)
             span0, span1 = self.visible_span(el)
             seen0, seen1 = span0 - step / 2, span1 - step / 2
-            if d == "zoom_hold" and r["y"] < 7:
-                # Top 7 % of a screen recording is window chrome (title bar, tabs, menu): never a story subject.
-                self.result.dropped.append({"id": lid, "device": d, "why": f"target {el['text'][:30]!r} is window chrome"})
-                return
             if d == "zoom_hold":
                 end_i = v.end_word if v.end_word is not None else v.anchor_word
                 zat = max(b0, at + LEAD - 0.3)
@@ -899,7 +1087,7 @@ class Composer:
                 # 3. Zoom out when the narrated phrase ends, or just before the footage moves again.
                 nxt = self.motion.next_start(zat + 0.4)
                 stop = min(self.clause_end(end_i) + 0.15, (nxt - 0.12) if nxt else 1e9, b1 - 0.4, zat + 6.0)
-                if stop - zat < 1.0:
+                if stop - zat < 1.2:
                     self._punches.append((lid, v, at, "the footage moves again right after the zoom would land"))
                     return
                 for c in beat["camera"]:
@@ -937,7 +1125,10 @@ class Composer:
                 local = round(at - b0, 3)
                 pad = 1.0
                 target = {"x": max(0, r["x"] - pad), "y": max(0, r["y"] - pad), "w": r["w"] + 2 * pad, "h": r["h"] + 2 * pad}
-                text = (v.text or el["text"])[:32]
+                text = self.restore_display_text((v.text or el["text"])[:32], at + LEAD)
+                if not _has_visible_text(text):
+                    self.result.dropped.append({"id": lid, "device": d, "why": "empty label"})
+                    return
                 w, h = min(40.0, max(14.0, len(text) * 1.35 + 6)), 6.0
                 hold = round(min(2.6, seen1 - at, b1 - 0.05 - at), 3)
                 if hold < 1.0:
@@ -962,10 +1153,9 @@ class Composer:
                             return
                         cam, hold = None, round(min(hold, cam_at - at - 0.05), 3)
                 if not cam:
-                    (vx, vy, vw, vh), z = (2.0, 4.0, 96.0, 91.0), 1.0
+                    (vx, vy, vw, vh), z = (2.0, 4.0, 96.0, 71.0 if self.caption_safe else 91.0), 1.0
                 # Inside a zoom the pill keeps its on-screen size (UILabel scales it by 1/zoom around its top
-                # centre), so in stage % it is w/z × h/z, and it must sit inside the camera's view (C++ test: a
-                # label placed outside the zoomed view never appeared).
+                # centre), so in stage % it is w/z × h/z, and it must sit inside the camera's view AND caption-safe zone.
                 ew, eh, gap = w / z, h / z, 1.5 / z
                 tcx, tcy = target["x"] + target["w"] / 2, target["y"] + target["h"] / 2
                 spots = [(tcx, target["y"] + target["h"] + gap), (tcx, target["y"] - eh - gap),
@@ -977,10 +1167,14 @@ class Composer:
                     ex = px - ew / 2
                     if ex < vx + 0.5 or py < vy + 0.5 or ex + ew > vx + vw - 0.5 or py + eh > vy + vh - 0.5:
                         return 1e9
+                    if self.caption_safe:
+                        screen_bottom = ((py + eh - vy) / vh) * 100.0 if cam else (py + eh)
+                        if screen_bottom > CAPTION_SAFE_BOTTOM_Y:
+                            return 1e9
                     return self.text_cover((ex, py, ew, eh), at + LEAD, exclude=el["id"]) + k * 0.02
                 best = min(range(len(spots)), key=spot_cost)
                 if spot_cost(best) >= 1e9:
-                    self.result.dropped.append({"id": lid, "device": d, "why": "no room for the label inside the frame/zoomed view"})
+                    self.result.dropped.append({"id": lid, "device": d, "why": "no caption-safe room for the label inside the frame/zoomed view"})
                     return
                 px, py = spots[best]
                 x, y = px - w / 2, py  # the stored box is the unscaled pill; its top centre is the anchor
@@ -999,5 +1193,5 @@ class Composer:
                 self._last_label = (beat, beat["layers"][-1], b0)
 
 
-def compile_plan(words, sheet, plan, ocr, duration, project: Path) -> Compiled:
-    return Composer(words, sheet, plan, ocr, duration, project).compile()
+def compile_plan(words, sheet, plan, ocr, duration, project: Path, *, caption_safe: bool = True) -> Compiled:
+    return Composer(words, sheet, plan, ocr, duration, project, caption_safe=caption_safe).compile()
