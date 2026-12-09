@@ -324,3 +324,20 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - **Strict Offline Mode** (T-0029): with `CLS_OFFLINE=1`, the server, the sidecar and Electron refuse any non-loopback connection at the socket level and use only the local model. `offline.test.mts` passes 6/6; under the guard, local Qwen answers and OpenRouter is blocked. Guide: [guide/offline-mode.md](../guide/offline-mode.md).
 - **`.otio` export** (T-0028): a button in Export mode and `POST /api/v2/export/otio`. Media clips, gaps, transitions, speed and markers travel; graphics, zooms and effects become coloured markers listed in a manifest; captions go to an `.srt`. `otio.test.mts` passes 12/12, including showcase. Guide: [guide/otio.md](../guide/otio.md). Opening it in a real NLE is the user's check (T-0038).
 - **Codex's intent layer (T-0003) accepted** after an independent rerun: 22/22 on local Qwen, regression test and typecheck clean, safety reviewed.
+
+## 18. FFmpeg encoder ladder (9 Dec 2026, Codex)
+
+- The engine and Studio media utilities resolve FFmpeg and ffprobe from explicit settings, the Studio bin directory,
+  or PATH. Startup and the hardware API report the detected FFmpeg build and encoder capabilities.
+- Smart renders, browser-composed exports, and optical-flow intermediates use the configured binary. The software
+  ladder starts with Media Foundation and OpenH264. x264 is available only in a build configured with GPL.
+- Twelve two-second QA exports decoded successfully across NVENC, Quick Sync, Media Foundation and x264. Both
+  rendering paths ran, and the forced-CPU passes used software GL. Every file had 60 frames and a measured flash-to-beep
+  offset of 0 ms.
+- Playback passed 11/11 checks. The local build advertised AMF but could not run it, and did not list OpenH264. The
+  installer build is pending T-0033. [Shipping FFmpeg](../legal/licensing.md#shipping-ffmpeg)
+- Media Foundation encoded the optical-flow intermediate and a 30-frame legacy export. The longer export suite
+  passed with 46.72 dB average GPU-to-CPU frame PSNR, 40.68 dB against the monitor, and 0 ms sync error after a ripple cut.
+- App typecheck, 28 sequence checks, and the Vite build passed. The full effects suite matched the existing
+  185/189 baseline, with the four legacy comparisons tracked in T-0010. The engine-only typecheck still reported
+  the existing unused `interpolate` import in `CreatorGraphics.tsx`.

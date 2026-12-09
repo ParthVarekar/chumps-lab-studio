@@ -5,6 +5,7 @@
  */
 import { create } from 'zustand';
 import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
+import type { SystemInfo } from '@cls/engine/scripts/lib/hw';
 import { applySeqOps, type SeqNote, type SeqOp } from '../../shared/seqops';
 import { api, subscribe, type MediaItem, type ProjectInfo, type Word } from '../api';
 import type { QuickPick } from './quick';
@@ -28,29 +29,7 @@ export const get2 = async <T,>(path: string): Promise<T> => {
 	return (await r.json()) as T;
 };
 
-export interface SystemHardware {
-	forceCpu: boolean;
-	platform: string;
-	cpuModel: string;
-	cores: number;
-	rawCores: number;
-	totalRamGb: number;
-	freeRamGb: number;
-	gpu: { name: string; vramTotalMb: number; vramFreeMb: number; driver: string } | null;
-	outputDrive: string;
-	freeDiskGb: number | null;
-	totalDiskGb: number | null;
-	ffmpegOk: boolean;
-	ffmpegVersion: string | null;
-	encoders: Record<'h264_nvenc' | 'h264_qsv' | 'h264_amf' | 'libx264', boolean>;
-	preferredEncoder: 'h264_nvenc' | 'h264_qsv' | 'h264_amf' | 'libx264';
-	chromeGl: 'angle' | 'swangle';
-	chromeGlDetail: string;
-	recommendedConcurrency: { hd: number; uhd4k: number };
-	asrMode: 'gpu' | 'cpu-int8';
-	localLlmAllowed: boolean;
-	summary: string;
-}
+export type SystemHardware = SystemInfo;
 
 interface State {
 	projects: ProjectInfo[];

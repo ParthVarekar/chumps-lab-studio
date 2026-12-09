@@ -5,7 +5,7 @@
  *      titles, burned captions, audio EQ/ducking, and a razor+ripple cut on the A/V sync clip.
  *   2) Exports through the real pipeline2.ts exporter:
  *      - GPU mode (!CLS_FORCE_CPU): tests both GPU encoder and CPU encoder, comparing GPU vs CPU frames.
- *      - CPU mode (CLS_FORCE_CPU=1): tests auto mode and asserts libx264 + swangle were selected.
+ *      - CPU mode (CLS_FORCE_CPU=1): tests auto mode and asserts the CPU ladder and swangle were selected.
  *   3) Verifies every export with:
  *      - ffprobe metadata (h264/yuv420p/exact dimensions/fps, aac/48kHz/stereo, matching A/V duration)
  *      - 10 sampled timestamps compared frame-exact against Remotion renderStill (PSNR > 34 dB each, avg > 38 dB)
@@ -18,9 +18,10 @@
  */
 import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { findRemotionBrowser, isForceCpu } from '@cls/engine/scripts/lib/hw';
+import { findRemotionBrowser, isForceCpu, probeHardware, resolveEncoder } from '@cls/engine/scripts/lib/hw';
+import { ffmpegPath, ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
 import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
 import { getBundle } from '@cls/engine/scripts/lib/pipeline';
 import { exportSequence } from '@cls/engine/scripts/lib/pipeline2';
@@ -30,7 +31,7 @@ import { probeFor } from '../server/studio';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 
 const QA_MEDIA = 'D:/ChumpsLabStudio/qa-media';
-const PROJ_DIR = 'D:/ChumpsLabStudio/projects/_qa-export-verify';
+const PROJ_DIR = mkdtempSync('D:/ChumpsLabStudio/projects/_qa-export-verify-');
 const CHECK_DIR = path.join(PROJ_DIR, 'verify');
 const FORCE_CPU = isForceCpu();
 
@@ -41,13 +42,13 @@ function check(ok: boolean, label: string, detail = '') {
 }
 
 function psnr(a: string, b: string): number {
-	const r = spawnSync('ffmpeg', ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' });
+	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' });
 	const m = /average:([0-9.]+|inf)/.exec(r.stderr ?? '');
 	return !m ? 0 : m[1] === 'inf' ? 99 : Number(m[1]);
 }
 
 function extractFrame(mp4: string, frameIndex: number, outPng: string) {
-	const r = spawnSync('ffmpeg', [
+	const r = spawnSync(ffmpegPath(), [
 		'-hide_banner', '-loglevel', 'error', '-y', '-i', mp4,
 		'-vf', `select=eq(n\\,${frameIndex})`, '-vsync', '0', '-frames:v', '1', outPng,
 	], { encoding: 'utf8' });
@@ -70,7 +71,7 @@ interface ProbeSummary {
 }
 
 function probeMp4(mp4: string): ProbeSummary {
-	const r = spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', mp4], { encoding: 'utf8' });
+	const r = spawnSync(ffprobePath(), ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', mp4], { encoding: 'utf8' });
 	if (r.status !== 0) throw new Error(`ffprobe failed on ${mp4}: ${r.stderr}`);
 	const j = JSON.parse(r.stdout) as { streams: any[]; format: { duration?: string } };
 	const v = j.streams.find((s) => s.codec_type === 'video');
@@ -109,7 +110,7 @@ function verifyProbe(label: string, mp4: string, expW: number, expH: number, exp
 function measureAvSync(mp4: string, width: number, height: number, fps: number): { flashes: number[]; beeps: number[] } {
 	// 1) Video: decode raw gray8 downscaled to 64x36 (tiny & exact) and compute mean luma per frame.
 	const sw = 64, sh = 36;
-	const vr = spawnSync('ffmpeg', [
+	const vr = spawnSync(ffmpegPath(), [
 		'-hide_banner', '-loglevel', 'error', '-i', mp4,
 		'-vf', `scale=${sw}:${sh},format=gray`, '-f', 'rawvideo', '-pix_fmt', 'gray', '-',
 	], { maxBuffer: 64e6 });
@@ -131,7 +132,7 @@ function measureAvSync(mp4: string, width: number, height: number, fps: number):
 
 	// 2) Audio: decode raw mono 48 kHz float32 PCM and locate peak of each beep pulse in 2 ms windows.
 	const sr = 48000;
-	const ar = spawnSync('ffmpeg', [
+	const ar = spawnSync(ffmpegPath(), [
 		'-hide_banner', '-loglevel', 'error', '-i', mp4,
 		'-vn', '-ac', '1', '-ar', String(sr), '-f', 'f32le', '-',
 	], { maxBuffer: 64e6 });
@@ -159,7 +160,6 @@ function measureAvSync(mp4: string, width: number, height: number, fps: number):
 }
 
 function setupProject(): { project: Project; fxSeqId: string; syncSeqId: string } {
-	rmSync(PROJ_DIR, { recursive: true, force: true });
 	const mediaDir = path.join(PROJ_DIR, 'media');
 	mkdirSync(mediaDir, { recursive: true });
 	mkdirSync(CHECK_DIR, { recursive: true });
@@ -255,6 +255,8 @@ function setupProject(): { project: Project; fxSeqId: string; syncSeqId: string 
 async function main() {
 	console.log(`\n=== Export Verification Suite (${FORCE_CPU ? 'CLS_FORCE_CPU=1 / CPU-laptop mode' : 'GPU mode'}) ===\n`);
 	const { project, fxSeqId, syncSeqId } = setupProject();
+	const hardware = await probeHardware({ skipChromeGl: true });
+	const expectedCpuEncoder = resolveEncoder(hardware, 'cpu').encoder;
 
 	// 1) Export Sequence 1 (12s 1080p30)
 	const primaryOut = path.join(PROJ_DIR, 'renders', FORCE_CPU ? 'fx-cpu-auto.mp4' : 'fx-gpu.mp4');
@@ -271,14 +273,14 @@ async function main() {
 	console.log(`Primary export: ${primaryRep.encoder} (hw=${primaryRep.hardware}, gl=${primaryRep.gl}, threads=${primaryRep.concurrency}) in ${((performance.now() - tPrimary) / 1000).toFixed(1)}s`);
 
 	if (FORCE_CPU) {
-		check(primaryRep.encoder === 'libx264' && !primaryRep.hardware, 'CPU mode uses libx264', primaryRep.encoder);
+		check(primaryRep.encoder === expectedCpuEncoder && !primaryRep.hardware, 'CPU mode uses the first available software encoder', primaryRep.encoder);
 		check(primaryRep.gl === 'swangle', 'CPU mode uses swangle software GL', primaryRep.gl);
 	} else {
-		check(primaryRep.hardware && primaryRep.encoder !== 'libx264', 'GPU mode uses hardware encoder', primaryRep.encoder);
+		check(primaryRep.hardware, 'GPU mode uses hardware encoder', primaryRep.encoder);
 	}
 	verifyProbe('Primary fx export', primaryOut, 1920, 1080, 30, 12.0);
 
-	// 2) In GPU mode, also export CPU x264 so we can prove GPU vs CPU visual parity.
+	// 2) In GPU mode, also export with the software ladder to compare GPU and CPU visual parity.
 	let cpuOut: string | null = null;
 	if (!FORCE_CPU) {
 		cpuOut = path.join(PROJ_DIR, 'renders', 'fx-cpu.mp4');
@@ -293,7 +295,7 @@ async function main() {
 			log: (s) => console.log(`  [cpu]     ${s}`),
 		});
 		console.log(`CPU export: ${cpuRep.encoder} (hw=${cpuRep.hardware}, gl=${cpuRep.gl}, threads=${cpuRep.concurrency}) in ${((performance.now() - tCpu) / 1000).toFixed(1)}s`);
-		check(cpuRep.encoder === 'libx264' && !cpuRep.hardware, 'Explicit CPU encoder uses libx264', cpuRep.encoder);
+		check(cpuRep.encoder === expectedCpuEncoder && !cpuRep.hardware, 'Explicit CPU uses the first available software encoder', cpuRep.encoder);
 		verifyProbe('CPU fx export', cpuOut, 1920, 1080, 30, 12.0);
 	}
 

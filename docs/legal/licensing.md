@@ -65,6 +65,21 @@ Claude, 9 Dec 2026, for the monetization plan (`docs/business/monetization-triag
   - Cisco pays the OpenH264 royalties only when users download Cisco's own binary, so fetch it from Cisco at first run rather than bundling it.
   - Check Via LA's current terms before high-volume sales.
 
+## Shipping FFmpeg
+
+The export workers use the configured FFmpeg executable to encode H.264 and mux AAC. They accept `CLS_FFMPEG` and
+`CLS_FFPROBE`, then look in the Studio `app/bin` directory, then PATH. The H.264 ladder starts with the GPU options,
+then tries Media Foundation and OpenH264. x264 is eligible only when FFmpeg advertises `--enable-gpl`.
+
+For the installer, verify the exact binaries selected by Studio and retain their build configuration. The target
+build omits `--enable-gpl` and `--enable-nonfree`. Include the applicable licence and notices, and make the
+corresponding source and build information available. Review the Remotion native compositor and other shipped
+dependencies separately. FFmpeg's own checklist covers the build flags, matching source and attribution.
+[FFmpeg licence and compliance checklist](https://ffmpeg.org/legal.html)
+
+T-0026 verifies the installed development build with the encoder override. The actual installer binary and
+OpenH264 distribution decision are pending T-0033.
+
 ## Speech and voice models
 
 - **Parakeet TDT 0.6B v3** (ASR; the ONNX export by istupakov) is CC-BY-4.0: commercial use is allowed with attribution. The monetization plan cites an open Hugging Face discussion: the model card lists the LDC Fisher corpus among the training data, which has restrictive non-member terms. **We couldn't verify how that affects the weights.** Mitigation:

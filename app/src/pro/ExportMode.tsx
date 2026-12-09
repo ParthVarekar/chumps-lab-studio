@@ -65,10 +65,11 @@ export const ExportMode: React.FC = () => {
 	const loudness = loud === 'seq' ? seq.loudness : loud === 'off' ? null : Number(loud);
 	const running = !!exporting && !exporting.output && !exporting.failed && !exporting.cancelled && started.current;
 	const hasHwEnc = system ? (system.encoders.h264_nvenc || system.encoders.h264_qsv || system.encoders.h264_amf) : false;
+	const cpuEncoder = system?.cpuEncoder;
+	const selectedEncoder = encoder === 'cpu' ? cpuEncoder : system?.preferredEncoder;
 	const resolvedEnc = !system ? 'Detecting…'
-		: encoder === 'cpu' || system.forceCpu ? `x264 on CPU, ${is4k ? system.recommendedConcurrency.uhd4k : system.recommendedConcurrency.hd} render threads${system.chromeGl === 'swangle' ? ', software GL' : ''}`
-		: hasHwEnc ? `${system.preferredEncoder === 'h264_nvenc' ? `NVENC (${system.gpu?.name.replace(/^NVIDIA GeForce\s+/i, '') ?? 'GPU'})` : system.preferredEncoder === 'h264_qsv' ? 'Intel QSV' : 'AMD AMF'}, ${is4k ? system.recommendedConcurrency.uhd4k : system.recommendedConcurrency.hd} render threads`
-		: `x264 on CPU, ${is4k ? system.recommendedConcurrency.uhd4k : system.recommendedConcurrency.hd} render threads`;
+		: !selectedEncoder ? 'H.264 encoder unavailable'
+		: `${selectedEncoder}, ${is4k ? system.recommendedConcurrency.uhd4k : system.recommendedConcurrency.hd} render threads${system.chromeGl === 'swangle' ? ', software GL' : ''}`;
 
 	const go = async () => {
 		setMsg(null);
@@ -130,9 +131,9 @@ export const ExportMode: React.FC = () => {
 					<label>Format<span>H.264 (MP4), AAC 192 kbps</span></label>
 					<label>Encoder
 						<select value={encoder} onChange={(e) => setEncoder(e.target.value as 'auto' | 'gpu' | 'cpu')}>
-							<option value="auto">Auto ({system?.forceCpu ? 'CPU x264' : hasHwEnc ? system?.preferredEncoder : 'CPU x264'})</option>
+							<option value="auto">Auto ({system?.preferredEncoder ?? (system ? 'unavailable' : 'detecting…')})</option>
 							<option value="gpu" disabled={!hasHwEnc || !!system?.forceCpu}>Hardware GPU ({hasHwEnc && !system?.forceCpu ? system?.preferredEncoder : 'unavailable'})</option>
-							<option value="cpu">Software CPU (x264)</option>
+							<option value="cpu" disabled={!!system && !cpuEncoder}>Software CPU ({cpuEncoder ?? (system ? 'unavailable' : 'detecting…')})</option>
 						</select>
 					</label>
 					<div className="ex-label">Video</div>

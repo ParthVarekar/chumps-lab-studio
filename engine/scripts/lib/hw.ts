@@ -3,15 +3,16 @@
  * Detects NVIDIA GPU & VRAM, CPU cores & RAM, free disk space on the output drive, working ffmpeg H.264 encoders
  * (via real 1-second test encodes), and Chrome GL availability.
  *
- * Setting CLS_FORCE_CPU=1 makes every path behave like a 4-core CPU-only laptop (no CUDA, x264 only, swangle GL,
+ * Setting CLS_FORCE_CPU=1 makes every path behave like a 4-core CPU-only laptop (no CUDA, software encoding/GL,
  * capped concurrency, no local LLM) so the CPU-laptop experience can be tested deterministically on a GPU PC.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statfsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { h264Args, h264Encoders, hardwareEncoders, probeFfmpeg, softwareEncoders, type EncoderName, type FfmpegBuild } from './ffmpeg';
 
-export type EncoderName = 'h264_nvenc' | 'h264_qsv' | 'h264_amf' | 'libx264';
+export type { EncoderName } from './ffmpeg';
 export type EncoderMode = 'auto' | 'gpu' | 'cpu';
 
 export interface GpuInfo {
@@ -35,8 +36,10 @@ export interface SystemInfo {
 	totalDiskGb: number | null;
 	ffmpegOk: boolean;
 	ffmpegVersion: string | null;
+	ffmpegBuild: FfmpegBuild;
 	encoders: Record<EncoderName, boolean>;
-	preferredEncoder: EncoderName;
+	preferredEncoder: EncoderName | null;
+	cpuEncoder: EncoderName | null;
 	chromeGl: 'angle' | 'swangle';
 	chromeGlDetail: string;
 	recommendedConcurrency: { hd: number; uhd4k: number };
@@ -83,20 +86,12 @@ function probeNvidiaGpu(): GpuInfo | null {
 	return { name: parts[0], vramTotalMb, vramFreeMb: Number.isFinite(vramFreeMb) ? vramFreeMb : 0, driver: parts[3] };
 }
 
-function probeFfmpeg(): { ok: boolean; version: string | null } {
-	const r = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8', timeout: 4000, windowsHide: true });
-	if (r.status !== 0 || !r.stdout) return { ok: false, version: null };
-	const first = r.stdout.split(/\r?\n/)[0]?.trim() ?? '';
-	const m = /ffmpeg version (\S+)/i.exec(first);
-	return { ok: true, version: m ? m[1] : first.slice(0, 40) };
-}
-
 /** Try a real 1-second 320x180 encode with `enc` to confirm the driver and encoder actually work. */
-function testEncoder(enc: EncoderName): boolean {
-	const r = spawnSync('ffmpeg', [
+function testEncoder(binary: string, enc: EncoderName): boolean {
+	const r = spawnSync(binary, [
 		'-hide_banner', '-loglevel', 'error',
 		'-f', 'lavfi', '-i', 'color=c=black:s=320x180:r=30:d=1',
-		'-c:v', enc, '-pix_fmt', 'yuv420p', '-f', 'null', '-',
+		...h264Args(enc, { width: 320, height: 180, fps: 30, crf: 18, preset: 'veryfast' }), '-f', 'null', '-',
 	], { encoding: 'utf8', timeout: 10000, windowsHide: true });
 	return r.status === 0;
 }
@@ -166,26 +161,41 @@ async function probeChromeGl(forceCpu: boolean): Promise<{ gl: 'angle' | 'swangl
 	}
 }
 
-export function encoderLabel(enc: EncoderName, gpu: GpuInfo | null): string {
+export function encoderLabel(enc: EncoderName | null, gpu: GpuInfo | null): string {
 	if (enc === 'h264_nvenc') return gpu ? `NVENC (${gpu.name.replace(/^NVIDIA GeForce\s+/i, '')})` : 'NVENC (GPU)';
 	if (enc === 'h264_qsv') return 'Intel Quick Sync (QSV)';
 	if (enc === 'h264_amf') return 'AMD AMF (GPU)';
-	return 'x264 (CPU)';
+	if (enc === 'h264_mf') return 'Media Foundation (CPU)';
+	if (enc === 'libopenh264') return 'OpenH264 (CPU)';
+	return enc === 'libx264' ? 'x264 (CPU)' : 'H.264 encoder unavailable';
 }
 
-/** Pick an encoder given the user's mode (auto / gpu / cpu) and probe result. */
-export function resolveEncoder(hw: SystemInfo, mode: EncoderMode = 'auto'): { encoder: EncoderName; hardware: boolean; note?: string } {
-	if (hw.forceCpu || mode === 'cpu') return { encoder: 'libx264', hardware: false };
-	const hwEnc = (['h264_nvenc', 'h264_qsv', 'h264_amf'] as const).find((k) => hw.encoders[k]);
-	if (mode === 'gpu') {
-		if (hwEnc) return { encoder: hwEnc, hardware: true };
-		return { encoder: 'libx264', hardware: false, note: 'No working GPU H.264 encoder detected — fell back to x264 on CPU.' };
+export const isHardwareEncoder = (encoder: EncoderName) => hardwareEncoders.some((entry) => entry === encoder);
+
+/** The configured override is strict, so a failed test cannot silently pass using another codec. */
+export function encoderChoices(hw: Pick<SystemInfo, 'forceCpu' | 'encoders' | 'ffmpegBuild'>, mode: EncoderMode, override = process.env.CLS_H264_ENCODER): EncoderName[] {
+	const available = hw.forceCpu || mode === 'cpu' ? softwareEncoders : h264Encoders;
+	const working = available.filter((encoder) => hw.encoders[encoder] && (encoder !== 'libx264' || hw.ffmpegBuild.gpl));
+	const forced = override?.trim();
+	if (forced) {
+		const selected = working.find((encoder) => encoder === forced);
+		if (!selected) throw new Error(`CLS_H264_ENCODER=${forced} is unavailable in this FFmpeg build or export mode. Working choices: ${working.join(', ') || 'none'}.`);
+		return [selected];
 	}
-	return hwEnc ? { encoder: hwEnc, hardware: true } : { encoder: 'libx264', hardware: false };
+	return working;
+}
+
+export function resolveEncoder(hw: SystemInfo, mode: EncoderMode = 'auto', override?: string) {
+	const encoder = encoderChoices(hw, mode, override)[0];
+	if (!encoder) throw new Error('No working H.264 encoder in the configured FFmpeg. Set CLS_FFMPEG to a build with a compatible H.264 encoder.');
+	const hardware = isHardwareEncoder(encoder);
+	const note = mode === 'gpu' && !hardware ? `No working GPU H.264 encoder selected. Using ${encoderLabel(encoder, hw.gpu)}.` : undefined;
+	return { encoder, hardware, note };
 }
 
 let cached: SystemInfo | null = null;
 let inflight: Promise<SystemInfo> | null = null;
+let loggedFfmpeg = false;
 
 /** Probe the machine once and cache the result. Pass `refresh: true` to re-run, or `skipChromeGl: true` for fast CLI sync checks. */
 export async function probeHardware(opts: { outputDir?: string; refresh?: boolean; skipChromeGl?: boolean } = {}): Promise<SystemInfo> {
@@ -207,13 +217,20 @@ export async function probeHardware(opts: { outputDir?: string; refresh?: boolea
 		const outputDir = opts.outputDir ?? (existsSync('D:/ChumpsLabStudio') ? 'D:/ChumpsLabStudio' : process.cwd());
 		const disk = freeDiskSpaceGb(outputDir);
 		const ff = probeFfmpeg();
-		const encoders: Record<EncoderName, boolean> = {
-			h264_nvenc: !forceCpu && ff.ok ? testEncoder('h264_nvenc') : false,
-			h264_qsv: !forceCpu && ff.ok ? testEncoder('h264_qsv') : false,
-			h264_amf: !forceCpu && ff.ok ? testEncoder('h264_amf') : false,
-			libx264: ff.ok ? testEncoder('libx264') : false,
-		};
-		const preferredEncoder: EncoderName = (['h264_nvenc', 'h264_qsv', 'h264_amf', 'libx264'] as const).find((k) => encoders[k]) ?? 'libx264';
+		const { ok: ffmpegOk, executable, ...ffmpegBuild } = ff;
+		const encoders = {} as Record<EncoderName, boolean>;
+		for (const name of h264Encoders) {
+			encoders[name] = ffmpegOk && ffmpegBuild.encoders.includes(name) && !(forceCpu && isHardwareEncoder(name))
+				&& (name !== 'libx264' || ffmpegBuild.gpl) && testEncoder(executable, name);
+		}
+		const cpuEncoder = softwareEncoders.find((name) => encoders[name]) ?? null;
+		const preferredEncoder = h264Encoders.find((name) => encoders[name]) ?? null;
+		if (!loggedFfmpeg) {
+			loggedFfmpeg = true;
+			const mode = !ffmpegBuild.configurationKnown ? 'configuration unknown' : ffmpegBuild.nonfree ? 'nonfree' : ffmpegBuild.gpl ? 'GPL' : 'LGPL configuration';
+			const listed = h264Encoders.filter((name) => ffmpegBuild.encoders.includes(name));
+			console.error(`[ffmpeg] ${executable}: ${ffmpegOk ? `${ffmpegBuild.version ?? 'unknown version'} · ${mode} · H.264 listed: ${listed.join(', ') || 'none'}` : 'unavailable'}`);
+		}
 		const glRes = opts.skipChromeGl
 			? { gl: (forceCpu || !gpu ? 'swangle' : 'angle') as 'angle' | 'swangle', detail: forceCpu ? 'Software GL forced (CLS_FORCE_CPU=1)' : gpu ? 'GPU ANGLE' : 'Software GL (no discrete GPU)' }
 			: await probeChromeGl(forceCpu);
@@ -231,7 +248,7 @@ export async function probeHardware(opts: { outputDir?: string; refresh?: boolea
 		const info: SystemInfo = {
 			forceCpu, platform: `${os.platform()} ${os.arch()}`, cpuModel, cores, rawCores, totalRamGb, freeRamGb,
 			gpu, outputDrive: disk.mount, freeDiskGb: disk.freeGb, totalDiskGb: disk.totalGb,
-			ffmpegOk: ff.ok, ffmpegVersion: ff.version, encoders, preferredEncoder,
+			ffmpegOk, ffmpegVersion: ffmpegBuild.version, ffmpegBuild, encoders, preferredEncoder, cpuEncoder,
 			chromeGl: glRes.gl, chromeGlDetail: glRes.detail, recommendedConcurrency,
 			asrMode, localLlmAllowed, summary, probedAt: Date.now(),
 		};

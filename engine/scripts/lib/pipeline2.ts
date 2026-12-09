@@ -4,7 +4,7 @@
  *   audio  → mixed by ffmpeg from the audio tracks (gain, volume keyframes, crossfades, pan, speed, audio effects)
  *   master → loudness normalised to the sequence's target (two passes, then a soft limiter), muxed
  */
-import { openBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -13,9 +13,11 @@ import { isAnimated, valueAt } from '../../src/seq/keyframes';
 import { dbToGain, transitionWindows } from '../../src/seq/render';
 import { Project, sequenceDuration, type Clip, type Effect, type Sequence, type Track } from '../../src/seq/schema';
 import { fileFingerprint, sha256, stableStringify } from './hash';
-import { concurrencyFor, encoderLabel, findRemotionBrowser, freeDiskSpaceGb, probeHardware, resolveEncoder, type EncoderMode, type EncoderName } from './hw';
+import { ffmpegPath, h264Args, h264Mp4Args, runFfmpeg as ffmpeg } from './ffmpeg';
+import { concurrencyFor, encoderChoices, encoderLabel, findRemotionBrowser, freeDiskSpaceGb, isHardwareEncoder, probeHardware, resolveEncoder, type EncoderMode } from './hw';
 import { startMediaServer } from './media-server';
 import { getBundle } from './pipeline';
+import { H264EncodingError, renderH264 } from './render-h264';
 
 const CHUNK_SECONDS = 10;
 
@@ -35,15 +37,6 @@ export interface ExportOptions {
 	useCache?: boolean;
 	log?: (s: string) => void;
 }
-
-const ffmpeg = (args: string[]) => {
-	const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8', maxBuffer: 64e6 });
-	if (r.status !== 0) {
-		const msg = r.error?.message || (r.stderr ?? '').trim().slice(-2000) || `exit code ${r.status}`;
-		throw new Error(`ffmpeg failed: ${msg}`);
-	}
-	return r;
-};
 
 interface SmartPlan {
 	srcFile: string;
@@ -290,7 +283,7 @@ export async function exportSequence(o: ExportOptions) {
 
 	// Hardware probe + preflight checks (missing ffmpeg, low disk space)
 	const hw = await probeHardware({ outputDir: dirname(out), skipChromeGl: true });
-	if (!hw.ffmpegOk) throw new Error('ffmpeg was not found on PATH. Install ffmpeg and try again.');
+	if (!hw.ffmpegOk) throw new Error('FFmpeg is unavailable. Check CLS_FFMPEG, the Studio bin folder, or PATH.');
 	const spanSec = to - from;
 	const is4k = W * H > 1920 * 1080 * 1.25;
 	const estGb = Math.max(0.25, (spanSec / 60) * (is4k ? 0.12 : 0.04) + 0.15);
@@ -299,19 +292,18 @@ export async function exportSequence(o: ExportOptions) {
 		throw new Error(`Not enough free disk space on ${disk.mount} (${disk.freeGb.toFixed(1)} GB free, need ~${estGb.toFixed(1)} GB). Free up space and retry.`);
 	}
 
-	const encPick = resolveEncoder(hw, o.encoder ?? 'auto');
-	let activeEncoder: EncoderName = encPick.encoder;
-	let useHwEncode = encPick.hardware;
+	const mode = o.encoder ?? 'auto';
+	const encPick = resolveEncoder(hw, mode);
+	const candidates = encoderChoices(hw, mode);
+	let activeEncoder = encPick.encoder;
+	let encoderIndex = 0;
 	let glMode: 'angle' | 'swangle' = hw.forceCpu ? 'swangle' : hw.chromeGl;
 	let concurrency = o.concurrency ?? concurrencyFor(hw.cores, hw.freeRamGb, hw.forceCpu, W, H);
 	let fallbackNotice: string | undefined = encPick.note;
 	if (fallbackNotice) log(`notice: ${fallbackNotice}`);
 	log(`hardware: ${encoderLabel(activeEncoder, hw.gpu)} · ${concurrency} render threads · ${glMode === 'angle' ? 'GPU GL' : 'software GL'}${hw.forceCpu ? ' (CLS_FORCE_CPU=1)' : ''}`);
 
-	const bitrateForHw = () => {
-		if (is4k) return crf <= 16 ? '48M' : crf <= 19 ? '36M' : crf <= 22 ? '26M' : '16M';
-		return crf <= 16 ? '22M' : crf <= 19 ? '16M' : crf <= 22 ? '11M' : '6M';
-	};
+	const encoderSettings = { width: W, height: H, fps, crf, preset };
 
 	const { serveUrl, engineHash } = await getBundle(true);
 	// Pre-render cached Optical Flow clips for slow-motion video clips requesting timeInterp === 'optical_flow'.
@@ -330,15 +322,20 @@ export async function exportSequence(o: ExportOptions) {
 				const srcFile = join(projectDir, it.path);
 				if (!existsSync(srcFile)) continue;
 				const srcSpan = c.duration * c.speed;
-				const oKey = sha256(stableStringify({ fp: fileFingerprint(srcFile), srcIn: c.srcIn, srcSpan, speed: c.speed, reverse: !!c.reverse, fps: seq.fps })).slice(0, 16);
+				const optArgs = h264Args(activeEncoder, {
+					width: it.width ?? W, height: it.height ?? H, fps, crf: 16, preset: 'veryfast',
+				});
+				const oKey = sha256(stableStringify({ fp: fileFingerprint(srcFile), srcIn: c.srcIn, srcSpan, speed: c.speed, reverse: !!c.reverse, fps, ffmpeg: hw.ffmpegVersion, optArgs })).slice(0, 16);
 				const relOut = `cache/optflow/of-${oKey}.mp4`;
 				const absOut = join(projectDir, relOut);
 				if (!existsSync(absOut)) {
 					log(`optical flow: ${c.name || c.id} (${(c.speed * 100).toFixed(0)}%)…`);
 					const vf = [`setpts=(1/${c.speed.toFixed(5)})*PTS`, ...(c.reverse ? ['reverse'] : []), `minterpolate=fps=${seq.fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`].join(',');
 					try {
-						ffmpeg(['-ss', c.srcIn.toFixed(4), '-t', (srcSpan + 0.1).toFixed(4), '-i', srcFile, '-an', '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', absOut]);
+						ffmpeg(['-ss', c.srcIn.toFixed(4), '-t', (srcSpan + 0.1).toFixed(4), '-i', srcFile, '-an', '-vf', vf, ...optArgs, `${absOut}.part.mp4`]);
+						renameSync(`${absOut}.part.mp4`, absOut);
 					} catch {
+						rmSync(`${absOut}.part.mp4`, { force: true });
 						log(`optical flow fallback to frame blending for ${c.name || c.id}`);
 						continue;
 					}
@@ -378,7 +375,7 @@ export async function exportSequence(o: ExportOptions) {
 	const totalFrames = Math.max(1, fb - fa);
 	let rendered = 0;
 	let completedFrames = 0;
-	let retriedSafeCpu = false;
+	let retriedSoftwareGl = false;
 	try {
 		let composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
 		for (let i = 0; i < nChunks; i++) {
@@ -391,12 +388,13 @@ export async function exportSequence(o: ExportOptions) {
 			for (const t of visible) for (const c of t.clips) { const it = project.items.find((q) => q.id === c.itemId); if (it?.kind === 'sequence' && it.sequenceId) nestedIds.add(it.sequenceId); }
 			const usedItems = project.items.filter((it) => visible.some((t) => t.clips.some((c) => c.itemId === it.id)));
 			const key = sha256(stableStringify({
-				engineHash, v: 2, W, H, fps, a, b, look: seq.look, captions: captions === 'burn' ? seq.captionTracks.map((ct) => ({ ...ct, segments: ct.segments.filter((g) => g.start < tb && g.end > ta) })) : null,
+				engineHash, v: 3, W, H, fps, a, b, look: seq.look, captions: captions === 'burn' ? seq.captionTracks.map((ct) => ({ ...ct, segments: ct.segments.filter((g) => g.start < tb && g.end > ta) })) : null,
 				tracks: visible.map((t) => ({ hidden: t.hidden, clips: t.clips })), nested: project.sequences.filter((s) => nestedIds.has(s.id)),
 				items: usedItems.map((it) => ({ ...it, fp: it.path ? fileFingerprint(join(projectDir, it.path)) : null })),
 			})).slice(0, 24);
 			const renderChunk = async () => {
-				const encTag = useHwEncode ? `${activeEncoder}-${bitrateForHw()}` : `x264-crf${crf}-${preset}`;
+				const encArgs = h264Args(activeEncoder, encoderSettings);
+				const encTag = `${activeEncoder}-${sha256(stableStringify({ encArgs, version: hw.ffmpegVersion, path: ffmpegPath() })).slice(0, 12)}`;
 				const file = join(cacheDir, `${key}-${W}x${H}-${encTag}.mp4`);
 				if (o.useCache !== false && existsSync(file)) {
 					chunks.push(file);
@@ -444,22 +442,14 @@ export async function exportSequence(o: ExportOptions) {
 						} else {
 							ffArgs.push('-vf', baseVf, '-map', '0:v');
 						}
-						const encArgs = useHwEncode && activeEncoder === 'h264_nvenc'
-							? ['-c:v', 'h264_nvenc', '-profile:v', 'main', '-preset', 'p4', '-rc', 'vbr', '-cq', String(crf), '-b:v', bitrateForHw(), '-maxrate', bitrateForHw()]
-							: useHwEncode && activeEncoder === 'h264_qsv'
-								? ['-c:v', 'h264_qsv', '-profile:v', 'main', '-global_quality', String(crf)]
-								: useHwEncode && activeEncoder === 'h264_amf'
-									? ['-c:v', 'h264_amf', '-profile:v', 'main', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf)]
-									: ['-c:v', 'libx264', '-profile:v', 'main', '-preset', preset, '-crf', String(crf)];
-						// Match Remotion chunks' exact profile/color_range/timescale so -c copy concat never flips pix_fmt mid-stream.
-						ffArgs.push('-an', ...encArgs, '-pix_fmt', 'yuv420p', '-color_range', 'pc', '-bsf:v', 'h264_metadata=video_full_range_flag=1', '-r', String(fps), '-frames:v', String(chunkLen), '-video_track_timescale', '90000', `${file}.part.mp4`);
+						ffArgs.push('-an', ...encArgs, ...h264Mp4Args, '-r', String(fps), '-frames:v', String(chunkLen), `${file}.part.mp4`);
 						ffmpeg(ffArgs);
 						renameSync(`${file}.part.mp4`, file);
 						chunks.push(file);
 						rendered += chunkLen;
 						completedFrames += chunkLen;
 						log(`progress: ${completedFrames}/${totalFrames}`);
-						log(`chunk ${i + 1}/${nChunks} smart-rendered (${(chunkLen / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${useHwEncode ? activeEncoder : 'libx264'})`);
+						log(`chunk ${i + 1}/${nChunks} smart-rendered (${(chunkLen / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${activeEncoder})`);
 						return;
 					} catch (smartErr) {
 						log(`chunk ${i + 1}/${nChunks} smart-render fallback (${smartErr instanceof Error ? smartErr.message.slice(0, 80) : smartErr})`);
@@ -469,44 +459,53 @@ export async function exportSequence(o: ExportOptions) {
 					}
 				}
 				let lastEmit = 0;
-				await renderMedia({
-					composition, serveUrl, codec: 'h264', outputLocation: `${file}.part.mp4`, inputProps, muted: true, scale, frameRange: [a, b - 1],
-					concurrency, offthreadVideoThreads: Math.max(2, concurrency), imageFormat: 'jpeg', jpegQuality: 92, pixelFormat: 'yuv420p',
-					hardwareAcceleration: useHwEncode ? 'required' : 'disable',
-					...(useHwEncode ? { videoBitrate: bitrateForHw() } : { crf, x264Preset: preset }),
-					chromiumOptions: { gl: glMode }, puppeteerInstance: browser, logLevel: 'error',
-					onProgress: ({ progress }) => {
-						const now = performance.now();
-						if (now - lastEmit < 1200 && progress < 0.99) return;
-						lastEmit = now;
-						const done = Math.min(totalFrames, completedFrames + Math.round(progress * chunkLen));
-						log(`progress: ${done}/${totalFrames}`);
-					},
-				});
-				renameSync(`${file}.part.mp4`, file);
+				try {
+					await renderH264(`${file}.part.mp4`, encArgs, W, H, {
+						composition, serveUrl, inputProps, muted: true, scale, frameRange: [a, b - 1],
+						concurrency, offthreadVideoThreads: Math.max(2, concurrency), jpegQuality: 92,
+						chromiumOptions: { gl: glMode }, puppeteerInstance: browser, logLevel: 'error',
+						onFrameUpdate: (count) => {
+							const now = performance.now();
+							if (now - lastEmit < 1200 && count < chunkLen) return;
+							lastEmit = now;
+							log(`progress: ${Math.min(totalFrames, completedFrames + count)}/${totalFrames}`);
+						},
+					});
+					renameSync(`${file}.part.mp4`, file);
+				} finally {
+					rmSync(`${file}.part.mp4`, { force: true });
+				}
 				chunks.push(file);
 				rendered += chunkLen;
 				completedFrames += chunkLen;
 				log(`progress: ${completedFrames}/${totalFrames}`);
-				log(`chunk ${i + 1}/${nChunks} rendered (${(chunkLen / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${useHwEncode ? activeEncoder : 'libx264'})`);
+				log(`chunk ${i + 1}/${nChunks} rendered (${(chunkLen / ((performance.now() - tr) / 1000)).toFixed(1)} fps, ${activeEncoder})`);
 			};
 			try {
 				await renderChunk();
 			} catch (err) {
-				const canFallback = !retriedSafeCpu && (useHwEncode || glMode !== 'swangle' || concurrency > 2);
-				if (!canFallback) throw err;
-				retriedSafeCpu = true;
 				const reason = err instanceof Error ? err.message.slice(0, 120) : String(err);
-				useHwEncode = false;
-				activeEncoder = 'libx264';
+				if (err instanceof H264EncodingError) {
+					const next = candidates[++encoderIndex];
+					if (!next) throw err;
+					fallbackNotice = `${activeEncoder} failed (${reason}). Retrying the export with ${next}.`;
+					activeEncoder = next;
+					chunks.length = 0;
+					rendered = completedFrames = 0;
+					i = -1;
+					log(`notice: ${fallbackNotice}`);
+					continue;
+				}
+				if (retriedSoftwareGl || (glMode === 'swangle' && concurrency <= 2)) throw err;
+				retriedSoftwareGl = true;
 				glMode = 'swangle';
 				concurrency = Math.min(2, concurrency);
-				fallbackNotice = `Hardware render failed (${reason}). Retried on safe CPU path (x264, software GL, ${concurrency} threads).`;
+				fallbackNotice = `Frame rendering failed (${reason}). Retrying with software GL and ${concurrency} threads.`;
 				log(`notice: ${fallbackNotice}`);
 				try { await browser.close({ silent: true }); } catch { /* ignore */ }
 				browser = await launchBrowser('swangle');
 				composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
-				await renderChunk();
+				i--;
 			}
 		}
 	} finally {
@@ -532,7 +531,7 @@ export async function exportSequence(o: ExportOptions) {
 	try {
 		if (target !== null && count) {
 			writeFileSync(filterScript, [...ranged, `[r]loudnorm=I=${target}:TP=-1.5:LRA=11:print_format=json[a]`].join(';\n'));
-			const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...inputs, '-filter_complex_script', filterScript, '-map', '[a]', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6 });
+			const m = spawnSync(ffmpegPath(), ['-hide_banner', '-nostats', ...inputs, '-filter_complex_script', filterScript, '-map', '[a]', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6 });
 			const json = /\{[^{}]*"input_i"[^{}]*\}/.exec(m.stderr ?? '')?.[0];
 			const gain = json ? target - Number(JSON.parse(json).input_i) : NaN;
 			if (Number.isFinite(gain)) master = `[r]volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=5:release=60:level=false[a]`;
@@ -556,7 +555,7 @@ export async function exportSequence(o: ExportOptions) {
 	const report = {
 		output: out, width: W, height: H, from, to, frames: fb - fa, renderedFrames: rendered, chunks: nChunks,
 		audioClips: count, seconds: (performance.now() - t0) / 1000,
-		encoder: activeEncoder, hardware: useHwEncode, gl: glMode, concurrency, forceCpu: hw.forceCpu,
+		encoder: activeEncoder, hardware: isHardwareEncoder(activeEncoder), gl: glMode, concurrency, forceCpu: hw.forceCpu,
 		...(fallbackNotice ? { notice: fallbackNotice } : {}),
 	};
 	writeFileSync(`${out}.report.json`, JSON.stringify(report, null, 1));

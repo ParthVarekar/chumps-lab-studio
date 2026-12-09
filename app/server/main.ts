@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { compare } from 'fast-json-patch';
 import { Edd } from '@cls/engine/src/edd/schema';
+import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { z } from 'zod';
 import { Op, applyOps, camId, isContinuation, moodId, spanOf, type ApplyNote } from '../shared/ops';
 import { assistant } from './assistant';
@@ -96,7 +97,7 @@ function waveform(dir: string): number[] {
 	if (existsSync(cache)) return JSON.parse(readFileSync(cache, 'utf8'));
 	const src = path.join(dir, 'media', 'narration_16k.wav');
 	if (!existsSync(src)) return [];
-	const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', src, '-ac', '1', '-ar', '2000', '-f', 'f32le', '-'], { maxBuffer: 200e6 });
+	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', src, '-ac', '1', '-ar', '2000', '-f', 'f32le', '-'], { maxBuffer: 200e6 });
 	const f = new Float32Array(r.stdout.buffer, r.stdout.byteOffset, Math.floor(r.stdout.byteLength / 4));
 	const per = 100; // 20 peaks per second
 	const peaks: number[] = [];

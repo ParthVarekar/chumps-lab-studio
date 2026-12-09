@@ -1,6 +1,6 @@
 // Playback feel: does Play start at once, does Pause/Play behave on every input, and does audio stay in sync without
 // jumps? Runs the real editor in headless Chrome (headless pages count as visible, so the Player's frame loop runs at
-// full speed; a hidden browser tab would throttle it). Needs the studio server at http://localhost:4173.
+// full speed; a hidden browser tab would throttle it). Needs the studio server on CLS_WEB_PORT (default 4173).
 //   node ../node_modules/tsx/dist/cli.mjs test/playback.mts [project-dir]
 // Checks (thresholds in brackets):
 //   Program monitor: press Play → first new frame [< 90 ms after the first play], 1.8 s of playback ≈ 1.8 s
@@ -10,10 +10,11 @@
 import puppeteer from 'puppeteer-core';
 
 const project = process.argv[2] ?? 'D:/ChumpsLabStudio/projects/showcase';
+const port = Number(process.env.CLS_WEB_PORT ?? 4173);
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1600, height: 900 } });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('[page error]', String(e).slice(0, 200)));
-await page.goto(`http://localhost:4173/?project=${encodeURIComponent(project)}`, { waitUntil: 'load' });
+await page.goto(`http://localhost:${port}/?project=${encodeURIComponent(project)}`, { waitUntil: 'load' });
 await new Promise((r) => setTimeout(r, 6000));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const results: { name: string; ok: boolean; detail: string }[] = [];

@@ -35,7 +35,9 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 | `CLS_ELEMENT_MODEL` | dots-3-note-preview (free) | The element designer's model (chosen by `app/test/model-bench.mts`). |
 | `CLS_LOCAL_MODEL` | | Overrides the local model choice. |
 | `CLS_LLAMA_DIR`, `CLS_LLAMA_MODEL`, `CLS_LLAMA_PORT` | `D:/llama-prism/bin`, the Bonsai 2 GGUF, `8089` | Local model server (PrismML's llama.cpp build). Port 8080 is taken by other software on this PC. |
-| `CLS_FORCE_CPU` | off | `1` makes every path behave like a 4-core CPU-only laptop: no CUDA, x264 only, software GL, capped render concurrency, no local LLM. For testing the CPU experience on a GPU PC. |
+| `CLS_FFMPEG`, `CLS_FFPROBE` | Studio `app/bin`, then PATH | Override the respective media executable. On Windows the installer layout is `app/bin/ffmpeg.exe` and `app/bin/ffprobe.exe`. Set both to test a separate build. |
+| `CLS_H264_ENCODER` | automatic | Force a working H.264 encoder for export tests. A missing encoder or GPU encoder with CPU mode produces an error. |
+| `CLS_FORCE_CPU` | off | `1` tests the 4-core CPU-only laptop path with software encoding and GL, capped render concurrency, and no local LLM. |
 
 ## CPU and GPU laptops
 
@@ -44,16 +46,22 @@ panel and on the Export screen) and picks paths by itself:
 
 | Work | GPU laptop | CPU-only laptop |
 |---|---|---|
-| Export encode | NVENC / QSV / AMF (each verified with a real 1 s test encode) | libx264 |
+| Export encode | NVENC, then QSV, then AMF (each verified with a real one-second encode) | Media Foundation, then OpenH264, then x264 if the configured build enables GPL |
 | Export render | Remotion in Chrome with GPU GL (ANGLE) | Software GL (`swangle`), fewer render threads |
 | Render concurrency | from cores and free RAM | from cores and free RAM, capped |
-| Failure | retries once on the CPU path | clear message |
+| Failure | tries the next working encoder and can retry frame rendering with software GL | tries the next working software encoder, then reports the failure |
 | Transcription | GPU | CPU int8 |
 | AI assistant | local Qwen when configured, with cloud fallback in `auto` | cloud route when `CLS_FORCE_CPU=1` |
 | Preview | browser GPU | lower **playback resolution** (1/2, 1/4) for smooth playback |
 
-Export has an **Encoder** setting (Auto / GPU / CPU). Measured timings for both modes are in
-[premiere/perf.md](../premiere/perf.md).
+Export has an **Encoder** setting (Auto / GPU / CPU). The same FFmpeg settings encode smart-rendered and
+browser-composed chunks. The optical-flow cache uses the selected encoder too. If an encoder fails after rendering
+has started, the export switches the whole video to the next working encoder. The forced encoder setting disables
+that switch so QA can verify the intended encoder.
+
+Startup logs the detected FFmpeg licence configuration once, and `GET /api/v2/system` exposes the advertised
+encoder list, GPL and nonfree flags, and the encoders that passed a real probe. Licence detection describes the
+running build. See [Shipping FFmpeg](../legal/licensing.md#shipping-ffmpeg).
 
 ## Files
 

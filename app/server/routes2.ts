@@ -16,6 +16,7 @@ import { compare } from 'fast-json-patch';
 import { z } from 'zod';
 import { activeSequence, Project, sequenceDuration } from '@cls/engine/src/seq/schema';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
+import { ffmpegPath, ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
 import { audioGraph } from '@cls/engine/scripts/lib/pipeline2';
 import { IntentPlan, intentDescriptions } from '../shared/intents';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
@@ -210,7 +211,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (!file.startsWith(dir + path.sep) || !existsSync(file) || !kindOf(rel) || kindOf(rel) === 'image') return { rate: 50, peaks: [] };
 			const cache = path.join(dir, 'analysis', 'peaks', `${rel.replace(/[\\/:]/g, '_')}-${statSync(file).size}.json`);
 			if (existsSync(cache)) return JSON.parse(readFileSync(cache, 'utf8'));
-			const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '4000', '-f', 'f32le', '-'], { maxBuffer: 1e9 });
+			const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '4000', '-f', 'f32le', '-'], { maxBuffer: 1e9 });
 			const f = new Float32Array(r.stdout.buffer, r.stdout.byteOffset, Math.floor(r.stdout.byteLength / 4));
 			const per = 80; // 50 peaks per second
 			const peaks: number[] = [];
@@ -228,7 +229,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const file = path.resolve(dir, rel);
 			if (!file.startsWith(dir + path.sep) || !existsSync(file)) return { lufs: null };
 			const from = Number(url.searchParams.get('from') ?? 0), to = Number(url.searchParams.get('to') ?? 0);
-			const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...(from > 0 ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-vn', '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6, timeout: 120000 });
+			const r = spawnSync(ffmpegPath(), ['-hide_banner', '-nostats', ...(from > 0 ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-vn', '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6, timeout: 120000 });
 			const m = /Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(r.stderr ?? '');
 			return { lufs: m ? Number(m[1]) : null };
 		},
@@ -241,9 +242,9 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (!file.startsWith(dir + path.sep) || !existsSync(file) || kindOf(rel) !== 'video') return { url: null };
 			const out = `media/_thumbs/strip-${rel.replace(/[\\/:]/g, '_')}-${n}-${statSync(file).size}.jpg`;
 			if (!existsSync(path.join(dir, out))) {
-				const dur = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout) || 10;
+				const dur = Number(spawnSync(ffprobePath(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout) || 10;
 				mkdirSync(path.join(dir, 'media', '_thumbs'), { recursive: true });
-				spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', `fps=${(n / dur).toFixed(5)},scale=160:-2,tile=${n}x1`, '-frames:v', '1', '-q:v', '5', path.join(dir, out)], { timeout: 120000 });
+				spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', `fps=${(n / dur).toFixed(5)},scale=160:-2,tile=${n}x1`, '-frames:v', '1', '-q:v', '5', path.join(dir, out)], { timeout: 120000 });
 			}
 			return { url: existsSync(path.join(dir, out)) ? out : null, n };
 		},
@@ -285,7 +286,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (ag.count > 0) {
 				const filterFile = path.join(analysisDir, 'transcribe.filter.txt');
 				writeFileSync(filterFile, ag.graph.join(';\n'));
-				const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex_script', filterFile, '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath], { encoding: 'utf8', maxBuffer: 16e6 });
+				const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex_script', filterFile, '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath], { encoding: 'utf8', maxBuffer: 16e6 });
 				if (r.status !== 0) return { error: `Failed to prepare audio for transcription: ${(r.error?.message ?? r.stderr ?? '').slice(-400)}` };
 			} else if (existsSync(path.join(dir, 'media', 'narration_16k.wav'))) {
 				wavPath = path.join(dir, 'media', 'narration_16k.wav');
@@ -331,7 +332,7 @@ export function frameAt(dir: string, project: Project, t: number, width = 960): 
 		const file = path.join(dir, it.path);
 		if (!existsSync(file)) continue;
 		const seek = it.kind === 'video' ? c.srcIn + (t - c.start) * c.speed : 0;
-		const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(seek ? ['-ss', seek.toFixed(2)] : []), '-i', file, '-frames:v', '1', '-vf', `scale=${width}:-2`, '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], { maxBuffer: 4e6, timeout: 15000 });
+		const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', ...(seek ? ['-ss', seek.toFixed(2)] : []), '-i', file, '-frames:v', '1', '-vf', `scale=${width}:-2`, '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], { maxBuffer: 4e6, timeout: 15000 });
 		if (r.status === 0 && r.stdout.length > 200) return `data:image/jpeg;base64,${r.stdout.toString('base64')}`;
 	}
 	return null;

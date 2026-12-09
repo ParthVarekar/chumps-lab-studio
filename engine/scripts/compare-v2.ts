@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { Edd } from '../src/edd/schema';
 import { migrateEdd, type Probe } from '../src/seq/migrate';
 import { getBundle } from './lib/pipeline';
+import { ffmpegPath, ffprobePath } from './lib/ffmpeg';
 import { startMediaServer } from './lib/media-server';
 
 const [dirArg, outArg, countArg] = process.argv.slice(2);
@@ -20,7 +21,7 @@ const fps = edd.format.fps;
 const probe = (rel: string): Probe | null => {
 	const f = join(dir, rel);
 	if (!existsSync(f)) return null;
-	const r = spawnSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', f], { encoding: 'utf8' });
+	const r = spawnSync(ffprobePath(), ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', f], { encoding: 'utf8' });
 	const j = JSON.parse(r.stdout || '{}');
 	const v = j.streams?.find((s: { codec_type: string }) => s.codec_type === 'video');
 	const kind: Probe['kind'] = /\.(png|jpe?g|webp|gif|svg)$/i.test(rel) ? 'image' : /\.(wav|mp3|m4a|aac|ogg|flac)$/i.test(rel) ? 'audio' : 'video';
@@ -52,7 +53,7 @@ for (const t of chosen) {
 	const a = join(out, `t${t.toFixed(2)}-v1.png`), b = join(out, `t${t.toFixed(2)}-v2.png`);
 	await renderStill({ composition: v1comp, serveUrl, frame: Math.round((t - beat.start) * fps), output: a, inputProps: v1props, puppeteerInstance: browser, logLevel: 'error' });
 	await renderStill({ composition: v2comp, serveUrl, frame: Math.round(t * fps), output: b, inputProps: v2props, puppeteerInstance: browser, logLevel: 'error' });
-	const r = spawnSync('ffmpeg', ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' });
+	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' });
 	const m = /average:([\d.]+|inf)/.exec(r.stderr ?? '');
 	const psnr = m ? (m[1] === 'inf' ? 99 : Number(m[1])) : 0;
 	worst = Math.min(worst, psnr);

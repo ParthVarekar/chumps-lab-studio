@@ -8,6 +8,7 @@
  *              over time and has no NaN; failures go back to the model as a short report (twice), then to the user.
  */
 import { spawnSync } from 'node:child_process';
+import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import React from 'react';
@@ -70,7 +71,7 @@ function footageColour(dir: string, t: number, r: Region): { hex: string; light:
 	const src = path.join(dir, 'media', 'footage.mp4');
 	if (!existsSync(src)) return null;
 	const crop = `crop=iw*${(r.w / 100).toFixed(4)}:ih*${(r.h / 100).toFixed(4)}:iw*${(r.x / 100).toFixed(4)}:ih*${(r.y / 100).toFixed(4)},scale=1:1`;
-	const out = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-ss', t.toFixed(2), '-i', src, '-frames:v', '1', '-vf', crop, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1e6 });
+	const out = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-ss', t.toFixed(2), '-i', src, '-frames:v', '1', '-vf', crop, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1e6 });
 	if (out.status !== 0 || out.stdout.length < 3) return null;
 	const [R, G, B] = [out.stdout[0], out.stdout[1], out.stdout[2]];
 	return { hex: `#${[R, G, B].map((v) => v.toString(16).padStart(2, '0')).join('')}`, light: (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255 };

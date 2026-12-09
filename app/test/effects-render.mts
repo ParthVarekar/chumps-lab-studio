@@ -2,7 +2,7 @@
 // renderer and compares frames (PSNR):
 //   quick effects   v2 render vs the v1 render of the same tile (should match) and vs a no-effect baseline (must differ)
 //   video effects   vs baseline (must differ) | transitions: at the cut vs a hard cut (must differ) | motion/opacity/keyframes
-// Writes PNGs + side-by-side sheets to <out>.   node ../node_modules/tsx/dist/cli.mjs test/effects-render.mts <out> [filter]
+// Writes PNGs + side-by-side sheets to <out>.   node ../node_modules/tsx/dist/cli.mjs test/effects-render.mts <out> [filter] [project-dir]
 import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { EFFECTS, TRANSITIONS } from '@cls/engine/src/seq/defs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
 import { getBundle } from '@cls/engine/scripts/lib/pipeline';
+import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { findRemotionBrowser, isForceCpu } from '@cls/engine/scripts/lib/hw';
 import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
 import { applyOps, type Op } from '../shared/ops';
@@ -27,7 +28,7 @@ const OUT = path.resolve(process.argv[2] ?? 'D:/ChumpsLabStudio/cache/effects-ch
 const FILTER = process.argv[3] ? new RegExp(process.argv[3], 'i') : null;
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-const DIR = 'D:/ChumpsLabStudio/projects/showcase';
+const DIR = path.resolve(process.argv[4] ?? 'D:/ChumpsLabStudio/projects/showcase');
 const FOOT = 'media/footage.mp4';
 const FPS = 30, W = 1920, H = 1080, LEN = 20, SRC = 30;
 
@@ -362,7 +363,7 @@ const placementFails: string[] = [];
 }
 
 // ------------------------------------------------------------------ render + compare
-const psnr = (a: string, b: string) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' }); const m = /average:([\d.]+|inf)/.exec(r.stderr ?? ''); return m ? (m[1] === 'inf' ? 99 : Number(m[1])) : 0; };
+const psnr = (a: string, b: string) => { const r = spawnSync(ffmpegPath(), ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' }); const m = /average:([\d.]+|inf)/.exec(r.stderr ?? ''); return m ? (m[1] === 'inf' ? 99 : Number(m[1])) : 0; };
 const { serveUrl } = await getBundle(true);
 const media = await startMediaServer(DIR);
 const glMode = isForceCpu() ? 'swangle' : 'angle';

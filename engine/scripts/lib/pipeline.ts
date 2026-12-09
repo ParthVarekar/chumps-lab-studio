@@ -4,7 +4,7 @@
  * Changing one beat re-renders one beat.
  */
 import { bundle } from '@remotion/bundler';
-import { openBrowser, renderMedia, selectComposition } from '@remotion/renderer';
+import { openBrowser, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -13,8 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { Edd, type Beat } from '../../src/edd/schema';
 import { beatFrameRange } from '../../src/edd/timing';
 import { fileFingerprint, hashTree, sha256, stableStringify } from './hash';
-import { concurrencyFor, isForceCpu } from './hw';
+import { ffmpegPath, h264Args, runFfmpeg as ffmpeg } from './ffmpeg';
+import { concurrencyFor, findRemotionBrowser, isForceCpu, probeHardware, resolveEncoder } from './hw';
 import { startMediaServer } from './media-server';
+import { renderH264 } from './render-h264';
 
 const ENGINE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STUDIO_ROOT = process.env.CLS_STUDIO_ROOT ?? 'D:\\ChumpsLabStudio';
@@ -24,7 +26,7 @@ export interface RenderOptions {
 	out?: string;
 	scale?: number;
 	concurrency?: number;
-	/** NVENC via Remotion's hardwareAcceleration; otherwise libx264. */
+	/** Prefer GPU encoding when enabled. */
 	hw?: boolean;
 	useCache?: boolean;
 	jpegQuality?: number;
@@ -62,11 +64,6 @@ export interface RenderReport {
 	beats: BeatReport[];
 }
 
-const ffmpeg = (args: string[]) => {
-	const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8' });
-	if (r.status !== 0) throw new Error(`ffmpeg failed: ${r.stderr}`);
-};
-
 /** Bundle the engine once per source version; reuse it across renders. */
 export const getBundle = async (quiet = false) => {
 	const engineHash = hashTree(join(ENGINE_DIR, 'src'), join(ENGINE_DIR, 'public')).slice(0, 16);
@@ -93,14 +90,18 @@ export const renderEdd = async (opts: RenderOptions): Promise<RenderReport> => {
 	const edd = Edd.parse(JSON.parse(readFileSync(eddPath, 'utf8')));
 	const { fps } = edd.format;
 	const scale = opts.scale ?? 1;
-	const width = Math.round(edd.format.width * scale);
-	const height = Math.round(edd.format.height * scale);
+	const width = Math.round(edd.format.width * scale / 2) * 2;
+	const height = Math.round(edd.format.height * scale / 2) * 2;
 	const freeRam = os.freemem();
 	const availableConcurrency = concurrencyFor(os.cpus().length, freeRam / 1024 ** 3, isForceCpu(), width, height);
 	const concurrency = Math.min(opts.concurrency ?? 6, availableConcurrency);
 	const frameCacheBytes = Math.min(512 * 1024 ** 2, Math.floor(freeRam / 8));
-	const hw = opts.hw ?? false;
-	const encoderTag = hw ? `nvenc-${opts.videoBitrate ?? '16M'}` : `x264-${opts.x264Preset ?? 'veryfast'}-crf${opts.crf ?? 18}`;
+	const hw = await probeHardware({ outputDir: projectDir, skipChromeGl: true });
+	const { encoder } = resolveEncoder(hw, opts.hw ? 'gpu' : 'cpu');
+	const encoderArgs = h264Args(encoder, {
+		width, height, fps, crf: opts.crf ?? 18, preset: opts.x264Preset ?? 'veryfast', bitrate: opts.videoBitrate,
+	});
+	const encoderTag = `${encoder}-${sha256(stableStringify({ encoderArgs, version: hw.ffmpegVersion, path: ffmpegPath() })).slice(0, 12)}`;
 	const cacheDir = opts.cacheDir ?? join(projectDir, 'cache', 'beats');
 	mkdirSync(cacheDir, { recursive: true });
 	const log = (...a: unknown[]) => { if (!opts.quiet) console.log(...a); };
@@ -110,7 +111,9 @@ export const renderEdd = async (opts: RenderOptions): Promise<RenderReport> => {
 	const bundleSeconds = (performance.now() - tb) / 1000;
 
 	const media = await startMediaServer(projectDir);
-	const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
+	const browserExecutable = findRemotionBrowser();
+	const chromiumOptions = { gl: hw.chromeGl };
+	const browser = await openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions });
 	const indices = opts.beats ?? edd.beats.map((_, i) => i);
 	const reports: BeatReport[] = [];
 	const tBeats = performance.now();
@@ -139,27 +142,17 @@ export const renderEdd = async (opts: RenderOptions): Promise<RenderReport> => {
 			const tr = performance.now();
 			const composition = await selectComposition({ serveUrl, id: 'EddBeat', inputProps, puppeteerInstance: browser, logLevel: 'error' });
 			const tmp = `${file}.part.mp4`;
-			await renderMedia({
-				composition,
-				serveUrl,
-				codec: 'h264',
-				outputLocation: tmp,
-				inputProps,
-				muted: true,
-				scale,
-				concurrency,
-				offthreadVideoThreads: Math.min(2, concurrency),
-				offthreadVideoCacheSizeInBytes: frameCacheBytes,
-				imageFormat: 'jpeg',
-				jpegQuality: opts.jpegQuality ?? 90,
-				pixelFormat: 'yuv420p',
-				hardwareAcceleration: hw ? 'required' : 'disable',
-				...(hw ? { videoBitrate: opts.videoBitrate ?? '16M' } : { crf: opts.crf ?? 18, x264Preset: opts.x264Preset ?? 'veryfast' }),
-				chromiumOptions: { gl: 'angle' },
-				puppeteerInstance: browser,
-				logLevel: 'error',
-			});
-			renameSync(tmp, file);
+			try {
+				await renderH264(tmp, encoderArgs, width, height, {
+					composition, serveUrl, inputProps, muted: true, scale, concurrency,
+					offthreadVideoThreads: Math.min(2, concurrency), offthreadVideoCacheSizeInBytes: frameCacheBytes,
+					jpegQuality: opts.jpegQuality ?? 90, chromiumOptions, puppeteerInstance: browser,
+					logLevel: 'error', onFrameUpdate: () => {},
+				});
+				renameSync(tmp, file);
+			} finally {
+				rmSync(tmp, { force: true });
+			}
 			const seconds = (performance.now() - tr) / 1000;
 			reports.push({ id: beat.id, frames: durationInFrames, cached: false, seconds, fps: durationInFrames / seconds, file });
 			log(`  ${beat.id.padEnd(10)} ${String(durationInFrames).padStart(5)} frames  ${seconds.toFixed(1)} s  (${(durationInFrames / seconds).toFixed(1)} fps)`);
@@ -197,7 +190,7 @@ export const renderEdd = async (opts: RenderOptions): Promise<RenderReport> => {
 		// YouTube plays everything at about -14 LUFS. Two passes: measure the whole mix, then apply the exact gain
 		// (a single dynamic pass undershot: -16.1 LUFS measured on the first render with sound effects).
 		const graph = (ln: string) => [...parts, `${mixed},${ln},aresample=48000[a]`].join(';');
-		const measure = spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...inputs, '-t', String(total), '-filter_complex',
+		const measure = spawnSync(ffmpegPath(), ['-hide_banner', '-nostats', ...inputs, '-t', String(total), '-filter_complex',
 			graph('loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json'), '-map', '[a]', '-f', 'null', '-'], { encoding: 'utf8' });
 		const json = /\{[^{}]*"input_i"[^{}]*\}/.exec(measure.stderr ?? '')?.[0];
 		// loudnorm in linear mode refuses to reach -14 LUFS when the true-peak ceiling is in the way (speech peaks high,
