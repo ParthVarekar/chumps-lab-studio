@@ -1,6 +1,6 @@
 import { makeCancelSignal, openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
-import { findRemotionBrowser } from '@cls/engine/scripts/lib/hw';
+import { requireRemotionBrowser } from '@cls/engine/scripts/lib/hw';
 import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
 import { getBundle } from '@cls/engine/scripts/lib/pipeline';
 import { assistantSignal } from './llm';
@@ -11,14 +11,14 @@ export async function intentFrame(dir: string, project: Project, time: number, w
 	signal?.throwIfAborted();
 	const { serveUrl } = await getBundle(true);
 	signal?.throwIfAborted();
+	const browserExecutable = requireRemotionBrowser();
 	const media = await startMediaServer(dir);
 	const { cancelSignal, cancel } = makeCancelSignal();
 	signal?.addEventListener('abort', cancel, { once: true });
 	let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
 	try {
 		signal?.throwIfAborted();
-		const browserExecutable = findRemotionBrowser();
-		browser = await openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions: { gl: 'swangle' } });
+		browser = await openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: 'swangle' } });
 		signal?.throwIfAborted();
 		const sequence = activeSequence(project);
 		const inputProps = { project, sequenceId: sequence.id, assetBase: media.url, noAudio: true };

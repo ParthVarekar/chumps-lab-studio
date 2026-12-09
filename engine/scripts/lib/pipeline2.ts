@@ -14,7 +14,7 @@ import { dbToGain, transitionWindows } from '../../src/seq/render';
 import { Project, sequenceDuration, type Clip, type Effect, type Sequence, type Track } from '../../src/seq/schema';
 import { fileFingerprint, sha256, stableStringify } from './hash';
 import { ffmpegPath, h264Args, h264Mp4Args, runFfmpeg as ffmpeg } from './ffmpeg';
-import { concurrencyFor, encoderChoices, encoderLabel, findRemotionBrowser, freeDiskSpaceGb, isHardwareEncoder, probeHardware, resolveEncoder, type EncoderMode } from './hw';
+import { concurrencyFor, encoderChoices, encoderLabel, freeDiskSpaceGb, isHardwareEncoder, probeHardware, requireRemotionBrowser, resolveEncoder, type EncoderMode } from './hw';
 import { startMediaServer } from './media-server';
 import { getBundle } from './pipeline';
 import { H264EncodingError, renderH264 } from './render-h264';
@@ -314,6 +314,7 @@ export async function exportSequence(o: ExportOptions) {
 	const encoderSettings = { width: W, height: H, fps, crf, preset };
 
 	const { serveUrl, engineHash } = await getBundle(true);
+	const browserExecutable = requireRemotionBrowser();
 	// Pre-render cached Optical Flow clips for slow-motion video clips requesting timeInterp === 'optical_flow'.
 	let renderProject = project;
 	const optFlowClips = seq.videoTracks.flatMap((t) => t.clips).filter((c) => c.enabled && c.timeInterp === 'optical_flow' && c.speed < 0.99 && c.itemId);
@@ -361,9 +362,8 @@ export async function exportSequence(o: ExportOptions) {
 		}
 	}
 	const media = await startMediaServer(projectDir);
-	const browserExecutable = findRemotionBrowser();
 	const launchBrowser = async (gl: 'angle' | 'swangle') =>
-		openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions: { gl } });
+		openBrowser('chrome', { browserExecutable, chromiumOptions: { gl } });
 
 	let browser: Awaited<ReturnType<typeof openBrowser>>;
 	try {

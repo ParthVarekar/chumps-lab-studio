@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, statfsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getStudioRoot, resolveRemotionBrowser } from '../../../app/shared/app-paths';
+import { getStudioRoot, resolveAppPaths, resolveRemotionBrowser, type PathResolveOptions } from '../../../app/shared/app-paths';
 import { h264Args, h264Encoders, hardwareEncoders, probeFfmpeg, softwareEncoders, type EncoderName, type FfmpegBuild } from './ffmpeg';
 
 export type { EncoderName } from './ffmpeg';
@@ -108,18 +108,45 @@ export function concurrencyFor(cores: number, freeRamGb: number, forceCpu: boole
 	return Math.max(1, Math.min(coreCap, ramCap));
 }
 
-/** Locate an already-installed Remotion chrome-headless-shell binary so startup probes never re-download Chrome to C:. */
-export function findRemotionBrowser(): string | null {
-	return resolveRemotionBrowser();
+/** Locate an already-installed or bundled Remotion chrome-headless-shell binary (never triggers downloads). */
+export function findRemotionBrowser(opts?: PathResolveOptions): string | null {
+	return resolveRemotionBrowser(opts);
+}
+
+/**
+ * Return the Remotion render browser path or throw a clear error if missing.
+ * Prevents Remotion's openBrowser() from ever silently downloading Chrome at runtime.
+ */
+export function requireRemotionBrowser(opts?: PathResolveOptions): string {
+	const resolved = findRemotionBrowser(opts);
+	if (resolved) return resolved;
+	const env = opts?.env ?? process.env;
+	const override = env.CLS_BROWSER_EXECUTABLE?.trim();
+	if (override) {
+		throw new Error(
+			`Render browser executable is missing at CLS_BROWSER_EXECUTABLE ("${override}"). Runtime browser downloads are disabled; check CLS_BROWSER_EXECUTABLE or reinstall Chumps Lab Studio.`,
+		);
+	}
+	const paths = resolveAppPaths(opts);
+	const expectedDir = path.join(paths.resourcesDir, 'chrome-headless-shell');
+	throw new Error(
+		`Bundled render browser (chrome-headless-shell) is missing from "${expectedDir}". Runtime browser downloads are disabled; reinstall Chumps Lab Studio, run "npm run build:dist" to stage the browser, or set CLS_BROWSER_EXECUTABLE.`,
+	);
 }
 
 async function probeChromeGl(forceCpu: boolean): Promise<{ gl: 'angle' | 'swangle'; detail: string }> {
 	if (forceCpu) return { gl: 'swangle', detail: 'Software GL forced (CLS_FORCE_CPU=1)' };
+	const browserExecutable = findRemotionBrowser();
+	if (!browserExecutable) {
+		return {
+			gl: 'swangle',
+			detail: 'Bundled render browser (chrome-headless-shell) is missing; skipped GL probe (no runtime download)',
+		};
+	}
 	try {
 		const { openBrowser } = await import('@remotion/renderer');
-		const browserExecutable = findRemotionBrowser();
 		const browser = await openBrowser('chrome', {
-			...(browserExecutable ? { browserExecutable } : {}),
+			browserExecutable,
 			chromiumOptions: { gl: 'angle' },
 		});
 		try {

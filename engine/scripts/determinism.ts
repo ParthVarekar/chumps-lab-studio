@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Edd } from '../src/edd/schema';
 import { totalFrames } from '../src/edd/timing';
+import { requireRemotionBrowser } from './lib/hw';
 import { getBundle } from './lib/pipeline';
 import { startMediaServer } from './lib/media-server';
 
@@ -22,8 +23,9 @@ const outDir = join(projectDir, 'cache', 'determinism');
 mkdirSync(outDir, { recursive: true });
 
 const pass = async (n: number): Promise<string[]> => {
+	const browserExecutable = requireRemotionBrowser();
 	const media = await startMediaServer(projectDir);
-	const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
+	const browser = await openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: 'angle' } });
 	const inputProps = { edd, assetBase: media.url };
 	const composition = await selectComposition({ serveUrl, id: 'EddVideo', inputProps, puppeteerInstance: browser });
 	const hashes: string[] = [];

@@ -15,7 +15,7 @@ import type { Project } from '../../src/seq/schema';
 import { activeSequence, sequenceDuration } from '../../src/seq/schema';
 import { isOverlayClip } from '../../src/seq/render';
 import { runFfmpeg } from './ffmpeg';
-import { findRemotionBrowser, isForceCpu } from './hw';
+import { isForceCpu, requireRemotionBrowser } from './hw';
 import { startMediaServer } from './media-server';
 import { getBundle } from './pipeline';
 
@@ -67,11 +67,11 @@ export async function renderOverlays(opts: {
 	const log = opts.onLog ?? (() => undefined);
 	const inputProps = { project, sequenceId: seq.id, assetBase: '', noAudio: true, hideCaptions: true, overlaysOnly: true };
 	const { serveUrl } = await getBundle(true);
+	const browserExecutable = requireRemotionBrowser();
 	const media = await startMediaServer(projectDir);
 	inputProps.assetBase = media.url;
-	const browserExecutable = findRemotionBrowser();
 	const glMode = isForceCpu() ? 'swangle' : 'angle';
-	const browser = await openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions: { gl: glMode } });
+	const browser = await openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: glMode } });
 	const files: OverlayFile[] = [];
 	try {
 		const composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });

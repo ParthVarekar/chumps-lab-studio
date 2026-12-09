@@ -14,7 +14,7 @@ import { Edd, type Beat } from '../../src/edd/schema';
 import { beatFrameRange } from '../../src/edd/timing';
 import { fileFingerprint, hashTree, sha256, stableStringify } from './hash';
 import { ffmpegPath, h264Args, runFfmpeg as ffmpeg } from './ffmpeg';
-import { concurrencyFor, findRemotionBrowser, isForceCpu, probeHardware, resolveEncoder } from './hw';
+import { concurrencyFor, isForceCpu, probeHardware, requireRemotionBrowser, resolveEncoder } from './hw';
 import { startMediaServer } from './media-server';
 import { renderH264 } from './render-h264';
 
@@ -70,10 +70,41 @@ export interface RenderReport {
 	beats: BeatReport[];
 }
 
+/** Return true when runtime webpack bundling is disabled (packaged builds or CLS_NO_RUNTIME_BUNDLE=1). */
+export function isRuntimeBundlerDisabled(env: Record<string, string | undefined> = process.env): boolean {
+	return /^(1|true|yes)$/i.test((env.CLS_NO_RUNTIME_BUNDLE ?? '').trim()) || resolveAppPaths({ env }).packaged;
+}
+
+function readPrebuiltBundleHash(bundleDir: string): string {
+	const metaPath = join(bundleDir, '.build-meta.json');
+	if (!existsSync(metaPath)) return 'prebuilt';
+	try {
+		const parsed = JSON.parse(readFileSync(metaPath, 'utf8')) as { engineHash?: unknown };
+		if (typeof parsed?.engineHash === 'string' && parsed.engineHash.trim()) {
+			return parsed.engineHash.trim();
+		}
+	} catch {
+		// Fall back cleanly if metadata file is absent or malformed.
+	}
+	return 'prebuilt';
+}
+
 /** Bundle the engine once per source version, or return the prebuilt packaged bundle. */
 export const getBundle = async (quiet = false) => {
+	const envBundle = process.env.CLS_REMOTION_BUNDLE?.trim();
+	if (envBundle && !existsSync(join(envBundle, 'index.html'))) {
+		throw new Error(`Prebuilt Remotion render bundle is missing at CLS_REMOTION_BUNDLE ("${envBundle}" has no index.html).`);
+	}
 	const prebuilt = resolveRemotionBundleDir();
-	if (prebuilt) return { serveUrl: prebuilt, engineHash: 'prebuilt' };
+	if (prebuilt) {
+		return { serveUrl: prebuilt, engineHash: readPrebuiltBundleHash(prebuilt) };
+	}
+	if (isRuntimeBundlerDisabled()) {
+		const expectedDir = join(resolveAppPaths().resourcesDir, 'remotion-bundle');
+		throw new Error(
+			`Prebuilt Remotion render bundle is missing (expected index.html in "${expectedDir}"). Runtime webpack bundling is disabled; run "npm run build:dist" or set CLS_REMOTION_BUNDLE.`,
+		);
+	}
 	const engineHash = hashTree(join(ENGINE_DIR, 'src'), join(ENGINE_DIR, 'public')).slice(0, 16);
 	const outDir = join(getCacheDir(), 'bundles', engineHash);
 	if (!existsSync(join(outDir, 'index.html'))) {
@@ -119,10 +150,10 @@ export const renderEdd = async (opts: RenderOptions): Promise<RenderReport> => {
 	const { serveUrl, engineHash } = await getBundle(opts.quiet);
 	const bundleSeconds = (performance.now() - tb) / 1000;
 
+	const browserExecutable = requireRemotionBrowser();
 	const media = await startMediaServer(projectDir);
-	const browserExecutable = findRemotionBrowser();
 	const chromiumOptions = { gl: hw.chromeGl };
-	const browser = await openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions });
+	const browser = await openBrowser('chrome', { browserExecutable, chromiumOptions });
 	const indices = opts.beats ?? edd.beats.map((_, i) => i);
 	const reports: BeatReport[] = [];
 	const tBeats = performance.now();

@@ -262,12 +262,22 @@ export function resolveRemotionBundleDir(opts?: PathResolveOptions): string | nu
 	const paths = resolveAppPaths(opts);
 	const env = opts?.env ?? process.env;
 	const envBundle = env.CLS_REMOTION_BUNDLE?.trim();
-	if (envBundle && existsSync(path.join(envBundle, 'index.html'))) {
-		return path.resolve(envBundle);
+	if (envBundle) {
+		return existsSync(path.join(envBundle, 'index.html')) ? path.resolve(envBundle) : null;
 	}
 	const packagedBundle = path.join(paths.resourcesDir, 'remotion-bundle');
 	if (existsSync(path.join(packagedBundle, 'index.html'))) {
 		return packagedBundle;
+	}
+	const wantStagedPrebuilt =
+		(!opts?.env && process.env.CLS_BUNDLED_SERVER === '1') ||
+		env.CLS_BUNDLED_SERVER === '1' ||
+		/^(1|true|yes)$/i.test((env.CLS_USE_PREBUILT_BUNDLE ?? '').trim());
+	if (!paths.packaged && !env.CLS_RESOURCES_DIR?.trim() && wantStagedPrebuilt) {
+		const stagedBundle = path.join(paths.repoRoot, 'app', 'build-resources', 'remotion-bundle');
+		if (existsSync(path.join(stagedBundle, 'index.html'))) {
+			return stagedBundle;
+		}
 	}
 	return null;
 }
@@ -277,7 +287,9 @@ export function resolveRemotionBrowser(opts?: PathResolveOptions): string | null
 	const env = opts?.env ?? process.env;
 	const platform = opts?.platform ?? process.platform;
 	const override = env.CLS_BROWSER_EXECUTABLE?.trim();
-	if (override && existsSync(override)) return path.resolve(override);
+	if (override) {
+		return existsSync(override) ? path.resolve(override) : null;
+	}
 
 	const exeName = platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell';
 	const walk = (dir: string, depth = 0): string | null => {
@@ -293,11 +305,17 @@ export function resolveRemotionBrowser(opts?: PathResolveOptions): string | null
 		return null;
 	};
 
+	const strictBundled = paths.packaged || /^(1|true|yes)$/i.test((env.CLS_STRICT_BUNDLED_BROWSER ?? '').trim());
 	const roots = [
 		path.join(paths.resourcesDir, 'chrome-headless-shell'),
-		path.join(paths.repoRoot, 'engine', 'node_modules', '.remotion', 'chrome-headless-shell'),
-		path.join(paths.repoRoot, 'app', 'node_modules', '.remotion', 'chrome-headless-shell'),
-		path.join(paths.repoRoot, 'node_modules', '.remotion', 'chrome-headless-shell'),
+		...(strictBundled
+			? []
+			: [
+				...(!env.CLS_RESOURCES_DIR?.trim() ? [path.join(paths.repoRoot, 'app', 'build-resources', 'chrome-headless-shell')] : []),
+				path.join(paths.repoRoot, 'engine', 'node_modules', '.remotion', 'chrome-headless-shell'),
+				path.join(paths.repoRoot, 'app', 'node_modules', '.remotion', 'chrome-headless-shell'),
+				path.join(paths.repoRoot, 'node_modules', '.remotion', 'chrome-headless-shell'),
+			]),
 	];
 	for (const root of roots) {
 		const hit = walk(root);

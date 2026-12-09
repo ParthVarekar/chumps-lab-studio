@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Edd } from '../src/edd/schema';
 import { migrateEdd, type Probe } from '../src/seq/migrate';
+import { requireRemotionBrowser } from './lib/hw';
 import { getBundle } from './lib/pipeline';
 import { ffmpegPath, ffprobePath } from './lib/ffmpeg';
 import { startMediaServer } from './lib/media-server';
@@ -40,8 +41,9 @@ const pick = [...new Set(times.filter((t) => t < total - 0.1).map((t) => Math.ro
 const chosen = pick.length <= n ? pick : Array.from({ length: n }, (_, i) => pick[Math.floor((i * pick.length) / n)]);
 
 const { serveUrl } = await getBundle(true);
+const browserExecutable = requireRemotionBrowser();
 const media = await startMediaServer(dir);
-const browser = await openBrowser('chrome', { chromiumOptions: { gl: 'angle' } });
+const browser = await openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: 'angle' } });
 const v2props = { project, assetBase: media.url, noAudio: true };
 const v2comp = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps: v2props, puppeteerInstance: browser, logLevel: 'error' });
 let worst = Infinity;

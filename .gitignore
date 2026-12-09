@@ -8,6 +8,7 @@ node_modules/
 dist/
 dist-server/
 out/
+build-resources/
 
 # Secrets and local settings
 .env
