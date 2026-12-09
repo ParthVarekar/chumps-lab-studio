@@ -11,6 +11,7 @@
  */
 import './offline'; // first: Strict Offline Mode (CLS_OFFLINE=1) must be in place before llm.ts reads CLS_AI
 import { spawnSync } from 'node:child_process';
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -308,7 +309,10 @@ http
 			if (url.pathname === '/api/v2/settings/runtime-secret' && req.method === 'POST') {
 				const expected = process.env.CLS_IPC_TOKEN;
 				const got = req.headers['x-studio-ipc'];
-				if (!expected || got !== expected) {
+				// Constant-time comparison, so response timing can't reveal how much of a guessed token was right.
+				const tokenOk = !!expected && typeof got === 'string' && got.length === expected.length
+					&& timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+				if (!tokenOk) {
 					res.writeHead(403).end('forbidden');
 					return;
 				}
@@ -363,6 +367,8 @@ http
 			res.writeHead(200, {
 				'Content-Type': 'text/html; charset=utf-8',
 				'X-Content-Type-Options': 'nosniff',
+				// Vendor HTML on the editor's own origin: script there could call the API with X-Studio, so it may run none.
+				'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
 				'Cache-Control': 'max-age=3600',
 			});
 			res.end(readFileSync(chrFile));
