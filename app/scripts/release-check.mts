@@ -35,7 +35,7 @@ const CHECKS: Check[] = [
 	{ name: 'board', tier: 'fast', minutes: 3, ...node(ROOT, ['board/board.test.mjs']) },
 	...([
 		['seq', 'test/seq.test.mts'], ['ops', 'test/ops.test.ts'], ['agent-api', 'test/agent-api.test.mts'],
-		['cli', 'test/cli.test.mts'], ['studio-lock', 'test/studio-lock.test.mts'], ['intent-loop', 'test/intent-loop.test.mts'],
+		['cli', 'test/cli.test.mts'], ['studio-lock', 'test/studio-lock.test.mts'], ['server-robustness', 'test/server-robustness.test.mts'], ['intent-loop', 'test/intent-loop.test.mts'],
 		['element-formulas', 'test/element-formulas.test.mts'], ['env-expr', 'test/env-expr.test.mts'],
 		['auto-edit', 'test/auto-edit.test.mts'], ['license-guard', 'test/license-guard.test.mts'],
 		['offline', 'test/offline.test.mts'], ['otio', 'test/otio.test.mts'], ['vfr', 'test/vfr.test.mts'],

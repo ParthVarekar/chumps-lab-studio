@@ -324,12 +324,21 @@ export function receiveUpload(dir: string, rawName: string, req: IncomingMessage
 		ws.on('finish', () => {
 			try {
 				renameSync(tmp, path.join(folder, name));
+			} catch (e) { fail(e as Error); return; }
+			try {
 				const kind = kindOf(name)!;
 				const file = path.join(folder, name);
 				const rawP = probe(file, kind);
+				// probe() answers nulls rather than throwing for a file ffprobe can't read (a form envelope, a truncated
+				// download, a renamed document), so check there is something to play before importing it.
+				if (kind === 'audio' ? !rawP.hasAudio : !(rawP.width && rawP.height)) throw new Error(kind === 'audio' ? 'no audio stream found' : 'no picture found');
 				const { relPath, probed } = ensureWebPlayable(dir, name, rawP);
 				resolve({ name, path: relPath, size: statSync(file).size, thumb: thumb(dir, name, kind, probed.duration, path.basename(relPath)), modified: statSync(file).mtimeMs, ...probed });
-			} catch (e) { fail(e as Error); }
+			} catch (e) {
+				// Not playable media (e.g. a form envelope or a truncated file): don't leave it in the project's media folder.
+				rmSync(path.join(folder, name), { force: true });
+				fail(new Error(`"${name}" could not be read as media: ${(e as Error).message.split(/\r?\n/)[0]}`));
+			}
 		});
 		req.pipe(ws);
 	});

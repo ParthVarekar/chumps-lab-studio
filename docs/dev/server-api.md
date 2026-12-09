@@ -37,7 +37,7 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | Method and path | What it does |
 |---|---|
 | `GET /api/events` | Server-sent events: project changes after every op/undo/redo (so all open tabs stay in sync), export and transcription progress. |
-| `POST /api/media/upload` | Raw file upload from the browser into a project's `media/` (the drop-files path). |
+| `POST /api/media/upload?dir=…&name=…` | Raw file upload into a project's `media/` (the drop-files path): the file itself is the request body (`application/octet-stream`). A form upload (`multipart/form-data`) gets 415 with the format; a file that ffprobe finds no picture (or, for audio, no sound) in is refused and removed. |
 | `GET /api/projects` | The project list for the Home screen. |
 | `POST /api/projects/new` | Creates a project folder (name, sequence size, frame rate, optional footage). |
 | `GET /api/media`, `POST /api/media/delete` | A project's media folder: list, delete a file. |
@@ -52,6 +52,11 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 render to MP4), `POST /api/replan`, `POST /api/assistant`. Same shapes as v2, on the old document model.
 
 ## Calling it from a script
+
+Errors come back as JSON `{ error }` with a sentence you can show or act on. Validation errors start with
+`Invalid request:` and name the field, for example `ops[1].at: Invalid input: expected number, received string`, and
+also carry the structured list in `issues` (`{ path, message }[]`). Bad JSON is 400, an unexpected server fault is 500
+(details in the server log); a malformed request never stops the server (`app/server/http-guard.ts`).
 
 ```powershell
 $dir = 'D:\ChumpsLabStudio\projects\_qa-showcase'

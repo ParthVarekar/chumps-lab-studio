@@ -156,7 +156,8 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		'POST /api/v2/ops': (b) => {
 			const d = openDoc2(safeDir(b.dir));
 			if (b.expectedRev !== undefined && b.expectedRev !== d.rev) throw new Error('The project changed after this preview. Create a new preview.');
-			const ops = (b.ops as unknown[]).map((o) => SeqOp.parse(o));
+			// Parsed as one batch so a validation error names the op: "ops[2].at: expected number" (http-guard.ts formats it).
+			const { ops } = z.object({ ops: z.array(SeqOp) }).parse({ ops: b.ops });
 			return applyAndCommit(d, ops, b.author === 'ai' ? 'ai' : 'user', b.note, !!b.dryRun, b.expectedRev !== undefined);
 		},
 		'GET /api/v2/intents/schema': () => ({ intents: intentDescriptions, schema: z.toJSONSchema(IntentPlan, { target: 'draft-7' }) }),

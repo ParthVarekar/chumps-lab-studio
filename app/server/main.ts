@@ -28,6 +28,9 @@ import { LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { routes2 } from './routes2';
 import { listStudioProjects } from './studio';
+import { errorBody, guardRequests, installProcessGuards, originHost, readJson as readRequestJson, safeDecode, sendJson } from './http-guard';
+
+installProcessGuards();
 
 const require = createRequire(import.meta.url);
 const handler = require('serve-handler');
@@ -114,21 +117,9 @@ function waveform(dir: string): number[] {
 
 // ------------------------------------------------------------------ routes
 const localhost = (h?: string) => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(h ?? '');
-const readBody = (req: http.IncomingMessage) =>
-	new Promise<any>((resolve, reject) => {
-		let body = '';
-		req.on('data', (c) => {
-			body += c;
-			if (body.length > 50e6) reject(new Error('body too large'));
-		});
-		req.on('end', () => {
-			try {
-				resolve(body ? JSON.parse(body) : {});
-			} catch (e) {
-				reject(e);
-			}
-		});
-	});
+const readBody = (req: http.IncomingMessage) => readRequestJson(req);
+const UPLOAD_HELP = 'Send the file itself as the request body (Content-Type: application/octet-stream), not as a form: '
+	+ 'POST /api/media/upload?dir=<project folder>&name=<file name, e.g. clip.mp4>.';
 
 type Handler = (body: any, url: URL) => unknown | Promise<unknown>;
 const routes: Record<string, Handler> = {
@@ -275,11 +266,13 @@ routes['POST /api/v2/export/otio'] = async (b) => {
 };
 
 http
-	.createServer(async (req, res) => {
-		const url = new URL(req.url ?? '/', 'http://localhost');
+	.createServer(guardRequests(async (req, res) => {
+		let url: URL;
+		try { url = new URL(req.url ?? '/', 'http://localhost'); }
+		catch { sendJson(res, 400, { error: 'Malformed request URL.' }); return; }
 		if (url.pathname.startsWith('/api/')) {
 			const origin = req.headers.origin;
-			if (!localhost(req.headers.host) || (origin && !localhost(new URL(origin).host)) || req.headers['x-studio'] !== '1') {
+			if (!localhost(req.headers.host) || (origin && !localhost(originHost(origin) ?? '')) || req.headers['x-studio'] !== '1') {
 				res.writeHead(403).end('forbidden');
 				return;
 			}
@@ -292,12 +285,22 @@ http
 			}
 			// Uploads stream straight to disk (a clip can be gigabytes), so they bypass the JSON body reader.
 			if (url.pathname === '/api/media/upload' && req.method === 'POST') {
+				if (/^multipart\/form-data/i.test(req.headers['content-type'] ?? '')) {
+					sendJson(res, 415, { error: 'Form uploads are not supported. ' + UPLOAD_HELP });
+					req.resume();
+					return;
+				}
+				if (!url.searchParams.get('name')) {
+					sendJson(res, 400, { error: 'The upload has no file name. ' + UPLOAD_HELP });
+					req.resume();
+					return;
+				}
 				try {
 					const dir = core.safeDir(url.searchParams.get('dir') ?? '');
 					const item = await receiveUpload(dir, url.searchParams.get('name') ?? '', req);
-					res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(item));
+					sendJson(res, 200, item);
 				} catch (e) {
-					res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
+					sendJson(res, 400, errorBody(e));
 				}
 				return;
 			}
@@ -309,16 +312,18 @@ http
 			}
 			try {
 				const result = await route(req.method === 'POST' ? await readBody(req) : {}, url);
-				res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result ?? null));
+				sendJson(res, 200, result);
 			} catch (e) {
-				res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
+				const status = (e as { status?: unknown })?.status;
+				sendJson(res, typeof status === 'number' && status >= 400 && status < 600 ? status : 400, errorBody(e));
 			}
 			return;
 		}
 		// Library files (for auditioning sounds): GET /library/<path> — only inside the library folder.
 		if (url.pathname.startsWith('/library/')) {
-			const file = path.resolve(LIB, decodeURIComponent(url.pathname.slice('/library/'.length)));
-			if (!file.startsWith(LIB + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
+			const rel = safeDecode(url.pathname.slice('/library/'.length));
+			const file = rel === null ? '' : path.resolve(LIB, rel);
+			if (!file || !file.startsWith(LIB + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
 				res.writeHead(404).end();
 				return;
 			}
@@ -329,7 +334,7 @@ http
 		// The bare address (what startup.bat and a typed URL open) is the editor.
 		if (url.pathname === '/') req.url = `/index.html${url.search}`;
 		// cleanUrls off: serve-handler otherwise redirects /index.html?… to / and drops the query string.
-		handler(req, res, { public: DIST, directoryListing: false, cleanUrls: false });
-	})
+		await handler(req, res, { public: DIST, directoryListing: false, cleanUrls: false });
+	}))
 	.listen(PORT, '127.0.0.1', () => console.log(`Chumps Lab Studio: http://localhost:${PORT}  (projects: ${core.PROJECTS})`));
 
