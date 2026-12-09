@@ -253,7 +253,7 @@ const HELP = `Task board for the agents on this repo. Start with: node board/boa
   conflicts                             in-progress tasks whose file claims overlap
   snapshot                              write board/BOARD.md (a readable summary for GitHub)
   serve [--port 4190]                   the Kanban web board
-  watch --agent A [--interval 30] [--timeout min]   wait until someone else changes the board, print it, exit
+  watch --agent A [--interval 30] [--timeout min] [--quiet]   wait until someone else changes the board (--quiet: only hand-offs, blocks, messages for A), print it, exit
 
 Agents: ${AGENTS.join(', ')}. Kinds route to an agent by default (see board/agents.json).`;
 
@@ -278,8 +278,10 @@ function snapshot() {
  * Changes = new log lines (claims, notes, status moves, summaries) and new tasks; heartbeats don't log, so they don't wake it.
  * Made for running in the background: `node board/board.mjs watch --agent claude` exits as soon as there is news.
  */
-function watch(me, intervalSec = 30, timeoutMin = 0) {
+function watch(me, intervalSec = 30, timeoutMin = 0, quiet = false) {
 	const authorOf = (line) => (/^\S+ \S+ · ([^·]+) · /.exec(line) ?? [])[1]?.trim();
+	// --quiet: only hand-offs, blocks and messages for `me` (not progress notes or claim updates)
+	const matters = (line) => !quiet || /→ (review|blocked|done)|blocked:|summary:|\?/i.test(line) || (me && new RegExp(`\\b${me}\\b`, 'i').test(line.replace(/^\S+ \S+ · [^·]+ · /, '')));
 	const snap = () => new Map(all().map((t) => [t.id, t.log.length]));
 	let base = snap();
 	const until = timeoutMin > 0 ? Date.now() + timeoutMin * 60000 : Infinity;
@@ -288,7 +290,7 @@ function watch(me, intervalSec = 30, timeoutMin = 0) {
 		const events = [];
 		for (const t of all()) {
 			const seen = base.get(t.id);
-			const fresh = t.log.slice(seen ?? 0).filter((l) => !me || authorOf(l) !== me);
+			const fresh = t.log.slice(seen ?? 0).filter((l) => (!me || authorOf(l) !== me) && matters(l));
 			if (seen === undefined && t.created_by !== me) events.push(`NEW ${t.id} [${t.status}, ${t.priority}, for ${t.assignee}] ${t.title}`);
 			else for (const l of fresh) events.push(`${t.id} [${t.status}] ${t.title.slice(0, 70)}\n    ${l}`);
 		}
@@ -333,7 +335,7 @@ if (isMain) {
 			case 'conflicts': { const c = ops.conflicts(); out(o.json ? c : c.length ? c.map((x) => `${x.a} ↔ ${x.b}: ${x.files}`).join('\n') : 'no overlapping file claims'); break; }
 			case 'snapshot': out(`wrote ${snapshot()}`); break;
 			case 'serve': serve(Number(o.port ?? 4190)); break;
-			case 'watch': watch(o.agent ? agentOf(o) : null, Number(o.interval ?? 30), Number(o.timeout ?? 0)); break;
+			case 'watch': watch(o.agent ? agentOf(o) : null, Number(o.interval ?? 30), Number(o.timeout ?? 0), !!o.quiet); break;
 			default: fail(`unknown command "${cmd}"\n\n${HELP}`);
 		}
 	} catch (e) {
