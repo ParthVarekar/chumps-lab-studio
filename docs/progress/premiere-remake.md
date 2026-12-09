@@ -391,3 +391,9 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - The fresh 8 s local Qwen run went from one checked visual to three after repair and exported all 240 frames. The 144 s replan preserved all 64 original clips and placed 11 new visuals. All eight beats remained below the target for new placements.
 - The live Studio route replanned a native project without an EDD file, emitted the new timeline and restored the previous timeline with one undo. The classic v1 export also decoded 240 frames.
 - App typecheck, 35 sequence checks and 43 sidecar tests passed. The local benchmark passed 22/22 assistant cases and 5/5 designer briefs. [AI field results](../ai/results.md#phase-4-native-v2-auto-edit)
+
+## 23. Agent task handoffs (9 Dec 2026, Codex)
+
+- Cards hold completed work, next steps, verification, blockers, and named references. The CLI and task drawer share the same data. `next` and `guide` surface the next step, and the web board can copy an agent brief.
+- The board uses a light dashboard with status totals, agent and priority filters, and search across briefs and handoffs. The drawer separates the current handoff, original brief, and activity.
+- Isolated CLI and HTTP tests verified updates and stale-draft rejection. Desktop and mobile Chrome checks covered opening, editing, searching, creating, and viewing task cards. [Board workflow](../../board/PROTOCOL.md)

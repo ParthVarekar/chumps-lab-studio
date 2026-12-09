@@ -37,6 +37,7 @@ codex; `research`/`bulk`/`qa`/`assets`/`docs` → antigravity). The lead may ove
 3. **Read the whole brief.** It's written for an agent with no memory of past conversations. Its `files` are the
    paths you may change.
 4. **Work, and say what's happening:**
+   - keep the card's handoff current with `handoff <id> --agent <you> --completed "…" --next "…"`;
    - `note <id> "…"` for progress, decisions and questions;
    - `heartbeat <id>` at least every few hours (a claim silent for longer than the lease, 6 h, can be taken over);
    - if you're stuck, `block <id> --reason "…"` saying what you need and from whom.
@@ -45,6 +46,19 @@ codex; `research`/`bulk`/`qa`/`assets`/`docs` → antigravity). The lead may ove
    - then run `review <id> --summary "what changed, what you verified" --commits <hashes>`;
    - the reviewer (usually claude) verifies, then runs `done <id>` or puts it back with a note;
    - tasks without a reviewer you close yourself with `done`.
+
+## Card handoff
+
+Use `show <id>` for the full brief and history, `show <id> --handoff` for the current handoff, or `show <id> --json` for the same card as data. `next` and `guide` surface the current next step. In the web board, open a card and select **Add handoff** or **Edit handoff**. **Copy agent brief** includes the handoff, file claims, dependencies and original brief.
+
+Record what changed under **Completed**, the first concrete action under **Next steps**, checks and results under **Verification**, and unresolved decisions under **Blockers**. Add named references for diffs, docs, test output, project paths, or other task IDs. A reference records its location so the next agent can find it. The board only stores the reference text.
+
+```powershell
+node board/board.mjs handoff T-0005 --agent codex --completed "Committed the checked planner" --next "Review the QA examples" --verification "43 sidecar tests passed" --ref docs/ai/results.md --label "Test results"
+node board/board.mjs show T-0005 --handoff
+```
+
+Handoff updates keep fields that you omit. Pass an empty string for a field to clear it, use `--remove-ref <target>` to drop a reference, or pass `--handoff-file <json>` for multiline context. The JSON keys are `completed`, `next`, `verification`, `blockers`, and `references` (an array of `{ "label": "…", "target": "…" }` objects). `new` and `review` accept the same handoff options.
 
 ## Not stepping on each other
 

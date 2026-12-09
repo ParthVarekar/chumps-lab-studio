@@ -1,225 +1,44 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Task Board</title>
-<style>
-:root { --bg: #17181b; --panel: #1f2125; --card: #272a30; --card2: #2e3138; --line: #34373e; --text: #d8dbe0; --dim: #8b919c; --bright: #fff; --blue: #4c8dff; --warn: #f2b84b; --bad: #ef5b5b; --ok: #3ccf8e; font: 13px/1.45 Inter, 'Segoe UI', system-ui, sans-serif; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
-h1 { font-size: 15px; margin: 0; color: var(--bright); letter-spacing: 0.01em; }
-h1 small { color: var(--dim); font-weight: 400; margin-left: 6px; }
-.agents { display: flex; gap: 8px; flex-wrap: wrap; }
-.agent { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); cursor: pointer; user-select: none; }
-.agent.on { border-color: var(--blue); background: #23324d; }
-.agent b { color: var(--bright); font-weight: 600; }
-.agent span { color: var(--dim); font-size: 11.5px; }
-.av { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font: 700 11px Inter, sans-serif; flex: none; }
-.grow { flex: 1; }
-input, select, textarea { background: #15161a; color: var(--bright); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; font: inherit; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); }
-button { background: var(--card2); color: var(--bright); border: 1px solid var(--line); border-radius: 5px; padding: 5px 11px; font: inherit; cursor: pointer; }
-button:hover { border-color: #555a63; }
-button.primary { background: var(--blue); border-color: var(--blue); }
-label.chk { display: flex; align-items: center; gap: 5px; color: var(--dim); }
-.warnbar { background: #3d2f12; color: var(--warn); padding: 6px 16px; border-bottom: 1px solid #5a4417; font-size: 12px; }
-main { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(220px, 1fr)); gap: 10px; padding: 12px 14px; overflow: auto; }
-.col { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
-.col h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); margin: 0; padding: 10px 12px 8px; display: flex; justify-content: space-between; }
-.col h2 b { color: var(--text); }
-.col.drop { outline: 2px dashed var(--blue); outline-offset: -4px; }
-.cards { padding: 0 8px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; flex: 1; }
-.card { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; padding: 8px 9px 7px; cursor: pointer; }
-.card:hover { background: var(--card2); }
-.card .top { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); }
-.card .title { color: var(--bright); margin: 4px 0 6px; font-weight: 500; }
-.card .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--dim); }
-.pri { font-weight: 700; font-size: 10.5px; padding: 0 5px; border-radius: 3px; }
-.P0 { background: #5c1f1f; color: #ff9b9b; } .P1 { background: #5a4417; color: #ffd27a; } .P2 { background: #253a5c; color: #9cc2ff; } .P3 { background: #2c2f36; color: #a5abb5; }
-.tag { background: #2c2f36; padding: 0 6px; border-radius: 9px; }
-.live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(60, 207, 142, 0.6); animation: pulse 2s infinite; }
-.live.stale { background: var(--warn); animation: none; }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(60, 207, 142, 0.6); } 70% { box-shadow: 0 0 0 6px rgba(60, 207, 142, 0); } 100% { box-shadow: 0 0 0 0 rgba(60, 207, 142, 0); } }
-.conf { color: var(--warn); }
-.empty { color: var(--dim); font-size: 12px; text-align: center; padding: 14px 0; }
-#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); background: var(--panel); border-left: 1px solid var(--line); transform: translateX(100%); transition: transform 0.18s ease-out; display: flex; flex-direction: column; z-index: 5; }
-#drawer.open { transform: none; }
-#drawer .head { padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
-#drawer .head .id { color: var(--dim); font-size: 12px; }
-#drawer .head h3 { margin: 4px 0 10px; font-size: 17px; color: var(--bright); }
-.fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.fields label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--dim); }
-#drawer .body { padding: 14px 18px; overflow-y: auto; flex: 1; }
-.kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 12px; margin-bottom: 14px; }
-.kv div:nth-child(odd) { color: var(--dim); }
-.md { line-height: 1.55; }
-.md h1, .md h2, .md h3 { color: var(--bright); font-size: 14px; margin: 14px 0 6px; }
-.md code { background: #15161a; padding: 1px 4px; border-radius: 3px; font: 12px 'JetBrains Mono', Consolas, monospace; }
-.md pre { background: #15161a; padding: 9px 11px; border-radius: 5px; overflow-x: auto; }
-.md pre code { padding: 0; }
-.md a { color: #8fb6ff; }
-.md table { border-collapse: collapse; margin: 6px 0; } .md td, .md th { border: 1px solid var(--line); padding: 3px 7px; }
-.section { color: var(--dim); text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; margin: 18px 0 6px; }
-.log { font: 12px 'JetBrains Mono', Consolas, monospace; color: #b9bec7; }
-.log div { padding: 3px 0; border-bottom: 1px solid #26282d; }
-.note { display: flex; gap: 8px; margin-top: 10px; } .note input { flex: 1; }
-#modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: none; align-items: center; justify-content: center; z-index: 6; }
-#modal.open { display: flex; }
-#modal form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; width: min(640px, 94vw); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-#modal form label { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 11.5px; }
-#modal form .wide { grid-column: 1 / -1; }
-#modal h3 { grid-column: 1 / -1; margin: 0 0 4px; color: var(--bright); }
-.err { color: var(--bad); grid-column: 1 / -1; min-height: 1em; }
-.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #3a1d1d; color: #ffb4b4; padding: 7px 14px; border-radius: 6px; display: none; z-index: 9; }
-@media (max-width: 900px) { main { grid-template-columns: repeat(6, 260px); } .fields { grid-template-columns: 1fr 1fr; } }
-</style>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#f5f6fa">
+	<title>Agent Task Board · Chumps Lab Studio</title>
+	<link rel="stylesheet" href="/ui.css">
+	<script type="module" src="/ui.mjs"></script>
 </head>
 <body>
-<header>
-	<h1>Agent Task Board <small id="sub"></small></h1>
-	<div class="agents" id="agents"></div>
-	<span class="grow"></span>
-	<input id="q" placeholder="Search tasks…" size="18">
-	<select id="pri"><option value="">All priorities</option><option>P0</option><option>P1</option><option>P2</option><option>P3</option></select>
-	<label class="chk"><input type="checkbox" id="showDone" checked> Done</label>
-	<button class="primary" id="newBtn">+ New task</button>
-</header>
-<div class="warnbar" id="warn" hidden></div>
-<main id="board"></main>
-<aside id="drawer"></aside>
-<div id="modal"></div>
-<div class="toast" id="toast"></div>
-<script>
-const COLS = [['backlog', 'Backlog'], ['ready', 'Ready'], ['in_progress', 'In progress'], ['review', 'Review'], ['blocked', 'Blocked'], ['done', 'Done']];
-let S = { tasks: [], agents: {}, kinds: {}, conflicts: [] }, filterAgent = null, openId = null, sig = '';
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ago = (iso) => { if (!iso) return ''; const m = (Date.now() - Date.parse(iso)) / 60000; return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
-const colorOf = (a) => S.agents[a]?.color ?? '#666';
-const av = (a) => `<span class="av" style="background:${colorOf(a)}" title="${esc(S.agents[a]?.name ?? a)}">${esc((a || '?')[0].toUpperCase())}</span>`;
-const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 4000); };
-async function api(url, body) {
-	const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-	const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
-}
-// minimal, safe markdown: escape first, then headings, code, lists, emphasis, links, tables
-function md(src) {
-	const blocks = []; let s = esc(src).replace(/```[\w-]*\n([\s\S]*?)```/g, (_, c) => { blocks.push(`<pre><code>${c}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
-	const lines = s.split(/\r?\n/), out = []; let list = null, table = null;
-	const inline = (t) => t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+|[\w./#-]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-	const flush = () => { if (list) { out.push(`<${list.t}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.t}>`); list = null; } if (table) { out.push(`<table>${table.map((r, i) => `<tr>${r.map((c) => `<${i ? 'td' : 'th'}>${inline(c.trim())}</${i ? 'td' : 'th'}>`).join('')}</tr>`).join('')}</table>`); table = null; } };
-	for (const l of lines) {
-		let m;
-		if ((m = /^(#{1,6})\s+(.*)$/.exec(l))) { flush(); out.push(`<h${Math.min(3, m[1].length + 1)}>${inline(m[2])}</h${Math.min(3, m[1].length + 1)}>`); }
-		else if ((m = /^\s*[-*]\s+(.*)$/.exec(l))) { if (list?.t !== 'ul') { flush(); list = { t: 'ul', items: [] }; } list.items.push(m[1]); }
-		else if ((m = /^\s*\d+\.\s+(.*)$/.exec(l))) { if (list?.t !== 'ol') { flush(); list = { t: 'ol', items: [] }; } list.items.push(m[1]); }
-		else if (/^\|.*\|\s*$/.test(l)) { if (list) flush(); if (/^\|[\s:|-]+\|\s*$/.test(l)) continue; (table ??= []).push(l.trim().slice(1, -1).split('|')); }
-		else if (!l.trim()) flush();
-		else { flush(); out.push(`<p>${inline(l)}</p>`); }
-	}
-	flush();
-	return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
-}
-function render() {
-	const q = $('#q').value.toLowerCase(), pri = $('#pri').value, showDone = $('#showDone').checked;
-	const conf = new Set(S.conflicts.flatMap((c) => [c.a, c.b]));
-	const vis = S.tasks.filter((t) => (!filterAgent || t.assignee === filterAgent || t.claimed_by === filterAgent) && (!pri || t.priority === pri) && (!q || `${t.id} ${t.title} ${t.brief}`.toLowerCase().includes(q)));
-	$('#board').innerHTML = COLS.filter(([s]) => showDone || s !== 'done').map(([s, label]) => {
-		const ts = vis.filter((t) => t.status === s).sort((a, b) => a.priority.localeCompare(b.priority) || b.updated_at.localeCompare(a.updated_at));
-		return `<section class="col" data-status="${s}"><h2>${label} <b>${ts.length}</b></h2><div class="cards">${ts.map((t) => {
-			const stale = t.claimed_by && (Date.now() - Date.parse(t.heartbeat_at || t.claimed_at)) / 3600000 > 6;
-			return `<div class="card" draggable="true" data-id="${t.id}" style="border-left-color:${colorOf(t.claimed_by || t.assignee)}">
-				<div class="top"><span class="pri ${t.priority}">${t.priority}</span><span>${t.id}</span><span class="grow"></span>${t.claimed_by && t.status === 'in_progress' ? `<span class="live${stale ? ' stale' : ''}" title="${esc(t.claimed_by)} · last seen ${ago(t.heartbeat_at || t.claimed_at)}"></span>` : ''}${conf.has(t.id) ? '<span class="conf" title="file claims overlap another task in progress">⚠</span>' : ''}</div>
-				<div class="title">${esc(t.title)}</div>
-				<div class="meta">${av(t.claimed_by || t.assignee)}<span class="tag">${esc(S.kinds[t.kind]?.label ?? t.kind)}</span>${t.depends_on?.length ? `<span title="depends on ${esc(t.depends_on.join(', '))}">⛓ ${t.depends_on.length}</span>` : ''}${t.files?.length ? `<span title="${esc(t.files.join('\n'))}">▤ ${t.files.length}</span>` : ''}<span class="grow"></span><span>${ago(t.updated_at)}</span></div>
-			</div>`;
-		}).join('') || '<div class="empty">Nothing here</div>'}</div></section>`;
-	}).join('');
-	const counts = (a) => ({ doing: S.tasks.filter((t) => t.status === 'in_progress' && (t.claimed_by || t.assignee) === a).length, ready: S.tasks.filter((t) => t.status === 'ready' && t.assignee === a).length, review: S.tasks.filter((t) => t.status === 'review' && t.reviewer === a).length });
-	$('#agents').innerHTML = Object.entries(S.agents).map(([id, a]) => { const c = counts(id); return `<div class="agent${filterAgent === id ? ' on' : ''}" data-agent="${id}" title="${esc(a.role)}">${av(id)}<b>${esc(a.name)}</b><span>${c.doing} doing · ${c.ready} ready${c.review ? ` · ${c.review} to review` : ''}</span></div>`; }).join('');
-	$('#sub').textContent = `${S.tasks.filter((t) => t.status !== 'done').length} open · ${S.tasks.length} total`;
-	const w = $('#warn'); w.hidden = !S.conflicts.length; w.textContent = S.conflicts.length ? `⚠ Overlapping file claims: ${S.conflicts.map((c) => `${c.a} ↔ ${c.b} (${c.files})`).join(' · ')}` : '';
-	if (openId) drawer(openId, true);
-}
-function drawer(id, refresh) {
-	const t = S.tasks.find((x) => x.id === id); const d = $('#drawer');
-	if (!t) { d.classList.remove('open'); openId = null; return; }
-	if (refresh && d.contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return; // don't clobber typing
-	openId = id;
-	const opt = (vals, cur) => vals.map((v) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
-	const agents = Object.keys(S.agents);
-	d.innerHTML = `<div class="head"><div class="id">${t.id} · ${esc(S.kinds[t.kind]?.label ?? t.kind)} · created by ${esc(t.created_by)} ${ago(t.created_at)} <button style="float:right" id="closeD">✕</button></div><h3>${esc(t.title)}</h3>
-		<div class="fields"><label>Status<select data-f="status">${opt(COLS.map((c) => c[0]), t.status)}</select></label><label>Assignee<select data-f="assignee">${opt([...agents, 'any'], t.assignee)}</select></label><label>Priority<select data-f="priority">${opt(['P0', 'P1', 'P2', 'P3'], t.priority)}</select></label><label>Reviewer<select data-f="reviewer">${opt(['none', ...agents], t.reviewer ?? 'none')}</select></label></div></div>
-		<div class="body"><div class="kv">
-			<div>Claimed by</div><div>${t.claimed_by ? `${av(t.claimed_by)} ${esc(t.claimed_by)} · last seen ${ago(t.heartbeat_at || t.claimed_at)}` : '—'}</div>
-			${t.epic ? `<div>Epic</div><div><a href="#" data-open="${t.epic}">${t.epic}</a> ${esc(S.tasks.find((x) => x.id === t.epic)?.title ?? '')}</div>` : ''}
-			${t.depends_on?.length ? `<div>Depends on</div><div>${t.depends_on.map((x) => { const dt = S.tasks.find((y) => y.id === x); return `<a href="#" data-open="${x}">${x}</a> ${dt ? `(${dt.status})` : ''}`; }).join(', ')}</div>` : ''}
-			${t.files?.length ? `<div>Files</div><div>${t.files.map((f) => `<code>${esc(f)}</code>`).join(' ')}</div>` : ''}
-			${t.commits?.length ? `<div>Commits</div><div>${t.commits.map((c) => `<code>${esc(c)}</code>`).join(' ')}</div>` : ''}
-			${t.summary ? `<div>Summary</div><div>${esc(t.summary)}</div>` : ''}
-			${S.tasks.filter((x) => x.epic === t.id).length ? `<div>Tasks</div><div>${S.tasks.filter((x) => x.epic === t.id).map((x) => `<a href="#" data-open="${x.id}">${x.id}</a> ${esc(x.title)} <i>(${x.status}, ${x.assignee})</i>`).join('<br>')}</div>` : ''}
-		</div>
-		<div class="section">Brief</div><div class="md">${t.brief ? md(t.brief) : '<i>No brief.</i>'}</div>
-		<div class="section">Log</div><div class="log">${t.log.slice().reverse().map((l) => `<div>${esc(l)}</div>`).join('')}</div>
-		<div class="note"><input id="noteIn" placeholder="Add a note (as the user)…"><button id="noteBtn">Add</button></div></div>`;
-	d.classList.add('open');
-	$('#closeD').onclick = () => { d.classList.remove('open'); openId = null; };
-	d.querySelectorAll('select[data-f]').forEach((s) => (s.onchange = () => update(t.id, { [s.dataset.f]: s.value })));
-	d.querySelectorAll('[data-open]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); drawer(a.dataset.open); }));
-	$('#noteBtn').onclick = () => { const v = $('#noteIn').value.trim(); if (v) { $('#noteIn').value = ''; update(t.id, { note: v }); } };
-	$('#noteIn').onkeydown = (e) => { if (e.key === 'Enter') $('#noteBtn').click(); };
-}
-async function update(id, changes) {
-	try {
-		await api(`/api/tasks/${id}`, { agent: 'user', ...changes });
-		if (document.activeElement && $('#drawer').contains(document.activeElement)) document.activeElement.blur(); // let the drawer redraw
-		await load(true);
-		if (openId === id) drawer(id);
-	} catch (e) { toast(e.message); }
-}
-function newTask() {
-	const kinds = Object.entries(S.kinds), agents = Object.keys(S.agents);
-	const m = $('#modal');
-	m.innerHTML = `<form><h3>New task</h3>
-		<label class="wide">Title<input name="title" required></label>
-		<label>Kind<select name="kind">${kinds.map(([k, v]) => `<option value="${k}"${k === 'build' ? ' selected' : ''}>${esc(v.label)} → ${esc(v.agent)}</option>`).join('')}</select></label>
-		<label>Assignee<select name="assignee"><option value="">(from kind)</option>${[...agents, 'any'].map((a) => `<option>${a}</option>`).join('')}</select></label>
-		<label>Priority<select name="priority"><option>P0</option><option>P1</option><option selected>P2</option><option>P3</option></select></label>
-		<label>Status<select name="status"><option>ready</option><option>backlog</option></select></label>
-		<label>Epic (id)<input name="epic" placeholder="T-0001"></label>
-		<label>Depends on<input name="depends" placeholder="T-0002, T-0003"></label>
-		<label class="wide">Files it may change (comma-separated, globs ok)<input name="files" placeholder="app/src/pro/combos.ts, engine/src/components/**"></label>
-		<label class="wide">Brief (markdown: goal, what to read, rules, tests, done when…)<textarea name="brief" rows="9"></textarea></label>
-		<div class="err" id="ferr"></div>
-		<div class="wide" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="cancel">Cancel</button><button class="primary">Create</button></div></form>`;
-	m.classList.add('open');
-	$('#cancel').onclick = () => m.classList.remove('open');
-	m.querySelector('form').onsubmit = async (e) => {
-		e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-		for (const k of Object.keys(f)) if (f[k] === '') delete f[k];
-		try { const t = await api('/api/tasks', { ...f, agent: 'user' }); m.classList.remove('open'); await load(true); drawer(t.id); } catch (err) { $('#ferr').textContent = err.message; }
-	};
-}
-async function load(force) {
-	try {
-		const j = await api('/api/board');
-		const nsig = JSON.stringify(j.tasks.map((t) => [t.id, t.updated_at])) + JSON.stringify(j.conflicts);
-		if (!force && nsig === sig) return; sig = nsig; S = j; render();
-	} catch (e) { $('#sub').textContent = 'board server not reachable: run node board/board.mjs serve'; }
-}
-// interactions
-$('#board').addEventListener('click', (e) => { const c = e.target.closest('.card'); if (c) drawer(c.dataset.id); });
-$('#board').addEventListener('dragstart', (e) => { const c = e.target.closest('.card'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
-$('#board').addEventListener('dragover', (e) => { const col = e.target.closest('.col'); if (col) { e.preventDefault(); document.querySelectorAll('.col.drop').forEach((x) => x !== col && x.classList.remove('drop')); col.classList.add('drop'); } });
-$('#board').addEventListener('dragleave', (e) => { const col = e.target.closest('.col'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('drop'); });
-$('#board').addEventListener('drop', (e) => { const col = e.target.closest('.col'); if (!col) return; e.preventDefault(); col.classList.remove('drop'); const id = e.dataTransfer.getData('text/plain'); const t = S.tasks.find((x) => x.id === id); if (t && t.status !== col.dataset.status) update(id, { status: col.dataset.status }); });
-$('#agents').addEventListener('click', (e) => { const a = e.target.closest('.agent'); if (a) { filterAgent = filterAgent === a.dataset.agent ? null : a.dataset.agent; render(); } });
-['#q', '#pri', '#showDone'].forEach((s) => $(s).addEventListener('input', render));
-$('#newBtn').onclick = newTask;
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#modal').classList.remove('open'); $('#drawer').classList.remove('open'); openId = null; } });
-load(true); setInterval(load, 3000);
-</script>
+	<div class="shell">
+		<header class="topbar">
+			<div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Chumps Lab Studio</div>
+			<span class="workspace">Agent workspace</span>
+			<span id="connection" class="connection" role="status">Connecting</span>
+		</header>
+		<main>
+			<section class="overview" aria-labelledby="page-title">
+				<div class="page-title">
+					<div><h1 id="page-title">Agent task board</h1><p id="counts"></p></div>
+					<button class="primary" id="new-task"><span aria-hidden="true">+</span> New task</button>
+				</div>
+				<div id="metrics" class="metrics" aria-label="Task overview"></div>
+			</section>
+			<section class="board-area" aria-label="Task lanes">
+				<div class="toolbar">
+					<div id="agents" class="agents" aria-label="Filter by agent"></div>
+					<div class="filters">
+						<label class="search"><span aria-hidden="true" class="search-icon"></span><input type="search" id="search" placeholder="Find tasks…" aria-label="Find tasks"><kbd aria-hidden="true">/</kbd></label>
+						<select id="priority" aria-label="Filter by priority"><option value="">All priorities</option><option>P0</option><option>P1</option><option>P2</option><option>P3</option></select>
+						<label class="check"><input type="checkbox" id="show-done" checked> Show done</label>
+					</div>
+				</div>
+				<p class="warning" id="conflicts" hidden></p>
+				<div class="lanes" id="lanes"><p class="loading">Loading tasks…</p></div>
+			</section>
+		</main>
+	</div>
+	<dialog id="drawer" class="drawer" aria-labelledby="task-title"></dialog>
+	<dialog id="create-dialog" class="create-dialog" aria-labelledby="create-title"></dialog>
+	<div id="toast" role="status" class="toast" hidden></div>
 </body>
 </html>

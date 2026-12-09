@@ -17,6 +17,8 @@ All work is split, claimed and handed over on the task board in `board/`. Use it
 2. **Take your next task:** `node board/board.mjs next --agent <you> --claim`. Read its whole brief. Change only the
    files it claims.
 3. **While working:**
+   - `node board/board.mjs handoff <id> --agent <you> --completed "…" --next "…"` saves a resumable handoff;
+     add `--verification`, `--blockers` or `--ref <path-or-url>` as needed. Read it with `show <id> --handoff`;
    - `node board/board.mjs note <id> "progress / decisions / questions" --agent <you>`;
    - `node board/board.mjs heartbeat <id> --agent <you>` every few hours;
    - if stuck, `block <id> --reason "..."`.

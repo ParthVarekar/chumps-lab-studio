@@ -50,7 +50,7 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 
 | Doc | What's in it |
 |---|---|
-| [../board/PROTOCOL.md](../board/PROTOCOL.md) | **The task board for the AI agents**: who does what (Claude leads, Codex builds, Antigravity researches and does volume work), claim → work → review → done, file claims. Live board: `node board/board.mjs serve` |
+| [../board/PROTOCOL.md](../board/PROTOCOL.md) | **The task board for the AI agents**, with task claims, handoffs, verification, references, and review. Live board command `node board/board.mjs serve` |
 | [workboard.md](workboard.md) | The earlier hand-written work board (superseded by the task board) |
 | [effects/antigravity-brief.md](effects/antigravity-brief.md) | Research and build the effects creators need: Chumps Lab's style first, combos of motion + camera + sound |
 | [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
