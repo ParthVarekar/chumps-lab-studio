@@ -132,16 +132,24 @@ function envelope(track: Track, c: Clip, pre: number, post: number): [number, nu
 }
 
 /** ffmpeg expression for a piecewise-linear envelope in local time (t = 0 at the start of the trimmed input). */
-function envExpr(points: [number, number][], offset: number): string {
+export function envExpr(points: [number, number][], offset: number): string {
 	if (points.every((p) => Math.abs(p[1] - points[0][1]) < 1e-4)) return points[0][1].toFixed(5);
-	let expr = points[points.length - 1][1].toFixed(5);
-	for (let i = points.length - 2; i >= 0; i--) {
+	const splits: string[] = [];
+	const leaves: string[] = [];
+	for (let i = 0; i < points.length - 1; i++) {
 		const [t0, g0] = points[i], [t1, g1] = points[i + 1];
 		const a = (t0 + offset).toFixed(4), b = (t1 + offset).toFixed(4);
-		const seg = Math.abs(t1 - t0) < 1e-6 ? g1.toFixed(5) : `${g0.toFixed(5)}+(${(g1 - g0).toFixed(5)})*(t-${a})/${(t1 - t0).toFixed(4)}`;
-		expr = `if(lt(t,${b}),${seg},${expr})`;
+		splits.push(b);
+		leaves.push(Math.abs(t1 - t0) < 1e-6 ? g1.toFixed(5) : `${g0.toFixed(5)}+(${(g1 - g0).toFixed(5)})*(t-${a})/${(t1 - t0).toFixed(4)}`);
 	}
-	return `if(lt(t,${(points[0][0] + offset).toFixed(4)}),${points[0][1].toFixed(5)},${expr})`;
+	leaves.push(points[points.length - 1][1].toFixed(5));
+	// Balanced binary tree keeps av_expr_parse nesting O(log N) so long ducked tracks never hit FFmpeg's recursion limit.
+	const tree = (lo: number, hi: number): string => {
+		if (lo === hi) return leaves[lo];
+		const mid = (lo + hi) >> 1;
+		return `if(lt(t,${splits[mid]}),${tree(lo, mid)},${tree(mid + 1, hi)})`;
+	};
+	return `if(lt(t,${(points[0][0] + offset).toFixed(4)}),${points[0][1].toFixed(5)},${tree(0, leaves.length - 1)})`;
 }
 
 const atempo = (speed: number) => {
