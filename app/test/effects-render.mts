@@ -62,12 +62,13 @@ const T0 = 5;
 const REGION = { x: 30, y: 30, w: 30, h: 22 }, POINT = { x: 50, y: 50 }, VEC = { x0: 30, y0: 55, x1: 58, y1: 40 };
 const geom = (t: Tile) => (t.placement === 'region' ? { region: REGION } : t.placement === 'point' ? { point: POINT } : t.placement === 'vector' ? { vector: VEC } : {});
 // moment tiles: a third of the way in (v1 hid 'cut'-exit layers 5 frames before their end, so compare inside its window)
-const sampleT = (t: Tile) => (t.placement === 'moment' ? (t.len ? T0 - t.len / 3 + 1 / FPS : T0) : T0 + 1.0);
+const V2_ONLY_TILES = new Set(['slide-title', 'tilted-label', 'chapter-card', 'before-after']);
+const sampleT = (t: Tile) => (t.placement === 'moment' ? (t.anchor === 'start' ? T0 + (t.len ? t.len / 3 : 0.2) : (t.len ? T0 - t.len / 3 + 1 / FPS : T0)) : T0 + 1.0);
 for (const tile of [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES]) {
 	cases.push({
 		group: 'quick', name: `${tile.label}`, t: sampleT(tile), v1Loose: tile.id === 'glitch', // glitch noise steps on the clip's frame (v1: the beat's)
 		project: () => { const b = baseV2(); const p = v2(Q.tileOps(b, activeSequence(b), tile, { time: T0, ...geom(tile) }), b); return SEED[tile.id] ? reseed(p, SEED[tile.id]) : p; },
-		edd: () => v1([placeOp(tile, { time: T0, ...geom(tile) })]),
+		...(V2_ONLY_TILES.has(tile.id) ? {} : { edd: () => v1([placeOp(tile, { time: T0, ...geom(tile) })]) }),
 	});
 }
 cases.push({ group: 'quick', name: 'Zoom (drawn)', t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.zoomOps(b, activeSequence(b), T0, 2.5, REGION), b); }, edd: () => v1([{ op: 'add_zoom', at: T0, until: T0 + 2.5, to: REGION }]) });
@@ -269,10 +270,10 @@ const placementFails: string[] = [];
 		'diagram-flow': T0 + 1.15,
 		'doc-highlight': T0 + 0.95,
 		'progress-bar': T0 + 0.8,
-		'chapter-card': T0,
+		'chapter-card': T0 + 0.5,
 		'cursor-glide': T0 + 0.65,
 		'bracket-callout': T0 + 0.7,
-		'before-after': T0 + 0.1,
+		'before-after': T0 + 0.4,
 	};
 	for (const id of Object.keys(soloTimes)) {
 		const tile = [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES].find((x) => x.id === id)!;
@@ -291,19 +292,19 @@ const placementFails: string[] = [];
 		{ id: 'section-slide-sfx', label: 'Slide Title + Whoosh (mid-slide)', t: T0 + 0.15 },
 		{ id: 'tilted-label-pop', label: 'Tilted Label + Pop', t: T0 + 0.5 },
 		{ id: 'title-slam', label: 'Title Slam + Thud', t: T0 + 0.4 },
-		{ id: 'type-then-push', label: 'Typewriter -> Push (mid-typing)', t: T0 + 0.4 },
-		{ id: 'type-then-push', label: 'Typewriter -> Push (pushed in)', t: T0 + 1.25 },
+		{ id: 'type-then-push', label: 'Typewriter → Push (mid-typing)', t: T0 + 0.4 },
+		{ id: 'type-then-push', label: 'Typewriter → Push (pushed in)', t: T0 + 1.25 },
 		{ id: 'terminal-type-run', label: 'Terminal Type & Chime', t: T0 + 1.3 },
-		{ id: 'cursor-click-toast', label: 'Cursor -> Click -> Toast (click)', t: T0 + 0.65 },
-		{ id: 'cursor-click-toast', label: 'Cursor -> Click -> Toast (toast)', t: T0 + 1.0 },
+		{ id: 'cursor-click-toast', label: 'Cursor → Click → Toast (click)', t: T0 + 0.65 },
+		{ id: 'cursor-click-toast', label: 'Cursor → Click → Toast (toast)', t: T0 + 1.0 },
 		{ id: 'stamp-verdict', label: 'Verdict Stamp + Slam', t: T0 + 0.45 },
-		{ id: 'strike-replace-sfx', label: 'Strike Old -> New', t: T0 + 1.0 },
+		{ id: 'strike-replace-sfx', label: 'Strike Old → New', t: T0 + 1.0 },
 		{ id: 'evidence-callout', label: 'Evidence Card + Sweep', t: T0 + 1.0 },
 		{ id: 'bracket-annotate', label: 'Bracket + Knock', t: T0 + 0.7 },
 		{ id: 'diagram-build', label: 'Diagram Flow + Chime', t: T0 + 1.15 },
 		{ id: 'counter-roll-chime', label: 'Counter Roll + Chime', t: T0 + 0.65 },
-		{ id: 'chapter-riser', label: 'Chapter + Riser Hit', t: T0 },
-		{ id: 'before-after-wipe', label: 'Before / After + Swish', t: T0 + 0.1 },
+		{ id: 'chapter-riser', label: 'Chapter + Riser Hit', t: T0 + 0.5 },
+		{ id: 'before-after-wipe', label: 'Before / After + Swish', t: T0 + 0.4 },
 		{ id: 'progress-milestone', label: 'Progress Bar + Chime', t: T0 + 0.8 },
 	];
 	for (const cs of comboSamples) {
