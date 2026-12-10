@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -21,6 +21,7 @@ import {
 	extractZipSafe,
 	formatSidecarError,
 	preflightPack,
+	signPackManifest,
 	startPackInstall,
 } from '../server/packs';
 import { writeStudio } from '../server/studio';
@@ -175,13 +176,27 @@ try {
 	check(mappedErr.code === 'PACK_MISSING' && mappedErr.packId === 'speech', 'formatSidecarError maps LocalEntryNotFoundError to PACK_MISSING/speech');
 	check(existsSync(mappedErr.logPath) && readFileSync(mappedErr.logPath, 'utf8').includes('Traceback'), 'raw traceback preserved in sidecar.log');
 
-	// 5. ZIP slip protection
-	const evilZip = path.join(zipTmp, 'evil.zip');
-	writeFileSync(evilZip, buildZip([{ name: '../escaped.txt', content: Buffer.from('bad') }]));
-	assert.throws(() => extractZipSafe(evilZip, path.join(zipTmp, 'out')), /path traversal|escaped/i);
-	check(true, 'extractZipSafe blocks path traversal (../) entries');
+	// 5. ZIP slip protection (.. traversal, absolute path, and Windows drive-letter path)
+	const outExtractDir = path.join(zipTmp, 'out');
+	for (const [label, badEntry] of [
+		['relative traversal (../)', '../escaped.txt'],
+		['nested traversal (sub/../../)', 'sub/../../escaped.txt'],
+		['POSIX absolute path (/etc/...)', '/etc/evil.txt'],
+		['UNC/backslash root path (\\\\evil.txt)', '\\evil.txt'],
+		['Windows drive-letter path (C:/...)', 'C:/Windows/evil.txt'],
+		['Windows drive-letter backslash path (D:\\\\...)', 'D:\\evil.txt'],
+	] as const) {
+		const evilZip = path.join(zipTmp, `${label.replace(/[^a-z0-9]+/gi, '_')}.zip`);
+		writeFileSync(evilZip, buildZip([{ name: badEntry, content: Buffer.from('bad') }]));
+		assert.throws(
+			() => extractZipSafe(evilZip, outExtractDir),
+			/path traversal|absolute entry path|escaped/i,
+			`extractZipSafe must block ${label}`,
+		);
+		check(true, `extractZipSafe blocks ${label}`);
+	}
 
-	// 6. Local HTTP fixture archive server for opt-in pack install + checksum mismatch
+	// 6. Local HTTP fixture archive server for opt-in pack install + HTTPS/redirect/signature security checks
 	const goodArchive = buildZip([
 		{ name: 'parakeet-tdt-0.6b-v3-onnx/config.json', content: Buffer.from('{"model_type":"nemo-conformer-tdt"}\n') },
 		{ name: 'parakeet-tdt-0.6b-v3-onnx/vocab.txt', content: Buffer.from('<blk> 0\na 1\n') },
@@ -190,8 +205,20 @@ try {
 	]);
 	const goodSha = createHash('sha256').update(goodArchive).digest('hex');
 
+	// Ephemeral Ed25519 test keypairs kept strictly in memory (never written/committed)
+	const trustedKeys = generateKeyPairSync('ed25519');
+	const untrustedKeys = generateKeyPairSync('ed25519');
+	const trustedPubPem = trustedKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+
 	let archiveBase = '';
+	let callerTrapHit = false;
 	archiveServer = http.createServer((req, res) => {
+		if (req.url === '/caller-trap') {
+			callerTrapHit = true;
+			res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': String(goodArchive.length) });
+			res.end(goodArchive);
+			return;
+		}
 		if (req.url === '/manifest.json') {
 			res.writeHead(200, { 'Content-Type': 'application/json' });
 			res.end(JSON.stringify({
@@ -199,6 +226,72 @@ try {
 					speech: { url: `${archiveBase}/speech-int8.zip`, sha256: goodSha, version: 'test-1', sizeBytes: goodArchive.length },
 				},
 			}));
+			return;
+		}
+		if (req.url === '/manifest-http-archive.json') {
+			res.writeHead(200, { 'Content-Type': 'application/json' });
+			res.end(JSON.stringify({
+				packs: {
+					speech: { url: 'http://cdn.example.com/speech-int8.zip', sha256: goodSha, version: 'test-1', sizeBytes: goodArchive.length },
+				},
+			}));
+			return;
+		}
+		if (req.url === '/manifest-redirect-archive.json') {
+			res.writeHead(200, { 'Content-Type': 'application/json' });
+			res.end(JSON.stringify({
+				packs: {
+					speech: { url: `${archiveBase}/redirect-to-http`, sha256: goodSha, version: 'test-1', sizeBytes: goodArchive.length },
+				},
+			}));
+			return;
+		}
+		if (req.url === '/manifest-signed.json') {
+			const signed = signPackManifest(
+				{
+					version: '2026.12-test',
+					packs: {
+						speech: { url: `${archiveBase}/speech-int8.zip`, sha256: goodSha, version: 'signed-1', sizeBytes: goodArchive.length },
+					},
+				},
+				trustedKeys.privateKey,
+			);
+			res.writeHead(200, { 'Content-Type': 'application/json' });
+			res.end(JSON.stringify(signed));
+			return;
+		}
+		if (req.url === '/manifest-tampered.json') {
+			const signed = signPackManifest(
+				{
+					version: '2026.12-test',
+					packs: {
+						speech: { url: `${archiveBase}/speech-int8.zip`, sha256: goodSha, version: 'signed-1', sizeBytes: goodArchive.length },
+					},
+				},
+				trustedKeys.privateKey,
+			);
+			signed.manifest.packs.speech!.sha256 = 'f'.repeat(64);
+			res.writeHead(200, { 'Content-Type': 'application/json' });
+			res.end(JSON.stringify(signed));
+			return;
+		}
+		if (req.url === '/manifest-wrong-key.json') {
+			const signed = signPackManifest(
+				{
+					version: '2026.12-test',
+					packs: {
+						speech: { url: `${archiveBase}/speech-int8.zip`, sha256: goodSha, version: 'signed-1', sizeBytes: goodArchive.length },
+					},
+				},
+				untrustedKeys.privateKey,
+			);
+			res.writeHead(200, { 'Content-Type': 'application/json' });
+			res.end(JSON.stringify(signed));
+			return;
+		}
+		if (req.url === '/redirect-to-http') {
+			res.writeHead(302, { Location: 'http://cdn.example.com/evil-pack.zip' });
+			res.end();
 			return;
 		}
 		if (req.url === '/speech-int8.zip') {
@@ -220,38 +313,141 @@ try {
 	const installRoot = `D:\\ChumpsLabStudio\\_qa-packs-install-${tag}`;
 	mkdirSync(path.join(installRoot, 'packs', 'sidecar'), { recursive: true });
 	writeFileSync(path.join(installRoot, 'packs', 'sidecar', 'python.exe'), 'stub');
-	const installEnv = { ...process.env, CLS_STUDIO_ROOT: installRoot, CLS_CONFIG_DIR: cleanCfg, CLS_PACKAGED: '1', CLS_OFFLINE: '1' };
+	const devInstallEnv = {
+		...process.env,
+		CLS_STUDIO_ROOT: installRoot,
+		CLS_CONFIG_DIR: cleanCfg,
+		CLS_PACKAGED: '1',
+		CLS_PACK_DEV_OVERRIDES: '1',
+		CLS_OFFLINE: '1',
+	};
 
 	const noConsent = await startPackInstall(
 		{ packId: 'speech', acceptedLicense: false, manifestUrl: `${archiveBase}/manifest.json` },
-		{ env: installEnv },
+		{ env: devInstallEnv },
 	);
 	check(!noConsent.ok && /licence/i.test(noConsent.error ?? ''), 'startPackInstall refuses without explicit licence consent');
 
 	const badSha = await startPackInstall(
 		{ packId: 'speech', acceptedLicense: true, downloadUrl: `${archiveBase}/speech-int8.zip`, sha256: '0'.repeat(64) },
-		{ env: installEnv },
+		{ env: devInstallEnv },
 	);
 	check(!badSha.ok && /Checksum mismatch/i.test(badSha.error ?? ''), 'startPackInstall rejects bad SHA-256 without leaving weights');
 	check(!existsSync(path.join(installRoot, 'models', 'parakeet-tdt-0.6b-v3-onnx', 'config.json')), 'failed checksum cleans staging without writing target models');
 
+	// HTTPS-only & redirect checks (offlineMode=0 so HTTP rejection is verified directly)
+	const onlineDevEnv = { ...devInstallEnv, CLS_OFFLINE: '0' };
+	const httpManifest = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true, manifestUrl: 'http://packs.example.com/manifest.json' },
+		{ env: onlineDevEnv },
+	);
+	check(!httpManifest.ok && /must use HTTPS/i.test(httpManifest.error ?? ''), 'http:// pack manifest URL is refused');
+
+	const httpDirect = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true, downloadUrl: 'http://cdn.example.com/speech.zip', sha256: goodSha },
+		{ env: onlineDevEnv },
+	);
+	check(!httpDirect.ok && /must use HTTPS/i.test(httpDirect.error ?? ''), 'http:// direct pack downloadUrl is refused');
+
+	const httpManifestEntry = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true, manifestUrl: `${archiveBase}/manifest-http-archive.json` },
+		{ env: onlineDevEnv },
+	);
+	check(!httpManifestEntry.ok && /must use HTTPS/i.test(httpManifestEntry.error ?? ''), 'http:// archive entry inside manifest is refused');
+
+	const redirectHttpManifest = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true, manifestUrl: `${archiveBase}/redirect-to-http` },
+		{ env: onlineDevEnv },
+	);
+	check(!redirectHttpManifest.ok && /must use HTTPS/i.test(redirectHttpManifest.error ?? ''), 'manifest redirect to non-HTTPS URL is refused before following');
+
+	const redirectHttpArchive = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true, manifestUrl: `${archiveBase}/manifest-redirect-archive.json` },
+		{ env: onlineDevEnv },
+	);
+	check(!redirectHttpArchive.ok && /must use HTTPS/i.test(redirectHttpArchive.error ?? ''), 'archive redirect to non-HTTPS URL is refused before following');
+
 	const goodInstall = await startPackInstall(
 		{ packId: 'speech', acceptedLicense: true, manifestUrl: `${archiveBase}/manifest.json` },
-		{ env: installEnv },
+		{ env: devInstallEnv },
 	);
 	check(goodInstall.ok && goodInstall.job.state === 'ready' && goodInstall.job.pct === 100, 'opt-in installer streams, verifies SHA-256, and extracts cleanly');
-	check(preflightPack('speech', { env: installEnv }).ready, 'preflightPack returns ready immediately after opt-in install');
+	check(preflightPack('speech', { env: devInstallEnv }).ready, 'preflightPack returns ready immediately after opt-in install');
 
 	// Test download cancellation cleans up .part
 	const cancelPromise = startPackInstall(
 		{ packId: 'ocr', acceptedLicense: true, downloadUrl: `${archiveBase}/slow.zip`, sha256: goodSha },
-		{ env: installEnv },
+		{ env: devInstallEnv },
 	);
 	await new Promise((r) => setTimeout(r, 80));
 	cancelPackInstall('ocr');
 	const cancelRes = await cancelPromise;
 	check(!cancelRes.ok && cancelRes.job.state === 'cancelled', 'cancelPackInstall aborts active download cleanly');
 	check(!existsSync(path.join(installRoot, 'packs', '.downloads', 'ocr.part')), 'cancelled download removes partial .part file');
+
+	// 6b. Packaged lockdown & Ed25519 signature checks (CLS_PACKAGED=1 WITHOUT CLS_PACK_DEV_OVERRIDES)
+	const pkgRoot = `D:\\ChumpsLabStudio\\_qa-packs-pkg-${tag}`;
+	mkdirSync(path.join(pkgRoot, 'packs', 'sidecar'), { recursive: true });
+	writeFileSync(path.join(pkgRoot, 'packs', 'sidecar', 'python.exe'), 'stub');
+	const pkgEnv: Record<string, string | undefined> = {
+		...process.env,
+		CLS_STUDIO_ROOT: pkgRoot,
+		CLS_CONFIG_DIR: cleanCfg,
+		CLS_PACKAGED: '1',
+		CLS_OFFLINE: '1',
+	};
+	delete pkgEnv.CLS_PACK_DEV_OVERRIDES;
+	delete pkgEnv.CLS_PACK_MANIFEST_URL;
+
+	const pkgIgnoreCallerNoBuiltin = await startPackInstall(
+		{
+			packId: 'speech',
+			acceptedLicense: true,
+			downloadUrl: `${archiveBase}/caller-trap`,
+			sha256: goodSha,
+			manifestUrl: `${archiveBase}/caller-trap`,
+		},
+		{ env: pkgEnv },
+	);
+	check(
+		!pkgIgnoreCallerNoBuiltin.ok && !callerTrapHit && /No signed pack manifest is configured/i.test(pkgIgnoreCallerNoBuiltin.error ?? ''),
+		'packaged build ignores caller downloadUrl/manifestUrl when no built-in manifest is set',
+	);
+
+	const pkgUnsigned = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true },
+		{ env: pkgEnv, builtinManifestUrl: `${archiveBase}/manifest.json`, manifestPublicKeyPem: trustedPubPem },
+	);
+	check(!pkgUnsigned.ok && /unsigned|Ed25519 signature/i.test(pkgUnsigned.error ?? ''), 'packaged build refuses unsigned manifest');
+
+	const pkgTampered = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true },
+		{ env: pkgEnv, builtinManifestUrl: `${archiveBase}/manifest-tampered.json`, manifestPublicKeyPem: trustedPubPem },
+	);
+	check(!pkgTampered.ok && /signature verification failed/i.test(pkgTampered.error ?? ''), 'tampered manifest fails Ed25519 signature verification');
+
+	const pkgWrongKey = await startPackInstall(
+		{ packId: 'speech', acceptedLicense: true },
+		{ env: pkgEnv, builtinManifestUrl: `${archiveBase}/manifest-wrong-key.json`, manifestPublicKeyPem: trustedPubPem },
+	);
+	check(!pkgWrongKey.ok && /signature verification failed/i.test(pkgWrongKey.error ?? ''), 'manifest signed by untrusted key fails Ed25519 verification');
+
+	const pkgSignedOk = await startPackInstall(
+		{
+			packId: 'speech',
+			acceptedLicense: true,
+			downloadUrl: `${archiveBase}/caller-trap`,
+			sha256: '0'.repeat(64),
+			manifestUrl: `${archiveBase}/caller-trap`,
+		},
+		{ env: pkgEnv, builtinManifestUrl: `${archiveBase}/manifest-signed.json`, manifestPublicKeyPem: trustedPubPem },
+	);
+	check(
+		pkgSignedOk.ok && !callerTrapHit && preflightPack('speech', { env: pkgEnv }).ready,
+		'packaged build installs from valid Ed25519 signed built-in manifest while ignoring caller trap URLs',
+	);
+
+	rmSync(pkgRoot, { recursive: true, force: true });
 	rmSync(installRoot, { recursive: true, force: true });
 
 	// 7. Live server with clean CLS_STUDIO_ROOT + CLS_OFFLINE=1 + CLS_IGNORE_DEV_SIDECAR=1

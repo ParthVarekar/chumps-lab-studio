@@ -8,7 +8,7 @@
  * - Kokoro TTS (`GPL-3.0` phonemizer-fork + espeak-ng) stays out of core builds as an excluded creator pack.
  * - Raw Python tracebacks are logged to `<logsDir>/sidecar.log` and never sent to the UI.
  */
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
 import {
 	appendFileSync,
 	copyFileSync,
@@ -717,7 +717,36 @@ function copyTreeMerge(srcDir: string, destDir: string): string[] {
 	return copied;
 }
 
-// ------------------------------------------------------------------ Opt-in streaming downloader
+// ------------------------------------------------------------------ Opt-in streaming downloader & manifest signing
+
+export const PACK_MANIFEST_DOMAIN = 'cls-pack-manifest-v1\n';
+export const PACK_MANIFEST_KEY_ID = 'cls-packs-v1';
+/** Populated at release packaging once hosted pack CDN & Ed25519 signing key are approved (T-0033). */
+export const BUILTIN_PACK_MANIFEST_URL = '';
+export const PACK_MANIFEST_PUBLIC_KEY_PEM = '';
+
+export interface PackManifestEntry {
+	url: string;
+	sha256: string;
+	version?: string;
+	sizeBytes?: number;
+}
+
+export interface PackManifestPayload {
+	version?: string;
+	issuedAt?: string;
+	packs: Partial<Record<PackId, PackManifestEntry>>;
+}
+
+export interface SignedPackManifest {
+	schemaVersion: 1;
+	manifest: PackManifestPayload;
+	signature: {
+		algorithm: 'ed25519';
+		keyId: string;
+		value: string;
+	};
+}
 
 const activeJobs = new Map<PackId, PackJobState>();
 const activeAborts = new Map<PackId, AbortController>();
@@ -731,6 +760,14 @@ export interface InstallPackRequest {
 	version?: string;
 }
 
+export interface PackInstallOptions extends PathResolveOptions {
+	emit?: (e: unknown) => void;
+	/** Internal/test hook representing the compiled built-in manifest URL (never exposed over HTTP). */
+	builtinManifestUrl?: string;
+	/** Internal/test hook overriding `PACK_MANIFEST_PUBLIC_KEY_PEM` (never exposed over HTTP). */
+	manifestPublicKeyPem?: string;
+}
+
 interface ResolvedPackSource {
 	url: string;
 	sha256: string;
@@ -742,52 +779,211 @@ function normalizeSha256(s: string | undefined): string {
 	return (s ?? '').trim().toLowerCase().replace(/^sha256:/, '');
 }
 
-async function resolvePackDownloadSource(
-	req: InstallPackRequest,
-	offlineMode: boolean,
-	opts?: PathResolveOptions,
-): Promise<ResolvedPackSource> {
-	const env = opts?.env ?? process.env;
-	if (req.downloadUrl?.trim()) {
-		const sha = normalizeSha256(req.sha256);
-		if (!/^[a-f0-9]{64}$/.test(sha)) {
-			throw new Error('Pack installation requires a valid 64-character SHA-256 checksum.');
+function canonicalizeJson(value: unknown): string {
+	if (value === null || typeof value !== 'object') return JSON.stringify(value);
+	if (Array.isArray(value)) return `[${value.map((item) => (item === undefined ? 'null' : canonicalizeJson(item))).join(',')}]`;
+	const obj = value as Record<string, unknown>;
+	return `{${Object.keys(obj)
+		.filter((k) => obj[k] !== undefined)
+		.sort()
+		.map((k) => `${JSON.stringify(k)}:${canonicalizeJson(obj[k])}`)
+		.join(',')}}`;
+}
+
+/** Deterministic domain-separated byte representation signed by Ed25519. */
+export function canonicalizePackManifest(manifest: PackManifestPayload): Buffer {
+	return Buffer.from(PACK_MANIFEST_DOMAIN + canonicalizeJson(manifest), 'utf8');
+}
+
+/** Sign a pack manifest payload with an Ed25519 private key (PEM string or KeyObject). */
+export function signPackManifest(
+	manifest: PackManifestPayload,
+	privateKeyPem: string | KeyObject,
+	keyId = PACK_MANIFEST_KEY_ID,
+): SignedPackManifest {
+	const sig = sign(null, canonicalizePackManifest(manifest), privateKeyPem).toString('base64');
+	return {
+		schemaVersion: 1,
+		manifest,
+		signature: {
+			algorithm: 'ed25519',
+			keyId,
+			value: sig,
+		},
+	};
+}
+
+/**
+ * Verify a downloaded pack manifest JSON document.
+ * Packaged builds (`requireSignature: true`) refuse unsigned manifests, invalid/tampered
+ * Ed25519 signatures, or missing verification keys.
+ */
+export function verifyPackManifest(
+	rawDoc: unknown,
+	opts: { publicKeyPem?: string; requireSignature: boolean },
+): PackManifestPayload {
+	if (!rawDoc || typeof rawDoc !== 'object' || Array.isArray(rawDoc)) {
+		throw new Error('Pack manifest is not a valid JSON object.');
+	}
+	const doc = rawDoc as Record<string, unknown>;
+	if ('manifest' in doc || 'signature' in doc) {
+		const manifest = doc.manifest as PackManifestPayload | undefined;
+		const sig = doc.signature as Record<string, unknown> | undefined;
+		if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest) || !manifest.packs || typeof manifest.packs !== 'object') {
+			throw new Error('Signed pack manifest is missing its manifest.packs object.');
 		}
-		return { url: req.downloadUrl.trim(), sha256: sha, version: req.version };
+		if (!sig || typeof sig !== 'object') {
+			if (opts.requireSignature) {
+				throw new Error('Pack manifest is unsigned; packaged builds require a valid Ed25519 signature.');
+			}
+			return manifest;
+		}
+		if (sig.algorithm !== 'ed25519' || typeof sig.value !== 'string' || !sig.value.trim()) {
+			throw new Error('Pack manifest signature verification failed (unsupported signature format).');
+		}
+		const pem = (opts.publicKeyPem ?? PACK_MANIFEST_PUBLIC_KEY_PEM).trim();
+		if (!pem) {
+			throw new Error('Pack manifest signing key is not configured in this build (awaiting release key setup in T-0033).');
+		}
+		let valid = false;
+		try {
+			const sigBuf = Buffer.from(sig.value.trim(), 'base64');
+			if (sigBuf.length === 64) {
+				valid = verify(null, canonicalizePackManifest(manifest), createPublicKey(pem), sigBuf);
+			}
+		} catch {
+			valid = false;
+		}
+		if (!valid) {
+			throw new Error('Pack manifest signature verification failed (manifest may be tampered or signed by an untrusted key).');
+		}
+		return manifest;
 	}
 
-	const manifestUrl = req.manifestUrl?.trim() || env.CLS_PACK_MANIFEST_URL?.trim();
-	if (!manifestUrl) {
-		throw new Error(
-			'No pack download server or local archive is configured in this build yet (hosted pack archives wait for release approval in T-0033). Use Import SRT Manually in Captions or configure a local pack archive.',
-		);
+	if (opts.requireSignature) {
+		throw new Error('Pack manifest is unsigned; packaged builds require a valid Ed25519 signature.');
 	}
+	const packs = doc.packs as PackManifestPayload['packs'] | undefined;
+	if (!packs || typeof packs !== 'object' || Array.isArray(packs)) {
+		throw new Error('Pack manifest is missing its packs object.');
+	}
+	return { packs };
+}
 
-	let parsedManifest: URL;
+/**
+ * Validate a pack manifest or archive URL: requires HTTPS everywhere (localhost/127.0.0.1/::1
+ * permitted for local test fixtures), rejects embedded credentials, and enforces Strict Offline Mode.
+ */
+export function assertSafePackUrl(
+	rawUrl: string,
+	opts: { offlineMode: boolean; label: string },
+): URL {
+	let parsed: URL;
 	try {
-		parsedManifest = new URL(manifestUrl);
+		parsed = new URL(rawUrl);
 	} catch {
-		throw new Error(`Invalid pack manifest URL: ${manifestUrl}`);
+		throw new Error(`Invalid ${opts.label}: ${rawUrl}`);
 	}
-	if (offlineMode && !isLocalHost(parsedManifest.hostname)) {
+	if (parsed.username || parsed.password) {
+		throw new Error(`${opts.label} must not embed credentials.`);
+	}
+	const proto = parsed.protocol.toLowerCase();
+	const local = isLocalHost(parsed.hostname);
+	if (proto !== 'https:' && !(proto === 'http:' && local)) {
+		throw new Error(`${opts.label} must use HTTPS (refused "${parsed.protocol}//${parsed.host || rawUrl}").`);
+	}
+	if (opts.offlineMode && !local) {
 		throw new Error(
 			'Strict Offline Mode is enabled: external AI pack downloads are blocked. Disable Strict Offline Mode in Settings (Ctrl+,) first.',
 		);
 	}
-	const r = await fetch(parsedManifest.href, { redirect: 'follow', signal: AbortSignal.timeout(10000) });
+	return parsed;
+}
+
+/** Fetch a pack manifest or archive using manual redirects, validating HTTPS + offline policy on every hop. */
+export async function fetchPackChecked(
+	rawUrl: string,
+	opts: { offlineMode: boolean; signal: AbortSignal; label: string; maxRedirects?: number },
+): Promise<Response> {
+	const maxRedirects = opts.maxRedirects ?? 5;
+	let current = assertSafePackUrl(rawUrl, opts).href;
+	for (let hop = 0; hop <= maxRedirects; hop++) {
+		const res = await fetch(current, { redirect: 'manual', signal: opts.signal });
+		if (res.status >= 300 && res.status < 400) {
+			await res.body?.cancel().catch(() => undefined);
+			const location = res.headers.get('location');
+			if (!location) {
+				throw new Error(`${opts.label} returned redirect (HTTP ${res.status}) with no Location header.`);
+			}
+			const nextHref = new URL(location, current).href;
+			current = assertSafePackUrl(nextHref, opts).href;
+			continue;
+		}
+		return res;
+	}
+	throw new Error(`${opts.label} exceeded maximum redirects (${maxRedirects}).`);
+}
+
+async function resolvePackDownloadSource(
+	req: InstallPackRequest,
+	offlineMode: boolean,
+	opts?: PackInstallOptions,
+): Promise<ResolvedPackSource> {
+	const env = opts?.env ?? process.env;
+	const paths = resolveAppPaths(opts);
+	const allowDevOverrides = !paths.packaged || isTruthyEnv(env.CLS_PACK_DEV_OVERRIDES);
+
+	let manifestUrl = '';
+	if (!allowDevOverrides) {
+		// Packaged lockdown: ignore all caller-supplied downloadUrl/sha256/manifestUrl and CLS_PACK_MANIFEST_URL.
+		manifestUrl = (opts?.builtinManifestUrl ?? BUILTIN_PACK_MANIFEST_URL).trim();
+		if (!manifestUrl) {
+			throw new Error(
+				'No signed pack manifest is configured in this build yet (hosted pack archives wait for release approval in T-0033). Use Import SRT Manually in Captions.',
+			);
+		}
+	} else if (req.downloadUrl?.trim()) {
+		const url = assertSafePackUrl(req.downloadUrl.trim(), { offlineMode, label: 'Pack download URL' }).href;
+		const sha = normalizeSha256(req.sha256);
+		if (!/^[a-f0-9]{64}$/.test(sha)) {
+			throw new Error('Pack installation requires a valid 64-character SHA-256 checksum.');
+		}
+		return { url, sha256: sha, version: req.version };
+	} else {
+		manifestUrl =
+			req.manifestUrl?.trim() ||
+			env.CLS_PACK_MANIFEST_URL?.trim() ||
+			opts?.builtinManifestUrl?.trim() ||
+			BUILTIN_PACK_MANIFEST_URL.trim();
+		if (!manifestUrl) {
+			throw new Error(
+				'No pack download server or local archive is configured in this build yet (hosted pack archives wait for release approval in T-0033). Use Import SRT Manually in Captions or configure a local pack archive.',
+			);
+		}
+	}
+
+	const r = await fetchPackChecked(manifestUrl, {
+		offlineMode,
+		signal: AbortSignal.timeout(10000),
+		label: 'Pack manifest URL',
+	});
 	if (!r.ok) throw new Error(`Could not fetch pack manifest (HTTP ${r.status}).`);
-	const doc = (await r.json()) as {
-		packs?: Record<string, { url?: string; sha256?: string; version?: string; sizeBytes?: number }>;
-	};
-	const entry = doc?.packs?.[req.packId];
+	const rawDoc = await r.json();
+	const verified = verifyPackManifest(rawDoc, {
+		publicKeyPem: opts?.manifestPublicKeyPem ?? PACK_MANIFEST_PUBLIC_KEY_PEM,
+		requireSignature: !allowDevOverrides,
+	});
+
+	const entry = verified.packs?.[req.packId];
 	if (!entry?.url || !entry?.sha256) {
 		throw new Error(`Pack "${req.packId}" is not available in the configured pack manifest.`);
 	}
+	const safeArchiveUrl = assertSafePackUrl(entry.url, { offlineMode, label: 'Pack archive URL' }).href;
 	const sha = normalizeSha256(entry.sha256);
 	if (!/^[a-f0-9]{64}$/.test(sha)) {
 		throw new Error(`Pack manifest entry for "${req.packId}" is missing a valid SHA-256 checksum.`);
 	}
-	return { url: entry.url, sha256: sha, version: entry.version, sizeBytes: entry.sizeBytes };
+	return { url: safeArchiveUrl, sha256: sha, version: entry.version, sizeBytes: entry.sizeBytes };
 }
 
 export function cancelPackInstall(packId: PackId): { ok: boolean; job: PackJobState } {
@@ -814,7 +1010,7 @@ export function cancelPackInstall(packId: PackId): { ok: boolean; job: PackJobSt
  */
 export async function startPackInstall(
 	req: InstallPackRequest,
-	opts?: PathResolveOptions & { emit?: (e: unknown) => void },
+	opts?: PackInstallOptions,
 ): Promise<{ ok: boolean; job: PackJobState; error?: string; preflight?: PackPreflightResult }> {
 	const pack = AI_PACKS[req.packId];
 	const emit = opts?.emit;
@@ -858,19 +1054,10 @@ export async function startPackInstall(
 
 	let parsedUrl: URL;
 	try {
-		parsedUrl = new URL(resolved.url);
-	} catch {
-		return fail(`Invalid download URL: ${resolved.url}`);
+		parsedUrl = assertSafePackUrl(resolved.url, { offlineMode, label: 'Pack archive URL' });
+	} catch (err) {
+		return fail(err instanceof Error ? err.message : String(err));
 	}
-	if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-		return fail(`Unsupported pack URL protocol: ${parsedUrl.protocol}`);
-	}
-	if (offlineMode && !isLocalHost(parsedUrl.hostname)) {
-		return fail(
-			'Strict Offline Mode is enabled: external AI pack downloads are blocked. Disable Strict Offline Mode in Settings (Ctrl+,) first.',
-		);
-	}
-
 	const freeBytes = getFreeDiskBytes(paths.studioRoot);
 	const requiredBytes = resolved.sizeBytes && resolved.sizeBytes < pack.diskBytes
 		? Math.max(resolved.sizeBytes * 2, 1024 * 1024)
@@ -902,7 +1089,11 @@ export async function startPackInstall(
 	emit?.({ type: 'pack', job: { ...job } });
 
 	try {
-		const res = await fetch(parsedUrl.href, { signal: controller.signal, redirect: 'follow' });
+		const res = await fetchPackChecked(resolved.url, {
+			offlineMode,
+			signal: controller.signal,
+			label: 'Pack archive URL',
+		});
 		if (!res.ok) {
 			throw new Error(`Download failed (HTTP ${res.status}).`);
 		}

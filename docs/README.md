@@ -21,6 +21,8 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | [dev/server-api.md](dev/server-api.md) | Every HTTP route, with its body and answer |
 | [dev/operations.md](dev/operations.md) | Environment variables, CPU vs GPU paths, files on disk, logs |
 | [dev/testing.md](dev/testing.md) | Every test and script, and what to run before pushing |
+| [product/packaging-plan.md](product/packaging-plan.md) | Windows standalone packaging blueprint, user data migration, and optional AI packs |
+| [product/pack-signing.md](product/pack-signing.md) | Signing and verifying hosted AI pack manifests with Ed25519 |
 
 ## Reference (generated from the code)
 
