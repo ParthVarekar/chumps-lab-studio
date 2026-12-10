@@ -32,9 +32,15 @@ import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { routes2 } from './routes2';
 import { listStudioProjects } from './studio';
 import { resolveChromiumLicensesPath, setRuntimeSecret, type CloudProvider } from './settings';
+import { runStartupHousekeeping } from './housekeeping';
 import { errorBody, guardRequests, installProcessGuards, originHost, readJson as readRequestJson, safeDecode, sendJson } from './http-guard';
 
 installProcessGuards();
+try {
+	runStartupHousekeeping();
+} catch {
+	// Startup housekeeping failures must never block editor boot.
+}
 
 const { createCore } = coreMod;
 

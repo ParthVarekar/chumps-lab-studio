@@ -1,11 +1,12 @@
 /** One place for talking to the language models: local Qwen4-35B-A3B first (when set up), the OpenRouter free tier, then other local models. The key comes from the git-ignored .env; it is never logged. */
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
-import { resolveAppPaths } from '../shared/app-paths';
+import { getLogsDir, resolveAppPaths } from '../shared/app-paths';
 import { LIB, ROOT } from './library';
+import { appendRotatingLog } from './logger';
 import { offlineGuardInstalled } from './offline';
 import { getSecretValue, loadSettings, type CloudProvider } from './settings';
 
@@ -112,7 +113,7 @@ async function modelPost(url: string, model: string, route: string, schema: stri
 	const start = performance.now();
 	let status = 0;
 	let body: ModelResponse | undefined;
-	const directory = path.join(path.dirname(LIB), 'logs');
+	const logPath = path.join(getLogsDir(), 'llm-requests.jsonl');
 	try {
 		init.signal?.throwIfAborted();
 		const response = await fetch(url, { ...init, method: 'POST' });
@@ -122,14 +123,16 @@ async function modelPost(url: string, model: string, route: string, schema: stri
 	} finally {
 		const usage = body?.usage;
 		try {
-			mkdirSync(directory, { recursive: true });
-			appendFileSync(path.join(directory, 'llm-requests.jsonl'), JSON.stringify({
-				ts: new Date().toISOString(), path: new URL(url).pathname, model, route, schema, status, source: 'node',
-				latency_s: Number(((performance.now() - start) / 1000).toFixed(3)),
-				prompt_tokens: usage?.prompt_tokens ?? body?.prompt_eval_count ?? null,
-				completion_tokens: usage?.completion_tokens ?? body?.eval_count ?? null,
-				reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
-			}) + '\n');
+			appendRotatingLog(
+				logPath,
+				JSON.stringify({
+					ts: new Date().toISOString(), path: new URL(url).pathname, model, route, schema, status, source: 'node',
+					latency_s: Number(((performance.now() - start) / 1000).toFixed(3)),
+					prompt_tokens: usage?.prompt_tokens ?? body?.prompt_eval_count ?? null,
+					completion_tokens: usage?.completion_tokens ?? body?.eval_count ?? null,
+					reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
+				}) + '\n',
+			);
 		} catch { /* A read-only log directory should not disrupt editing. */ }
 	}
 }

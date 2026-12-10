@@ -35,6 +35,42 @@ RESTRICTED_FOR_S = 60  # a refusal costs ~0.1 s, so Inkling gets another chance 
 _restricted_until: dict[str, float] = {}
 SUPER_VL_FREE = "nvidia/nemotron-3.5-super-vl:free"
 LOG_PATH = STUDIO_ROOT / "logs" / "llm-requests.jsonl"
+DEFAULT_LOG_MAX_BYTES = 5 * 1024 * 1024
+DEFAULT_LOG_MAX_FILES = 5
+
+
+def rotate_log_file(
+    log_path: Path,
+    *,
+    max_bytes: int = DEFAULT_LOG_MAX_BYTES,
+    max_files: int = DEFAULT_LOG_MAX_FILES,
+    incoming_bytes: int = 0,
+) -> bool:
+    """Rotate `log_path` to `.1`..`.<max_files>` when active bytes + `incoming_bytes` exceeds `max_bytes`."""
+    if max_bytes <= 0 or not log_path.exists():
+        return False
+    limit_files = max(1, int(max_files))
+    try:
+        size = log_path.stat().st_size
+        if size + max(0, int(incoming_bytes)) <= max_bytes:
+            return False
+        oldest = log_path.with_name(f"{log_path.name}.{limit_files}")
+        if oldest.exists():
+            oldest.unlink()
+        for i in range(limit_files - 1, 0, -1):
+            src = log_path.with_name(f"{log_path.name}.{i}")
+            dst = log_path.with_name(f"{log_path.name}.{i + 1}")
+            if src.exists():
+                if dst.exists():
+                    dst.unlink()
+                src.replace(dst)
+        bak1 = log_path.with_name(f"{log_path.name}.1")
+        if bak1.exists():
+            bak1.unlink()
+        log_path.replace(bak1)
+        return True
+    except OSError:
+        return False
 
 RETRY_STATUS = {408, 429, 500, 502, 503, 504}
 
@@ -151,8 +187,11 @@ class OpenRouterGateway:
     # ------------------------------------------------------------------ plumbing
     def _log(self, entry: dict) -> None:
         entry["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        line = json.dumps(entry) + "\n"
+        LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        rotate_log_file(LOG_PATH, incoming_bytes=len(line.encode("utf-8")))
         with LOG_PATH.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry) + "\n")
+            fh.write(line)
 
     def _post(self, path: str, body: dict) -> dict:
         body = dict(body)

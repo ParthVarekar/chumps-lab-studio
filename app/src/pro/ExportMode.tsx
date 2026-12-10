@@ -134,6 +134,14 @@ export const ExportMode: React.FC = () => {
 							<div className="ex-label" style={{ marginTop: 14 }}>Hardware</div>
 							<div className="dim ex-small"><b>Encoder:</b> {resolvedEnc}</div>
 							<div className="dim ex-small"><b>Drive ({system.outputDrive}):</b> {system.freeDiskGb !== null ? `${system.freeDiskGb} GB free` : '—'}</div>
+							{system.tempDrive && system.tempDrive.toLowerCase() !== system.outputDrive.toLowerCase() ? (
+								<div className="dim ex-small"><b>Temp ({system.tempDrive}):</b> {system.tempFreeDiskGb !== null ? `${system.tempFreeDiskGb} GB free` : '—'}</div>
+							) : null}
+							{system.diskWarnings?.length ? (
+								<div className="ex-secret-warn" data-testid="export-low-disk-warning" style={{ marginTop: 6 }}>
+									<div><b>Low disk space:</b> {system.diskWarnings.join(' ')}</div>
+								</div>
+							) : null}
 							{!system.ffmpegOk ? <div className="err ex-small">ffmpeg missing on PATH</div> : null}
 						</div>
 					) : null}

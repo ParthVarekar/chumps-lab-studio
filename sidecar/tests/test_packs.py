@@ -18,7 +18,7 @@ SIDECAR_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = SIDECAR_ROOT.parent
 sys.path.insert(0, str(SIDECAR_ROOT / "src"))
 
-from cls_sidecar import asr, ocr, paths, tts  # noqa: E402
+from cls_sidecar import asr, gateway, ocr, paths, tts  # noqa: E402
 
 
 def _make_wav(path: Path, seconds: float = 0.5, sr: int = 16000) -> None:
@@ -176,6 +176,20 @@ class PacksPreflightTests(unittest.TestCase):
         self.assertTrue(gpl["gpl"])
         gpl_codecs = [cmd[cmd.index("-c:v") + 1] for cmd in paths.ffmpeg_h264_ladder(gpl, force_cpu=True)]
         self.assertEqual(gpl_codecs, ["h264_mf", "libx264"])
+
+    def test_gateway_rotate_log_file_caps_size_and_backups(self) -> None:
+        log_file = self.tmp / "llm-requests.jsonl"
+        payload = json.dumps({"ts": "2026-12-10T00:00:00", "status": 200}) + "\n"
+        for _ in range(12):
+            gateway.rotate_log_file(log_file, max_bytes=120, max_files=3, incoming_bytes=len(payload.encode("utf-8")))
+            with log_file.open("a", encoding="utf-8") as fh:
+                fh.write(payload)
+        self.assertTrue(log_file.exists())
+        self.assertLessEqual(log_file.stat().st_size, 120)
+        self.assertTrue(log_file.with_name("llm-requests.jsonl.1").exists())
+        self.assertTrue(log_file.with_name("llm-requests.jsonl.2").exists())
+        self.assertTrue(log_file.with_name("llm-requests.jsonl.3").exists())
+        self.assertFalse(log_file.with_name("llm-requests.jsonl.4").exists())
 
 
 if __name__ == "__main__":

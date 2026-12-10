@@ -25,6 +25,7 @@ import {
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { resolveAppPaths, type AppPaths, type PathResolveOptions } from '../shared/app-paths';
+import { appendRotatingLog } from './logger';
 import { isLocalHost, OFFLINE, offlineGuardInstalled } from './offline';
 import { getSecretStatus, loadSettings } from './settings';
 
@@ -1012,11 +1013,10 @@ export function appendSidecarLog(context: string, rawOutput: string, opts?: Path
 	const paths = resolveAppPaths(opts);
 	const logPath = path.join(paths.logsDir, 'sidecar.log');
 	try {
-		mkdirSync(paths.logsDir, { recursive: true });
 		const stamp = new Date().toISOString();
 		const trimmed = (rawOutput || '').trim();
 		if (trimmed) {
-			appendFileSync(logPath, `\n[${stamp}] [${context}]\n${trimmed}\n`, 'utf8');
+			appendRotatingLog(logPath, `\n[${stamp}] [${context}]\n${trimmed}\n`);
 		}
 	} catch {
 		// Logging failures must never crash a request

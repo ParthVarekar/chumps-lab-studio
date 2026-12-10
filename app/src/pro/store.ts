@@ -130,7 +130,10 @@ export const useEd = create<State>((set, get) => ({
 
 	init: async () => {
 		set({ projects: await api.projects() });
-		void get2<SystemHardware>('/api/v2/system').then((system) => set({ system })).catch(() => undefined);
+		void get2<SystemHardware>('/api/v2/system').then((system) => set((s) => ({
+			system,
+			...(!s.status && system.diskWarnings?.length ? { status: `Warning: ${system.diskWarnings[0]}` } : {}),
+		}))).catch(() => undefined);
 		void get2<{ needsFirstRun?: boolean }>('/api/v2/settings').then((res) => {
 			if (res.needsFirstRun && !get().dialog) set({ dialog: 'first-run' });
 		}).catch(() => undefined);

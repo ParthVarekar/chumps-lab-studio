@@ -415,7 +415,9 @@ const StatusBar: React.FC = () => {
 export const Shell: React.FC = () => {
 	const project = useEd((s) => s.project);
 	const dialog = useEd((s) => s.dialog);
+	const system = useEd((s) => s.system);
 	const init = useEd((s) => s.init);
+	const [diskWarnDismissed, setDiskWarnDismissed] = useState(false);
 	useKeyboard();
 	useEffect(() => { void init(); }, [init]);
 	// Opening a clip in the Source Monitor brings that panel forward, like Premiere.
@@ -450,6 +452,25 @@ export const Shell: React.FC = () => {
 		<div className="pro-app">
 			<MenuBar />
 			<Header />
+			{!diskWarnDismissed && (system?.diskWarnings?.length ?? 0) > 0 ? (
+				<div
+					data-testid="startup-disk-warning"
+					style={{
+						background: '#3d2810',
+						color: '#f5d284',
+						borderBottom: '1px solid #7d521b',
+						padding: '5px 12px',
+						display: 'flex',
+						alignItems: 'center',
+						gap: 10,
+						fontSize: 12,
+					}}
+				>
+					<span><b>Low disk space:</b> {system!.diskWarnings.join(' ')}</span>
+					<span className="grow" />
+					<button type="button" className="btn" onClick={() => setDiskWarnDismissed(true)}>Dismiss</button>
+				</div>
+			) : null}
 			<div className="dock-host">
 				{project ? <DockviewReact className="cls-dock" theme={{ name: 'premiere', className: 'dockview-theme-dark cls-dock-theme', gap: 3 }} components={components} onReady={onReady} /> : <Home />}
 				{project && (dialog === 'open-project' || dialog === 'new-project') ? <Home overlay /> : null}

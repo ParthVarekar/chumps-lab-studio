@@ -6,20 +6,107 @@
  */
 import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { getTmpDir } from '../../../app/shared/app-paths';
 import { EFFECT_BY_TYPE } from '../../src/seq/defs';
 import { isAnimated, valueAt } from '../../src/seq/keyframes';
 import { dbToGain, transitionWindows } from '../../src/seq/render';
 import { Project, sequenceDuration, type Clip, type Effect, type Sequence, type Track } from '../../src/seq/schema';
 import { fileFingerprint, sha256, stableStringify } from './hash';
 import { ffmpegPath, h264Args, h264Mp4Args, runFfmpeg as ffmpeg } from './ffmpeg';
-import { concurrencyFor, encoderChoices, encoderLabel, freeDiskSpaceGb, isHardwareEncoder, probeHardware, requireRemotionBrowser, resolveEncoder, type EncoderMode } from './hw';
+import { concurrencyFor, encoderChoices, encoderLabel, evaluateDiskWarnings, freeDiskSpaceGb, isHardwareEncoder, LOW_DISK_WARNING_GB, probeHardware, requireRemotionBrowser, resolveEncoder, type EncoderMode } from './hw';
 import { startMediaServer } from './media-server';
 import { getBundle } from './pipeline';
 import { H264EncodingError, renderH264 } from './render-h264';
 
 const CHUNK_SECONDS = 10;
+export const DEFAULT_CHUNK_CACHE_MAX_BYTES = 8 * 1024 ** 3;
+
+export interface ChunkCachePruneReport {
+	maxBytes: number;
+	beforeBytes: number;
+	afterBytes: number;
+	removedCount: number;
+	freedBytes: number;
+	removed: string[];
+}
+
+export function resolveChunkCacheMaxBytes(override?: number): number {
+	if (typeof override === 'number' && Number.isFinite(override) && override >= 0) {
+		return Math.floor(override);
+	}
+	const envGb = Number(process.env.CLS_CHUNK_CACHE_MAX_GB ?? '');
+	if (Number.isFinite(envGb) && envGb > 0) {
+		return Math.floor(envGb * 1024 ** 3);
+	}
+	return DEFAULT_CHUNK_CACHE_MAX_BYTES;
+}
+
+/**
+ * Evict least-recently-used chunk cache MP4s across `cacheDirs` until total size is at or below
+ * `maxBytes` (default 8 GB). Protects active `*.part.mp4` temp files younger than 15 minutes.
+ */
+export function pruneChunkCache(
+	cacheDirs: string | string[],
+	opts: { maxBytes?: number; protectPartAgeMs?: number; nowMs?: number } = {},
+): ChunkCachePruneReport {
+	const dirs = Array.isArray(cacheDirs) ? cacheDirs : [cacheDirs];
+	const maxBytes = resolveChunkCacheMaxBytes(opts.maxBytes);
+	const protectPartAgeMs = opts.protectPartAgeMs ?? 15 * 60 * 1000;
+	const nowMs = opts.nowMs ?? Date.now();
+	const seenDirs = new Set<string>();
+
+	const entries: Array<{ path: string; size: number; lruMs: number; mtimeMs: number }> = [];
+	let beforeBytes = 0;
+
+	for (const rawDir of dirs) {
+		const dir = resolve(rawDir);
+		const key = process.platform === 'win32' ? dir.toLowerCase() : dir;
+		if (seenDirs.has(key) || !existsSync(dir)) continue;
+		seenDirs.add(key);
+
+		for (const ent of readdirSync(dir, { withFileTypes: true })) {
+			if (!ent.isFile() || !ent.name.endsWith('.mp4')) continue;
+			const full = join(dir, ent.name);
+			try {
+				const st = statSync(full);
+				beforeBytes += st.size;
+				if (ent.name.includes('.part.') && nowMs - st.mtimeMs < protectPartAgeMs) continue;
+				entries.push({
+					path: full,
+					size: st.size,
+					lruMs: Math.max(st.atimeMs, st.mtimeMs),
+					mtimeMs: st.mtimeMs,
+				});
+			} catch {
+				// Ignore vanished files during concurrent operations.
+			}
+		}
+	}
+
+	entries.sort((a, b) => (a.lruMs !== b.lruMs ? a.lruMs - b.lruMs : a.mtimeMs - b.mtimeMs));
+
+	let afterBytes = beforeBytes;
+	let removedCount = 0;
+	let freedBytes = 0;
+	const removed: string[] = [];
+
+	for (const item of entries) {
+		if (afterBytes <= maxBytes) break;
+		try {
+			rmSync(item.path, { force: true });
+			afterBytes -= item.size;
+			freedBytes += item.size;
+			removedCount++;
+			removed.push(item.path);
+		} catch {
+			// Ignore locked chunk files.
+		}
+	}
+
+	return { maxBytes, beforeBytes, afterBytes, removedCount, freedBytes, removed };
+}
 
 export interface ExportOptions {
 	projectDir: string;
@@ -267,6 +354,12 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 export async function exportSequence(o: ExportOptions) {
 	const log = o.log ?? ((s: string) => console.log(s));
 	const t0 = performance.now();
+	const tmpDir = getTmpDir();
+	mkdirSync(tmpDir, { recursive: true });
+	if (!/^(1|true|yes)$/i.test((process.env.CLS_KEEP_SYSTEM_TEMP ?? '').trim())) {
+		process.env.TEMP = tmpDir;
+		process.env.TMP = tmpDir;
+	}
 	const projectDir = resolve(o.projectDir);
 	const project = Project.parse(JSON.parse(readFileSync(join(projectDir, 'studio.json'), 'utf8')));
 	const seq = project.sequences.find((s) => s.id === o.sequenceId) ?? project.sequences.find((s) => s.id === project.activeSequence) ?? project.sequences[0];
@@ -296,9 +389,14 @@ export async function exportSequence(o: ExportOptions) {
 	const is4k = W * H > 1920 * 1080 * 1.25;
 	const estGb = Math.max(0.25, (spanSec / 60) * (is4k ? 0.12 : 0.04) + 0.15);
 	const disk = freeDiskSpaceGb(dirname(out));
+	const tempDisk = freeDiskSpaceGb(tmpDir);
 	if (disk.freeGb !== null && disk.freeGb < estGb) {
 		throw new Error(`Not enough free disk space on ${disk.mount} (${disk.freeGb.toFixed(1)} GB free, need ~${estGb.toFixed(1)} GB). Free up space and retry.`);
 	}
+	if (tempDisk.freeGb !== null && tempDisk.freeGb < Math.min(1.0, estGb)) {
+		throw new Error(`Not enough free disk space on temp drive ${tempDisk.mount} (${tempDisk.freeGb.toFixed(1)} GB free). Free up space and retry.`);
+	}
+	const lowDiskWarnings = evaluateDiskWarnings(disk, tempDisk, LOW_DISK_WARNING_GB);
 
 	const mode = o.encoder ?? 'auto';
 	const encPick = resolveEncoder(hw, mode);
@@ -307,7 +405,7 @@ export async function exportSequence(o: ExportOptions) {
 	let encoderIndex = 0;
 	let glMode: 'angle' | 'swangle' = hw.forceCpu ? 'swangle' : hw.chromeGl;
 	let concurrency = o.concurrency ?? concurrencyFor(hw.cores, hw.freeRamGb, hw.forceCpu, W, H);
-	let fallbackNotice: string | undefined = encPick.note;
+	let fallbackNotice: string | undefined = [encPick.note, ...lowDiskWarnings].filter(Boolean).join(' ') || undefined;
 	if (fallbackNotice) log(`notice: ${fallbackNotice}`);
 	log(`hardware: ${encoderLabel(activeEncoder, hw.gpu)} · ${concurrency} render threads · ${glMode === 'angle' ? 'GPU GL' : 'software GL'}${hw.forceCpu ? ' (CLS_FORCE_CPU=1)' : ''}`);
 
@@ -405,6 +503,7 @@ export async function exportSequence(o: ExportOptions) {
 				const encTag = `${activeEncoder}-${sha256(stableStringify({ encArgs, version: hw.ffmpegVersion, path: ffmpegPath() })).slice(0, 12)}`;
 				const file = join(cacheDir, `${key}-${W}x${H}-${encTag}.mp4`);
 				if (o.useCache !== false && existsSync(file)) {
+					try { const now = new Date(); utimesSync(file, now, now); } catch { /* ignore atime/mtime update failure */ }
 					chunks.push(file);
 					completedFrames += chunkLen;
 					log(`progress: ${completedFrames}/${totalFrames}`);
@@ -559,6 +658,11 @@ export async function exportSequence(o: ExportOptions) {
 	if (captions === 'srt') {
 		const segs = seq.captionTracks.filter((c) => c.enabled).flatMap((c) => c.segments).filter((g) => g.end > from && g.start < to).sort((a, b) => a.start - b.start);
 		writeFileSync(out.replace(/\.mp4$/, '.srt'), segs.map((g, i) => `${i + 1}\n${fmtSrt(Math.max(0, g.start - from))} --> ${fmtSrt(g.end - from)}\n${g.text}\n`).join('\n'));
+	}
+	try {
+		pruneChunkCache(cacheDir);
+	} catch {
+		// Cache eviction is best-effort after export finishes.
 	}
 	const report = {
 		output: out, width: W, height: H, from, to, frames: fb - fa, renderedFrames: rendered, chunks: nChunks,

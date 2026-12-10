@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, statfsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getStudioRoot, resolveAppPaths, resolveRemotionBrowser, type PathResolveOptions } from '../../../app/shared/app-paths';
+import { getStudioRoot, getTmpDir, resolveAppPaths, resolveRemotionBrowser, type PathResolveOptions } from '../../../app/shared/app-paths';
 import { h264Args, h264Encoders, hardwareEncoders, probeFfmpeg, softwareEncoders, type EncoderName, type FfmpegBuild } from './ffmpeg';
 
 export type { EncoderName } from './ffmpeg';
@@ -35,6 +35,9 @@ export interface SystemInfo {
 	outputDrive: string;
 	freeDiskGb: number | null;
 	totalDiskGb: number | null;
+	tempDrive: string;
+	tempFreeDiskGb: number | null;
+	diskWarnings: string[];
 	ffmpegOk: boolean;
 	ffmpegVersion: string | null;
 	ffmpegBuild: FfmpegBuild;
@@ -51,6 +54,42 @@ export interface SystemInfo {
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
+
+export const LOW_DISK_WARNING_GB = 5;
+
+/**
+ * Evaluate free space on the studio/output drive and temp drive against `thresholdGb` (default 5 GB),
+ * deduplicating when both paths reside on the same mount.
+ */
+export function evaluateDiskWarnings(
+	studioDisk: { mount: string; freeGb: number | null },
+	tempDisk?: { mount: string; freeGb: number | null } | null,
+	thresholdGb = LOW_DISK_WARNING_GB,
+): string[] {
+	const norm = (m: string) => m.trim().replace(/[\\/]+$/, '').toLowerCase();
+	const sLow = studioDisk.freeGb !== null && studioDisk.freeGb < thresholdGb;
+	const tLow = !!tempDisk && tempDisk.freeGb !== null && tempDisk.freeGb < thresholdGb;
+	const sameMount = !!tempDisk && norm(studioDisk.mount) === norm(tempDisk.mount);
+
+	const warnings: string[] = [];
+	if (sLow && tLow && sameMount && studioDisk.freeGb !== null) {
+		warnings.push(
+			`Low disk space on studio/temp drive ${studioDisk.mount} (${studioDisk.freeGb.toFixed(1)} GB free; at least ${thresholdGb} GB recommended for renders and caches).`,
+		);
+		return warnings;
+	}
+	if (sLow && studioDisk.freeGb !== null) {
+		warnings.push(
+			`Low disk space on studio drive ${studioDisk.mount} (${studioDisk.freeGb.toFixed(1)} GB free; at least ${thresholdGb} GB recommended for renders and caches).`,
+		);
+	}
+	if (tLow && tempDisk && tempDisk.freeGb !== null && !sameMount) {
+		warnings.push(
+			`Low disk space on temp drive ${tempDisk.mount} (${tempDisk.freeGb.toFixed(1)} GB free; at least ${thresholdGb} GB recommended for temporary render files).`,
+		);
+	}
+	return warnings;
+}
 
 export function isForceCpu(): boolean {
 	const v = (process.env.CLS_FORCE_CPU ?? '').trim().toLowerCase();
@@ -214,7 +253,17 @@ export async function probeHardware(opts: { outputDir?: string; refresh?: boolea
 	if (cached && !opts.refresh && cached.forceCpu === forceCpu) {
 		// Always refresh live free RAM & disk space even on cached probe
 		const disk = freeDiskSpaceGb(opts.outputDir ?? cached.outputDrive);
-		cached = { ...cached, freeRamGb: r1(os.freemem() / 1024 ** 3), freeDiskGb: disk.freeGb, totalDiskGb: disk.totalGb };
+		const tempDisk = freeDiskSpaceGb(getTmpDir());
+		const diskWarnings = evaluateDiskWarnings(disk, tempDisk);
+		cached = {
+			...cached,
+			freeRamGb: r1(os.freemem() / 1024 ** 3),
+			freeDiskGb: disk.freeGb,
+			totalDiskGb: disk.totalGb,
+			tempDrive: tempDisk.mount,
+			tempFreeDiskGb: tempDisk.freeGb,
+			diskWarnings,
+		};
 		return cached;
 	}
 	if (inflight && !opts.refresh) return inflight;
@@ -228,6 +277,8 @@ export async function probeHardware(opts: { outputDir?: string; refresh?: boolea
 		const studioRoot = getStudioRoot();
 		const outputDir = opts.outputDir ?? (existsSync(studioRoot) ? studioRoot : existsSync(path.dirname(studioRoot)) ? path.dirname(studioRoot) : process.cwd());
 		const disk = freeDiskSpaceGb(outputDir);
+		const tempDisk = freeDiskSpaceGb(getTmpDir());
+		const diskWarnings = evaluateDiskWarnings(disk, tempDisk);
 		const ff = probeFfmpeg();
 		const { ok: ffmpegOk, executable, ...ffmpegBuild } = ff;
 		const encoders = {} as Record<EncoderName, boolean>;
@@ -260,6 +311,7 @@ export async function probeHardware(opts: { outputDir?: string; refresh?: boolea
 		const info: SystemInfo = {
 			forceCpu, platform: `${os.platform()} ${os.arch()}`, cpuModel, cores, rawCores, totalRamGb, freeRamGb,
 			gpu, outputDrive: disk.mount, freeDiskGb: disk.freeGb, totalDiskGb: disk.totalGb,
+			tempDrive: tempDisk.mount, tempFreeDiskGb: tempDisk.freeGb, diskWarnings,
 			ffmpegOk, ffmpegVersion: ffmpegBuild.version, ffmpegBuild, encoders, preferredEncoder, cpuEncoder,
 			chromeGl: glRes.gl, chromeGlDetail: glRes.detail, recommendedConcurrency,
 			asrMode, localLlmAllowed, summary, probedAt: Date.now(),

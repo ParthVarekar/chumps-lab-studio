@@ -113,6 +113,8 @@ app.whenReady().then(async () => {
 		const useDistServer = app.isPackaged || process.env.CLS_USE_DIST_SERVER === '1';
 		const bundledEntry = path.join(app.isPackaged ? paths.resourcesDir : APP, 'dist-server', 'main.cjs');
 		const tsx = path.resolve(APP, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs');
+		const keepSysTmp = /^(1|true|yes)$/i.test((process.env.CLS_KEEP_SYSTEM_TEMP || '').trim());
+		if (!keepSysTmp) fs.mkdirSync(paths.tmpDir, { recursive: true });
 		const env = {
 			...process.env,
 			CLS_WEB_PORT: String(port),
@@ -120,6 +122,7 @@ app.whenReady().then(async () => {
 			CLS_RESOURCES_DIR: paths.resourcesDir,
 			CLS_PACKAGED: paths.packaged ? '1' : '',
 			CLS_IPC_TOKEN: ipcToken,
+			...(!keepSysTmp ? { TEMP: paths.tmpDir, TMP: paths.tmpDir } : {}),
 		};
 		if (OFFLINE && process.env.CLS_OFFLINE === undefined) env.CLS_OFFLINE = '1';
 		if (saved.localModelUrl && !process.env.CLS_QWEN_URL) env.CLS_QWEN_URL = String(saved.localModelUrl);
