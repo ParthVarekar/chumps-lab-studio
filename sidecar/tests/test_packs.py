@@ -18,7 +18,7 @@ SIDECAR_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = SIDECAR_ROOT.parent
 sys.path.insert(0, str(SIDECAR_ROOT / "src"))
 
-from cls_sidecar import asr, ocr, tts  # noqa: E402
+from cls_sidecar import asr, ocr, paths, tts  # noqa: E402
 
 
 def _make_wav(path: Path, seconds: float = 0.5, sr: int = 16000) -> None:
@@ -138,6 +138,44 @@ class PacksPreflightTests(unittest.TestCase):
         payload = json.loads(err_line.split("CLS_ERROR_JSON:", 1)[1])  # type: ignore[union-attr]
         self.assertEqual(payload["code"], "CREATOR_PACK_EXCLUDED")
         self.assertEqual(payload["packId"], "kokoro-creator")
+
+    def test_resolve_ffmpeg_binary_precedence(self) -> None:
+        res_dir = self.tmp / "res"
+        (res_dir / "bin").mkdir(parents=True, exist_ok=True)
+        bundled_ffmpeg = res_dir / "bin" / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
+        bundled_ffmpeg.write_text("stub", encoding="utf-8")
+        override = str(self.tmp / "custom-ffmpeg.exe")
+        self.assertEqual(
+            paths.resolve_ffmpeg_binary("ffmpeg", env={"CLS_FFMPEG": override}, resources_dir=res_dir),
+            override,
+        )
+        self.assertEqual(
+            paths.resolve_ffmpeg_binary("ffmpeg", env={}, resources_dir=res_dir),
+            str(bundled_ffmpeg),
+        )
+        self.assertEqual(
+            paths.resolve_ffmpeg_binary("ffprobe", env={}, resources_dir=self.tmp / "empty"),
+            "ffprobe",
+        )
+
+    def test_ffmpeg_h264_ladder_excludes_libx264_without_gpl(self) -> None:
+        lgpl = paths.parse_ffmpeg_build(
+            "ffmpeg version 8.1\nconfiguration: --disable-gpl --enable-ffnvcodec\n",
+            " V....D h264_mf\n V....D libopenh264\n V....D libx264\n",
+        )
+        self.assertFalse(lgpl["gpl"])
+        ladder = paths.ffmpeg_h264_ladder(lgpl, force_cpu=False)
+        codecs = [cmd[cmd.index("-c:v") + 1] for cmd in ladder]
+        self.assertEqual(codecs, ["h264_mf", "libopenh264"])
+        self.assertNotIn("libx264", codecs)
+
+        gpl = paths.parse_ffmpeg_build(
+            "ffmpeg version 8.1\nconfiguration: --enable-gpl\n",
+            " V....D h264_mf\n V....D libx264\n",
+        )
+        self.assertTrue(gpl["gpl"])
+        gpl_codecs = [cmd[cmd.index("-c:v") + 1] for cmd in paths.ffmpeg_h264_ladder(gpl, force_cpu=True)]
+        self.assertEqual(gpl_codecs, ["h264_mf", "libx264"])
 
 
 if __name__ == "__main__":

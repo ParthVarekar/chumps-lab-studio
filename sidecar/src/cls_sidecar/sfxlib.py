@@ -21,6 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
+from cls_sidecar.paths import resolve_ffmpeg_binary
+
 from cls_sidecar.paths import LIBRARY_DIR
 
 SFX_DIR = LIBRARY_DIR / "sfx"
@@ -85,7 +87,7 @@ DEFAULT_MAX = 1.5
 
 
 def _decode(path: Path) -> np.ndarray | None:
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+    r = subprocess.run([resolve_ffmpeg_binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
                        capture_output=True)
     if r.returncode != 0 or not r.stdout:
         return None

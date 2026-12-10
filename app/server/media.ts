@@ -10,7 +10,8 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSy
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { Edd, EDD_VERSION } from '@cls/engine/src/edd/schema';
-import { ffmpegPath, ffprobePath, h264Args, h264Encoders, probeFfmpeg, type EncoderName } from '@cls/engine/scripts/lib/ffmpeg';
+import { ffmpegPath, ffprobePath, h264Args, h264Encoders, probeFfmpeg, softwareEncoders, type EncoderName } from '@cls/engine/scripts/lib/ffmpeg';
+import { isForceCpu } from '@cls/engine/scripts/lib/hw';
 
 export type MediaKind = 'video' | 'image' | 'audio';
 export interface MediaItem {
@@ -148,16 +149,19 @@ function inspectTimestampsVfr(file: string, duration: number | null, fallbackFps
 }
 
 let cachedProxyEncoder: EncoderName | null = null;
-function pickProxyEncoder(): EncoderName {
-	if (cachedProxyEncoder) return cachedProxyEncoder;
-	const probed = probeFfmpeg();
-	if (probed.encoders.includes('libx264')) {
-		cachedProxyEncoder = 'libx264';
-		return 'libx264';
-	}
-	const hit = h264Encoders.find((e) => probed.encoders.includes(e));
-	cachedProxyEncoder = hit ?? 'libx264';
-	return cachedProxyEncoder;
+
+/**
+ * LGPL-first H.264 proxy encoder ladder (GPU -> Media Foundation -> OpenH264, with libx264 strictly last
+ * and only when the active FFmpeg build actually advertises `--enable-gpl`).
+ */
+export function selectProxyEncoderLadder(
+	probed: Pick<ReturnType<typeof probeFfmpeg>, 'gpl' | 'encoders'>,
+	forceCpu = isForceCpu(),
+): EncoderName[] {
+	const available = forceCpu ? softwareEncoders : h264Encoders;
+	const working = available.filter((enc) => probed.encoders.includes(enc) && (enc !== 'libx264' || probed.gpl));
+	if (working.length > 0) return working;
+	return probed.gpl ? ['libx264'] : ['h264_mf'];
 }
 
 export function probe(file: string, kind: MediaKind) {
@@ -239,21 +243,42 @@ export function ensureWebPlayable(dir: string, name: string, p: ReturnType<typeo
 	mkdirSync(path.dirname(proxyAbs), { recursive: true });
 	if (!existsSync(proxyAbs) || statSync(proxyAbs).mtimeMs < statSync(src).mtimeMs) {
 		const targetFps = p.isVfr ? Math.max(24, Math.min(60, Math.round(p.targetFps ?? p.fps ?? 30))) : null;
-		const enc = pickProxyEncoder();
-		const encArgs = enc === 'libx264'
-			? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p']
-			: h264Args(enc, { width: p.width ?? 1920, height: p.height ?? 1080, fps: targetFps ?? Math.round(p.fps ?? 30), crf: 18, preset: 'veryfast' });
-		const args = [
-			'-hide_banner', '-loglevel', 'error', '-y', '-i', src,
-			...encArgs,
-			...(targetFps ? ['-fps_mode', 'cfr', '-r', String(targetFps)] : []),
-			...(p.hasAudio
-				? [...(p.isVfr ? ['-af', 'aresample=async=1000:first_pts=0'] : []), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
-				: ['-an']),
-			'-movflags', '+faststart', proxyAbs,
-		];
-		const r = spawnSync(ffmpegPath(), args, { encoding: 'utf8', maxBuffer: 16e6, windowsHide: true });
-		if (r.status !== 0 || !existsSync(proxyAbs)) return { relPath: origRel, probed: p };
+		const ladder = selectProxyEncoderLadder(probeFfmpeg());
+		const candidates = cachedProxyEncoder && ladder.includes(cachedProxyEncoder)
+			? [cachedProxyEncoder, ...ladder.filter((e) => e !== cachedProxyEncoder)]
+			: ladder;
+		let encoded = false;
+		const tmpProxy = `${proxyAbs}.part.mp4`;
+		for (const enc of candidates) {
+			const encArgs = h264Args(enc, {
+				width: p.width ?? 1920,
+				height: p.height ?? 1080,
+				fps: targetFps ?? Math.round(p.fps ?? 30),
+				crf: 18,
+				preset: 'veryfast',
+			});
+			const args = [
+				'-hide_banner', '-loglevel', 'error', '-y', '-i', src,
+				...encArgs,
+				...(targetFps ? ['-fps_mode', 'cfr', '-r', String(targetFps)] : []),
+				...(p.hasAudio
+					? [...(p.isVfr ? ['-af', 'aresample=async=1000:first_pts=0'] : []), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
+					: ['-an']),
+				'-movflags', '+faststart', tmpProxy,
+			];
+			const r = spawnSync(ffmpegPath(), args, { encoding: 'utf8', maxBuffer: 16e6, windowsHide: true });
+			if (r.status === 0 && existsSync(tmpProxy)) {
+				renameSync(tmpProxy, proxyAbs);
+				cachedProxyEncoder = enc;
+				encoded = true;
+				break;
+			}
+			rmSync(tmpProxy, { force: true });
+		}
+		if (!encoded) {
+			cachedProxyEncoder = null;
+			return { relPath: origRel, probed: p };
+		}
 	}
 	return { relPath: proxyRel, probed: probe(proxyAbs, 'video') };
 }

@@ -10,7 +10,7 @@ export function parseFfmpegBuild(versionOutput: string, encoderOutput: string) {
 	return {
 		version: /ffmpeg version (\S+)/i.exec(versionOutput)?.[1] ?? null,
 		configurationKnown: !!configuration,
-		gpl: flags.has('--enable-gpl'),
+		gpl: flags.has('--enable-gpl') || flags.has('--enable-gplv3'),
 		nonfree: flags.has('--enable-nonfree'),
 		encoders: [...encoderOutput.matchAll(/^\s*[VAS][A-Z.]{5}\s+([\w-]+)/gm)].map((entry) => entry[1]),
 	};
@@ -18,8 +18,7 @@ export function parseFfmpegBuild(versionOutput: string, encoderOutput: string) {
 
 export type FfmpegBuild = ReturnType<typeof parseFfmpegBuild>;
 
-export function probeFfmpeg() {
-	const executable = ffmpegPath();
+export function probeFfmpeg(executable = ffmpegPath()) {
 	const options = { encoding: 'utf8' as const, timeout: 5000, windowsHide: true };
 	const version = spawnSync(executable, ['-version'], options);
 	const ok = version.status === 0 && !!version.stdout;
@@ -27,8 +26,11 @@ export function probeFfmpeg() {
 	return { ok, executable, ...parseFfmpegBuild(ok ? version.stdout : '', encoders ?? '') };
 }
 
+export type FfmpegProbeResult = ReturnType<typeof probeFfmpeg>;
+
 export const hardwareEncoders = ['h264_nvenc', 'h264_qsv', 'h264_amf'] as const;
 export const softwareEncoders = ['h264_mf', 'libopenh264', 'libx264'] as const;
+export const shippableH264Encoders = ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libopenh264'] as const;
 export const h264Encoders = [...hardwareEncoders, ...softwareEncoders] as const;
 export type EncoderName = typeof h264Encoders[number];
 

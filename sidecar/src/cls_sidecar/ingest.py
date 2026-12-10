@@ -25,7 +25,13 @@ import time
 from pathlib import Path
 
 import cls_sidecar  # noqa: F401
-from cls_sidecar.paths import PROJECTS_DIR, ensure_free_space
+from cls_sidecar.paths import (
+    PROJECTS_DIR,
+    ensure_free_space,
+    ffmpeg_h264_ladder,
+    probe_ffmpeg,
+    resolve_ffmpeg_binary,
+)
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess:
@@ -36,7 +42,7 @@ def _run(args: list[str]) -> subprocess.CompletedProcess:
 
 
 def probe(path: Path) -> dict:
-    r = _run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)])
+    r = _run([resolve_ffmpeg_binary("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)])
     d = json.loads(r.stdout)
     streams = d.get("streams") or []
     v = next((s for s in streams if s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")), None)
@@ -52,31 +58,33 @@ def probe(path: Path) -> dict:
 
 
 def make_proxy(sources: list[Path], out: Path, start: float | None, duration: float | None) -> None:
-    """Join recordings and transcode to 1080p 30 fps H.264 (NVENC with x264 fallback), keyframe every second for fast seeking."""
+    """Join recordings and transcode to 1080p 30 fps H.264 using the LGPL-first encoder ladder."""
+    ffmpeg_bin = resolve_ffmpeg_binary("ffmpeg")
     trim = (["-ss", str(start)] if start is not None else []) + (["-t", str(duration)] if duration is not None else [])
-    vf = "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p"
-    nvenc = ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "19", "-g", "30"]
-    x264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-g", "30"]
-    for enc in (nvenc, x264):
+    vf = "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30"
+    ladder = ffmpeg_h264_ladder(probe_ffmpeg(ffmpeg_bin), crf=19, gop=30)
+    last_err: RuntimeError | None = None
+    for enc in ladder:
         try:
             if len(sources) == 1:
-                _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *trim, "-i", str(sources[0]), "-an", "-vf", vf, *enc, str(out)])
+                _run([ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y", *trim, "-i", str(sources[0]), "-an", "-vf", vf, *enc, str(out)])
                 return
             inputs = sum((["-i", str(s)] for s in sources), [])
             chains = "".join(f"[{i}:v]{vf}[v{i}];" for i in range(len(sources)))
             concat = "".join(f"[v{i}]" for i in range(len(sources))) + f"concat=n={len(sources)}:v=1:a=0[cat]"
             has_trim = start is not None or duration is not None
             last = "[cat]" + (f"trim=start={start or 0}" + (f":duration={duration}" if duration is not None else "") + ",setpts=PTS-STARTPTS[out]" if has_trim else "null[out]")
-            _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", chains + concat + ";" + last,
+            _run([ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", chains + concat + ";" + last,
                   "-map", "[out]", "-an", *enc, str(out)])
             return
-        except RuntimeError:
-            if enc is x264:
-                raise
+        except RuntimeError as err:
+            last_err = err
+    if last_err is not None:
+        raise last_err
 
 
 def detect_shots(video: Path, threshold: float = 0.3) -> list[dict]:
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(video), "-vf",
+    r = subprocess.run([resolve_ffmpeg_binary("ffmpeg"), "-hide_banner", "-nostats", "-i", str(video), "-vf",
                         f"select='gt(scene,{threshold})',metadata=print:file=-", "-an", "-f", "null", "-"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     cuts, t = [], None
@@ -91,7 +99,7 @@ def detect_shots(video: Path, threshold: float = 0.3) -> list[dict]:
 
 
 def loudness(audio: Path) -> dict:
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(audio), "-af", "loudnorm=print_format=json", "-f", "null", "-"],
+    r = subprocess.run([resolve_ffmpeg_binary("ffmpeg"), "-hide_banner", "-nostats", "-i", str(audio), "-af", "loudnorm=print_format=json", "-f", "null", "-"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         return {}
@@ -128,10 +136,11 @@ def ingest(name: str, footage: list[Path], narration: Path, script: Path | None 
     timings["proxy"] = time.perf_counter() - t
 
     t = time.perf_counter()
+    ffmpeg_bin = resolve_ffmpeg_binary("ffmpeg")
     trim = (["-ss", str(start)] if start else []) + (["-t", str(duration)] if duration else [])
-    _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *trim, "-i", str(narration), "-vn", "-c:a", "aac", "-b:a", "192k",
+    _run([ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y", *trim, "-i", str(narration), "-vn", "-c:a", "aac", "-b:a", "192k",
           str(project / "media" / "narration.m4a")])
-    _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(project / "media" / "narration.m4a"), "-ac", "1", "-ar", "16000",
+    _run([ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y", "-i", str(project / "media" / "narration.m4a"), "-ac", "1", "-ar", "16000",
           "-c:a", "pcm_s16le", str(project / "media" / "narration_16k.wav")])
     (project / "analysis" / "loudness.json").write_text(json.dumps(loudness(project / "media" / "narration.m4a"), indent=1), encoding="utf-8")
     timings["audio"] = time.perf_counter() - t

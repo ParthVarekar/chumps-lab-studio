@@ -26,7 +26,7 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from cls_sidecar.paths import LIBRARY_DIR
+from cls_sidecar.paths import LIBRARY_DIR, resolve_ffmpeg_binary
 
 ROOT = LIBRARY_DIR / "memes"
 UA = {"User-Agent": "ChumpsLabStudio/0.1 (personal video editor; asset library)"}
@@ -123,7 +123,7 @@ def _oga_url(slug: str) -> str | None:
 
 def _to_wav(src: Path, dst: Path, max_len: float = 3.0) -> bool:
     dst.parent.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-t", str(max_len), "-ac", "1", "-ar", "48000",
+    r = subprocess.run([resolve_ffmpeg_binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-t", str(max_len), "-ac", "1", "-ar", "48000",
                         "-af", "silenceremove=start_periods=1:start_threshold=-50dB,afade=t=out:st=" + str(max_len - 0.05) + ":d=0.05,alimiter=limit=0.8",
                         str(dst)], capture_output=True)
     return r.returncode == 0 and dst.exists() and dst.stat().st_size > 2000

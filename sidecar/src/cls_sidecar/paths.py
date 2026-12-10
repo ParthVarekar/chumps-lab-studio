@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Mapping
@@ -147,3 +149,94 @@ def ensure_free_space(path: Path = STUDIO_ROOT, min_free: int = MIN_FREE_BYTES) 
             f"need at least {min_free / 1024**3:.0f} GB. Free some space first."
         )
     return free
+
+
+def resolve_ffmpeg_binary(
+    name: str = "ffmpeg",
+    env: Mapping[str, str] | None = None,
+    resources_dir: Path | None = None,
+    platform: str | None = None,
+) -> str:
+    """Resolve ffmpeg or ffprobe cleanly: CLS_FFMPEG/CLS_FFPROBE -> <resources>/bin -> repo/app/bin -> PATH."""
+    if name not in ("ffmpeg", "ffprobe"):
+        raise ValueError(f"Unsupported binary name: {name!r}")
+    e = os.environ if env is None else env
+    plat = sys.platform if platform is None else platform
+    override = (e.get("CLS_FFMPEG" if name == "ffmpeg" else "CLS_FFPROBE") or "").strip()
+    if override:
+        return override
+    exe = f"{name}.exe" if plat == "win32" else name
+    res = resolve_resources_dir(e) if resources_dir is None else Path(resources_dir)
+    repo_root = Path(__file__).resolve().parents[3]
+    for candidate in (res / "bin" / exe, repo_root / "app" / "bin" / exe):
+        if candidate.is_file():
+            return str(candidate)
+    return name
+
+
+def parse_ffmpeg_build(version_output: str, encoder_output: str = "") -> dict[str, object]:
+    """Parse ffmpeg `-version` and `-encoders` output into licence + H.264 encoder capabilities."""
+    m_cfg = re.search(r"^configuration:\s*(.*)$", version_output or "", re.M)
+    configuration = m_cfg.group(1) if m_cfg else ""
+    flags = set(configuration.split())
+    m_ver = re.search(r"ffmpeg version (\S+)", version_output or "", re.I)
+    encoders = re.findall(r"^\s*[VAS][A-Z.]{5}\s+([\w-]+)", encoder_output or "", re.M)
+    return {
+        "version": m_ver.group(1) if m_ver else None,
+        "configuration_known": bool(configuration),
+        "gpl": "--enable-gpl" in flags or "--enable-gplv3" in flags,
+        "nonfree": "--enable-nonfree" in flags,
+        "encoders": encoders,
+    }
+
+
+def probe_ffmpeg(executable: str | None = None, env: Mapping[str, str] | None = None) -> dict[str, object]:
+    """Probe the active FFmpeg executable's licence flags and H.264 encoders."""
+    exe = executable or resolve_ffmpeg_binary("ffmpeg", env=env)
+    kw: dict[str, object] = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "timeout": 5}
+    if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        ver = subprocess.run([exe, "-version"], **kw)  # type: ignore[arg-type]
+    except OSError:
+        return {"ok": False, "executable": exe, **parse_ffmpeg_build("", "")}
+    ok = ver.returncode == 0 and bool(ver.stdout)
+    enc_out = ""
+    if ok:
+        try:
+            enc = subprocess.run([exe, "-hide_banner", "-encoders"], **kw)  # type: ignore[arg-type]
+            enc_out = enc.stdout or ""
+        except OSError:
+            enc_out = ""
+    return {"ok": ok, "executable": exe, **parse_ffmpeg_build(ver.stdout if ok else "", enc_out)}
+
+
+def ffmpeg_h264_ladder(
+    build: Mapping[str, object] | None = None,
+    *,
+    crf: int = 19,
+    gop: int = 30,
+    force_cpu: bool | None = None,
+) -> list[list[str]]:
+    """Build an LGPL-first H.264 encoder ladder matching engine/scripts/lib/hw.ts."""
+    if force_cpu is None:
+        force_cpu = (os.environ.get("CLS_FORCE_CPU") or "").strip().lower() in ("1", "true", "yes")
+    table: dict[str, list[str]] = {
+        "h264_nvenc": ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(crf), "-g", str(gop), "-pix_fmt", "yuv420p"],
+        "h264_qsv": ["-c:v", "h264_qsv", "-global_quality", str(crf), "-g", str(gop), "-pix_fmt", "nv12"],
+        "h264_amf": ["-c:v", "h264_amf", "-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf), "-g", str(gop), "-pix_fmt", "yuv420p"],
+        "h264_mf": ["-c:v", "h264_mf", "-hw_encoding", "0", "-rate_control", "pc_vbr", "-b:v", "12M", "-g", str(gop), "-pix_fmt", "nv12"],
+        "libopenh264": ["-c:v", "libopenh264", "-rc_mode", "bitrate", "-b:v", "12M", "-g", str(gop), "-pix_fmt", "yuv420p"],
+        "libx264": ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-g", str(gop), "-pix_fmt", "yuv420p"],
+    }
+    sw = ("h264_mf", "libopenh264", "libx264")
+    order = sw if force_cpu else ("h264_nvenc", "h264_qsv", "h264_amf", *sw)
+    gpl_ok = bool(build.get("gpl")) if build else False
+    avail_raw = build.get("encoders") if build else None
+    avail = set(avail_raw) if isinstance(avail_raw, (list, tuple, set)) else set()
+    if avail:
+        chosen = [table[name] for name in order if name in avail and (name != "libx264" or gpl_ok)]
+        if chosen:
+            return chosen
+    # No probed encoder list available (e.g., stub or offline): return LGPL-only ladder, unless GPL is explicit.
+    return [table[name] for name in order if name != "libx264" or gpl_ok]

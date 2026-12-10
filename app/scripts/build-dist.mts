@@ -10,7 +10,9 @@
  *   node ../node_modules/tsx/dist/cli.mjs scripts/build-dist.mts [--only=server] [--skip-remotion] [--skip-browser] [--force]
  */
 import esbuild, { type Plugin } from 'esbuild';
+import { spawnSync } from 'node:child_process';
 import {
+	copyFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -23,6 +25,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { probeFfmpeg, shippableH264Encoders, type FfmpegProbeResult } from '../../engine/scripts/lib/ffmpeg';
 import { hashTree } from '../../engine/scripts/lib/hash';
 
 const APP_DIR = path.resolve(import.meta.dirname, '..');
@@ -281,6 +284,219 @@ export function stageRemotionBrowser(
 	return { outDir, executablePath: targetExe, sourceExe, reused: false };
 }
 
+export interface FfmpegStageResult {
+	outDir: string;
+	ffmpegPath: string;
+	ffprobePath: string;
+	version: string | null;
+	reused: boolean;
+}
+
+function resolvePathExecutable(cmd: string): string | null {
+	if (path.isAbsolute(cmd) || cmd.includes('/') || cmd.includes('\\')) {
+		return existsSync(cmd) ? path.resolve(cmd) : null;
+	}
+	const locator = process.platform === 'win32' ? 'where.exe' : 'which';
+	const r = spawnSync(locator, [cmd], { encoding: 'utf8', timeout: 3000, windowsHide: true });
+	if (r.status !== 0 || !r.stdout) return null;
+	for (const line of r.stdout.split(/\r?\n/)) {
+		const hit = line.trim();
+		if (hit && existsSync(hit)) return path.resolve(hit);
+	}
+	return null;
+}
+
+/**
+ * Ship-time FFmpeg LGPL licence gate: probe `ffmpegExe` and refuse to package
+ * GPL (`--enable-gpl`/`--enable-gplv3`), nonfree (`--enable-nonfree`), unknown configuration,
+ * GPL encoders (`libx264`/`libx265`), or builds missing any non-GPL H.264 encoder.
+ */
+export function validateShippableFfmpeg(ffmpegExe: string): FfmpegProbeResult {
+	const probed = probeFfmpeg(ffmpegExe);
+	if (!probed.ok) {
+		throw new Error(`Cannot package FFmpeg ("${ffmpegExe}"): failed to run "-version".`);
+	}
+	if (!probed.configurationKnown) {
+		throw new Error(
+			`Refusing to package FFmpeg ("${ffmpegExe}"): missing "configuration:" flags in "-version" output (cannot verify LGPL compliance).`,
+		);
+	}
+	if (probed.gpl) {
+		throw new Error(
+			`Refusing to package GPL FFmpeg ("${ffmpegExe}", version ${probed.version ?? 'unknown'}): build includes --enable-gpl. Provide an LGPL-2.1+ build via CLS_FFMPEG or app/bin/ffmpeg.exe (see T-0033 and docs/legal/licensing.md).`,
+		);
+	}
+	if (probed.nonfree) {
+		throw new Error(
+			`Refusing to package nonfree FFmpeg ("${ffmpegExe}", version ${probed.version ?? 'unknown'}): build includes --enable-nonfree. Provide an LGPL-2.1+ build via CLS_FFMPEG or app/bin/ffmpeg.exe (see T-0033 and docs/legal/licensing.md).`,
+		);
+	}
+	if (probed.encoders.includes('libx264') || probed.encoders.includes('libx265')) {
+		throw new Error(
+			`Refusing to package FFmpeg ("${ffmpegExe}"): GPL encoder (libx264/libx265) is enabled in "-encoders".`,
+		);
+	}
+	if (!shippableH264Encoders.some((e) => probed.encoders.includes(e))) {
+		throw new Error(
+			`Refusing to package FFmpeg ("${ffmpegExe}"): no non-GPL H.264 encoder found in "-encoders" (expected one of ${shippableH264Encoders.join(', ')}).`,
+		);
+	}
+	return probed;
+}
+
+/**
+ * Locate local FFmpeg & FFprobe candidates for staging (`CLS_FFMPEG`/`CLS_FFPROBE` or `app/bin/`).
+ * Only checks `PATH` when `allowPathFallback` is enabled (so the ship gate rejects system GPL builds).
+ */
+export function findLocalFfmpegForStaging(
+	opts: {
+		ffmpegExe?: string;
+		ffprobeExe?: string;
+		env?: Record<string, string | undefined>;
+		allowPathFallback?: boolean;
+	} = {},
+): { ffmpegExe: string | null; ffprobeExe: string | null } {
+	const env = opts.env ?? process.env;
+	const ffmpegName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+	const ffprobeName = process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe';
+
+	const explicitFfmpeg = opts.ffmpegExe?.trim() || env.CLS_FFMPEG?.trim();
+	const appBinFfmpeg = path.join(APP_DIR, 'bin', ffmpegName);
+	let ffmpegExe: string | null = null;
+	if (explicitFfmpeg) {
+		ffmpegExe = resolvePathExecutable(explicitFfmpeg) ?? explicitFfmpeg;
+	} else if (existsSync(appBinFfmpeg)) {
+		ffmpegExe = path.resolve(appBinFfmpeg);
+	} else if (opts.allowPathFallback) {
+		ffmpegExe = resolvePathExecutable(ffmpegName);
+	}
+
+	const explicitFfprobe = opts.ffprobeExe?.trim() || env.CLS_FFPROBE?.trim();
+	const siblingFfprobe =
+		ffmpegExe && existsSync(ffmpegExe) ? path.join(path.dirname(ffmpegExe), ffprobeName) : null;
+	const appBinFfprobe = path.join(APP_DIR, 'bin', ffprobeName);
+	let ffprobeExe: string | null = null;
+	if (explicitFfprobe) {
+		ffprobeExe = resolvePathExecutable(explicitFfprobe) ?? explicitFfprobe;
+	} else if (siblingFfprobe && existsSync(siblingFfprobe)) {
+		ffprobeExe = path.resolve(siblingFfprobe);
+	} else if (existsSync(appBinFfprobe)) {
+		ffprobeExe = path.resolve(appBinFfprobe);
+	} else if (opts.allowPathFallback) {
+		ffprobeExe = resolvePathExecutable(ffprobeName);
+	}
+
+	return { ffmpegExe, ffprobeExe };
+}
+
+/**
+ * Validate and stage LGPL `ffmpeg`/`ffprobe` into `outDir` (`app/build-resources/bin`).
+ * Refuses any GPL or nonfree build via `validateShippableFfmpeg()`. Returns `null` if no binary
+ * is configured yet and `required` is false.
+ */
+export function stageFfmpegBinaries(
+	outDir = path.join(RESOURCES_DIR, 'bin'),
+	opts: {
+		force?: boolean;
+		ffmpegExe?: string;
+		ffprobeExe?: string;
+		required?: boolean;
+		allowPathFallback?: boolean;
+		env?: Record<string, string | undefined>;
+	} = {},
+): FfmpegStageResult | null {
+	const { ffmpegExe, ffprobeExe } = findLocalFfmpegForStaging(opts);
+	if (!ffmpegExe) {
+		if (opts.required) {
+			throw new Error(
+				'No LGPL FFmpeg binary found to stage (checked CLS_FFMPEG and app/bin). Obtain an LGPL-2.1+ FFmpeg build first (T-0033).',
+			);
+		}
+		return null;
+	}
+
+	const probed = validateShippableFfmpeg(ffmpegExe);
+	const resolvedFfmpeg = resolvePathExecutable(ffmpegExe);
+	if (!resolvedFfmpeg || !existsSync(resolvedFfmpeg)) {
+		throw new Error(`Cannot package FFmpeg ("${ffmpegExe}"): executable file not found on disk.`);
+	}
+	if (!ffprobeExe) {
+		throw new Error(
+			`Matching ffprobe binary is missing alongside "${resolvedFfmpeg}". Set CLS_FFPROBE or place ffprobe next to ffmpeg.`,
+		);
+	}
+	const resolvedFfprobe = resolvePathExecutable(ffprobeExe);
+	if (!resolvedFfprobe || !existsSync(resolvedFfprobe)) {
+		throw new Error(`Matching ffprobe binary is missing at "${ffprobeExe}".`);
+	}
+	const probeRun = spawnSync(resolvedFfprobe, ['-version'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+	if (probeRun.status !== 0) {
+		throw new Error(`Matching ffprobe binary ("${resolvedFfprobe}") failed "-version".`);
+	}
+
+	const ffmpegName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+	const ffprobeName = process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe';
+	const targetFfmpeg = path.join(outDir, ffmpegName);
+	const targetFfprobe = path.join(outDir, ffprobeName);
+	const metaPath = path.join(outDir, '.stage-meta.json');
+	const stF = statSync(resolvedFfmpeg);
+	const stP = statSync(resolvedFfprobe);
+
+	if (!opts.force && existsSync(targetFfmpeg) && existsSync(targetFfprobe) && existsSync(metaPath)) {
+		try {
+			const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
+				sourceFfmpeg?: unknown;
+				sourceFfprobe?: unknown;
+				ffmpegSize?: unknown;
+				ffmpegMtimeMs?: unknown;
+				ffprobeSize?: unknown;
+				ffprobeMtimeMs?: unknown;
+				gpl?: unknown;
+				nonfree?: unknown;
+			};
+			if (
+				meta?.sourceFfmpeg === resolvedFfmpeg &&
+				meta?.sourceFfprobe === resolvedFfprobe &&
+				meta?.ffmpegSize === stF.size &&
+				meta?.ffmpegMtimeMs === Math.trunc(stF.mtimeMs) &&
+				meta?.ffprobeSize === stP.size &&
+				meta?.ffprobeMtimeMs === Math.trunc(stP.mtimeMs) &&
+				meta?.gpl === false &&
+				meta?.nonfree === false
+			) {
+				return { outDir, ffmpegPath: targetFfmpeg, ffprobePath: targetFfprobe, version: probed.version, reused: true };
+			}
+		} catch {
+			// Re-stage if metadata cannot be read.
+		}
+	}
+
+	rmSync(outDir, { recursive: true, force: true });
+	mkdirSync(outDir, { recursive: true });
+	copyFileSync(resolvedFfmpeg, targetFfmpeg);
+	copyFileSync(resolvedFfprobe, targetFfprobe);
+	writeFileSync(
+		metaPath,
+		JSON.stringify(
+			{
+				sourceFfmpeg: resolvedFfmpeg,
+				sourceFfprobe: resolvedFfprobe,
+				ffmpegSize: stF.size,
+				ffmpegMtimeMs: Math.trunc(stF.mtimeMs),
+				ffprobeSize: stP.size,
+				ffprobeMtimeMs: Math.trunc(stP.mtimeMs),
+				version: probed.version,
+				gpl: false,
+				nonfree: false,
+				stagedAt: new Date().toISOString(),
+			},
+			null,
+			2,
+		),
+	);
+	return { outDir, ffmpegPath: targetFfmpeg, ffprobePath: targetFfprobe, version: probed.version, reused: false };
+}
+
 function parseResourcesDirFlag(argv: string[]): string {
 	const eq = argv.find((a) => a.startsWith('--resources-dir='));
 	if (eq) return path.resolve(eq.slice('--resources-dir='.length));
@@ -295,6 +511,8 @@ if (isEntrypoint) {
 	const onlyServer = argv.includes('--only=server');
 	const skipRemotion = onlyServer || argv.includes('--skip-remotion');
 	const skipBrowser = onlyServer || argv.includes('--skip-browser');
+	const requireFfmpeg = argv.includes('--require-ffmpeg');
+	const skipFfmpeg = argv.includes('--skip-ffmpeg') || (onlyServer && !requireFfmpeg);
 	const force = argv.includes('--force');
 	const resourcesDir = parseResourcesDirFlag(argv);
 
@@ -315,5 +533,22 @@ if (isEntrypoint) {
 		console.log(
 			`[build-dist] ${'browser'.padEnd(10)} -> ${path.relative(REPO_ROOT, br.executablePath)} (${br.reused ? 'reused' : 'staged'})`,
 		);
+	}
+
+	if (!skipFfmpeg) {
+		const ff = stageFfmpegBinaries(path.join(resourcesDir, 'bin'), {
+			force,
+			required: requireFfmpeg,
+			allowPathFallback: requireFfmpeg,
+		});
+		if (ff) {
+			console.log(
+				`[build-dist] ${'ffmpeg'.padEnd(10)} -> ${path.relative(REPO_ROOT, ff.outDir)} (version=${ff.version ?? 'unknown'}, LGPL verified, ${ff.reused ? 'reused' : 'staged'})`,
+			);
+		} else {
+			console.log(
+				`[build-dist] ${'ffmpeg'.padEnd(10)} -> skipped (no CLS_FFMPEG or app/bin/ffmpeg.exe staged; pass --require-ffmpeg for ship gate after T-0033)`,
+			);
+		}
 	}
 }

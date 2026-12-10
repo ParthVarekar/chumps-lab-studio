@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 import cls_sidecar  # noqa: F401
-from cls_sidecar.paths import MODELS_DIR
+from cls_sidecar.paths import MODELS_DIR, resolve_ffmpeg_binary
 from cls_sidecar.vocab import load_pronunciations, prepare_for_tts
 
 KOKORO_DIR = MODELS_DIR / "kokoro"
@@ -96,7 +96,7 @@ def _speak(text: str, out: Path, voice: str, rate: float, engine: str = "kokoro"
 
 def _load(path: Path) -> np.ndarray:
     """Any WAV the voice wrote → float32 mono at SR (ffmpeg resamples; no extra Python deps)."""
-    raw = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
+    raw = subprocess.run([resolve_ffmpeg_binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
 
