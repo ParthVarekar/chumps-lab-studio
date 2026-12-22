@@ -34,7 +34,7 @@ const under = {
 type Make = { id: string; len: number; on: keyof typeof under; still?: number; ops: (at: number) => SeqOp[] | string };
 const list: Make[] = [];
 
-for (const t of CUT_TILES) list.push({ id: t.id, len: t.len + 0.8, on: 'cut', still: t.type === 'razor_slice' ? 0.43 : t.type === 'whip' ? 0.46 : t.type === 'cross_zoom' ? 0.42 : 0.5, ops: (at) => cutOps(p, seq(), t, cutsOf(seq()).find((c) => Math.abs(c.at - at - (t.len + 0.8) / 2) < 0.1)!) });
+for (const t of CUT_TILES) list.push({ id: t.id, len: t.len + 0.8, on: 'cut', still: t.type === 'razor_slice' ? 0.43 : t.type === 'whip' ? 0.46 : t.type === 'cross_zoom' ? 0.42 : 0.5, ops: (at) => cutOps(p, seq(), t, cutsOf(p, seq()).find((c) => Math.abs(c.at - at - (t.len + 0.8) / 2) < 0.1)!) });
 const words: Record<string, [Record<string, unknown>, { w: number; h: number }?, { x: number; y: number }?]> = {
 	title: [{ text: 'Your *title*' }, { w: 90, h: 34 }], 'big-word': [{ text: 'Boom.' }, { w: 90, h: 44 }], header: [{ text: 'Step one', align: 'center' }, { w: 70, h: 20 }], 'lower-third': [{ title: 'Ada Lovelace', subtitle: 'Programmer' }, { w: 84, h: 34 }, { x: 46, y: 74 }],
 	'step-badge': [{ n: 1 }, { w: 26, h: 46 }], chip: [{ color: '#3BD9A8', label: 'mint' }, { w: 28, h: 50 }], code: [{}, { w: 74, h: 66 }], terminal: [{ command: 'npm start', output: ['ready'] }, { w: 84, h: 52 }], 'slide-title': [{ text: 'New section' }, { w: 84, h: 32 }],

@@ -63,3 +63,35 @@ export function placeWords(words: readonly TWord[], seq: Sequence, items: readon
 		});
 	}).sort((a, b) => a.start - b.start);
 }
+
+/** Letters and digits only: "to 10." and "to10." say the same. */
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export interface CaptionLine { start: number; end: number; text: string }
+
+/**
+ * Captions made from the transcript, at the times their words are spoken now. Words that were cut leave their caption, and
+ * a caption with no words left goes. One that says something else (typed by hand, from a subtitle file) stays as it is.
+ * Null: they already follow the voice.
+ */
+export function followCaptions(captions: readonly CaptionLine[], words: readonly TWord[], placed: readonly PlacedWord[]): CaptionLine[] | null {
+	const said = words.map((w) => bare(w.text)), find = (target: string, from: number): [number, number] | undefined => {
+		for (let i = from; i < said.length; i++) { if (!said[i]) continue; let j = i, got = said[i]; while (got.length < target.length && j + 1 < said.length && target.startsWith(got)) got += said[++j]; if (got === target) return [i, j]; }
+	};
+	const order = [...placed].sort((a, b) => a.start - b.start), out: CaptionLine[] = [];
+	let next = 0, moved = false;
+	for (const c of captions) {
+		const target = bare(c.text), span = target ? find(target, next) ?? find(target, 0) : undefined;
+		if (!span) { out.push({ start: c.start, end: c.end, text: c.text }); continue; }
+		next = span[1] + 1;
+		// The same words can be on the timeline more than once, or not at all.
+		const runs: PlacedWord[][] = [];
+		for (const w of order) if (w.index >= span[0] && w.index <= span[1]) { const r = runs.at(-1), last = r?.at(-1); if (r && last && w.index > last.index && w.start - last.end < 2.5) r.push(w); else runs.push([w]); }
+		const all = span[1] - span[0] + 1, spaced = c.text.trim().split(/\s+/).length >= words.slice(span[0], span[1] + 1).filter((w) => bare(w.text)).length;
+		if (!runs.length) moved = true;
+		for (const r of runs) out.push({ start: r[0].start, end: r[r.length - 1].end + 0.25, text: r.length === all && spaced ? c.text : r.map((w) => w.text).join(' ') });
+	}
+	out.sort((a, b) => a.start - b.start);
+	for (let i = 0; i + 1 < out.length; i++) out[i].end = Math.max(out[i].start + 0.05, Math.min(out[i].end, out[i + 1].start));
+	const near = (a: CaptionLine, b: CaptionLine) => a.text === b.text && Math.abs(a.start - b.start) < 0.35 && Math.abs(a.end - b.end) < 1.2;
+	return !moved && out.length === captions.length && out.every((c, i) => near(c, captions[i])) ? null : out;
+}

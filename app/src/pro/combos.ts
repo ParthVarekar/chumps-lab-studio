@@ -7,7 +7,7 @@ import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { applySeqOps, snapT, type SeqOp } from '../../shared/seqops';
 import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import {
-	cameraTiltOps, componentContent, propsIn, defaultBoxFor, defaultLenFor, defaultSpaceFor,
+	airy, cameraTiltOps, componentContent, propsIn, defaultBoxFor, defaultLenFor, defaultSpaceFor,
 	fitZoomFrames, moodGroupOps, pickTrack, sfxClipOps, type Geometry, type Region,
 } from './quick';
 
@@ -506,7 +506,9 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 	// 2) Camera zoom / tilt above all stage overlays and below any screen overlays.
 	for (const item of resolvedTimes) {
 		if (item.step.kind !== 'zoom') continue;
-		const to = item.step.to && item.step.to !== 'anchor' ? item.step.to : anchorBox();
+		// A box that is outlined or lit needs air around it, or its line sits on the edge of the frame.
+		const marked = steps.some((s) => s.kind === 'component' && s.box === 'anchor' && s.component === 'Highlight') ? 1.34 : steps.some((s) => s.kind === 'component' && s.box === 'anchor' && s.component === 'Spotlight') ? 1.16 : 1;
+		const to = item.step.to && item.step.to !== 'anchor' ? item.step.to : airy(anchorBox(), marked);
 		pushAndApply(cameraTiltOps(curP, curSeq(), {
 			at: item.span.start, len: item.step.len, to, name: item.step.name ?? combo.label,
 			inFrames: item.step.inFrames, outFrames: item.step.outFrames, tilt: item.step.tilt,

@@ -5,7 +5,7 @@ import type { Clip } from '@cls/engine/src/seq/schema';
 import { boxPlace, ROLE_DB } from '../../shared/film';
 import { placeScene, refreshOps, sceneAt, sceneTile, sourceOf, type SaidWord, type SceneTile } from '../../shared/scenes';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
-import { placeWords } from '../../shared/transcript';
+import { followCaptions, placeWords } from '../../shared/transcript';
 import { componentContent, pickAudioTrack, pickTrack, type Region } from './quick';
 import { useEd } from './store';
 import { cutNear, cutOps, type CutTile } from '../../shared/cuts';
@@ -72,12 +72,23 @@ export function drawPlace(clip: Clip, done: (place: string) => void) {
 	if (quiz || st.time < clip.start || st.time >= clip.start + clip.duration) st.seek(clip.start + Math.min(0.9, clip.duration / 2));
 	useEd.setState({ quickPick: { kind: 'box', label: 'the place', done: (r) => done(boxPlace(onPicture(clip, useEd.getState().time, r))) }, status: 'Drag a box on the Program Monitor' });
 }
-/** Every scene brought back in line with the words under it (after moving clips or cutting speech). */
+/** The ops that bring captions back to the voice after clips moved or speech was cut (none: they already follow it). */
+export function captionOpsNow(st = useEd.getState()): SeqOp[] {
+	const p = st.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0];
+	if (!p || !seq || !st.words.length) return [];
+	const placed = placeWords(st.words, seq, p.items);
+	return seq.captionTracks.flatMap((ct): SeqOp[] => { const segments = followCaptions(ct.segments, st.words, placed); return segments ? [{ op: 'set_captions', track: ct.id, segments } as SeqOp] : []; });
+}
+export async function syncCaptions() {
+	const ops = captionOpsNow();
+	if (ops.length) await useEd.getState().run(ops, 'Captions synced to the voice'); else useEd.setState({ status: 'The captions already follow the voice' });
+}
+/** Every scene and caption brought back in line with the words (after moving clips or cutting speech). */
 export async function syncScenes() {
 	const st = useEd.getState(), p = st.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0];
 	if (!p || !seq) return;
-	const ops = refreshOps(p, seq, placeWords(st.words, seq, p.items), 'all');
-	if (ops.length) await st.run(ops, `${ops.length} scene${ops.length > 1 ? 's' : ''} synced to the voice`); else useEd.setState({ status: 'Every scene already follows the voice' });
+	const scenes = refreshOps(p, seq, placeWords(st.words, seq, p.items), 'all'), captions = captionOpsNow(st), what = [scenes.length ? `${scenes.length} scene${scenes.length > 1 ? 's' : ''}` : '', captions.length ? 'the captions' : ''].filter(Boolean).join(' and ');
+	if (what) await st.run([...scenes, ...captions], `Synced ${what} to the voice`); else useEd.setState({ status: 'Scenes and captions already follow the voice' });
 }
 
 export async function sceneClick(tile: SceneTile) {
@@ -90,9 +101,9 @@ export async function cutClick(tile: CutTile, at?: number) {
 	const dir = useEd.getState().dir, now = () => { const st = useEd.getState(), p = st.project; return { st, p, seq: p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0] }; };
 	if (!dir) return;
 	const first = now();
-	if (!first.seq || !cutNear(first.seq, at ?? first.st.time)) { useEd.setState({ status: `${tile.label} goes between two clips. Split a clip (C) or put two clips next to each other first.` }); return; }
+	if (!first.p || !first.seq || !cutNear(first.p, first.seq, at ?? first.st.time)) { useEd.setState({ status: `${tile.label} goes between two clips. Split a clip (C) or put two clips next to each other first.` }); return; }
 	const sounds = tile.sound ? await soundsOf(dir) : {}, { st, p, seq } = now();
-	const hit = p && seq ? cutNear(seq, at ?? st.time, at === undefined ? st.selection : []) : undefined;
+	const hit = p && seq ? cutNear(p, seq, at ?? st.time, at === undefined ? st.selection : []) : undefined;
 	if (!p || !seq || !hit) return;
 	const takes = tile.sound ? sounds[tile.sound.role] : undefined, take = takes?.length ? takes[Math.round(hit.at * 7) % takes.length] : undefined;
 	await st.run(cutOps(p, seq, tile, hit, take && tile.sound ? {

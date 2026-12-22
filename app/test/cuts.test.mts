@@ -8,6 +8,7 @@ import { getLook, LOOKS } from '@cls/engine/src/look/index';
 import { LookTokens } from '@cls/engine/src/look/style-schema';
 import { TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
+import { transitionWindows } from '@cls/engine/src/seq/render';
 import type { Project } from '@cls/engine/src/seq/schema';
 import { binOps } from '../server/film';
 import { CUT_SOUND, CUT_TILES, cutNear, cutOps, cutsOf } from '../shared/cuts';
@@ -25,24 +26,35 @@ const clip = (track: string, at: number, duration: number, srcIn = 5) => ({ op: 
 p = run(p, [clip('V1', 0, 4), clip('V1', 4, 3), clip('V1', 7, 0.6), clip('V1', 9, 2), clip('V2', 1, 1), clip('V2', 2, 5)]);
 const seq = () => p.sequences[0];
 
-// ---- which cut a tile means
-assert.deepEqual(cutsOf(seq()).map((c) => [c.track.id, c.at]), [['V1', 4], ['V1', 7], ['V2', 2]], 'only clips that touch make a cut');
-assert.equal(cutNear(seq(), 4.6)!.at, 4);
-assert.equal(cutNear(seq(), 50)!.at, 7, 'far away: the nearest one');
-const upper = seq().videoTracks[1].clips.find((c) => c.start === 2)!;
-assert.equal(cutNear(seq(), 6.9, [upper.id])!.at, 2, 'a selected clip keeps the tile to its own cuts');
-seq().videoTracks[1].locked = true; assert.equal(cutNear(seq(), 2)!.at, 4, 'not on a locked track'); seq().videoTracks[1].locked = false;
-assert.equal(cutNear(emptyProject('none', 1920, 1080, 30).sequences[0], 0), undefined);
-
+// ---- which cut a tile means: where the visible picture changes
+const cuts = () => cutsOf(p, seq()).map((c) => [c.at, c.clip.start, c.side]), v2 = () => seq().videoTracks[1];
+assert.deepEqual(cuts(), [[1, 1, 'in'], [2, 2, 'in'], [7, 2, 'out']], 'a cut below another picture is not a cut');
+v2().hidden = true; assert.deepEqual(cuts(), [[4, 4, 'in'], [7, 7, 'in']], 'with that track hidden, the ones below are'); v2().hidden = false;
+assert.equal(cutNear(p, seq(), 4.4)!.at, 2); assert.equal(cutNear(p, seq(), 50)!.at, 7, 'far away: the nearest one');
+assert.equal(cutNear(p, seq(), 6.9, [v2().clips.find((c) => c.start === 1)!.id])!.at, 2, 'a selected clip keeps the tile to its own cuts');
+v2().locked = true; assert.equal(cutNear(p, seq(), 2), undefined, 'not on a locked track'); v2().locked = false;
+assert.equal(cutNear(p, emptyProject('none', 1920, 1080, 30).sequences[0], 0), undefined);
+// Scenes fill the frame, words over the video do not; a statement that slices open needs no cut at its end.
+const scene = (at: number, duration: number, props: object, component = 'FilmStatement') => ({ op: 'add_clip', track: 'V3', at, duration, name: 'scene', component: { component, props: { text: 'Now', ...props }, box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 } } });
+{
+	const q = run(p, [scene(3, 1, {}), scene(5, 1, { over: true })]), z = run(p, [scene(3, 1, { effect: 'slice' })]);
+	assert.deepEqual(cutsOf(q, q.sequences[0]).filter((c) => c.at >= 3 && c.at < 7).map((c) => [c.at, c.clip.start, c.side, c.align]), [[3, 3, 'in', 'start'], [4, 3, 'out', 'start']], 'a scene enters and leaves over the footage');
+	assert.deepEqual(cutsOf(z, z.sequences[0]).map((c) => c.at).filter((t) => t >= 3 && t < 7), [3]);
+	const out = cutsOf(q, q.sequences[0]).find((c) => c.at === 4)!, done = run(q, cutOps(q, q.sequences[0], CUT_TILES[0], out));
+	assert.deepEqual([done.sequences[0].videoTracks[2].clips[0].tOut?.type, done.sequences[0].videoTracks[2].clips[0].tOut?.align], ['razor_slice', 'start']);
+	const w = transitionWindows(done.sequences[0].videoTracks[2], done.sequences[0].videoTracks[2].clips[0]);
+	assert.ok(w.post > 0.5 && w.tailWin![0] === 1, 'the scene opens after its end, onto the picture that follows');
+}
+v2().clips = [];
 // ---- what it does there
 const [slice, dive] = [CUT_TILES[0], CUT_TILES[1]], sound = { itemId: 'fx.wav', duration: 0.4, gain: 0, track: () => ({ ops: [], track: 'A2' }) };
-p = run(p, cutOps(p, seq(), slice, cutNear(seq(), 4)!, sound));
+p = run(p, cutOps(p, seq(), slice, cutNear(p, seq(), 4)!, sound));
 const tIn = () => seq().videoTracks[0].clips.find((c) => c.start === 4)!.tIn!, heard = () => seq().audioTracks.flatMap((t) => t.clips).filter((c) => c.meta.reason === CUT_SOUND);
 assert.deepEqual([tIn().type, tIn().duration, tIn().align], ['razor_slice', 0.9, 'center']);
 assert.equal(heard().length, 1); assert.ok(heard()[0].start >= 3.5 && heard()[0].start < 4, 'the sound starts with the move');
-p = run(p, cutOps(p, seq(), dive, cutNear(seq(), 4)!, sound));
+p = run(p, cutOps(p, seq(), dive, cutNear(p, seq(), 4)!, sound));
 assert.equal(tIn().type, 'dive'); assert.equal(heard().length, 1, 'another tile on the same cut replaces its sound too');
-p = run(p, cutOps(p, seq(), slice, cutNear(seq(), 7)!));
+p = run(p, cutOps(p, seq(), slice, cutNear(p, seq(), 7)!));
 assert.ok(seq().videoTracks[0].clips.find((c) => c.start === 7)!.tIn!.duration <= 0.54 + 1 / 30, 'no longer than the shortest clip allows');
 for (const t of CUT_TILES) assert.equal(TRANSITION_BY_TYPE[t.type]?.kind, 'video', t.id);
 

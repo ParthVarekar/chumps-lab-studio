@@ -3,7 +3,7 @@
  * Text panel: Transcript / Captions / Graphics tabs.
  */
 import { placeWords } from '../../../shared/transcript';
-import { showWords } from '../scenes';
+import { captionOpsNow, showWords, syncCaptions } from '../scenes';
 import { WordPictures } from './WordPictures';
 import '../scenes.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -428,6 +428,7 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 	const words = useTimelineWords();
 	const time = useEd((s) => s.time);
 
+	const project = useEd((s) => s.project), astray = useMemo(() => captionOpsNow().length > 0, [project, words]);
 	const [maxChars, setMaxChars] = useState(42);
 	const [minDur, setMinDur] = useState(1.2);
 	const [gapFrames, setGapFrames] = useState(0);
@@ -562,6 +563,7 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 				<button type="button" className="btn" onClick={() => capSrtInputRef.current?.click()}>Import SRT</button>
 				<button type="button" className="btn" disabled={!segments.length} onClick={exportSrt}>Export SRT</button>
 			</div>
+			{astray ? <div className="sc-stale">The captions no longer match the voice. <button type="button" className="btn mini" data-testid="captions-sync" onClick={() => void syncCaptions()}>Sync</button></div> : null}
 
 			{openGen ? (
 				<div className="txt-gen">

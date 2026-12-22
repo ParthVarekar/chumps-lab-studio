@@ -1,6 +1,7 @@
 /**
  * One-click cuts: the transitions worth reaching for, each with the length and the sound that suit it.
- * A tile goes on the cut nearest the playhead (or on the selected clip's own), whatever track it is on.
+ * A tile goes on the cut nearest the playhead (or on the selected clip's own). A cut is where the visible picture changes:
+ * between two clips on a track, and also where a scene begins or ends over the footage below it.
  */
 import type { Clip, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from './seqops';
@@ -26,19 +27,41 @@ export const CUT_TILES: CutTile[] = [
 ];
 export const cutTile = (id: string) => CUT_TILES.find((t) => t.id === id);
 
-export interface Cut { track: Track; before: Clip; after: Clip; at: number }
+/** A place where the picture on screen changes, and how a transition gets there. */
+export interface Cut {
+	at: number; before: Clip; after: Clip;
+	/** The clip that carries the transition, and on which side. A scene that ends over footage opens onto it. */
+	clip: Clip; side: 'in' | 'out'; align: 'center' | 'start';
+}
 const EPS = 1e-3, end = (c: Clip) => c.start + c.duration, r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-/** Every place where two clips touch on a video track. Scenes and other graphics count when they touch, too. */
-export function cutsOf(seq: Sequence): Cut[] {
-	return seq.videoTracks.filter((t) => !t.locked && !t.hidden).flatMap((track) => {
-		const clips = track.clips.filter((c) => c.enabled).sort((a, b) => a.start - b.start);
-		return clips.flatMap((after, i): Cut[] => (i && Math.abs(end(clips[i - 1]) - after.start) < EPS ? [{ track, before: clips[i - 1], after, at: after.start }] : []));
+/** Does this clip fill the frame? Titles, marks, words over the video and small pictures do not. */
+function fills(p: Project, c: Clip): boolean {
+	const k = c.component;
+	if (k) return (/^Film/.test(k.component) && k.component !== 'FilmProgress' && !(k.props as { over?: boolean }).over) || k.component === 'MemeCut';
+	const item = c.itemId ? p.items.find((i) => i.id === c.itemId) : undefined, scale = c.effects.find((e) => e.type === 'motion')?.params.scale;
+	return !!item && ['video', 'image', 'color', 'sequence'].includes(item.kind) && (typeof scale !== 'number' || scale >= 99);
+}
+/** A statement that slices or flies open shows what is below by itself: its end is no cut. */
+const opensItself = (c: Clip) => { const q = c.component?.props as { effect?: string; to?: string } | undefined; return c.component?.component === 'FilmStatement' && (q?.effect === 'slice' || q?.effect === 'through') && !q.to; };
+
+/** Every place where the visible picture changes from one full frame to another, whatever tracks they are on. */
+export function cutsOf(p: Project, seq: Sequence): Cut[] {
+	const rows = seq.videoTracks.filter((t) => !t.hidden).map((track) => ({ track, clips: track.clips.filter((c) => c.enabled && fills(p, c)) }));
+	const top = (t: number): { track: Track; clip: Clip; level: number } | undefined => { for (let level = rows.length - 1; level >= 0; level--) { const clip = rows[level].clips.find((c) => t >= c.start && t < end(c)); if (clip) return { track: rows[level].track, clip, level }; } };
+	const times = [...new Set(rows.flatMap((r) => r.clips.flatMap((c) => [r3(c.start), r3(end(c))])))].sort((a, b) => a - b);
+	return times.flatMap((at): Cut[] => {
+		const a = top(at - 0.02), b = top(at + 0.02);
+		if (!a || !b || a.clip === b.clip) return [];
+		const cut = { at, before: a.clip, after: b.clip };
+		if (a.level === b.level) return b.track.locked ? [] : [{ ...cut, clip: b.clip, side: 'in', align: 'center' }];
+		if (a.level > b.level) return a.track.locked || opensItself(a.clip) ? [] : [{ ...cut, clip: a.clip, side: 'out', align: 'start' }];
+		return b.track.locked ? [] : [{ ...cut, clip: b.clip, side: 'in', align: 'start' }];
 	});
 }
-/** The cut a tile means: at either end of the selected clip, otherwise the one nearest to `time`. */
-export function cutNear(seq: Sequence, time: number, selection: readonly string[] = []): Cut | undefined {
-	const all = cutsOf(seq), mine = all.filter((c) => selection.includes(c.after.id) || selection.includes(c.before.id));
+/** The cut a tile means: at either end of a selected clip, otherwise the one nearest to `time`. */
+export function cutNear(p: Project, seq: Sequence, time: number, selection: readonly string[] = []): Cut | undefined {
+	const all = cutsOf(p, seq), mine = all.filter((c) => selection.includes(c.after.id) || selection.includes(c.before.id));
 	return (mine.length ? mine : all).sort((a, b) => Math.abs(a.at - time) - Math.abs(b.at - time))[0];
 }
 
@@ -50,10 +73,10 @@ export const CUT_SOUND = 'cut sound';
 export function cutOps(p: Project, seq: Sequence, tile: CutTile, at: Cut, sound?: { itemId: string; duration: number; gain: number; track: (ops: SeqOp[], at: number, len: number) => { ops: SeqOp[]; track: string } }): SeqOp[] {
 	const len = r3(Math.max(2 / seq.fps, Math.min(tile.len, at.before.duration * 0.9, at.after.duration * 0.9)));
 	const old = seq.audioTracks.filter((t) => !t.locked).flatMap((t) => t.clips).filter((c) => c.meta.reason === CUT_SOUND && Math.abs(c.start - at.at) < 0.75);
-	const ops: SeqOp[] = [{ op: 'set_transition', seq: seq.id, id: at.after.id, side: 'in', type: tile.type, duration: len, align: 'center' } as SeqOp];
+	const ops: SeqOp[] = [{ op: 'set_transition', seq: seq.id, id: at.clip.id, side: at.side, type: tile.type, duration: len, align: at.align } as SeqOp];
 	if (old.length) ops.push({ op: 'delete', seq: seq.id, ids: old.map((c) => c.id), ripple: false } as SeqOp);
 	if (sound && tile.sound) {
-		const start = r3(Math.max(0, at.at - len / 2 + tile.sound.at * len)), tr = sound.track(ops, start, sound.duration);
+		const start = r3(Math.max(0, at.at - (at.align === 'center' ? len / 2 : 0) + tile.sound.at * len)), tr = sound.track(ops, start, sound.duration);
 		ops.push(...tr.ops, { op: 'add_clip', seq: seq.id, track: tr.track, at: start, duration: sound.duration, itemId: sound.itemId, name: tile.label, audioType: 'sfx', effects: [{ type: 'volume', params: { level: tile.sound.gain + sound.gain } }], why: CUT_SOUND } as unknown as SeqOp);
 	}
 	return ops;

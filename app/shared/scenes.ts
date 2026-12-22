@@ -7,7 +7,7 @@
  */
 import { CLIP_COLORS, plainText, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
-import { compileOne, cuesFor, Scene, type FilmLibrary, type SoundCue } from './film';
+import { parseBox, compileOne, cuesFor, Scene, type FilmLibrary, type SoundCue } from './film';
 import { broken, typeSize } from './film-director';
 import { applySeqOps, type SeqOp } from './seqops';
 
@@ -171,6 +171,10 @@ const statement = (m: Moment, max: number, extra: Partial<Extract<Scene, { type:
 };
 const frame = (m: Moment, extra: Partial<Extract<Scene, { type: 'window' }>> = {}) => ({ source: src({ type: 'window', media: m.footage?.itemId ?? '', from: m.footage?.from, speed: m.footage?.clip.speed === 1 ? undefined : m.footage?.clip.speed, ...extra } as Scene, m), length: Math.min(6, Math.max(2, m.footage?.left ?? 5)) });
 
+/** Something small is marked from close by: the camera goes there first, or nobody can read it. */
+const small = (place: string) => { const b = parseBox(place); return !!b && b.w < 0.42 && b.h < 0.42; };
+const near = (place: string): { look?: { on: number; at: string; fill: number }[] } => (small(place) ? { look: [{ on: 0.12, at: place, fill: 0.46 }] } : {});
+
 export const SCENE_TILES: SceneTile[] = [
 	// ---- type
 	{ id: 'sc-statement', group: 'Type', label: 'Big statement', hint: 'What you say here, filling the frame on a colour. Words land as they are spoken', write: (m) => statement(m, 9, {}) },
@@ -183,9 +187,9 @@ export const SCENE_TILES: SceneTile[] = [
 	{ id: 'sc-frame', group: 'Your screen', label: 'Framed screen', hint: 'Your footage in a window on a colour, with a slow camera', needs: 'footage', write: (m) => frame(m) },
 	{ id: 'sc-frame-title', group: 'Your screen', label: 'Framed screen + headline', hint: 'The window with a short line above it', needs: 'footage', write: (m) => frame(m, { text: marked(say(m, 5, 'Look at this').line).slice(0, 60) }) },
 	{ id: 'sc-go', group: 'Your screen', label: 'Camera to a place', hint: 'Draw a box: the camera travels there. Works inside a framed screen, as often as you like', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', look: [{ on: 0.35, at: place!, fill: 0.72 }] }) },
-	{ id: 'sc-mark', group: 'Your screen', label: 'Outline + tag', hint: 'Draw a box: an outline draws itself around it, with a name', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', mark: [{ on: 0.35, at: place!, label: 'This' }] }) },
-	{ id: 'sc-dim', group: 'Your screen', label: 'Only this', hint: 'Draw a box: everything else goes dark', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', mark: [{ on: 0.35, at: place!, dim: true }] }) },
-	{ id: 'sc-pointer', group: 'Your screen', label: 'Named pointer', hint: 'Draw a box: a pointer with a name tag glides there and clicks', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', pointer: 'You', click: [{ on: 1.2, at: place! }] }) },
+	{ id: 'sc-mark', group: 'Your screen', label: 'Outline + tag', hint: 'Draw a box: an outline draws itself around it, with a name', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', ...near(place!), mark: [{ on: small(place!) ? 0.9 : 0.35, at: place!, label: 'This' }] }) },
+	{ id: 'sc-dim', group: 'Your screen', label: 'Only this', hint: 'Draw a box: everything else goes dark', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', ...near(place!), mark: [{ on: small(place!) ? 0.9 : 0.35, at: place!, dim: true }] }) },
+	{ id: 'sc-pointer', group: 'Your screen', label: 'Named pointer', hint: 'Draw a box: a pointer with a name tag glides there and clicks', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', ...near(place!), pointer: 'You', click: [{ on: small(place!) ? 1.6 : 1.2, at: place! }] }) },
 	{ id: 'sc-quiz', group: 'Your screen', label: 'Find it: 3 second game', hint: 'Draw a box around the answer. The viewer gets three seconds, then it is shown', draw: 'place', needs: 'footage', write: (m, place) => ({ source: src({ type: 'quiz', media: m.footage?.itemId ?? '', from: m.footage?.from, question: 'Can you *spot it?*', seconds: 3, clockOn: 1.2, answers: [{ at: place!, label: 'There', on: 4.4 }] }, m), length: 6.5 }) },
 	// ---- lists and proof
 	{ id: 'sc-stat', group: 'Lists and proof', label: 'Big number', hint: 'The number you say, rolling into place', write: (m) => { const n = numberIn(m.words); return { source: src({ type: 'stat', value: n?.value ?? '100', unit: n?.unit || 'percent', art: 'none' }, m), length: 3, shift: n ? Math.max(0, n.at.start - 0.35) : 0 }; } },
@@ -217,7 +221,7 @@ export function placeScene(p: Project, seq: Sequence, tile: SceneTile, o: { time
 		// Another move inside the same framed screen, at the playhead.
 		const source = structuredClone(sourceOf(host)!), w = source.scene as Extract<Scene, { type: 'window' }>, on = r3(Math.max(0.05, o.time - host.start));
 		const add = tile.write({ words: [], footage: footage ?? { clip: host, itemId: w.media, from: 0, left: 5 }, colour, name: p.name, duration: end }, o.place).source.scene as typeof w;
-		if (add.look) w.look = [...(w.look ?? []), { ...add.look[0], on }].slice(-6);
+		if (add.look && !add.mark && !add.click) w.look = [...(w.look ?? []), { ...add.look[0], on }].slice(-6);
 		if (add.mark) w.mark = [...(w.mark ?? []), { ...add.mark[0], on }].slice(-5);
 		if (add.click) { w.click = [...(w.click ?? []), { ...add.click[0], on: r3(on + 0.6) }].slice(-4); w.pointer ??= add.pointer; }
 		const made = makeScene(p, seq, host, source, o.words);

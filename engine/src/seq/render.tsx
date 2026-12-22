@@ -69,7 +69,12 @@ export function transitionWindows(track: Track, c: Clip): Windows {
 		const after = next.tIn.align === 'center' ? d / 2 : next.tIn.align === 'start' ? d : 0;
 		post = after;
 		tailWin = [c.duration - (d - after), c.duration + after];
-	} else if (c.tOut) tailWin = [c.duration - c.tOut.duration, c.duration];
+	} else if (c.tOut) {
+		// At the end of a clip with nothing after it: inside the clip, or running on past its end, over what is below.
+		const d = c.tOut.duration, after = c.tOut.align === 'start' ? d : c.tOut.align === 'center' ? d / 2 : 0;
+		post = after;
+		tailWin = [c.duration - (d - after), c.duration + after];
+	}
 	return { pre, post, headWin, tailWin, prev, next };
 }
 
@@ -102,7 +107,7 @@ interface TStyle {
 }
 
 /** Styles for the outgoing (A) or incoming (B) side of a transition at progress p (0..1). `single` = no other clip. */
-const INCOMING_ONLY = new Set(['slide', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond']);
+const INCOMING_ONLY = new Set(['card_over', 'slide', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond']);
 const OUTGOING_ONLY = new Set(['split', 'razor_slice']);
 /** Cuts that move something: they start gently, travel fast and land gently. At constant speed the same move looks like a slideshow. */
 const MOVES = new Set(['push', 'slide', 'whip', 'split', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond', 'cross_zoom', 'razor_slice', 'dive', 'colour_block', 'card_over']);
@@ -195,8 +200,10 @@ function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H
 		case 'colour_block': {
 			// A flat colour sweeps over the old picture and off the new one.
 			const color = PALETTE[String(t.params.color ?? 'mango')] ?? '#FFB224', cover = clamp(p * 2, 0, 1), clear = clamp(p * 2 - 1, 0, 1), side2 = (q: number, from: boolean) => { const r = `${((1 - q) * 100).toFixed(2)}%`; return dir === 'left' ? (from ? `inset(0 0 0 ${r})` : `inset(0 ${r} 0 0)`) : dir === 'right' ? (from ? `inset(0 ${r} 0 0)` : `inset(0 0 0 ${r})`) : dir === 'up' ? (from ? `inset(${r} 0 0 0)` : `inset(0 0 ${r} 0)`) : from ? `inset(0 0 ${r} 0)` : `inset(${r} 0 0 0)`; };
+			// Alone over what is below: the block hides the picture while it covers everything.
+			if (single) return { style: { opacity: (side === 'A') === p < 0.5 ? 1 : 0 }, line: { background: color, clipPath: p < 0.5 ? side2(cover, true) : side2(1 - clear, false) } };
 			if (side === 'A') return { style: {}, overlay: color, overlayOpacity: 1, overlayStyle: { clipPath: side2(cover, true) } };
-			return p < 0.5 && !single ? { style: { opacity: 0 } } : { style: {}, overlay: color, overlayOpacity: 1, overlayStyle: { clipPath: side2(1 - (single ? p : clear), false) } };
+			return p < 0.5 ? { style: { opacity: 0 } } : { style: {}, overlay: color, overlayOpacity: 1, overlayStyle: { clipPath: side2(1 - clear, false) } };
 		}
 		case 'card_over': {
 			// The next picture slides over the last one like a card; the last one steps back.

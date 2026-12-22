@@ -74,7 +74,7 @@ for (const tile of [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES]) {
 cases.push({ group: 'quick', name: 'Zoom (drawn)', t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.zoomOps(b, activeSequence(b), T0, 2.5, REGION), b); }, edd: () => v1([{ op: 'add_zoom', at: T0, until: T0 + 2.5, to: REGION }]) });
 for (const effect of ['spotlight', 'hl-box'] as const) {
 	const tile = EFFECT_TILES.find((x) => x.id === effect)!;
-	cases.push({ group: 'quick', name: `Zoom + ${tile.label}`, t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.focusOps(b, activeSequence(b), effect, T0, REGION), b); }, edd: () => v1([{ op: 'add_zoom', at: T0, until: T0 + 3, to: REGION, group: 'g1' }, { ...placeOp(tile, { time: T0, region: REGION }), group: 'g1' } as Op]) });
+	cases.push({ group: 'quick', name: `Zoom + ${tile.label}`, t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.focusOps(b, activeSequence(b), effect, T0, REGION), b); }, edd: () => v1([{ op: 'add_zoom', at: T0, until: T0 + 3, to: Q.airy(REGION, effect === 'hl-box' ? 1.34 : 1.16), group: 'g1' }, { ...placeOp(tile, { time: T0, region: REGION }), group: 'g1' } as Op]) });
 }
 cases.push({ group: 'quick', name: 'Label', t: T0 + 1, project: () => { const b = baseV2(); return v2(Q.labelOps(b, activeSequence(b), T0, REGION, 'Run button'), b); } });
 for (const m of Q.MOODS) cases.push({ group: 'quick', name: `Mood ${m}`, t: T0 + 0.5, project: () => { const b = baseV2(); return reseed(v2(Q.moodOps(b, activeSequence(b), m, T0, 1.2), b), 'b1'); }, edd: () => v1([{ op: 'add_mood', kind: m, at: T0, duration: 1.2 }]) });

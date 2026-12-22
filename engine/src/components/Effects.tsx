@@ -7,7 +7,7 @@
 import React, { useMemo } from 'react';
 import { AbsoluteFill, Easing, interpolate, random, useVideoConfig } from 'remotion';
 import { z } from 'zod';
-import { useStudio } from '../context';
+import { useCameraScale, useStudio } from '../context';
 import { at } from '../film/kit';
 import { Cursor } from '../film/stage';
 import { inkOn, lift, Plate } from '../look/flat';
@@ -32,13 +32,15 @@ export const Highlight: React.FC<ComponentProps<z.infer<typeof HighlightProps>>>
 	const { width: W, height: H } = useVideoConfig();
 	const w = (layer.box.w / 100) * W;
 	const h = (layer.box.h / 100) * H;
-	const th = props.thickness * (H / 1080);
+	const near = useCameraScale();
+	// A flat line keeps its weight on screen when the camera comes close.
+	const th = (props.thickness * (H / 1080)) / (look.flat ? Math.max(1, near) ** 0.85 : 1);
 	const c = tone(look, props.color);
 	const d = grow(elapsed, 0.35);
 	const pulse = props.pulse ? 1 + 0.03 * Math.sin(elapsed * 7) : 1;
 	if (look.flat) {
 		// One clean line that draws itself, like the marks in a film scene.
-		const p = at(elapsed, 0, 0.5), rad = Math.min(0.013 * H, h / 3, w / 3), line = { fill: props.fill > 0 ? c : 'none', fillOpacity: props.fill * p, stroke: c, strokeWidth: th, pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - p, strokeLinecap: 'round' as const };
+		const p = at(elapsed, 0, 0.5), rad = Math.min((0.013 * H) / Math.max(1, near) ** 0.85, h / 3, w / 3), line = { fill: props.fill > 0 ? c : 'none', fillOpacity: props.fill * p, stroke: c, strokeWidth: th, pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - p, strokeLinecap: 'round' as const };
 		return (
 			<svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} style={{ overflow: 'visible', transform: `scale(${pulse})`, filter: 'drop-shadow(0 1px 5px rgba(8,9,11,0.4))' }}>
 				{props.shape === 'underline' ? <rect x={0} y={h - th * 1.6} width={w * p} height={th * 1.6} rx={th * 0.8} fill={c} /> : props.shape === 'ellipse' ? <path d={`M ${w / 2} 0 A ${w / 2} ${h / 2} 0 1 1 ${w / 2 - 0.01} 0`} {...line} /> : <rect x={0} y={0} width={w} height={h} rx={rad} {...line} />}
@@ -80,8 +82,8 @@ export const SpotlightProps = z.object({
 export const Spotlight: React.FC<ComponentProps<z.infer<typeof SpotlightProps>>> = ({ props, elapsed }) => {
 	const { look } = useStudio();
 	const { height: H } = useVideoConfig();
-	const k = grow(elapsed, 0.3);
-	if (look.flat) { const p = at(elapsed, 0, 0.5); return <div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : 0.013 * H, boxShadow: `0 0 0 4000px rgba(8,9,10,${props.dim * p})`, outline: props.ring ? `${0.0046 * H}px solid ${tone(look, props.color)}` : undefined, outlineOffset: 0.0046 * H * (3 - 2 * p), outlineColor: tone(look, props.color) }} />; }
+	const k = grow(elapsed, 0.3), near = Math.max(1, useCameraScale()) ** 0.85;
+	if (look.flat) { const p = at(elapsed, 0, 0.5); return <div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : (0.013 * H) / near, boxShadow: `0 0 0 4000px rgba(8,9,10,${props.dim * p})`, outline: props.ring ? `${(0.0046 * H) / near}px solid ${tone(look, props.color)}` : undefined, outlineOffset: ((0.0046 * H) / near) * (3 - 2 * p), outlineColor: tone(look, props.color) }} />; }
 	return (
 		<div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : 0.012 * H, boxShadow: `0 0 0 4000px rgba(0,0,0,${props.dim * k})`, outline: props.ring ? `${Math.max(2, H * 0.004)}px solid ${tone(look, props.color)}` : undefined, outlineOffset: 0, opacity: 1 }} />
 	);

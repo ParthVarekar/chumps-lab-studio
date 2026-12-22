@@ -28,8 +28,8 @@ transcript the words arrive one after the other.
 | **Lists and proof** | Big number, Switch list, Fast list + pictures, Prompt + results, Typed commands, Levels settle, A, B or C? |
 | **Structure** | Chapter dive, Roadmap, Progress strip, End card |
 
-- **Tiles that need a place** ask you to drag a box on the Program Monitor. Inside a framed screen they join that scene,
-  so you can send the camera to one place, outline the next and click a third.
+- **Tiles that need a place** ask you to drag a box on the Program Monitor. The camera comes close to anything small, so it
+  can be read. Inside a framed screen they join that scene: send the camera to one place, outline the next, click a third.
 - **From the transcript:** select words in the Text panel and choose how to show them.
 - **Chapters** number and colour themselves. The roadmap, the progress strip and the end card follow them.
 
@@ -47,15 +47,17 @@ Select its clip. **Effect Controls** shows its words, colour, places and times.
 
 - **When** fields take a word you say or a time in seconds. A word is safer: it moves with your voice.
 - **Draw** picks a new place on the picture.
-- After cutting or moving speech, press **Sync** in the notice, or run *Sync scenes to the voice* for all of them.
+- After moving clips or cutting speech, press **Sync** in the notice. *Sequence > Sync Scenes and Captions to the Voice*
+  does it for everything.
 
 Films made with **File > Direct a Film with AI** are built from the same scenes and open with the same controls. Their
 script is also the transcript, so you can search it and cut it like any other.
 
 ## Cuts
 
-A cut tile goes on the cut nearest the playhead, or on the selected clip's own cut. It comes with a fitting length and
-sound. Click another tile to swap both.
+A cut tile goes on the cut nearest the playhead, or on the selected clip's own cut. A cut is any place where the picture
+changes, so a scene can also slice or dive open onto the footage after it. The tile brings a fitting length and sound.
+Click another tile to swap both.
 
 | Reach for | When |
 |---|---|

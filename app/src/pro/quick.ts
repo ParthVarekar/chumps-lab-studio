@@ -234,6 +234,9 @@ export function moodOps(p: Project, seq: Sequence, kind: string, at: number, len
 }
 
 /** Zoom + a stage effect on the same box, grouped (they move, copy and delete together). The effect goes under the zoom so it follows it. */
+/** The region a camera should show so that `r` sits in it with some air around. */
+export const airy = (r: Region, k: number): Region => { const w = Math.min(100, r.w * k), h = Math.min(100, r.h * k); return { x: Math.min(100 - w, Math.max(0, r.x - (w - r.w) / 2)), y: Math.min(100 - h, Math.max(0, r.y - (h - r.h) / 2)), w, h }; };
+
 export function focusOps(p: Project, seq: Sequence, effect: 'spotlight' | 'hl-box', at: number, region: Region): SeqOp[] {
 	const tile = EFFECT_TILES.find((x) => x.id === effect)!;
 	const len = 3;
@@ -244,7 +247,7 @@ export function focusOps(p: Project, seq: Sequence, effect: 'spotlight' | 'hl-bo
 	const dry = applySeqOps(p, first).project; // the zoom must sit above the effect it frames: plan it on the result
 	const s2 = dry.sequences.find((q) => q.id === seq.id) ?? seq;
 	const ei = s2.videoTracks.findIndex((t) => t.clips.some((c) => c.groupId === g));
-	return [...first, ...zoomOps(dry, s2, at, len, region, `Zoom + ${tile.label.toLowerCase()}`, undefined, undefined, g, ei + 1)];
+	return [...first, ...zoomOps(dry, s2, at, len, airy(region, effect === 'hl-box' ? 1.34 : 1.16), `Zoom + ${tile.label.toLowerCase()}`, undefined, undefined, g, ei + 1)];
 }
 
 export function labelOps(p: Project, seq: Sequence, at: number, target: Region, text: string): SeqOp[] {
