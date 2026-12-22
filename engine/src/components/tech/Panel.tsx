@@ -12,9 +12,9 @@ export const Panel: React.FC<{ show: boolean; padding?: number; children: React.
 			style={{
 				width: '100%',
 				height: '100%',
-				background: 'rgba(16,17,20,0.92)',
-				border: '1px solid rgba(255,255,255,0.08)',
-				borderRadius: look.cardRadius * H * 1.4,
+				background: look.flat ? look.background : 'rgba(16,17,20,0.92)',
+				border: look.flat ? undefined : '1px solid rgba(255,255,255,0.08)',
+				borderRadius: look.cardRadius * H * (look.flat ? 1 : 1.4),
 				boxShadow: look.shadow,
 				padding: padding * H,
 				boxSizing: 'border-box',

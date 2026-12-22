@@ -58,3 +58,42 @@ assert.ok(checked.duration > 25 && checked.duration < 60, `${checked.duration} s
 const grammar = JSON.stringify(beatsSchema(lib, ['leak'], { min: 1, max: 3 }));
 assert.ok(grammar.includes('"leak"') && !grammar.includes('"editor"'), 'only this chapter’s pictures can be written');
 console.log('Film compiler and director checks passed');
+
+// ---- films made by the AI are edited with the same controls as scenes placed by hand
+{
+	const { filmOps } = await import('../server/film');
+	const { makeScene, sourceOf, SCENE_TILES, placeScene, sentence, listed } = await import('../shared/scenes');
+	const { applySeqOps } = await import('../shared/seqops');
+	const { emptyProject } = await import('@cls/engine/src/seq/migrate');
+	const p = FilmPlan.parse({ title: 'Edit me', chapters: [{ ground: 'ink', beats: [{ id: 'h', say: 'Say it once.', scene: { type: 'statement', text: 'Say it\n*once.*', size: 300, lines: 2 } }] }, { title: 'It moves', color: 'iris', intro: 'Number one. It moves.', beats: [
+		{ id: 'w', say: 'Look at the timeline, then hit export.', scene: { type: 'window', media: 'editor', look: [{ on: 'timeline', at: 'timeline' }], mark: [{ on: 'export', at: 'Export', label: 'Here' }] } },
+		{ id: 'w2', say: 'And back to the panel.', scene: { type: 'window', media: 'editor', look: [{ on: 'panel', at: 'panel' }] } },
+		{ id: 'q', say: 'Find the leak.', hold: 3.35, scene: { type: 'quiz', media: 'leak', question: 'Find *it.*', seconds: 3 } }, { id: 'qa', say: 'The key.', scene: { type: 'quiz', media: 'leak', question: 'Find *it.*', seconds: 0, answers: [{ on: 'key', at: 'API_KEY = "live"', label: 'Key' }] } },
+		{ id: 's', say: 'No setup. No waiting.', scene: { type: 'switches', items: [{ label: 'Setup', on: 'setup' }, { label: 'Waiting', on: 'waiting' }] } },
+	] }, { title: 'It ends', color: 'rose', intro: 'Number two. It ends.', beats: [{ id: 'e', say: 'Bye.', scene: { type: 'end', name: 'Demo', mark: 'D', line: '' } }] }] });
+	const film2 = compileFilm(p, guessVoice(p), lib);
+	let project = emptyProject('edit-me', 1920, 1080, 60);
+	const files = ['editor.png', 'leak.png', 'music.wav', ...film2.voice.map((v) => `vo-${v.id}.wav`), 'fx.wav'];
+	project.items = files.map((f, i) => ({ id: `i${i}`, name: f, kind: /png/.test(f) ? 'image' : 'audio', path: f, width: 1920, height: 1080, duration: /png/.test(f) ? null : 400, hasAudio: true, hasVideo: false, binId: null, fps: null })) as never;
+	const id = (rel: string) => project.items.find((i) => i.path === rel)!.id;
+	const made2 = applySeqOps(project, filmOps(film2, lib, project, { music: 'music.wav', voice: (v) => `vo-${v}.wav`, sound: () => ({ file: 'fx.wav', duration: 0.2 }) }, id), 'ai');
+	assert.deepEqual(made2.notes.filter((n) => !n.ok).map((n) => n.message), []);
+	project = made2.project;
+	const seq = project.sequences[0], voice = guessVoice(p), spoken = film2.voice.flatMap((v) => voice[v.id].words.map((w) => ({ text: w.text, start: v.at + w.start, end: v.at + w.end })));
+	const clips = seq.videoTracks.flatMap((t) => t.clips);
+	assert.equal(clips.filter((c) => sourceOf(c)).length, clips.length, 'every scene of this film has its controls');
+	for (const c of clips) {
+		const again = makeScene(project, seq, c, sourceOf(c)!, spoken).props, now = c.component!.props as Record<string, unknown>;
+		for (const k of Object.keys(now)) if (k !== 'source' && !['camera', 'time'].includes(k)) assert.deepEqual(JSON.parse(JSON.stringify(again[k] ?? null)), now[k] ?? null, `${c.name}: "${k}" stays as the film made it`);
+		const cam = (x: unknown) => (x as { x: number; y: number; z: number }[] | undefined)?.map((q) => [q.x, q.y, q.z].map((n) => Math.round(n * 20) / 20));
+		if (now.camera) cam(again.camera)!.forEach((q, i) => q.forEach((n, j) => assert.ok(Math.abs(n - cam(now.camera)![i][j]) < 1.5, `${c.name}: camera ${i}`)));
+	}
+	// ---- what the tiles read from speech
+	assert.equal(sentence(say('0. Each time around, print the number and take one away.'), 6).map((w) => w.text).join(' '), 'Each time around,');
+	assert.deepEqual(listed(say('Ripple. Roll. Slip. Then we go on for a while.'), 5).map((l) => l.label), ['Ripple', 'Roll', 'Slip']);
+	assert.deepEqual(listed(say('This is just one long sentence without any list in it.'), 5), []);
+	const alone = placeScene(project, seq, SCENE_TILES.find((t) => t.id === 'sc-chapter')!, { time: 200, words: [], trackFor: () => ({ ops: [], track: 'V3' }) });
+	const third = applySeqOps(project, alone.ops).project.sequences[0].videoTracks.flatMap((t) => t.clips).filter((c) => c.component?.component === 'FilmChapter');
+	assert.deepEqual(third.map((c) => (c.component!.props as { chapters: unknown[] }).chapters.length), [3, 3, 3], 'a new chapter is known to the others');
+	console.log('AI-made scenes stay editable, tiles read speech: checks passed');
+}

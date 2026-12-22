@@ -11,6 +11,8 @@ import React from 'react';
 import { Easing, interpolate, useVideoConfig } from 'remotion';
 import { z } from 'zod';
 import { useStudio } from '../context';
+import { at } from '../film/kit';
+import { landing, lift, overFootage, Plate } from '../look/flat';
 import type { Look } from '../look/looks';
 import type { ComponentProps } from './types';
 
@@ -82,10 +84,12 @@ export const SlideTitle: React.FC<ComponentProps<z.infer<typeof SlideTitleProps>
 					lineHeight: 1,
 					color,
 					whiteSpace: 'pre',
-					letterSpacing: '-0.015em',
-					WebkitTextStroke: `${stroke}px ${look.strokeColor}`,
-					paintOrder: 'stroke fill',
-					filter: `drop-shadow(0 ${0.005 * H}px ${0.014 * H}px rgba(0,0,0,0.55))`,
+					...(look.flat ? overFootage(look, fontSize, 0) : {
+						letterSpacing: '-0.015em',
+						WebkitTextStroke: `${stroke}px ${look.strokeColor}`,
+						paintOrder: 'stroke fill',
+						filter: `drop-shadow(0 ${0.005 * H}px ${0.014 * H}px rgba(0,0,0,0.55))`,
+					}),
 				}}
 			>
 				{text}
@@ -104,7 +108,7 @@ export const TiltedLabelProps = z.object({
 });
 
 /** Giant bold tilted label ("Variables", "Operators") that snaps/pops onto screen with thick dark outline. */
-export const TiltedLabel: React.FC<ComponentProps<z.infer<typeof TiltedLabelProps>>> = ({ props, layer, elapsed }) => {
+export const TiltedLabel: React.FC<ComponentProps<z.infer<typeof TiltedLabelProps>>> = ({ props, layer, elapsed, length }) => {
 	const { look } = useStudio();
 	const { width: W, height: H, fps } = useVideoConfig();
 	const boxW = (layer.box.w / 100) * W;
@@ -112,6 +116,15 @@ export const TiltedLabel: React.FC<ComponentProps<z.infer<typeof TiltedLabelProp
 	const text = props.uppercase ? props.text.toUpperCase() : props.text;
 	const color = tone(look, props.color);
 	const outline = tone(look, props.outlineColor);
+	if (look.flat) {
+		// The word on a solid plate. White and black are this component's own defaults: they mean "the look's colours".
+		const bg = props.outlineColor === 'black' ? look.accent : outline, size = Math.min(fitText({ text, withinWidth: boxW * 0.8, fontFamily: look.fontDisplay, fontWeight: '400', letterSpacing: `${look.tracking ?? -0.04}em` }).fontSize, boxH * 0.6);
+		return (
+			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+				<div style={{ transform: `rotate(${props.angle}deg)`, filter: lift(size) }}><Plate text={text} t={elapsed} out={length > 1 ? length - 0.3 : undefined} size={size} bg={bg} color={props.color === 'white' ? undefined : color} tracking={look.tracking} radius={0.12} /></div>
+			</div>
+		);
+	}
 	const fitted = fitText({ text, withinWidth: boxW * 0.88, fontFamily: look.fontDisplay, fontWeight: '400' });
 	const fontSize = Math.min(fitted.fontSize, boxH * 0.72);
 	const stroke = fontSize * 0.16;
@@ -169,7 +182,7 @@ export const TypewriterTitle: React.FC<ComponentProps<z.infer<typeof TypewriterT
 	const boxH = (layer.box.h / 100) * H;
 	const fontFamily = props.mono ? "'JetBrains Mono', monospace" : look.fontDisplay;
 	const fontWeight = props.mono ? '700' : '400';
-	const fitted = fitText({ text: props.text + '|', withinWidth: boxW * 0.9, fontFamily, fontWeight });
+	const fitted = fitText({ text: props.text + '|', withinWidth: boxW * 0.9, fontFamily, fontWeight, letterSpacing: look.flat && !props.mono ? `${look.tracking ?? 0}em` : undefined });
 	const fontSize = Math.min(fitted.fontSize, boxH * 0.68);
 	const color = tone(look, props.color);
 	const cursorCol = tone(look, props.cursorColor);
@@ -187,9 +200,9 @@ export const TypewriterTitle: React.FC<ComponentProps<z.infer<typeof TypewriterT
 				display: 'flex',
 				alignItems: 'center',
 				justifyContent: 'center',
-				background: props.backdrop ? 'rgba(11, 13, 18, 0.84)' : undefined,
+				background: props.backdrop ? (look.flat ? look.background : 'rgba(11, 13, 18, 0.84)') : undefined,
 				borderRadius: props.backdrop ? 0.014 * H : undefined,
-				border: props.backdrop ? `2px solid rgba(255,255,255,0.12)` : undefined,
+				border: props.backdrop && !look.flat ? `2px solid rgba(255,255,255,0.12)` : undefined,
 				boxSizing: 'border-box',
 				padding: `0 ${0.016 * H}px`,
 			}}
@@ -202,12 +215,11 @@ export const TypewriterTitle: React.FC<ComponentProps<z.infer<typeof TypewriterT
 					lineHeight: 1.05,
 					color,
 					whiteSpace: 'pre',
-					WebkitTextStroke: props.backdrop ? undefined : `${fontSize * 0.1}px ${look.strokeColor}`,
-					paintOrder: 'stroke fill',
+					...(look.flat ? { letterSpacing: props.mono ? '-0.02em' : `${look.tracking ?? -0.04}em`, filter: props.backdrop ? undefined : lift(fontSize) } : { WebkitTextStroke: props.backdrop ? undefined : `${fontSize * 0.1}px ${look.strokeColor}`, paintOrder: 'stroke fill' }),
 				}}
 			>
 				{shown}
-				{props.showCursor ? (
+				{props.showCursor && look.flat ? <span style={{ display: 'inline-block', width: '0.07em', height: '0.92em', marginLeft: '0.09em', verticalAlign: '-0.12em', borderRadius: '0.02em', background: cursorCol, opacity: blinkOn ? 1 : 0 }} /> : props.showCursor ? (
 					<span style={{ color: cursorCol, opacity: blinkOn ? 1 : 0, marginLeft: '0.06em' }}>▍</span>
 				) : null}
 			</span>
@@ -243,6 +255,15 @@ export const Stamp: React.FC<ComponentProps<z.infer<typeof StampProps>>> = ({ pr
 
 	const f = elapsed * fps;
 	const sf = Math.max(3, props.slamFrames);
+	if (look.flat) {
+		// One solid frame on ink. The component's own red means "the look's second accent".
+		const c = /^#ff453a$/i.test(props.color) ? look.accent2 : col, size = Math.min(fitText({ text, withinWidth: boxW * 0.8, fontFamily: look.fontDisplay, fontWeight: '400' }).fontSize, boxH * 0.62), p = at(elapsed, 0, Math.max(0.24, (sf * 1.8) / fps));
+		return (
+			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: clamp01(f / 2) }}>
+				<div style={{ transform: `rotate(${props.angle}deg) scale(${1.5 - 0.5 * p})`, padding: `${0.1 * size}px ${0.26 * size}px ${0.13 * size}px`, borderRadius: 0.14 * size, background: props.bordered ? look.background : undefined, border: props.bordered ? `${0.085 * size}px solid ${c}` : undefined, color: c, fontFamily: look.fontDisplay, fontSize: size, lineHeight: 1, letterSpacing: '-0.02em', whiteSpace: 'pre', filter: lift(size) }}>{text}</div>
+			</div>
+		);
+	}
 	const scale = f < sf
 		? interpolate(f, [0, sf * 0.8, sf], [2.45, 0.93, 1.0], { easing: Easing.out(Easing.quad), extrapolateRight: 'clamp' })
 		: 1.0;
@@ -315,7 +336,20 @@ export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplace
 
 	const enterP = snap(clamp01(elapsed / 0.18));
 	const strikeP = snap(clamp01((elapsed - props.delay) / 0.22));
-	const newP = Easing.out(Easing.back(1.5))(clamp01((elapsed - (props.delay + 0.18)) / 0.24));
+	const newP = landing(look, 1.5)(clamp01((elapsed - (props.delay + 0.18)) / 0.24));
+	if (look.flat) {
+		const size = Math.min(fitText({ text: maxLenText, withinWidth: boxW * 0.94, fontFamily: look.fontDisplay, fontWeight: '400', letterSpacing: `${look.tracking ?? -0.04}em` }).fontSize, boxH * 0.44), gone = at(elapsed, props.delay, 0.36), come = at(elapsed, props.delay + 0.18, 0.55), first = at(elapsed, 0, 0.5);
+		const line = { overflow: 'hidden', lineHeight: 1.16, whiteSpace: 'pre' } as const;
+		return (
+			<div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: size, letterSpacing: `${look.tracking ?? -0.04}em`, filter: lift(size) }}>
+				<div style={{ position: 'relative' }}>
+					<div style={{ ...line, color: `color-mix(in oklab, ${mainCol} ${100 - 45 * gone}%, ${look.background})` }}><span style={{ display: 'inline-block', transform: `translateY(${(1 - first) * 115}%)` }}>{props.oldText}</span></div>
+					<div style={{ position: 'absolute', left: '-3%', top: '54%', height: size * 0.1, marginTop: -size * 0.05, width: `${106 * gone}%`, background: /^#ff453a$/i.test(props.strikeColor) ? look.accent2 : strikeCol, borderRadius: size * 0.03 }} />
+				</div>
+				<div style={{ ...line, color: newCol }}><span style={{ display: 'inline-block', transform: `translateY(${(1 - come) * 115}%)` }}>{props.newText}</span></div>
+			</div>
+		);
+	}
 
 	return (
 		<div

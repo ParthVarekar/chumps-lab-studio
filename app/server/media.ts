@@ -402,7 +402,7 @@ export function createProject(projectsRoot: string, a: NewProjectArgs): string {
 		version: EDD_VERSION,
 		componentLibrary: 'cls-motion@0.3.0',
 		format,
-		look: 'footage-first',
+		look: 'launch',
 		audio: { sfx: [] },
 		markers: [],
 		beats: [{ id: 'b1', start: 0, end: seconds, base: { kind: 'color', color: '#000000' }, camera: [], layers: [], moods: [], meta: { origin: 'user', locked: false, reason: 'empty sequence' } }],

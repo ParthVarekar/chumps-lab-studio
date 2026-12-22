@@ -7,7 +7,7 @@ Animated building blocks drawn by React/Remotion (`engine/src/components/`, regi
 - **Space:** `stage` components sit on the footage and move with zooms (they go on a track below the zoom adjustment layer); `screen` components stay put on the screen (above it).
 - **Colour props** take a theme colour that follows the project look (`accent`, `accent2`, `text`, `ink`, `white`, `black`) or any CSS colour.
 
-[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated) · [SlideTitle](#slidetitle) · [TiltedLabel](#tiltedlabel) · [TypewriterTitle](#typewritertitle) · [Stamp](#stamp) · [StrikeReplace](#strikereplace) · [CounterRoll](#counterroll) · [CursorGlide](#cursorglide) · [ToastCard](#toastcard) · [BracketCallout](#bracketcallout) · [DiagramFlow](#diagramflow) · [DocHighlightCard](#dochighlightcard) · [ProgressBar](#progressbar) · [BeforeAfter](#beforeafter) · [ChapterCard](#chaptercard)
+[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated) · [SlideTitle](#slidetitle) · [TiltedLabel](#tiltedlabel) · [TypewriterTitle](#typewritertitle) · [Stamp](#stamp) · [StrikeReplace](#strikereplace) · [CounterRoll](#counterroll) · [CursorGlide](#cursorglide) · [ToastCard](#toastcard) · [BracketCallout](#bracketcallout) · [DiagramFlow](#diagramflow) · [DocHighlightCard](#dochighlightcard) · [ProgressBar](#progressbar) · [BeforeAfter](#beforeafter) · [ChapterCard](#chaptercard) · [Lookalike](#lookalike) · [FilmStatement](#filmstatement) · [FilmChapter](#filmchapter) · [FilmWindow](#filmwindow) · [FilmListen](#filmlisten) · [FilmAsk](#filmask) · [FilmSwitches](#filmswitches) · [FilmTranscript](#filmtranscript) · [FilmShell](#filmshell) · [FilmQuiz](#filmquiz) · [FilmVote](#filmvote) · [FilmRapid](#filmrapid) · [FilmKnobs](#filmknobs) · [FilmMeter](#filmmeter) · [FilmStat](#filmstat) · [FilmLiveTimeline](#filmlivetimeline) · [FilmEndCard](#filmendcard) · [FilmProgress](#filmprogress)
 
 ## Title
 
@@ -55,6 +55,7 @@ Logo / icon / photo / cut-out that illustrates the spoken word. Space: `screen`.
 | `fit` | `contain` \| `cover` | `"contain"` |  |
 | `shadow` | boolean | `false` |  |
 | `rounded` | boolean | `false` |  |
+| `card` | `none` \| `light` \| `dark` | `"none"` | a plain tile behind it, so a dark logo reads on dark footage |
 
 ## EvidenceCard
 
@@ -324,7 +325,7 @@ Subtitles from the transcript: pop-word, line or karaoke style. Space: `screen`.
 | `style` | `pop` \| `line` \| `karaoke` | `"pop"` | pop: a few big words, current one highlighted; line: a subtitle line; karaoke: the line fills as it is spoken |
 | `position` | `bottom` \| `middle` \| `top` | `"bottom"` |  |
 | `color` | string | `"accent"` | highlight colour |
-| `size` | number 0.03–0.14 | `0.07` | text height as a fraction of the frame |
+| `size` | number 0.03–0.32 | `0.07` | text height as a fraction of the frame |
 | `uppercase` | boolean | `true` |  |
 | `maxWords` | integer 1–10 | `4` |  |
 
@@ -494,6 +495,7 @@ Smooth animated percentage progress meter. Space: `screen`.
 | `label` | string | `"INSTALLING"` |  |
 | `fromPct` | number 0–100 | `0` |  |
 | `toPct` | number 0–100 | `100` |  |
+| `fillDuration` | number 0.15–4 | `1.15` |  |
 | `color` | string | `"accent"` |  |
 | `background` | string | `"#141821"` |  |
 | `showPercent` | boolean | `true` |  |
@@ -523,3 +525,327 @@ Numbered section or chapter opener card. Space: `screen`.
 | `subtitle` | string | `"Why standard tools fall short"` |  |
 | `color` | string | `"accent"` |  |
 | `background` | string | `"#0c0f16"` |  |
+
+## Lookalike
+
+Opaque redaction mask: same-shape fake token replacement, pixelate mosaic, or solid cover. Space: `stage`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `mode` | `lookalike` \| `pixelate` \| `solid` | `"lookalike"` |  |
+| `text` | string | `"••••••••"` |  |
+| `bg` | string | `"#16181d"` |  |
+| `fg` | string | `"#d4d8e2"` |  |
+| `font` | `mono` \| `sans` | `"mono"` |  |
+| `cellSize` | number 4–32 | `10` | pixelate block size in px at 1080p |
+| `radius` | number 0–24 | `4` | corner radius in px at 1080p |
+| `align` | `left` \| `center` | `"left"` |  |
+| `size` | number 4–400 | optional | exact type size in px at 1080p, measured from the text it replaces (omit to fit the box) |
+| `weight` | number 100–900 | `500` |  |
+| `x` | number | `0` | px at 1080p from the left edge of the cover to the text, used with size |
+| `y` | number | `0` | px at 1080p from the top edge of the cover to the line of text, used with size |
+
+## FilmStatement
+
+Film scene: one thought in big type, revealed on the spoken words; can cut the frame in two or fly through a letter. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `text` | string | required | one thought, 2 to 9 words; put *asterisks* around the words that matter; \n breaks the line |
+| `sub` | string | optional | one short supporting line |
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"ink"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mango"` | chapter colour used on neutral grounds |
+| `over` | boolean | `false` | draw over the video instead of on a colour |
+| `dim` | number 0–0.9 | `0.35` | how much the video darkens behind the type |
+| `align` | `left` \| `center` | `"left"` |  |
+| `place` | `middle` \| `top` \| `bottom` | `"middle"` |  |
+| `size` | number 60–420 | `178` | largest type size in px on a 1920×1080 board; long lines shrink to fit |
+| `lines` | integer 1–4 | `2` |  |
+| `width` | number 400–1920 | `1660` |  |
+| `cues` | number[] | `[]` | seconds each word arrives (from the voice) |
+| `subAt` | number | optional |  |
+| `tiles` | `bars` \| `ring` \| `toggle` \| `wave` \| `clips` \| `click` \| `curve` \| `type` \| `shield` \| `chip`[] | `[]` | small live drawings beside the text |
+| `effect` | `none` \| `slice` \| `through` \| `grow` | `"none"` | slice: a razor cuts the frame in two; through: the camera flies through a letter o; grow: the type gets much bigger, past the edge of the frame |
+| `effectAt` | number | `0.7` |  |
+| `to` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | optional | the ground revealed by the effect; leave out to reveal the video |
+| `out` | number | optional | seconds when the text leaves (omit to hold until the cut) |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmChapter
+
+Film scene: pulls back to the timeline of chapters and dives into the next one (its colour becomes the ground). Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `chapters` | { title: string, color: `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime`, icon?: string }[] | required | every chapter of the video, in order |
+| `from` | integer ≥ -1 | `-1` | index of the chapter we leave (-1: start on the whole timeline) |
+| `to` | integer ≥ -1 | `0` | index of the chapter we enter (-1: end on the whole timeline) |
+| `cues` | number[] | `[]` | seconds each word of the title arrives |
+| `stops` | { t: number, index: integer }[] | `[]` | on the whole timeline: chapters to visit, and when |
+| `diveAt` | number | `1.1` |  |
+| `out` | number | optional | seconds when the title leaves after the dive |
+| `time` | number | `0` | video time at the start of this scene, for the running timecode |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmWindow
+
+Film scene: real product UI on a slab, with a camera, outlines, labels and a pointer. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"ink"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mango"` |  |
+| `slabs` | { media: { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number }, r: { x: number, y: number, w: number, h: number }, crop?: { x: number, y: number, w: number, h: number }, radius?: number, enter?: `rise` \| `left` \| `right` \| `none`, at?: number, out?: number, swaps?: { t: number, media: { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } }[] }[] | required |  |
+| `camera` | { t: number, dur: number, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number, ease?: `out` \| `inOut` \| `exit` \| `std` \| `linear` }[] | `[]` |  |
+| `marks` | { t: number, until?: number, region: { x: number, y: number, w: number, h: number }, label?: string, dim?: boolean, side?: `top` \| `bottom` \| `left` \| `right`, pad?: number, slab?: integer }[] | `[]` |  |
+| `cursor` | { t: number, x: number, y: number, click?: boolean }[] | `[]` |  |
+| `cursorSlab` | integer | `0` |  |
+| `cursorName` | string | optional | name tag on the pointer, e.g. AI |
+| `text` | string | optional | a short line of big type beside or over the UI |
+| `textBox` | { x: number, y: number, w: number, size?: number, lines?: integer } | `{"x":128,"y":100,"w":1660,"size":110,"lines":1}` |  |
+| `cues` | number[] | `[]` |  |
+| `textOut` | number | optional |  |
+| `sub` | string | optional |  |
+| `subAt` | number | optional |  |
+| `focus` | boolean | `false` | soften the top and bottom of the frame on tilted close-ups (shallow focus) |
+| `out` | number | optional | seconds when the slabs leave (omit to hold until the cut) |
+| `enterTilt` | number | `10` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmListen
+
+Film scene: the voice is heard, the screen is read, the two match and the camera zooms in. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mango"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mango"` |  |
+| `media` | { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } | required | the recording being read |
+| `aspect` | number | `1.7777777777777777` |  |
+| `words` | { text: string, start: number, end: number }[] | required | the voice, word by word (this is what appears as it is heard) |
+| `levels` | number[] | `[]` | loudness of the voice, 30 values per second, 0…1 |
+| `reads` | { box: { x: number, y: number, w: number, h: number }, text: string }[] | `[]` | text found on the screen, as fractions of the picture |
+| `readAt` | number | `1.8` |  |
+| `matchAt` | number | `3.6` |  |
+| `zoomAt` | number | `4.6` |  |
+| `match` | { word: string, read: integer } | required | the spoken phrase and the index of the line it matches |
+| `heard` | string | `"while loop"` | the phrase the demo speaker says |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmAsk
+
+Film scene: a request is typed; a wall of advice or a list of finished edits comes back. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"iris"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"iris"` |  |
+| `prompt` | string | required | what gets typed |
+| `typeAt` | number | `0.3` |  |
+| `cps` | number | `22` | typing speed, characters per second |
+| `sendAt` | number | optional |  |
+| `advice` | string[] | `[]` | the useless answer: a wall of text and steps |
+| `adviceAt` | number | optional |  |
+| `actions` | { label: string, detail?: string, t: number }[] | `[]` | the useful answer: edits that land on the timeline |
+| `text` | string | optional |  |
+| `cues` | number[] | `[]` |  |
+| `name` | string | `"Assistant"` |  |
+| `out` | number | optional |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmSwitches
+
+Film scene: a list of switches that go off or on as they are named. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"iris"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"iris"` |  |
+| `text` | string | optional |  |
+| `cues` | number[] | `[]` |  |
+| `items` | { label: string, t: number, to?: `on` \| `off` }[] | required |  |
+| `out` | number | optional |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmTranscript
+
+Film scene: words are deleted from a transcript and the timeline closes the gap. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mint"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mint"` |  |
+| `before` | string | required |  |
+| `cut` | string | required | the words that get deleted |
+| `after` | string | required |  |
+| `selectAt` | number | `1.4` |  |
+| `cutAt` | number | `2.6` |  |
+| `levels` | number[] | `[]` | waveform of the take, any length |
+| `text` | string | optional |  |
+| `cues` | number[] | `[]` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmShell
+
+Film scene: commands typed in a terminal, with the app beside it. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"ink"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"lime"` |  |
+| `lines` | { cmd: string, result?: string, t: number, done?: number, media?: { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } }[] | required |  |
+| `media` | { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } | optional | the app, live, beside the terminal |
+| `mediaAspect` | number | `1.7777777777777777` |  |
+| `mediaCrop` | { x: number, y: number, w: number, h: number } | optional | part of the app to show |
+| `mediaAt` | number | `0.12` |  |
+| `cps` | number | `38` |  |
+| `title` | string | `"agent"` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmQuiz
+
+Film scene: a timed spot-it game on a full-frame picture, then the answers. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `media` | { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } | required | the picture to search |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"ember"` |  |
+| `question` | string | `"Find it."` |  |
+| `startAt` | number | `1` | seconds when the clock starts |
+| `seconds` | integer 0–9 | `3` |  |
+| `answers` | { box: { x: number, y: number, w: number, h: number }, label: string, t: number, focus?: number }[] | `[]` |  |
+| `verdict` | string | optional | short word stamped at the end, e.g. "Two leaks" |
+| `verdictAt` | number | optional |  |
+| `cues` | number[] | `[]` |  |
+| `enter` | `drop` \| `none` | `"drop"` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmVote
+
+Film scene: caption styles side by side with letters, for a vote in the comments. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mint"` |  |
+| `media` | { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } | required | picture behind the captions |
+| `words` | { text: string, start: number, end: number }[] | required | sample line, in scene seconds |
+| `options` | { letter: string, name: string, style: `pop` \| `line` \| `karaoke`, t: number }[] | required |  |
+| `ask` | string | `"Which one?"` |  |
+| `askAt` | number | `2.5` |  |
+| `cues` | number[] | `[]` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmRapid
+
+Film scene: a list of words on the left; each one shows its live picture on the right. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"sky"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"sky"` |  |
+| `items` | { label: string, key?: string, t: number, media: { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number }, crop?: { x: number, y: number, w: number, h: number }, aspect?: number }[] | required |  |
+| `size` | number | `118` |  |
+| `keysAt` | number | optional | seconds when the shortcut keys appear |
+| `out` | number | optional |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmKnobs
+
+Film scene: a generated element with sliders that change it live. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"rose"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"rose"` |  |
+| `spec` | { name: string, description?: string, viewBox: [number 20–1000, number 20–1000], params?: { key: string, label: string, type: `number` \| `color` \| `toggle` \| `select` \| `text`, min?: number, max?: number, step?: number, default: number \| string \| boolean, options?: string[] }[], nodes: lazy[] } | required | the generated element (drawn live, so it reacts to the sliders) |
+| `params` | record<string, any> | `{}` |  |
+| `startAt` | number | `0` | scene seconds when the element starts to play |
+| `size` | number | `760` |  |
+| `knobs` | { key: string, label: string, t: number, dur?: number, from: number \| string, to: number \| string, min?: number, max?: number, scale?: boolean, rate?: boolean }[] | `[]` |  |
+| `text` | string | optional |  |
+| `cues` | number[] | `[]` |  |
+| `center` | boolean | `false` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmMeter
+
+Film scene: uneven sound levels, then all of them at the target line. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"sky"` |  |
+| `levels` | number[] | `[]` |  |
+| `levelAt` | number | `1.2` |  |
+| `value` | string | `"−14"` |  |
+| `unit` | string | `"LUFS"` |  |
+| `label` | string | `"YouTube"` |  |
+| `text` | string | optional |  |
+| `cues` | number[] | `[]` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmStat
+
+Film scene: a big number or line beside a laptop, optionally with a cloud being cut off. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"iris"` |  |
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"iris"` |  |
+| `value` | string | optional | digits, e.g. 35 |
+| `unit` | string | optional |  |
+| `sub` | string | optional |  |
+| `subAt` | number | `1` |  |
+| `valueAt` | number | `0.1` |  |
+| `art` | `laptop` \| `none` | `"laptop"` |  |
+| `cloudAt` | number | optional | a cloud appears, then its line is cut at this time |
+| `text` | string | optional |  |
+| `cues` | number[] | `[]` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmLiveTimeline
+
+Film scene: pulls back from the picture to the editor, then to its timeline with a playhead at the viewer’s real position. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"lime"` |  |
+| `media` | { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } | required | the editor with this video open |
+| `still` | string | optional | the picture on screen just before this scene, for a seamless pull-back |
+| `monitor` | { x: number, y: number, w: number, h: number } | required | where the program picture sits in the screenshot |
+| `track` | { x: number, y: number, w: number, h: number } | required | the time area of the timeline panel, from 0 s to `duration` |
+| `duration` | number | required | seconds covered by the time area |
+| `pullAt` | number | `0.1` |  |
+| `diveAt` | number | `2` |  |
+| `liveAt` | number | `4` |  |
+| `liveLabel` | string | `"You are here"` |  |
+| `facts` | { value: string, label: string, t: number }[] | `[]` |  |
+| `backAt` | number | optional |  |
+| `begin` | `picture` \| `track` | `"picture"` | track: the camera is already on the timeline |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmEndCard
+
+Film scene: name, link line and a question for the comments, with room for end-screen elements. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `name` | string | `"Chumps Lab Studio"` |  |
+| `mark` | string | `"CL"` |  |
+| `line` | string | `"Link in the description"` |  |
+| `lineAt` | number | `1.4` |  |
+| `question` | string | optional | question for the comments |
+| `questionAt` | number | `3` |  |
+| `cues` | number[] | `[]` |  |
+| `chapters` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime`[] | `["mango","iris","rose","ember","mint","sky","lime"]` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
+
+## FilmProgress
+
+Film scene: a thin timeline along the bottom edge that fills up chapter by chapter. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `sections` | { start: number, end: number, color: `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` }[] | required |  |
+| `hide` | { from: number, to: number }[] | `[]` | times when the strip steps aside |
+| `height` | number | `14` |  |
+| `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |

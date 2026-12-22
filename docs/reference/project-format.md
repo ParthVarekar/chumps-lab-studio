@@ -122,7 +122,7 @@ A clip shows one of: a project item (`itemId`), a motion component (`component`)
 | `effects` | [Effect](#effect)[] | `[]` |  |
 | `tIn` | [Transition](#transition) | optional | transition at the head: with the clip before it on the track (two-sided) or from black |
 | `tOut` | [Transition](#transition) | optional | single-sided transition at the tail (to black) |
-| `meta` | { origin?: `ai` \| `user` \| `template`, reason?: string, locked?: boolean, audioType?: `dialogue` \| `music` \| `sfx` \| `ambience` } | `{"origin":"user"}` |  |
+| `meta` | { origin?: `ai` \| `user` \| `template`, reason?: string, locked?: boolean, audioType?: `dialogue` \| `music` \| `sfx` \| `ambience`, comboStep?: string, sync?: { step: string, beat: string, offsetFrames?: integer, trimTo?: string, align?: `start` \| `end` } } | `{"origin":"user"}` |  |
 
 ## Effect
 

@@ -1118,6 +1118,8 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 		}
 		case 'set_sequence': {
 			for (const k of ['name', 'width', 'height', 'fps', 'look', 'loudness'] as const) if (op[k] !== undefined) Object.assign(s, { [k]: op[k] });
+			// A new look is for everything in the sequence: graphics that were given a look of their own let go of it.
+			if (op.look !== undefined) for (const c of s.videoTracks.flatMap((t) => t.clips)) if (c.component && 'look' in c.component) delete (c.component as { look?: unknown }).look;
 			const it = x.p.items.find((i) => i.kind === 'sequence' && i.sequenceId === s.id);
 			if (it && op.name) it.name = op.name;
 			return { message: 'Sequence settings changed' };

@@ -27,7 +27,7 @@ import { assistant } from './assistant';
 import { REGISTRY } from '@cls/engine/src/components/registry';
 import { designElement, listElements, saveElement } from './elements';
 import { loadContext } from './context';
-import { LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
+import { BRAND_ALIASES, LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { filmRoutes } from './film-jobs';
 import { routes2 } from './routes2';
@@ -217,7 +217,8 @@ const routes: Record<string, Handler> = {
 	'GET /api/icons': (_b, url) => {
 		const q = (url.searchParams.get('q') ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 		const ids = Object.keys(icons().icons);
-		return (q ? ids.filter((i) => i.includes(q)) : ids.slice(0, 60)).slice(0, 60).map((id) => ({ id, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${icons().icons[id].width ?? 24} ${icons().icons[id].height ?? 24}">${icons().icons[id].body.replace(/currentColor/g, '#ffffff')}</svg>` }));
+		const known = BRAND_ALIASES[q] && ids.includes(BRAND_ALIASES[q]) ? [BRAND_ALIASES[q]] : [];
+		return (q ? [...known, ...ids.filter((i) => i.includes(q) && !known.includes(i))] : ids.slice(0, 60)).slice(0, 60).map((id) => ({ id, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${icons().icons[id].width ?? 24} ${icons().icons[id].height ?? 24}">${icons().icons[id].body.replace(/currentColor/g, '#ffffff')}</svg>` }));
 	},
 	'POST /api/library/add': async (b) => {
 		const dir = core.safeDir(b.dir);

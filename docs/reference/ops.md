@@ -11,7 +11,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 
 ## v2 ops
 
-52 ops: [`set_style`](#set_style) · [`place`](#place) · [`add_clip`](#add_clip) · [`add_clips`](#add_clips) · [`replace`](#replace) · [`move`](#move) · [`trim`](#trim) · [`roll`](#roll) · [`slip`](#slip) · [`slide`](#slide) · [`rate_stretch`](#rate_stretch) · [`razor`](#razor) · [`delete`](#delete) · [`close_gap`](#close_gap) · [`lift`](#lift) · [`extract`](#extract) · [`set_clip`](#set_clip) · [`frame_hold`](#frame_hold) · [`link`](#link) · [`unlink`](#unlink) · [`group`](#group) · [`ungroup`](#ungroup) · [`nest`](#nest) · [`add_effect`](#add_effect) · [`remove_effect`](#remove_effect) · [`move_effect`](#move_effect) · [`set_effect`](#set_effect) · [`set_param`](#set_param) · [`animate`](#animate) · [`keyframe`](#keyframe) · [`set_keyframes`](#set_keyframes) · [`paste_attributes`](#paste_attributes) · [`set_transition`](#set_transition) · [`add_track`](#add_track) · [`remove_track`](#remove_track) · [`set_track`](#set_track) · [`add_marker`](#add_marker) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`set_in_out`](#set_in_out) · [`new_sequence`](#new_sequence) · [`set_sequence`](#set_sequence) · [`activate_sequence`](#activate_sequence) · [`delete_sequence`](#delete_sequence) · [`add_item`](#add_item) · [`set_item`](#set_item) · [`remove_item`](#remove_item) · [`add_bin`](#add_bin) · [`set_bin`](#set_bin) · [`remove_bin`](#remove_bin) · [`set_captions`](#set_captions) · [`remove_captions`](#remove_captions)
+53 ops: [`set_style`](#set_style) · [`place`](#place) · [`add_clip`](#add_clip) · [`add_clips`](#add_clips) · [`replace`](#replace) · [`move`](#move) · [`trim`](#trim) · [`roll`](#roll) · [`slip`](#slip) · [`slide`](#slide) · [`rate_stretch`](#rate_stretch) · [`razor`](#razor) · [`delete`](#delete) · [`close_gap`](#close_gap) · [`lift`](#lift) · [`extract`](#extract) · [`set_clip`](#set_clip) · [`frame_hold`](#frame_hold) · [`link`](#link) · [`unlink`](#unlink) · [`group`](#group) · [`ungroup`](#ungroup) · [`nest`](#nest) · [`add_effect`](#add_effect) · [`remove_effect`](#remove_effect) · [`move_effect`](#move_effect) · [`set_effect`](#set_effect) · [`set_param`](#set_param) · [`animate`](#animate) · [`keyframe`](#keyframe) · [`set_keyframes`](#set_keyframes) · [`paste_attributes`](#paste_attributes) · [`set_transition`](#set_transition) · [`add_track`](#add_track) · [`remove_track`](#remove_track) · [`set_track`](#set_track) · [`add_marker`](#add_marker) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`set_in_out`](#set_in_out) · [`new_sequence`](#new_sequence) · [`set_sequence`](#set_sequence) · [`activate_sequence`](#activate_sequence) · [`delete_sequence`](#delete_sequence) · [`add_item`](#add_item) · [`set_item`](#set_item) · [`remove_item`](#remove_item) · [`add_bin`](#add_bin) · [`set_bin`](#set_bin) · [`remove_bin`](#remove_bin) · [`set_captions`](#set_captions) · [`remove_captions`](#remove_captions) · [`duck`](#duck)
 
 ### set_style
 
@@ -46,6 +46,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `track` | string | required |  |
 | `at` | number | required |  |
 | `duration` | number ≥ 0 | required |  |
+| `label` | `violet` \| `iris` \| `caribbean` \| `lavender` \| `cerulean` \| `forest` \| `rose` \| `mango` \| `purple` \| `blue` \| `teal` \| `magenta` \| `tan` \| `green` \| `brown` \| `yellow` | optional |  |
 | `srcIn` | number | optional |  |
 | `mode` | `overwrite` \| `insert` | `"overwrite"` |  |
 | `name` | string | optional |  |
@@ -55,6 +56,8 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `effects` | { type: string, params?: record<string, number \| string \| boolean \| number[] \| object> }[] | optional |  |
 | `group` | string | optional | group tag: clips created with the same tag select and move together |
 | `audioType` | `dialogue` \| `music` \| `sfx` \| `ambience` | optional | Essential Sound tag for audio clips |
+| `comboStep` | string | optional | step key of this clip within its combo group |
+| `sync` | { step: string, beat: string, offsetFrames?: integer, trimTo?: string, align?: `start` \| `end` } | optional | sync link tying this clip to a source step inside the same group |
 | `why` | string | optional |  |
 
 ### add_clips
@@ -208,7 +211,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `timeInterp` | `frame_sampling` \| `frame_blending` \| `optical_flow` | optional |  |
 | `ripple` | boolean | optional |  |
 | `graphic` | { layers: object \| object[] } | optional |  |
-| `props` | record<string, any> | optional | component props (merged) |
+| `props` | record<string, any> | optional | component props (merged; null removes one) |
 | `box` | { x?: number, y?: number, w?: number, h?: number, rotation?: number } | optional |  |
 | `audioType` | `dialogue` \| `music` \| `sfx` \| `ambience` | optional | Essential Sound tag |
 | `alone` | boolean | optional |  |
@@ -571,6 +574,23 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `op` | "remove_captions" | required |  |
 | `seq` | string | optional | sequence id (default: the active sequence) |
 | `track` | string | required |  |
+
+### duck
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `op` | "duck" | required |  |
+| `seq` | string | optional | sequence id (default: the active sequence) |
+| `track` | string | optional | audio track id to duck (e.g. A2) |
+| `ids` | string[] | optional | specific audio clip ids to duck |
+| `under` | string | optional | dialogue/reference track id to duck under (e.g. A1) |
+| `underIds` | string[] | optional | specific clip ids to duck under |
+| `underType` | `dialogue` \| `sfx` \| `ambience` \| `all` | optional | duck under clips with this Essential Sound tag (default: dialogue when under/underIds/spans omitted) |
+| `spans` | [number, number][] | optional | explicit [start, end] sequence intervals to duck under |
+| `depthDb` | number -60–60 | `-15` | attenuation relative to each clip base volume.level (dB, negative e.g. -15) |
+| `attackMs` | number 0–5000 | `200` | fade-down duration before speech starts (ms) |
+| `releaseMs` | number 0–5000 | `400` | fade-up duration after speech ends (ms) |
+| `minGapMs` | number 0–5000 | optional | merge intervals separated by <= this gap (ms; default: attackMs + releaseMs + 40) |
 
 ## v1 ops
 

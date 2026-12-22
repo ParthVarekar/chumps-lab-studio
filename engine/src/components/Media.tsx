@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { Rect } from '../edd/schema';
 import { toFrame } from '../edd/timing';
 import { useAsset, useStudio } from '../context';
+import { inkOn } from '../look/flat';
 import type { ComponentProps } from './types';
 
 // ---------------------------------------------------------------- PopImage
@@ -12,15 +13,21 @@ export const PopImageProps = z.object({
 	fit: z.enum(['contain', 'cover']).default('contain'),
 	shadow: z.boolean().default(false),
 	rounded: z.boolean().default(false),
+	card: z.enum(['none', 'light', 'dark']).default('none').describe('a plain tile behind it, so a dark logo reads on dark footage'),
 });
 
 /** A logo, icon, photo or cut-out that pops into place. No frame by default (your style). */
-export const PopImage: React.FC<ComponentProps<z.infer<typeof PopImageProps>>> = ({ props }) => {
+export const PopImage: React.FC<ComponentProps<z.infer<typeof PopImageProps>>> = ({ props, layer }) => {
 	const { look } = useStudio();
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig();
+	const src = useAsset(props.src);
+	if (props.card !== 'none') {
+		const side = Math.min((layer.box.w / 100) * W, (layer.box.h / 100) * H);
+		return <div style={{ width: '100%', height: '100%', boxSizing: 'border-box', padding: side * 0.17, borderRadius: side * 0.17, background: props.card === 'light' ? '#F6F6F2' : '#121316', boxShadow: look.shadow }}><Img src={src} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>;
+	}
 	return (
 		<Img
-			src={useAsset(props.src)}
+			src={src}
 			style={{
 				width: '100%',
 				height: '100%',
@@ -143,7 +150,7 @@ export const ColorChipProps = z.object({
 });
 
 /** A colour swatch, e.g. when the narration names a colour. */
-export const ColorChip: React.FC<ComponentProps<z.infer<typeof ColorChipProps>>> = ({ props }) => {
+export const ColorChip: React.FC<ComponentProps<z.infer<typeof ColorChipProps>>> = ({ props, layer }) => {
 	const { look } = useStudio();
 	const { height: H } = useVideoConfig();
 	return (
@@ -160,7 +167,7 @@ export const ColorChip: React.FC<ComponentProps<z.infer<typeof ColorChipProps>>>
 			}}
 		>
 			{props.label ? (
-				<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: 0.03 * H, color: '#fff', paddingBottom: 0.01 * H }}>{props.label}</span>
+				<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: look.flat ? Math.max(0.028 * H, (layer.box.h / 100) * H * 0.17) : 0.03 * H, color: look.flat ? inkOn(props.color) : '#fff', letterSpacing: look.flat ? '-0.04em' : undefined, paddingBottom: 0.01 * H }}>{props.label}</span>
 			) : null}
 		</div>
 	);

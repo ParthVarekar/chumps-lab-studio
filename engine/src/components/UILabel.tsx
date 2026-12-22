@@ -3,6 +3,7 @@ import { interpolate, useVideoConfig } from 'remotion';
 import { z } from 'zod';
 import { Rect } from '../edd/schema';
 import { useCameraScale, useStudio } from '../context';
+import { inkOn } from '../look/flat';
 import type { ComponentProps } from './types';
 
 export const UILabelProps = z.object({
@@ -20,7 +21,7 @@ export const UILabelProps = z.object({
  */
 export const UILabel: React.FC<ComponentProps<z.infer<typeof UILabelProps>>> = ({ props, layer, motion }) => {
 	const { look } = useStudio();
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig();
 	const color = ({ text: look.text, accent: look.accent, accent2: look.accent2 } as Record<string, string>)[props.color] ?? props.color;
 	const { box } = layer;
 	const t = props.target;
@@ -43,6 +44,18 @@ export const UILabel: React.FC<ComponentProps<z.infer<typeof UILabelProps>>> = (
 		transform: `scale(${1.06 - 0.06 * draw})`,
 	};
 	const fontSize = Math.min(((box.h / 100) * H) * 0.6, look.labelSize * H);
+	if (look.flat) {
+		// The mark of a film scene: a line that draws itself around the thing, and a tag with its name.
+		const w = (t.w / 100) * W, h = (t.h / 100) * H, sw = (0.0046 * H) / zoom, rad = Math.min((0.013 * H) / zoom, h / 3), size = Math.min(((box.h / 100) * H) * 0.72, 0.036 * H);
+		return (
+			<div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'visible' }}>
+				{(props as { outline?: boolean }).outline !== false ? <svg viewBox={`0 0 ${w} ${h}`} style={{ position: 'absolute', left: outline.left, top: outline.top, width: outline.width, height: outline.height, overflow: 'visible' }}><rect x={0} y={0} width={w} height={h} rx={rad} fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} /></svg> : null}
+				<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${1 / zoom})`, transformOrigin: '50% 0%' }}>
+					<span style={{ background: color, color: inkOn(color), fontFamily: look.fontBody, fontWeight: 700, fontSize: size, letterSpacing: '-0.025em', lineHeight: 1.1, whiteSpace: 'nowrap', padding: `${0.2 * size}px ${0.42 * size}px ${0.25 * size}px`, borderRadius: 0.2 * size }}>{props.text}</span>
+				</div>
+			</div>
+		);
+	}
 	return (
 		<div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'visible' }}>
 			<div style={outline} />

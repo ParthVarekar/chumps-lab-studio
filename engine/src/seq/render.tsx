@@ -6,10 +6,12 @@
  * The tree has the same shape on every frame (only styles change), so video elements are never remounted mid-playback.
  */
 import React, { createContext, useContext } from 'react';
-import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Audio, Easing, Freeze, getRemotionEnvironment, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { REGISTRY } from '../components/registry';
 import { SPEAKS_FOR_ITSELF } from '../film/index';
-import { CameraScaleContext, StudioProvider, useAsset, useFontsReady } from '../context';
+import { CLIP_COLORS, INK, PAPER } from '../film/kit';
+import { getLook, type Look } from '../look/looks';
+import { CameraScaleContext, StudioProvider, useAsset, useFontsReady, useStudio } from '../context';
 import type { Layer, Mood } from '../edd/schema';
 import { easeBy } from '../element/motion';
 import { layerMotion } from '../motion/enter';
@@ -31,6 +33,7 @@ const Ctx = createContext<SeqCtx | null>(null);
 const useSeq = () => useContext(Ctx)!;
 
 const EPS = 1e-3;
+const PALETTE: Record<string, string> = { ...CLIP_COLORS, ink: INK, paper: PAPER };
 const fr = (s: number, fps: number) => Math.round(s * fps);
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -88,11 +91,23 @@ export function transitionHandleStatus(track: Track, c: Clip, items: Map<string,
 	return { insufficient: headShort > 0.01 || tailShort > 0.01, headShort, tailShort };
 }
 
-interface TStyle { style: React.CSSProperties; overlay?: string; overlayOpacity?: number }
+interface TStyle {
+	style: React.CSSProperties; overlay?: string; overlayOpacity?: number; overlayStyle?: React.CSSProperties;
+	/** A second copy of the picture with its own style: the other half of a picture that comes apart. */
+	other?: React.CSSProperties;
+	/** Drawn over the picture: the blade of the razor. */
+	line?: React.CSSProperties;
+	/** Motion blur along the move, in px. */
+	smear?: [number, number];
+}
 
 /** Styles for the outgoing (A) or incoming (B) side of a transition at progress p (0..1). `single` = no other clip. */
 const INCOMING_ONLY = new Set(['slide', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond']);
-const OUTGOING_ONLY = new Set(['split']);
+const OUTGOING_ONLY = new Set(['split', 'razor_slice']);
+/** Cuts that move something: they start gently, travel fast and land gently. At constant speed the same move looks like a slideshow. */
+const MOVES = new Set(['push', 'slide', 'whip', 'split', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond', 'cross_zoom', 'razor_slice', 'dive', 'colour_block', 'card_over']);
+const cutPace = Easing.bezier(0.7, 0, 0.2, 1);
+const paced = (t: Transition, p: number) => (MOVES.has(t.type) && t.params.pace !== 'linear' ? cutPace(clamp(p, 0, 1)) : p);
 function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H: number, single: boolean): TStyle {
 	if (single) {
 		// Nothing on the other side (the sequence start or end, or a gap): play the move against black, as Premiere does.
@@ -116,16 +131,16 @@ function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H
 		}
 		case 'push':
 		case 'whip': {
-			const blur = t.type === 'whip' ? `blur(${(Math.sin(p * Math.PI) * 30).toFixed(1)}px)` : undefined;
-			if (side === 'B') return { style: { transform: `translate(${-sx * (1 - p) * W}px, ${-sy * (1 - p) * H}px)`, filter: blur } };
-			return { style: { transform: `translate(${sx * p * W}px, ${sy * p * H}px)`, filter: blur } };
+			const smear = t.type === 'whip' ? Math.sin(p * Math.PI) * 0.032 : 0, wide = smear ? ` scale(${1 + (sx ? 2.2 * smear : 0)}, ${1 + (sy ? 2.2 * smear : 0)})` : '', blur: Pick<TStyle, 'smear'> = smear > 1e-3 ? { smear: [Math.abs(sx) * smear * W, Math.abs(sy) * smear * H] } : {};
+			if (side === 'B') return { style: { transform: `translate(${-sx * (1 - p) * W}px, ${-sy * (1 - p) * H}px)${wide}` }, ...blur };
+			return { style: { transform: `translate(${sx * p * W}px, ${sy * p * H}px)${wide}` }, ...blur };
 		}
 		case 'slide':
 			return side === 'B' ? { style: { transform: `translate(${-sx * (1 - p) * W}px, ${-sy * (1 - p) * H}px)` } } : { style: {} };
 		case 'split': {
 			if (side === 'B') return { style: {} };
-			const q = (p * 50).toFixed(2);
-			return { style: { clipPath: t.params.orientation === 'vertical' ? `polygon(0 0, 100% 0, 100% ${50 - +q}%, 0 ${50 - +q}%, 0 ${50 + +q}%, 100% ${50 + +q}%, 100% 100%, 0 100%)` : `polygon(0 0, ${50 - +q}% 0, ${50 - +q}% 100%, 0 100%, 0 0, 100% 0, 100% 100%, ${50 + +q}% 100%, ${50 + +q}% 0)`, zIndex: 2 } };
+			const q = (p * 50).toFixed(3), up = t.params.orientation === 'vertical', move = up ? 'translateY' : 'translateX';
+			return { style: { clipPath: up ? 'inset(0 0 50% 0)' : 'inset(0 50% 0 0)', transform: `${move}(-${q}%)` }, other: { clipPath: up ? 'inset(50% 0 0 0)' : 'inset(0 0 0 50%)', transform: `${move}(${q}%)` } };
 		}
 		case 'wipe': {
 			if (side === 'A') return { style: {} };
@@ -158,6 +173,36 @@ function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H
 			const q = p * 100;
 			return { style: { clipPath: `polygon(50% ${50 - q}%, ${50 + q}% 50%, 50% ${50 + q}%, ${50 - q}% 50%)` } };
 		}
+		case 'razor_slice': {
+			// A blade crosses the frame, the two halves of the outgoing clip slip along the cut, then they part.
+			if (side === 'B') return { style: {} };
+			const yl = 61, yr = 39, ang = Math.atan2(((yr - yl) / 100) * H, W), slip = clamp((p - 0.04) / 0.2, 0, 1) * 0.026 * W, part = clamp((p - 0.1) / 0.9, 0, 1) * H * 0.82, dx = Math.cos(ang) * slip, dy = Math.sin(ang) * slip;
+			const q = clamp(p / 0.03, 0, 1), y = yl + (yr - yl) * q, th = 0.3;
+			const line: React.CSSProperties = { background: PAPER, opacity: 1 - clamp((p - 0.05) / 0.08, 0, 1), clipPath: `polygon(0 ${yl - th}%, ${100 * q}% ${y - th}%, ${100 * q}% ${y + th}%, 0 ${yl + th}%)` };
+			if (q < 1) return { style: {}, line };
+			return {
+				line,
+				style: { clipPath: `polygon(0 0, 100% 0, 100% ${yr}%, 0 ${yl}%)`, transform: `translate(${-dx}px, ${-dy - part}px)` },
+				other: { clipPath: `polygon(0 ${yl}%, 100% ${yr}%, 100% 100%, 0 100%)`, transform: `translate(${dx}px, ${dy + part}px)` },
+			};
+		}
+		case 'dive': {
+			// One endless zoom: the next picture is a small window in the middle of this one, and the camera flies into it.
+			const deep = 6;
+			if (side === 'A') return { style: { transform: `scale(${deep ** p})`, opacity: single ? 1 - p : 1 } };
+			return { style: { transform: `scale(${deep ** (p - 1)})`, opacity: clamp((p - 0.02) / 0.1, 0, 1), borderRadius: (1 - p) * 0.09 * H, overflow: 'hidden' } };
+		}
+		case 'colour_block': {
+			// A flat colour sweeps over the old picture and off the new one.
+			const color = PALETTE[String(t.params.color ?? 'mango')] ?? '#FFB224', cover = clamp(p * 2, 0, 1), clear = clamp(p * 2 - 1, 0, 1), side2 = (q: number, from: boolean) => { const r = `${((1 - q) * 100).toFixed(2)}%`; return dir === 'left' ? (from ? `inset(0 0 0 ${r})` : `inset(0 ${r} 0 0)`) : dir === 'right' ? (from ? `inset(0 ${r} 0 0)` : `inset(0 0 0 ${r})`) : dir === 'up' ? (from ? `inset(${r} 0 0 0)` : `inset(0 0 ${r} 0)`) : from ? `inset(0 0 ${r} 0)` : `inset(${r} 0 0 0)`; };
+			if (side === 'A') return { style: {}, overlay: color, overlayOpacity: 1, overlayStyle: { clipPath: side2(cover, true) } };
+			return p < 0.5 && !single ? { style: { opacity: 0 } } : { style: {}, overlay: color, overlayOpacity: 1, overlayStyle: { clipPath: side2(1 - (single ? p : clear), false) } };
+		}
+		case 'card_over': {
+			// The next picture slides over the last one like a card; the last one steps back.
+			if (side === 'A') return { style: { transform: `scale(${1 - 0.09 * p})`, filter: `brightness(${1 - 0.5 * p})`, borderRadius: p > 0 ? 0.02 * H : 0, overflow: 'hidden' } };
+			return { style: { transform: `translate(${-sx * (1 - p) * W}px, ${-sy * (1 - p) * H}px)`, borderRadius: (1 - p) * 0.03 * H, overflow: 'hidden', boxShadow: `0 0 ${0.08 * H}px rgba(0,0,0,${0.6 * (1 - p)})` } };
+		}
 		case 'cross_zoom': {
 			if (side === 'A') return p < 0.5 ? { style: { transform: `scale(${1 + p * 6})`, filter: `blur(${(p * 40).toFixed(1)}px)` } } : { style: { opacity: 0 } };
 			return p >= 0.5 ? { style: { transform: `scale(${1 + (1 - p) * 6})`, filter: `blur(${((1 - p) * 40).toFixed(1)}px)` } } : { style: { opacity: 0 } };
@@ -177,12 +222,12 @@ function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H
 function transitionAt(c: Clip, w: Windows, lt: number, W: number, H: number): TStyle | null {
 	if (w.headWin && c.tIn && lt >= w.headWin[0] && lt < w.headWin[1]) {
 		const p = (lt - w.headWin[0]) / (w.headWin[1] - w.headWin[0]);
-		return transitionStyle(c.tIn, 'B', p, W, H, !w.prev);
+		return transitionStyle(c.tIn, 'B', paced(c.tIn, p), W, H, !w.prev);
 	}
 	if (w.tailWin && lt >= w.tailWin[0] && lt < w.tailWin[1]) {
 		const t = w.next?.tIn ?? c.tOut!;
 		const p = (lt - w.tailWin[0]) / (w.tailWin[1] - w.tailWin[0]);
-		return transitionStyle(t, 'A', p, W, H, !w.next?.tIn);
+		return transitionStyle(t, 'A', paced(t, p), W, H, !w.next?.tIn);
 	}
 	return null;
 }
@@ -741,7 +786,9 @@ const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number; post: number
 
 const ComponentClip: React.FC<{ clip: Clip; lt: number }> = ({ clip, lt }) => {
 	const { fps, width: W, height: H } = useVideoConfig();
+	const studio = useStudio();
 	const c = clip.component!;
+	const own = (c as { look?: string | Look }).look, drawnIn = own === undefined ? studio.look : typeof own === 'string' ? getLook(own) : own;
 	const def = REGISTRY[c.component];
 	if (!def) return <div style={{ position: 'absolute', left: `${c.box.x}%`, top: `${c.box.y}%`, width: `${c.box.w}%`, height: `${c.box.h}%`, border: '4px dashed #ff2d55', color: '#ff2d55', font: '600 20px Inter' }}>{c.component}: unknown component</div>;
 	const parsed = def.props.safeParse(c.props);
@@ -754,7 +801,7 @@ const ComponentClip: React.FC<{ clip: Clip; lt: number }> = ({ clip, lt }) => {
 		meta: { origin: clip.meta.origin, locked: false },
 	};
 	const frame = Math.round(lt * fps);
-	const m = layerMotion(layer, frame, fps, W, H);
+	const m = layerMotion(layer, frame, fps, W, H, drawnIn.flat);
 	if (!m.visible) return null;
 	const mk = c.motion;
 	const mp = mk ? easeBy(clamp(lt / clip.duration, 0, 1), (mk.ease ?? 'inout-expo') as never) : 0;
@@ -934,11 +981,21 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 	const blend = op && op.enabled ? String(param(op, 'blend', ltc, W, H)) : 'normal';
 	const ts = transitionAt(clip, w, lt, W, H);
 	const { opacity: tOp, mixBlendMode: tBlend, ...tRest } = ts?.style ?? {};
+	const over = { opacity: opacity * ((tOp as number | undefined) ?? 1), mixBlendMode: (tBlend ?? (blend !== 'normal' ? blend : undefined)) as React.CSSProperties['mixBlendMode'] };
+	// A picture that comes apart is drawn twice. In the preview the second copy is loaded a moment early, so it is ready when the cut begins.
+	const opens = (t?: Transition) => !!t && OUTGOING_ONLY.has(t.type), early = getRemotionEnvironment().isRendering ? 0 : 1.5;
+	const twice = !!ts?.other || (!!w.tailWin && opens(w.next?.tIn ?? clip.tOut) && lt >= w.tailWin[0] - early && lt < w.tailWin[1]) || (!!w.headWin && !w.prev && opens(clip.tIn) && lt < w.headWin[1]);
+	const smear = ts?.smear, fid = `smear-${depth}-${clip.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 	return (
-		<Fill style={{ ...tRest, opacity: opacity * ((tOp as number | undefined) ?? 1), mixBlendMode: (tBlend ?? (blend !== 'normal' ? blend : undefined)) as React.CSSProperties['mixBlendMode'] }}>
+		<>
+		<Fill style={{ ...tRest, ...over, filter: smear ? `url(#${fid})` : tRest.filter }}>
 			{node}
-			{ts?.overlay ? <Fill style={{ background: ts.overlay, opacity: ts.overlayOpacity }} /> : null}
+			{ts?.overlay ? <Fill style={{ background: ts.overlay, opacity: ts.overlayOpacity, ...ts.overlayStyle }} /> : null}
 		</Fill>
+		{twice ? <Fill key="other" style={ts?.other ? { ...ts.other, ...over } : { visibility: 'hidden' }}>{node}</Fill> : null}
+		{ts?.line ? <Fill key="line" style={ts.line} /> : null}
+		{smear ? <svg key="smear" width={0} height={0} style={{ position: 'absolute' }}><filter id={fid} x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={`${smear[0].toFixed(2)} ${smear[1].toFixed(2)}`} /></filter></svg> : null}
+		</>
 	);
 };
 
@@ -967,7 +1024,10 @@ export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, d
 		// on the unzoomed picture (the .otio manifest lists each zoom with its keyframes).
 		if (hasAdj && !overlaysOnly) stack = [<AdjustmentWrap key={`adj-${track.id}`} track={track}>{stack}</AdjustmentWrap>];
 		if (track.hidden || matteTrackIds.has(track.id)) return;
-		for (const c of track.clips) {
+		// Later clips draw over earlier ones, except where the earlier one is what opens (split, razor slice).
+		const order: Clip[] = [];
+		for (const c of track.clips) { const before = c.tIn && OUTGOING_ONLY.has(c.tIn.type) ? order.findIndex((o) => Math.abs(o.start + o.duration - c.start) < EPS) : -1; if (before >= 0) order.splice(before, 0, c); else order.push(c); }
+		for (const c of order) {
 			if (!c.enabled || isAdjustment(c, items)) continue;
 			if (overlaysOnly && !isOverlayClip(c)) continue;
 			const w = transitionWindows(track, c);
@@ -1044,14 +1104,15 @@ export const AudioTracks: React.FC<{ seq: Sequence; muteAll?: boolean }> = ({ se
 export const CaptionLayer: React.FC<{ track: CaptionTrack; aside?: [number, number][] }> = ({ track, aside }) => {
 	const frame = useCurrentFrame();
 	const { fps, height: H } = useVideoConfig();
+	const { look } = useStudio();
 	const t = frame / fps;
 	const seg = track.segments.find((g) => t >= g.start && t < g.end);
 	if (!seg || !track.enabled || aside?.some(([from, to]) => t >= from && t < to)) return null;
-	const s = track.style;
+	const s = track.style, flat = look.flat;
 	const pos: React.CSSProperties = s.position === 'top' ? { top: `${s.offset}%` } : s.position === 'middle' ? { top: '50%', transform: 'translateY(-50%)' } : { bottom: `${s.offset}%` };
 	return (
 		<div style={{ position: 'absolute', left: '6%', right: '6%', display: 'flex', justifyContent: s.align === 'left' ? 'flex-start' : s.align === 'right' ? 'flex-end' : 'center', ...pos }}>
-			<div style={{ ...textCss({ ...s, size: s.size || H * 0.055 }), background: s.background?.color ?? 'rgba(0,0,0,0.75)', padding: s.background?.padding ?? `${H * 0.006}px ${H * 0.014}px`, borderRadius: s.background?.radius ?? 6, maxWidth: '100%' }}>{seg.text}</div>
+			<div style={{ ...textCss({ ...s, size: s.size || H * 0.055, tracking: s.tracking || (flat ? -25 : 0) }), background: s.background?.color ?? (flat ? 'rgba(18,19,22,0.9)' : 'rgba(0,0,0,0.75)'), padding: s.background?.padding ?? (flat ? `${H * 0.009}px ${H * 0.021}px ${H * 0.012}px` : `${H * 0.006}px ${H * 0.014}px`), borderRadius: s.background?.radius ?? (flat ? H * 0.011 : 6), maxWidth: '100%' }}>{seg.text}</div>
 		</div>
 	);
 };

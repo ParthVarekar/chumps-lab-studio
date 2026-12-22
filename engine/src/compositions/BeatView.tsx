@@ -33,12 +33,13 @@ const InvalidLayer: React.FC<{ layer: Layer; message: string }> = ({ layer, mess
 /** One layer: positions its box, applies entrance/exit motion and motion blur, renders the component. */
 const LayerView: React.FC<{ layer: Layer; frame: number; beat: Beat }> = ({ layer, frame, beat }) => {
 	const { fps, width: W, height: H } = useVideoConfig();
+	const { look } = useStudio();
 	const def = REGISTRY[layer.component];
 	if (!def) return <InvalidLayer layer={layer} message="unknown component" />;
 	const parsed = def.props.safeParse(layer.props);
 	if (!parsed.success) return <InvalidLayer layer={layer} message={parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')} />;
 
-	const m = layerMotion(layer, frame, fps, W, H);
+	const m = layerMotion(layer, frame, fps, W, H, look.flat);
 	if (!m.visible) return null;
 	const blur = m.blurX > 0.5 || m.blurY > 0.5;
 	const filterId = `mb-${layer.id}`;

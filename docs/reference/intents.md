@@ -171,13 +171,15 @@ Ripple out long pauses between transcript words.
 
 ## speed
 
-Set the playback speed of a clip.
+Set the playback speed of a clip, or of a time range inside it (the rest of the sequence moves up).
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `intent` | "speed" | required |  |
 | `clip_id` | string | required |  |
 | `factor` | number 0.05–16 | required |  |
+| `from` | number 0–86400 \| string | optional |  |
+| `until` | number 0–86400 \| string | optional |  |
 
 ## transition
 
@@ -187,7 +189,7 @@ Add a transition at a cut or a clip edge.
 |---|---|---|---|
 | `intent` | "transition" | required |  |
 | `target` | string | required |  |
-| `type` | `cross_dissolve` \| `additive_dissolve` \| `film_dissolve` \| `dip_to_black` \| `dip_to_white` \| `morph_cut` \| `push` \| `slide` \| `whip` \| `split` \| `wipe` \| `barn_doors` \| `clock_wipe` \| `band_wipe` \| `iris_round` \| `iris_box` \| `iris_diamond` \| `cross_zoom` \| `constant_power` \| `constant_gain` \| `exponential_fade` | required |  |
+| `type` | `cross_dissolve` \| `additive_dissolve` \| `film_dissolve` \| `dip_to_black` \| `dip_to_white` \| `morph_cut` \| `push` \| `slide` \| `whip` \| `split` \| `wipe` \| `barn_doors` \| `clock_wipe` \| `band_wipe` \| `iris_round` \| `iris_box` \| `iris_diamond` \| `cross_zoom` \| `razor_slice` \| `dive` \| `colour_block` \| `card_over` \| `constant_power` \| `constant_gain` \| `exponential_fade` | required |  |
 | `side` | `in` \| `out` | optional |  |
 | `duration` | number 0.1–60 | optional |  |
 

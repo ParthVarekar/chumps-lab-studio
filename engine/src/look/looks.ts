@@ -21,6 +21,10 @@ export interface Look {
 	labelSize: number;
 	cardRadius: number; // fraction of frame height
 	shadow: string;
+	/** Flat graphics (see flat.tsx): solid shapes and masked type, no outlines, glow or springs. */
+	flat?: boolean;
+	/** Letter spacing of display type, in em. */
+	tracking?: number;
 }
 
 export const LOOKS: Record<string, Look> = LOOK_DATA;

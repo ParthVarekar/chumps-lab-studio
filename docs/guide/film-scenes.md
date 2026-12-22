@@ -1,0 +1,85 @@
+# Film scenes, cuts and looks
+
+The effects of the launch film, for any video. Open **Effects > Quick Effects**. Every tile shows what it does: point at
+it and it plays.
+
+## Pick a look first
+
+The three buttons at the top of Quick Effects change every title, label, mark and caption of the sequence in one click.
+
+| Look | What it is |
+|---|---|
+| **Launch film** | Flat colour, large tight type that rises word by word, one clean line for marks, soft landings. New projects start here |
+| **Classic** | Bold outlined type that pops, yellow and red. Projects made before this look existed keep it |
+| **Terminal** | Dark and orange, no outlines |
+
+In the Launch film look, put `*stars*` around a word in a title to give it the accent colour.
+
+## Film scenes
+
+A scene fills the frame and follows your voice. Put the playhead on a sentence and click a tile: the scene takes the words
+being said there, and each word lands as it is spoken. Transcribe the video first (Text panel) to get this. Without a
+transcript the words arrive one after the other.
+
+| Group | Tiles |
+|---|---|
+| **Type** | Big statement, Big words over video, Statement sliced, Fly through a letter, Type that grows, Statement + drawings |
+| **Your screen** | Framed screen, Framed screen + headline, Camera to a place, Outline + tag, Only this, Named pointer, Find it (3 second game) |
+| **Lists and proof** | Big number, Switch list, Fast list + pictures, Prompt + results, Typed commands, Levels settle, A, B or C? |
+| **Structure** | Chapter dive, Roadmap, Progress strip, End card |
+
+- **Tiles that need a place** ask you to drag a box on the Program Monitor. Inside a framed screen they join that scene,
+  so you can send the camera to one place, outline the next and click a third.
+- **From the transcript:** select words in the Text panel and choose how to show them.
+- **Chapters** number and colour themselves. The roadmap, the progress strip and the end card follow them.
+
+### A picture on a word
+
+Select a word in the Text panel. **Picture on it** offers its logo, matching stickers and your own pictures by name, or a
+file from your computer. The picture comes up half a second before the word and leaves shortly after it, large and in the
+middle, with a soft click. That timing was measured in the channel's own videos.
+
+For single words in the rhythm of your voice, use **Captions > One word at a time**.
+
+### Change a scene
+
+Select its clip. **Effect Controls** shows its words, colour, places and times.
+
+- **When** fields take a word you say or a time in seconds. A word is safer: it moves with your voice.
+- **Draw** picks a new place on the picture.
+- After cutting or moving speech, press **Sync** in the notice, or run *Sync scenes to the voice* for all of them.
+
+Films made with **File > Direct a Film with AI** are built from the same scenes and open with the same controls. Their
+script is also the transcript, so you can search it and cut it like any other.
+
+## Cuts
+
+A cut tile goes on the cut nearest the playhead, or on the selected clip's own cut. It comes with a fitting length and
+sound. Click another tile to swap both.
+
+| Reach for | When |
+|---|---|
+| **Razor slice** | A hard change of subject |
+| **Dive** | Going into detail |
+| **Colour block** | Between chapters |
+| **Card over** | The next item of a list |
+| **Whip** | Same topic, faster |
+| **Dissolve**, **Through black** | Time passes |
+
+Cuts that move start gently, travel fast and land softly. For the old constant speed, select the transition and set
+**Pace** to linear. Use one kind of cut per video for most changes, and keep the loud ones for the moments that earn them.
+
+## For developers
+
+| File | What it does |
+|---|---|
+| `app/shared/scenes.ts`, `app/src/pro/scenes.ts` | Scene tiles, and what a click on one does |
+| `app/shared/cuts.ts` | Cut tiles: length, sound, which cut is meant |
+| `app/src/pro/panels/WordPictures.tsx` | Pictures on words |
+| `engine/src/look/flat.tsx` | How a flat look draws. `flat` in a look file switches it on |
+| `engine/src/look/looks/` | The looks. After a change, run `app/scripts/gen-styles.mts` |
+| `engine/src/seq/render.tsx` | The cuts themselves (`transitionStyle`) |
+| `app/scripts/scene-previews.mts`, `tile-previews.mts` | Make the films on the tiles again after a visual change |
+
+Tests: `test/film.test.mts`, `test/cuts.test.mts` (rules), `test/scenes-ui.mts`, `test/cuts-ui.mts` (real mouse in the
+running editor), `test/tilesheet.mts` and `test/cutsheet.mts` (contact sheets of every tile and cut, on a `_qa-` project).

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Project } from '@cls/engine/src/seq/schema';
 import { FilmPlan } from '../shared/film';
 import type { SeqNote, SeqOp } from '../shared/seqops';
-import { buildFilm, clock, soundSet, type FilmReport } from './film';
+import { binOps, buildFilm, clock, soundSet, type FilmReport } from './film';
 import { directFilm } from './film-director';
 import { filmLibrary } from './film-library';
 
@@ -90,6 +90,8 @@ export function filmRoutes(routes: Record<string, Handler>, deps: { safeDir: (d:
 			let ids = await find();
 			const missing = Object.values(named).flat().map((t) => t.path).filter((p) => !ids.has(p));
 			if (missing.length) { await call('/api/v2/import', { dir, paths: missing }); ids = await find(); }
+			const { project } = await call<{ project: Project }>('/api/v2/open', { dir }), tidy = binOps(project, 'Scene sounds', Object.values(named).flat().map((t) => t.path));
+			if (tidy.length) await call('/api/v2/ops', { dir, ops: tidy, note: 'Scene sounds into a bin of their own', author: 'user' });
 			return { sounds: Object.fromEntries(Object.entries(named).map(([role, takes]) => [role, takes.flatMap((t) => (ids.has(t.path) ? [{ itemId: ids.get(t.path)!, duration: t.duration }] : []))])) };
 		},
 		'POST /api/v2/film/plan': (b) => { const file = path.join(deps.safeDir(z.object({ dir: z.string() }).parse(b).dir), 'film', 'plan.json'); return { plan: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null }; },

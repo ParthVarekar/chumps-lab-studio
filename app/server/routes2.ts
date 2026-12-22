@@ -360,7 +360,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				return { itemId, rev: r.rev, added: true };
 			};
 			if (b.kind === 'icon') {
-				const op = lib.iconOp(dir, id, 0) as { props: Record<string, unknown> };
+				const op = lib.iconOp(dir, id, 0, undefined, b.ink === true) as { props: Record<string, unknown> };
 				const rel = typeof op.props.src === 'string' ? op.props.src : `media/icons/${id}.svg`;
 				return { component: 'PopImage', props: op.props, name: id, ...ensureItem(rel, 'image', `${id}.svg`) };
 			}

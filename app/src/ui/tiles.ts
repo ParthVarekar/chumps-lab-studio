@@ -119,10 +119,11 @@ export const TRANSITION_TILES: Tile[] = [
 	{ id: 'before-after', label: 'Before / after', hint: 'Animated comparison wipe divider', placement: 'moment', anchor: 'start', component: 'BeforeAfter', props: {}, len: 2.4 },
 ];
 
-export const CAPTION_STYLES: { id: 'pop' | 'line' | 'karaoke'; label: string; hint: string; props: Record<string, unknown> }[] = [
+export const CAPTION_STYLES: { id: 'pop' | 'line' | 'karaoke' | 'word'; label: string; hint: string; props: Record<string, unknown>; /** where it goes, when that is not the usual caption strip */ box?: { x: number; y: number; w: number; h: number } }[] = [
 	{ id: 'pop', label: 'Pop words', hint: 'A few big words, the current one lights up', props: { style: 'pop', maxWords: 4, size: 0.075, uppercase: true } },
 	{ id: 'line', label: 'Subtitle line', hint: 'A clean line at the bottom', props: { style: 'line', maxWords: 7, size: 0.048, uppercase: false } },
 	{ id: 'karaoke', label: 'Karaoke fill', hint: 'The line fills as it is said', props: { style: 'karaoke', maxWords: 6, size: 0.055, uppercase: false } },
+	{ id: 'word', label: 'One word at a time', hint: 'Big single words in the middle, on the beat of your voice', props: { style: 'pop', maxWords: 1, size: 0.2, position: 'middle', uppercase: false }, box: { x: 4, y: 22, w: 92, h: 52 } },
 ];
 
 export const elementTile = (name: string, spec: unknown, params: Record<string, unknown>): Tile => ({

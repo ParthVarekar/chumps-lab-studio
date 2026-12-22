@@ -13,6 +13,7 @@
  */
 import { placeWords } from '../../shared/transcript';
 import { cameraViewAt } from '@cls/engine/src/seq/render';
+import { getLook } from '@cls/engine/src/look/index';
 import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { LAYER_DEFAULTS } from '../../shared/ops';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
@@ -136,6 +137,9 @@ const NEW_COMPONENT_DEFAULTS: Record<string, { len: number; box: Region & { rota
 	ChapterCard: { len: 2.2, box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'cut', props: { number: '01', title: 'The Setup', subtitle: 'Why standard tools fall short', color: 'accent', background: '#0c0f16' } },
 };
 
+/** Props for a new graphic in this sequence: a flat look sets its titles as they are written, not in capitals. */
+export const propsIn = (seq: Sequence, component: string, props: Record<string, unknown>): Record<string, unknown> => (getLook(seq.look).flat && (component === 'Title' || component === 'KineticWord') ? { uppercase: false, ...props } : props);
+
 /** A v1 component as v2 clip content, with that component's own entrance and exit. */
 export function componentContent(component: string, props: Record<string, unknown>, box: Region & { rotation?: number }, space: 'stage' | 'screen') {
 	const d = NEW_COMPONENT_DEFAULTS[component] ?? LAYER_DEFAULTS[component] ?? LAYER_DEFAULTS.Title;
@@ -181,7 +185,7 @@ export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[
 		box = { x: Math.min(100 - size.w, Math.max(0, pt.x - size.w / 2)), y: Math.min(100 - size.h, Math.max(0, pt.y - size.h / 2)), ...size };
 	}
 	const tr = pickTrack(p, seq, at, len, space);
-	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: t.label, component: componentContent(t.component!, t.props ?? {}, box, space), why: `${t.label} (quick effect)` }];
+	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: t.label, component: componentContent(t.component!, propsIn(seq, t.component!, t.props ?? {}), box, space), why: `${t.label} (quick effect)` }];
 }
 
 export function fitZoomFrames(inFrames: number, outFrames: number, len: number, fps: number) {

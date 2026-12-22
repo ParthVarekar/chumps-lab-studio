@@ -4,8 +4,10 @@ The one-click effects of the original editor, kept in the Premiere-style editor 
 the top of the **Effects** panel. They're built for screen-recording tutorials: point at something on the picture
 and it's done.
 
-Each tile shows a thumbnail of what it does to the picture (a tiny screen with the effect drawn in its default colour),
-so a circle looks like a circle, a blur like a smudge over a line, a wipe like a bar sweeping across.
+Each tile shows a frame of the real effect. Point at it and it plays. Its description is the tooltip.
+
+**[Film scenes, cuts and looks](film-scenes.md)** covers the first two groups of the panel, Film Scenes and Cuts, and the
+three buttons above them that change the look of the whole sequence. This page covers everything below them.
 
 ## Placing one
 

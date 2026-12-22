@@ -165,6 +165,8 @@ export const EFFECT_BY_TYPE: Record<string, EffectDef> = Object.fromEntries(EFFE
 export interface TransitionDef { type: string; name: string; kind: 'video' | 'audio'; category: string; description: string; params: ParamDef[] }
 const dir4 = sel('direction', 'Direction', ['left', 'right', 'up', 'down']);
 
+/** Moves accelerate and land softly; 'linear' keeps the old constant speed. */
+const PACE = sel('pace', 'Pace', ['smooth', 'linear']);
 export const TRANSITIONS: TransitionDef[] = [
 	{ type: 'cross_dissolve', name: 'Cross Dissolve', kind: 'video', category: 'Dissolve', description: 'Fades the outgoing clip into the incoming one (the default).', params: [] },
 	{ type: 'additive_dissolve', name: 'Additive Dissolve', kind: 'video', category: 'Dissolve', description: 'A brighter dissolve that adds the two images.', params: [] },
@@ -172,18 +174,22 @@ export const TRANSITIONS: TransitionDef[] = [
 	{ type: 'dip_to_black', name: 'Dip to Black', kind: 'video', category: 'Dissolve', description: 'Fades down to black and up again.', params: [] },
 	{ type: 'dip_to_white', name: 'Dip to White', kind: 'video', category: 'Dissolve', description: 'Fades up to white and down again.', params: [] },
 	{ type: 'morph_cut', name: 'Morph Cut', kind: 'video', category: 'Dissolve', description: 'Smooths a jump cut in a talking head (a short, soft dissolve here).', params: [] },
-	{ type: 'push', name: 'Push', kind: 'video', category: 'Slide', description: 'The incoming clip pushes the outgoing one off.', params: [dir4] },
-	{ type: 'slide', name: 'Slide', kind: 'video', category: 'Slide', description: 'The incoming clip slides in over the outgoing one.', params: [dir4] },
-	{ type: 'whip', name: 'Whip', kind: 'video', category: 'Slide', description: 'A fast push with motion blur.', params: [dir4] },
-	{ type: 'split', name: 'Split', kind: 'video', category: 'Slide', description: 'The outgoing clip splits open.', params: [sel('orientation', 'Orientation', ['horizontal', 'vertical'])] },
-	{ type: 'wipe', name: 'Wipe', kind: 'video', category: 'Wipe', description: 'A straight edge wipes the incoming clip on.', params: [dir4] },
-	{ type: 'barn_doors', name: 'Barn Doors', kind: 'video', category: 'Wipe', description: 'Opens from the centre like doors.', params: [] },
-	{ type: 'clock_wipe', name: 'Clock Wipe', kind: 'video', category: 'Wipe', description: 'Sweeps around like a clock hand.', params: [] },
-	{ type: 'band_wipe', name: 'Band Wipe', kind: 'video', category: 'Wipe', description: 'Bands wipe in alternately.', params: [num('bands', 'Bands', 6, 2, 30)] },
-	{ type: 'iris_round', name: 'Iris Round', kind: 'video', category: 'Iris', description: 'A growing circle.', params: [] },
-	{ type: 'iris_box', name: 'Iris Box', kind: 'video', category: 'Iris', description: 'A growing rectangle.', params: [] },
-	{ type: 'iris_diamond', name: 'Iris Diamond', kind: 'video', category: 'Iris', description: 'A growing diamond.', params: [] },
-	{ type: 'cross_zoom', name: 'Cross Zoom', kind: 'video', category: 'Zoom', description: 'Zooms into the outgoing clip and out of the incoming one.', params: [] },
+	{ type: 'push', name: 'Push', kind: 'video', category: 'Slide', description: 'The incoming clip pushes the outgoing one off.', params: [dir4, PACE] },
+	{ type: 'slide', name: 'Slide', kind: 'video', category: 'Slide', description: 'The incoming clip slides in over the outgoing one.', params: [dir4, PACE] },
+	{ type: 'whip', name: 'Whip', kind: 'video', category: 'Slide', description: 'A fast push with motion blur.', params: [dir4, PACE] },
+	{ type: 'split', name: 'Split', kind: 'video', category: 'Slide', description: 'The outgoing clip splits open.', params: [sel('orientation', 'Orientation', ['horizontal', 'vertical']), PACE] },
+	{ type: 'wipe', name: 'Wipe', kind: 'video', category: 'Wipe', description: 'A straight edge wipes the incoming clip on.', params: [dir4, PACE] },
+	{ type: 'barn_doors', name: 'Barn Doors', kind: 'video', category: 'Wipe', description: 'Opens from the centre like doors.', params: [PACE] },
+	{ type: 'clock_wipe', name: 'Clock Wipe', kind: 'video', category: 'Wipe', description: 'Sweeps around like a clock hand.', params: [PACE] },
+	{ type: 'band_wipe', name: 'Band Wipe', kind: 'video', category: 'Wipe', description: 'Bands wipe in alternately.', params: [num('bands', 'Bands', 6, 2, 30), PACE] },
+	{ type: 'iris_round', name: 'Iris Round', kind: 'video', category: 'Iris', description: 'A growing circle.', params: [PACE] },
+	{ type: 'iris_box', name: 'Iris Box', kind: 'video', category: 'Iris', description: 'A growing rectangle.', params: [PACE] },
+	{ type: 'iris_diamond', name: 'Iris Diamond', kind: 'video', category: 'Iris', description: 'A growing diamond.', params: [PACE] },
+	{ type: 'cross_zoom', name: 'Cross Zoom', kind: 'video', category: 'Zoom', description: 'Zooms into the outgoing clip and out of the incoming one.', params: [PACE] },
+	{ type: 'razor_slice', name: 'Razor Slice', kind: 'video', category: 'Film', description: 'A razor cuts the old picture in two and the halves part on the new one.', params: [PACE] },
+	{ type: 'dive', name: 'Dive', kind: 'video', category: 'Film', description: 'The camera dives into the old picture and arrives in the new one.', params: [PACE] },
+	{ type: 'colour_block', name: 'Colour Block', kind: 'video', category: 'Film', description: 'A flat colour sweeps the old picture away and leaves the new one.', params: [dir4, sel('color', 'Colour', ['mango', 'iris', 'rose', 'ember', 'mint', 'sky', 'lime', 'ink', 'paper']), PACE] },
+	{ type: 'card_over', name: 'Card Over', kind: 'video', category: 'Film', description: 'The new picture slides over the old one like a card, which steps back.', params: [dir4, PACE] },
 	{ type: 'constant_power', name: 'Constant Power', kind: 'audio', category: 'Crossfade', description: 'An even-sounding crossfade (the default).', params: [] },
 	{ type: 'constant_gain', name: 'Constant Gain', kind: 'audio', category: 'Crossfade', description: 'A linear crossfade.', params: [] },
 	{ type: 'exponential_fade', name: 'Exponential Fade', kind: 'audio', category: 'Crossfade', description: 'A smooth logarithmic fade.', params: [] },

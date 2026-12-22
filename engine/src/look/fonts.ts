@@ -7,6 +7,8 @@ import { continueRender, delayRender, staticFile } from 'remotion';
  */
 const FONTS = [
 	{ family: 'Archivo Black', file: 'archivo-black-latin-400-normal.woff2', weight: '400' },
+	// The display face of the launch look: components ask for weight 400 because Archivo Black has no other.
+	{ family: 'Inter Display', file: 'inter-latin-700-normal.woff2', weight: '400' },
 	{ family: 'Inter', file: 'inter-latin-600-normal.woff2', weight: '600' },
 	{ family: 'Inter', file: 'inter-latin-700-normal.woff2', weight: '700' },
 	{ family: 'Inter', file: 'inter-latin-800-normal.woff2', weight: '800' },

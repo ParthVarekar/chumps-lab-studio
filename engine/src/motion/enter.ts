@@ -35,11 +35,14 @@ const offscreen = (layer: Layer, dir: string, W: number, H: number) => {
 	}
 };
 
+/** Components that are nothing but type. */
+const TYPE = new Set(['Title', 'KineticWord', 'Header']);
+
 /**
  * Motion of one layer at `frame` (frame counted from the start of its beat).
  * Everything is a pure function of the frame number, so renders are deterministic.
  */
-export const layerMotion = (layer: Layer, frame: number, fps: number, W: number, H: number): MotionState => {
+export const layerMotion = (layer: Layer, frame: number, fps: number, W: number, H: number, flat = false): MotionState => {
 	const start = toFrame(layer.enter.at, fps);
 	const f = frame - start;
 	if (f < 0) return HIDDEN;
@@ -48,7 +51,15 @@ export const layerMotion = (layer: Layer, frame: number, fps: number, W: number,
 	const dir = layer.enter.direction;
 	let s: MotionState = { ...STILL };
 
-	switch (layer.enter.preset) {
+	// A flat look has no springs: things arrive fast and settle without swinging past their place. Its type rises on its own (TextBlock).
+	const preset = layer.enter.preset, alone = flat && TYPE.has(layer.component) && !['cut', 'fade', 'typewriter'].includes(preset);
+	const arrive = (frames: number) => Easing.bezier(0.16, 1, 0.3, 1)(Math.min(1, f / Math.max(1, frames)));
+	switch (alone ? 'cut' : flat && (preset === 'pop' || preset === 'drop') ? 'settle' : preset) {
+		case 'settle': {
+			const p = arrive(dur + 8), off = offscreen(layer, preset === 'drop' ? 'up' : dir, W, H), still = dir === 'center' && preset === 'pop';
+			s = { ...s, scale: still ? 0.88 + 0.12 * p : 1, tx: still ? 0 : off.dx * 0.06 * (1 - p), ty: still ? 0 : (off.dy * 0.12 || -0.05 * H) * (1 - p), opacity: Math.min(1, f / 3), progress: p };
+			break;
+		}
 		case 'cut':
 			break;
 		case 'fade': {
@@ -115,6 +126,7 @@ export const layerMotion = (layer: Layer, frame: number, fps: number, W: number,
 		if (fe >= 0) {
 			const edur = Math.max(1, layer.exit.durationFrames);
 			if (layer.exit.preset === 'cut' || fe >= edur) return HIDDEN;
+			if (alone) return s; // its words leave the way they came
 			const q = interpolate(fe, [0, edur], [0, 1], { easing: Easing.in(Easing.quad), extrapolateRight: 'clamp' });
 			if (layer.exit.preset === 'fade') s.opacity *= 1 - q;
 			if (layer.exit.preset === 'scale-out') { s.scale *= 1 - 0.15 * q; s.opacity *= 1 - q; }

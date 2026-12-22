@@ -9,7 +9,8 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { REGISTRY } from '@cls/engine/src/components/registry';
-import { getLook } from '@cls/engine/src/look/looks';
+import { CLIP_COLORS } from '@cls/engine/src/film/kit';
+import { getLook } from '@cls/engine/src/look/index';
 import type { Clip } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import { useEd } from '../store';
@@ -60,7 +61,8 @@ const ColorField: React.FC<{ value: string; look: string; onChange: (v: string, 
 	return (
 		<span className="cmp-color">
 			{TOKENS.map(([tok, name]) => <button key={tok} className={`cmp-chip${value === tok ? ' on' : ''}`} style={{ background: resolve(tok) }} title={`${name} (follows the project's look)`} onClick={() => onChange(tok, true)} />)}
-			<label className={`cmp-chip custom${TOKENS.some(([t]) => t === value) ? '' : ' on'}`} style={{ background: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#888' }} title="Any colour">
+			{getLook(look).flat ? Object.entries(CLIP_COLORS).filter(([, c]) => c !== L.accent && c !== L.accent2).map(([name, c]) => <button key={name} className={`cmp-chip${value.toUpperCase() === c ? ' on' : ''}`} style={{ background: c }} title={name[0].toUpperCase() + name.slice(1)} onClick={() => onChange(c, true)} />) : null}
+			<label className={`cmp-chip custom${TOKENS.some(([t]) => t === value) || (getLook(look).flat && (Object.values(CLIP_COLORS) as string[]).includes(value.toUpperCase())) ? '' : ' on'}`} style={{ background: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#888' }} title="Any colour">
 				<input type="color" value={/^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ffffff'} onChange={(e) => { const v = e.target.value; onChange(v, false); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => onChange(v, true), 400); }} />
 			</label>
 		</span>
@@ -148,7 +150,7 @@ export const ComponentEditor: React.FC<{ clip: Clip; look: string; compact?: boo
 						<span className="ec-label">Rotation</span>
 						<span className="ec-value"><Scrub value={b.rotation ?? 0} step={0.5} digits={1} unit="°" onChange={(n, d) => setBox('rotation', n, d)} /></span>
 					</div>
-					<div className="ec-row ec-param cmp-hint">Drag the box on the Program Monitor to move or resize it.</div>
+					<div className="ec-row ec-param cmp-hint">{getLook(look).flat && ['Title', 'KineticWord', 'Header'].includes(c.component) ? 'Put *stars* around a word to colour it. ' : ''}Drag the box on the Program Monitor to move or resize it.</div>
 				</>
 			) : null}
 		</div>

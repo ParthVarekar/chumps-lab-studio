@@ -11,7 +11,10 @@ import { findClip, seqNow, tc, useEd, type Tool } from '../store';
 import { openMenu } from '../ui';
 import * as Q from '../quick';
 import { SCENE_TILES } from '../../../shared/scenes';
-import { sceneClick, sceneDrop } from '../scenes';
+import { cutClick, sceneClick, sceneDrop } from '../scenes';
+import { CUT_TILES, cutTile } from '../../../shared/cuts';
+import { previewOf } from '../previews';
+import { getLook } from '@cls/engine/src/look/index';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../quick';
 import { COMBOS, COMBO_BY_ID } from '../combos';
 
@@ -126,7 +129,7 @@ export const EffectsPanel: React.FC = () => {
 };
 
 // ------------------------------------------------------------------ Quick Effects (the old editor's one-click effects)
-type QuickDrag = { kind: 'tile'; id: string } | { kind: 'zoom'; id: string } | { kind: 'combo'; id: string } | { kind: 'mood'; id: string } | { kind: 'icon' | 'sticker' | 'sfx'; id: string } | { kind: 'scene'; id: string };
+type QuickDrag = { kind: 'tile'; id: string } | { kind: 'zoom'; id: string } | { kind: 'combo'; id: string } | { kind: 'mood'; id: string } | { kind: 'icon' | 'sticker' | 'sfx'; id: string } | { kind: 'scene'; id: string } | { kind: 'cut'; id: string };
 export const ALL_TILES: Tile[] = [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES];
 const lib = { sfx: [] as SfxItem[], stickers: [] as Sticker[], loaded: false, loading: false };
 
@@ -190,14 +193,38 @@ function buildSmartZoomSubsetOps(project: Project, seq: Sequence, chosen: SmartZ
 	return out;
 }
 
-const QuickTile: React.FC<{ label: string; hint: string; armed?: boolean; testId?: string; drag?: QuickDrag; onClick: () => void; onMenu?: (e: React.MouseEvent) => void; children?: React.ReactNode }> = ({ label, hint, armed, testId, drag, onClick, onMenu, children }) => (
-	<button className={`qe-tile${armed ? ' armed' : ''}`} title={hint} data-testid={testId} draggable={!!drag} onClick={onClick} onContextMenu={onMenu}
-		onDragStart={(e) => { if (drag) { e.dataTransfer.setData('application/x-cls-quick', JSON.stringify(drag)); e.dataTransfer.effectAllowed = 'copy'; } }}>
-		{children}
-		<b>{label}</b>
-		<small>{hint}</small>
-	</button>
-);
+const QuickTile: React.FC<{ label: string; hint: string; armed?: boolean; testId?: string; drag?: QuickDrag; film?: string; onClick: () => void; onMenu?: (e: React.MouseEvent) => void; children?: React.ReactNode }> = ({ label, hint, armed, testId, drag, film, onClick, onMenu, children }) => {
+	// A tile with a film shows what it does: a still, playing while the pointer (or the keyboard) is on it. The hint is its tooltip.
+	const [on, setOn] = useState(false), shot = film ? previewOf(film) : null;
+	return (
+		<button className={`qe-tile${armed ? ' armed' : ''}${shot ? ' film' : ''}`} title={hint} data-testid={testId} draggable={!!drag} onClick={onClick} onContextMenu={onMenu}
+			onMouseEnter={() => setOn(true)} onMouseLeave={() => setOn(false)} onFocus={() => setOn(true)} onBlur={() => setOn(false)}
+			onDragStart={(e) => { if (drag) { e.dataTransfer.setData('application/x-cls-quick', JSON.stringify(drag)); e.dataTransfer.effectAllowed = 'copy'; } }}>
+			{shot ? <img className="qe-shot" src={on ? shot.moving : shot.still} alt="" loading="lazy" draggable={false} /> : children}
+			<b>{label}</b>
+			{shot ? null : <small>{hint}</small>}
+		</button>
+	);
+};
+
+/** One click gives every title, label, mark and caption of the sequence another look. */
+const LOOKS: [string, string, string][] = [['launch', 'Launch film', 'Flat colour, tight type, soft landings: the look of the launch film'], ['footage-first', 'Classic', 'Bold outlined type that pops, in yellow and red'], ['terminal-noir', 'Terminal', 'Dark and orange, no outlines']];
+const LookSwitch: React.FC = () => {
+	const look = useEd((s) => (s.project?.sequences.find((q) => q.id === s.project!.activeSequence) ?? s.project?.sequences[0])?.look);
+	if (!look) return null;
+	return (
+		<div className="qe-look" role="radiogroup" aria-label="Look of titles and graphics">
+			{LOOKS.map(([id, name, hint]) => {
+				const l = getLook(id), on = look === id;
+				return (
+					<button key={id} role="radio" aria-checked={on} className={on ? 'on' : ''} title={hint} data-testid={`look-${id}`} onClick={() => { if (!on) void useEd.getState().run([{ op: 'set_sequence', look: id }], `${name} look`); }}>
+						<i style={{ background: l.background === '#000000' ? '#1b1b1d' : l.background, color: l.accent, fontFamily: `'${l.fontDisplay}'`, WebkitTextStroke: l.textStroke ? `3px ${l.strokeColor}` : undefined, paintOrder: 'stroke fill' }}>Aa</i>{name}
+					</button>
+				);
+			})}
+		</div>
+	);
+};
 
 const QuickGroup: React.FC<{ id: string; title: string; open: Set<string>; toggle: (id: string) => void; forceOpen: boolean; count: number; children: React.ReactNode }> = ({ id, title, open, toggle, forceOpen, count, children }) => {
 	if (!count) return null;
@@ -212,7 +239,7 @@ const QuickGroup: React.FC<{ id: string; title: string; open: Set<string>; toggl
 
 export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 	const pick = useEd((s) => s.quickPick);
-	const [open, setOpen] = useState<Set<string>>(() => new Set(['qe', 'qe-scenes', 'qe-combos', 'qe-zoom', 'qe-fx']));
+	const [open, setOpen] = useState<Set<string>>(() => new Set(['qe', 'qe-scenes', 'qe-cuts', 'qe-combos', 'qe-zoom', 'qe-fx', 'qe-text']));
 	const [, bump] = useState(0);
 	const [range, setRange] = useState<'all' | 'here' | 'next10'>('all');
 	const [logos, setLogos] = useState<{ id: string; svg: string }[]>([]);
@@ -239,7 +266,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 	const armed = (t: Tile) => pick?.kind === 'tile' && pick.tile.id === t.id;
 	const tiles = (list: Tile[]) => list.filter((t) => hit(`${t.label} ${t.hint}`));
 	const tileEl = (t: Tile) => (
-		<QuickTile key={t.id} label={t.label} hint={t.hint} armed={armed(t)} drag={{ kind: 'tile', id: t.id }} onClick={() => (armed(t) ? useEd.setState({ quickPick: null }) : void Q.tileClick(t))}>
+		<QuickTile key={t.id} film={t.id} label={t.label} hint={t.hint} armed={armed(t)} drag={{ kind: 'tile', id: t.id }} onClick={() => (armed(t) ? useEd.setState({ quickPick: null }) : void Q.tileClick(t))}>
 			<QuickIcon id={t.id} />
 		</QuickTile>
 	);
@@ -317,7 +344,8 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 		setSzError(null);
 	};
 	const scenes = SCENE_TILES.filter((t) => hit(`${t.label} ${t.hint} ${t.group} film scene`));
-	const total = scenes.length + combos.length + zoomTiles.length + punch.length + tiles(EFFECT_TILES).length + tiles(ADD_TILES).length + moments.length + moods.length + caps.length + (ql ? logos.length + stickers.length + sounds.length : 3);
+	const cuts = CUT_TILES.filter((t) => hit(`${t.label} ${t.hint} cut transition`));
+	const total = scenes.length + cuts.length + combos.length + zoomTiles.length + punch.length + tiles(EFFECT_TILES).length + tiles(ADD_TILES).length + moments.length + moods.length + caps.length + (ql ? logos.length + stickers.length + sounds.length : 3);
 	if (!total) return null;
 	const isOpen = open.has('qe') || !!ql;
 	return (
@@ -325,15 +353,19 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 			<div className="fx-row folder qe-top" onClick={() => toggle('qe')}><span className="fx-twisty">{isOpen ? '▾' : '▸'}</span><Icon name="sparkle" size={14} /> Quick Effects</div>
 			{isOpen ? (
 				<div className="qe-body">
+					{ql ? null : <LookSwitch />}
 					{pick ? <div className="qe-armed">Draw on the Program Monitor… <button className="mbtn" onClick={() => useEd.setState({ quickPick: null })}>Cancel (Esc)</button></div> : null}
 					<QuickGroup id="qe-scenes" title="Film Scenes (the launch video's effects)" open={open} toggle={toggle} forceOpen={!!ql} count={scenes.length}>
-						{scenes.map((t) => { const on = pick?.kind === 'box' && pick.label === t.label; return <QuickTile key={t.id} testId={t.id} label={t.label} hint={t.hint} armed={on} drag={{ kind: 'scene', id: t.id }} onClick={() => (on ? useEd.setState({ quickPick: null }) : void sceneClick(t))} />; })}
+						{scenes.map((t) => { const on = pick?.kind === 'box' && pick.label === t.label; return <QuickTile key={t.id} testId={t.id} film={t.id} label={t.label} hint={t.hint} armed={on} drag={{ kind: 'scene', id: t.id }} onClick={() => (on ? useEd.setState({ quickPick: null }) : void sceneClick(t))} />; })}
+					</QuickGroup>
+					<QuickGroup id="qe-cuts" title="Cuts (on the cut nearest the playhead)" open={open} toggle={toggle} forceOpen={!!ql} count={cuts.length}>
+						{cuts.map((t) => <QuickTile key={t.id} testId={t.id} film={t.id} label={t.label} hint={t.hint} drag={{ kind: 'cut', id: t.id }} onClick={() => void cutClick(t)} />)}
 					</QuickGroup>
 					<QuickGroup id="qe-combos" title="Combos (Motion + Sound)" open={open} toggle={toggle} forceOpen={!!ql} count={combos.length}>
 						{combos.map((c) => {
 							const on = pick?.kind === 'combo' && pick.combo.id === c.id;
 							return (
-								<QuickTile key={c.id} label={c.label} hint={c.hint} armed={on} drag={{ kind: 'combo', id: c.id }}
+								<QuickTile key={c.id} film={c.id} label={c.label} hint={c.hint} armed={on} drag={{ kind: 'combo', id: c.id }}
 									onClick={() => (on ? useEd.setState({ quickPick: null }) : void Q.comboClick(c))}>
 									<QuickIcon id={c.id} />
 								</QuickTile>
@@ -343,7 +375,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 					<QuickGroup id="qe-zoom" title="Zoom & Focus" open={open} toggle={toggle} forceOpen={!!ql} count={zoomTiles.length + punch.length + 1}>
 						{zoomTiles.map((z) => {
 							const on = !!pick && pick.kind !== 'tile' && (pick.kind === z.pick.kind && (pick.kind !== 'focus' || (z.pick.kind === 'focus' && pick.effect === z.pick.effect)));
-							return <QuickTile key={z.id} label={z.label} hint={z.hint} armed={on} onClick={() => useEd.setState(on ? { quickPick: null } : { quickPick: z.pick, status: z.id === 'label' ? 'Drag a box around the thing to label' : 'Drag a box on the Program Monitor' })}><QuickIcon id={z.id} /></QuickTile>;
+							return <QuickTile key={z.id} film={z.id} label={z.label} hint={z.hint} armed={on} onClick={() => useEd.setState(on ? { quickPick: null } : { quickPick: z.pick, status: z.id === 'label' ? 'Drag a box around the thing to label' : 'Drag a box on the Program Monitor' })}><QuickIcon id={z.id} /></QuickTile>;
 						})}
 						{punch.map(tileEl)}
 						{hit('smart zoom auto offline speech ocr') ? (
@@ -416,11 +448,11 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 					<QuickGroup id="qe-text" title="Text & Graphics" open={open} toggle={toggle} forceOpen={!!ql} count={tiles(ADD_TILES).length}>{tiles(ADD_TILES).map(tileEl)}</QuickGroup>
 					<QuickGroup id="qe-moments" title="Transitions & Moments" open={open} toggle={toggle} forceOpen={!!ql} count={moments.length}>{moments.map(tileEl)}</QuickGroup>
 					<QuickGroup id="qe-moods" title="Moods" open={open} toggle={toggle} forceOpen={!!ql} count={moods.length}>
-						{moods.map((m) => <QuickTile key={m} label={m[0].toUpperCase() + m.slice(1)} hint="1.2 s at the playhead" drag={{ kind: 'mood', id: m }} onClick={() => { const { p, seq, t } = ctx(); void runNow(Q.moodOps(p, seq, m, t), `Mood ${m}`); }}><QuickIcon id={m} /></QuickTile>)}
+						{moods.map((m) => <QuickTile key={m} film={`mood-${m}`} label={m[0].toUpperCase() + m.slice(1)} hint="1.2 s at the playhead" drag={{ kind: 'mood', id: m }} onClick={() => { const { p, seq, t } = ctx(); void runNow(Q.moodOps(p, seq, m, t), `Mood ${m}`); }}><QuickIcon id={m} /></QuickTile>)}
 					</QuickGroup>
 					<QuickGroup id="qe-caps" title="Captions" open={open} toggle={toggle} forceOpen={!!ql} count={caps.length}>
 						<div className="qe-chips">{([['all', 'Whole video'], ['here', 'From playhead'], ['next10', 'Next 10 s']] as const).map(([k, l]) => <span key={k} className={`qe-chip${range === k ? ' on' : ''}`} onClick={() => setRange(k)}>{l}</span>)}</div>
-						{caps.map((c) => <QuickTile key={c.id} label={c.label} hint={c.hint} onClick={() => { const { p, seq } = ctx(); void runNow(Q.captionOps(p, seq, c.props, range), `Captions: ${c.label}`); }}><QuickIcon id={c.id} /></QuickTile>)}
+						{caps.map((c) => <QuickTile key={c.id} film={`cap-${c.id}`} label={c.label} hint={c.hint} onClick={() => { const { p, seq } = ctx(); const ops = Q.captionOps(p, seq, c.props, range); void runNow(typeof ops === 'string' || !c.box ? ops : ops.map((o) => (o.op === 'add_clip' && o.component ? { ...o, component: { ...o.component, box: { ...c.box, rotation: 0 } } } : o)), `Captions: ${c.label}`); }}><QuickIcon id={c.id} /></QuickTile>)}
 					</QuickGroup>
 					<QuickGroup id="qe-logos" title="Logos" open={open} toggle={toggle} forceOpen={!!ql && logos.length > 0} count={ql ? logos.length : 1}>
 						{!ql ? <div className="qe-note dim">Type in the search box above to find any of 3,000 logos (python, vscode, linux…). Click adds at the playhead; drag onto the Program Monitor to place.</div> : null}
@@ -449,6 +481,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 export async function dropQuick(raw: string, at: number, point?: { x: number; y: number }) {
 	const d = JSON.parse(raw) as QuickDrag;
 	if (d.kind === 'scene') { await sceneDrop(d.id, at); return; }
+	if (d.kind === 'cut') { const t = cutTile(d.id); if (t) await cutClick(t, at); return; }
 	if (d.kind === 'tile') { const t = ALL_TILES.find((x) => x.id === d.id); if (t) await Q.dropTile(t, at, point); return; }
 	if (d.kind === 'combo') { const c = COMBO_BY_ID[d.id]; if (c) await Q.dropCombo(c, at, point); return; }
 	if (d.kind === 'mood') { const st = useEd.getState(); const p = st.project!; const seq = p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0]; await st.run(Q.moodOps(p, seq, d.id, at), `Mood ${d.id}`); return; }

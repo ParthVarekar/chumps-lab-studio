@@ -482,3 +482,20 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - Locked down packaged builds (`CLS_PACKAGED=1` without `CLS_PACK_DEV_OVERRIDES=1`) so caller-supplied `downloadUrl`, `sha256`, `manifestUrl`, and `CLS_PACK_MANIFEST_URL` are completely ignored in favor of `BUILTIN_PACK_MANIFEST_URL`.
 - Added canonical domain-separated Ed25519 manifest signing and verification (`PACK_MANIFEST_DOMAIN`, `PACK_MANIFEST_PUBLIC_KEY_PEM`, `canonicalizePackManifest()`, `signPackManifest()`, `verifyPackManifest()` using `node:crypto`), refusing unsigned or tampered manifests in packaged builds, plus release signing documentation in [docs/product/pack-signing.md](../product/pack-signing.md) linked from [docs/README.md](../README.md).
 - Expanded `app/test/packs.test.mts` covering `../`, POSIX/Windows root, and Windows drive-letter zip-slip entries, `http://` and redirect-to-`http://` refusals, packaged caller-URL ignore checks, unsigned/tampered/wrong-key manifest rejections, and signed built-in manifest installs, alongside `engine`/`app` `tsc`, `vite build`, `build:dist`, `offline.test.mts`, and `seq.test.mts`.
+
+## 37. The launch film's look for every tile, cuts with sound, pictures on words (23 Dec 2026, Claude)
+
+- **Launch look** (`engine/src/look/looks/launch.json`, `flat.tsx`): one flag, `flat`, makes the 40 older tiles draw like the
+  film. No outlines or springs; type rises word by word; labels sit on solid plates; marks are one clean line. New projects
+  start in it, three buttons in Quick Effects switch any sequence, and Classic still renders exactly as before.
+- **Cuts:** every moving transition starts gently, travels fast and lands softly (`pace: linear` keeps the old speed). New:
+  razor slice, dive, colour block, card over. Whip has real sideways motion blur, and Split parts the picture for real.
+  14 one-click cut tiles go on the nearest cut with a fitting length and sound (`app/shared/cuts.ts`).
+- **Tiles that play:** 113 small films, rendered by the real renderer, on every tile of the panel.
+- **A picture on the word:** pick a word in the transcript and its logo, sticker or your own picture comes up half a second
+  before it. This is the device the channel uses most, with the timing measured in its videos. Also: captions one word at a time.
+- **Films made by the AI** open with the same controls as scenes placed by hand, their script is the transcript, and the
+  sounds and media they bring along sit in bins of their own.
+- Checked: `cuts`, `film`, `seq`, `ops`, `transcript`, `element-formulas`, `agent-api`, `auto-edit`, `style-core` and
+  `restyle` tests; `effects-render`; `scenes-ui` and `cuts-ui` with a real mouse in the running editor; the 40 Classic tiles
+  compared before and after (no change); every tile and cut on contact sheets.

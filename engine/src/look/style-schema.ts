@@ -39,6 +39,7 @@ export const StyleFit = z.strictObject({
 export const LookTokens = z.strictObject({
 	name: id, background: line, text: line, textStroke: unit, strokeColor: line, accent: line, accent2: line,
 	fontDisplay: line, fontBody: line, titleSize: unit, labelSize: unit, cardRadius: unit, shadow: line,
+	flat: z.boolean().optional(), tracking: z.number().min(-0.2).max(0.5).optional(),
 });
 
 // Recipe keys are scoped to devices; adding a supported parameter starts here.

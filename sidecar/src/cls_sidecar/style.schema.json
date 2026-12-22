@@ -781,6 +781,14 @@
                 },
                 "shadow": {
                   "$ref": "#/$defs/__schema2"
+                },
+                "flat": {
+                  "type": "boolean"
+                },
+                "tracking": {
+                  "type": "number",
+                  "minimum": -0.2,
+                  "maximum": 0.5
                 }
               },
               "required": [
@@ -2669,7 +2677,11 @@
         "iris_round",
         "iris_box",
         "iris_diamond",
-        "cross_zoom"
+        "cross_zoom",
+        "razor_slice",
+        "dive",
+        "colour_block",
+        "card_over"
       ]
     },
     "__schema29": {

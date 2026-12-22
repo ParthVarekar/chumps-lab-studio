@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import type { Page } from 'puppeteer-core';
-import { api, box, close, open, ops, PROJECTS, px, seek, sleep, VIEW, workspace } from '../../promo/scripts/lib.mts';
+import { api, box, close, open, ops, PROJECTS, px, seek, sleep, VIEW, workspace } from '../../promo/scripts/lib.mjs';
 
 const DIR = `${PROJECTS}/_qa-scenes`, SHOTS = process.argv[2] ?? 'D:/ChumpsLabStudio/cache/scenes-ui';
 mkdirSync(SHOTS, { recursive: true });
@@ -37,7 +37,7 @@ await until('its controls', () => page.evaluate(() => !!document.querySelector('
 await sleep(700); await shot('1-statement');
 // 2. The controls change it, in one step each
 const area = (await page.$('[data-testid="scene-editor"] textarea'))!;
-await area.click({ clickCount: 3 }); await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control'); await page.keyboard.type('Here is the *while loop.*'); await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+await area.click({ count: 3 }); await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control'); await page.keyboard.type('Here is the *while loop.*'); await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 await until('the new words', async () => (await scenes())[0].component!.props.text.includes('while loop'));
 await page.evaluate(() => (document.querySelector('[data-testid="scene-editor"] .sc-sw[title="iris"]') as HTMLElement).click());
 await until('the new colour', async () => (await scenes())[0].component!.props.ground === 'iris');
@@ -73,8 +73,7 @@ const before = (await scenes()).length;
 await page.evaluate(() => (Array.from(document.querySelectorAll('[data-testid="say-show"] button')) as HTMLElement[]).find((b) => b.innerText === 'Words over video')!.click());
 await until('the words over the video', async () => (await scenes()).length === before + 1);
 assert.ok((await scenes()).some((c) => c.component!.props.over));
-const sounds = (await clips()).filter((c) => c.audioType === 'sfx').length;
-await page.evaluate(() => (window as any).__ed.getState().undo?.()); await sleep(600);
+const sounds = await page.evaluate(() => { const st = (window as any).__ed.getState(), s = st.project.sequences.find((q: any) => q.id === st.project.activeSequence), fx = new Set(st.project.items.filter((i: any) => /media\/film\/fx-/.test(i.path ?? '')).map((i: any) => i.id)); return s.audioTracks.flatMap((t: any) => t.clips).filter((c: any) => fx.has(c.itemId)).length as number; });
 assert.deepEqual(errors, []);
 console.log(`Scenes in the editor: all checks passed (${(await scenes()).length} scenes, ${sounds} sounds) → ${SHOTS}`);
 await close();

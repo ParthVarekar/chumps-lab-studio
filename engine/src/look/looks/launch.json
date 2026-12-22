@@ -1,0 +1,17 @@
+{
+	"name": "launch",
+	"background": "#121316",
+	"text": "#F6F6F2",
+	"textStroke": 0,
+	"strokeColor": "#121316",
+	"accent": "#FFB224",
+	"accent2": "#FF6A4A",
+	"fontDisplay": "Inter Display",
+	"fontBody": "Inter",
+	"titleSize": 0.125,
+	"labelSize": 0.046,
+	"cardRadius": 0.018,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.045
+}

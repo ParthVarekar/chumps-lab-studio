@@ -25,7 +25,8 @@ export const icons = (): IconSet => {
 	const data = readJson(resolveIconsJsonPath());
 	return (iconCache = { icons: data?.icons ?? {}, width: data?.width ?? 24, height: data?.height ?? 24 });
 };
-const BRAND_ALIASES: Record<string, string> = { photoshop: 'adobephotoshop', vscode: 'visualstudiocode', chatgpt: 'openai', gpt: 'openai', cpp: 'cplusplus', 'c++': 'cplusplus', windows11: 'windows', windows10: 'windows' };
+/** What people call a brand → its logo's name. */
+export const BRAND_ALIASES: Record<string, string> = { photoshop: 'adobephotoshop', vscode: 'visualstudiocode', chatgpt: 'openai', gpt: 'openai', cpp: 'cplusplus', 'c++': 'cplusplus', windows11: 'windows', windows10: 'windows' };
 export function matchIcon(brand: string): string | null {
 	const k = brand.toLowerCase().replace(/[^a-z0-9+]/g, '');
 	const key = BRAND_ALIASES[k] ?? k.replace(/\+/g, '');
@@ -71,15 +72,17 @@ export function stickerOp(dir: string, m: StickerEntry, at: number, why?: string
 	return { op: 'add_layer', component: 'MemeSticker', at, props: { src: copyInto(dir, path.join(resolveLibraryAssetDir('memes'), m.file), 'media/memes'), credit: m.credit }, why: why ?? `sticker ${m.id}` };
 }
 
-export function iconOp(dir: string, id: string, at: number, why?: string): Op {
+/** `ink`: drawn dark, for a light tile behind it (single-colour logos are white otherwise). */
+export function iconOp(dir: string, id: string, at: number, why?: string, ink = false): Op {
 	const ic = icons().icons[id];
 	if (!ic) throw new Error('unknown icon');
 	const out = path.join(dir, 'media', 'icons');
 	mkdirSync(out, { recursive: true });
 	const w = ic.width ?? icons().width;
 	const h = ic.height ?? icons().height;
-	writeFileSync(path.join(out, `${id}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="512" height="512">${ic.body.replace(/currentColor/g, '#FFFFFF')}</svg>`);
-	return { op: 'add_layer', component: 'PopImage', at, props: { src: `media/icons/${id}.svg` }, why: why ?? `${id} logo` };
+	const file = `${id}${ink ? '-ink' : ''}.svg`;
+	writeFileSync(path.join(out, file), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="512" height="512">${ic.body.replace(/currentColor/g, ink ? '#121316' : '#FFFFFF')}</svg>`);
+	return { op: 'add_layer', component: 'PopImage', at, props: { src: `media/icons/${file}` }, why: why ?? `${id} logo` };
 }
 
 /** Turn a library pick (from the UI) into a command. */

@@ -7,7 +7,7 @@ import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { applySeqOps, snapT, type SeqOp } from '../../shared/seqops';
 import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import {
-	cameraTiltOps, componentContent, defaultBoxFor, defaultLenFor, defaultSpaceFor,
+	cameraTiltOps, componentContent, propsIn, defaultBoxFor, defaultLenFor, defaultSpaceFor,
 	fitZoomFrames, moodGroupOps, pickTrack, sfxClipOps, type Geometry, type Region,
 } from './quick';
 
@@ -465,7 +465,7 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 		if (step.kind === 'component') {
 			const space = step.space ?? defaultSpaceFor(step.component);
 			const box = step.box && step.box !== 'anchor' ? step.box : anchorBox(step.size, step.component);
-			content = componentContent(step.component, step.props, box, space);
+			content = componentContent(step.component, propsIn(seq, step.component, step.props), box, space);
 			beats = componentBeats(content as { component?: string; props?: Record<string, unknown>; enter?: { durationFrames?: number } }, fps);
 		}
 		const span = { start: r.targetAt, end: snapT(r.targetAt + len, fps), beats };

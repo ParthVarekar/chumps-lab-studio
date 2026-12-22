@@ -22,7 +22,9 @@ Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel f
 | Save | `Ctrl+S` | anywhere | `file.save` |
 | Import… | `Ctrl+I` | anywhere | `file.import` |
 | Export Media… (Export) | `Ctrl+M` | anywhere | `file.export` |
+| Direct a Film with AI… |  | anywhere | `file.film` |
 | Project Settings… |  | anywhere | `file.settings` |
+| Settings & Preferences… | `Ctrl+,` | anywhere | `file.preferences` |
 
 ## Edit
 
@@ -88,6 +90,7 @@ Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel f
 | Zoom to Sequence | `\` | timeline, tools, program | `seq.zoomFit` |
 | Snap in Timeline | `S` | anywhere | `seq.snap` |
 | Linked Selection |  | anywhere | `seq.linked` |
+| Sync Scenes to the Voice |  | anywhere | `seq.syncScenes` |
 | Add Tracks… |  | anywhere | `seq.addTracks` |
 | Delete Empty Tracks |  | anywhere | `seq.delEmpty` |
 
@@ -133,6 +136,7 @@ Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel f
 |---|---|---|---|
 | Keyboard Shortcuts | `F1` | anywhere | `help.keys` |
 | Premiere reference (docs) |  | anywhere | `help.ref` |
+| Third-Party Notices & Licences… |  | anywhere | `help.notices` |
 | About Chumps Lab Studio |  | anywhere | `help.about` |
 
 ## Keyboard only

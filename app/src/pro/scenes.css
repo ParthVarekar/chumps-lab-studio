@@ -19,4 +19,27 @@
 .sc-adds { display: flex; gap: 5px; flex-wrap: wrap; padding: 1px 0 3px; }
 .btn.mini { padding: 1px 8px; font-size: 11px; min-height: 20px; }
 .sc-stale { background: #3a3216; color: #ffd978; border-radius: 5px; margin: 4px 8px 4px 22px; padding: 4px 8px; font-size: 11.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sc-say { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 6px 10px; background: #23374d; border-bottom: 1px solid #2f4d6d; font-size: 11.5px; color: var(--bright); }
+.sc-say { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 6px 10px; background: #23374d; border-top: 1px solid #2f4d6d; font-size: 11.5px; color: var(--bright); }
+
+/* ---- effect tiles that show what they do */
+.qe-tile.film { padding: 0 0 5px; gap: 4px; overflow: hidden; }
+.qe-tile.film .qe-shot { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #121316; pointer-events: none; }
+.qe-tile.film b { padding: 0 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; }
+.qe-tile:focus-visible, .qe-look button:focus-visible { outline: 2px solid var(--blue2); outline-offset: 1px; }
+
+/* ---- the look of the whole sequence */
+.qe-look { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 4px 8px 6px 34px; }
+.qe-look button { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 7px 4px 4px; background: #2a2a2a; border: 1px solid #353535; border-radius: 5px; color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.qe-look button:hover { background: #313131; }
+.qe-look button.on { border-color: var(--blue2); background: #23374d; color: #fff; }
+.qe-look i { display: grid; place-items: center; width: 30px; height: 22px; border-radius: 3px; font-style: normal; font-size: 14px; letter-spacing: -0.03em; flex: none; }
+
+/* ---- a picture on the word */
+.sc-pics { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; }
+.sc-pics > span { margin-right: 2px; }
+.sc-pics button { display: grid; place-items: center; width: 32px; height: 32px; padding: 4px; background: #2a2a2a; border: 1px solid #353535; border-radius: 5px; cursor: pointer; }
+.sc-pics button:hover { border-color: var(--blue2); }
+.sc-pics button:disabled { opacity: 0.5; cursor: progress; }
+.sc-pics button i, .sc-pics button i svg, .sc-pics button img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.sc-pics button.file { width: auto; padding: 0 9px; color: var(--bright); font-size: 11px; }
+.sc-pics button:focus-visible { outline: 2px solid var(--blue2); outline-offset: 1px; }

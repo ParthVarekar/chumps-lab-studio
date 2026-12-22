@@ -69,7 +69,7 @@ export function makeScene(p: Project, seq: Sequence, where: { id?: string; start
 	if (scene.type === 'progress') {
 		const cards = inOrder(seq, 'chapter'), end = where.start + where.duration;
 		const sections = (cards.length ? cards : [{ start: where.start } as Clip]).map((c, i, a) => ({ start: r3(Math.max(c.start, where.start)), end: r3(a[i + 1]?.start ?? end), color: cards.length ? sourceOf(c)!.accent : source.accent })).filter((s) => s.end > s.start + 0.05);
-		return finish('FilmProgress', 'Progress', { sections, hide: all(seq).filter((c) => ['chapter', 'chapters', 'timeline', 'end'].includes(typeOf(c) ?? '')).sort((a, b) => a.start - b.start).map((c) => ({ from: r3(c.start), to: r3(c.start + c.duration) })) });
+		return finish('FilmProgress', 'Progress', { sections, hide: all(seq).filter((c) => ['chapter', 'chapters', 'end'].includes(typeOf(c) ?? '') || c.component?.component === 'FilmLiveTimeline').sort((a, b) => a.start - b.start).map((c) => ({ from: r3(c.start), to: r3(c.start + c.duration) })).filter((h) => h.to > where.start && h.from < end) });
 	}
 	const chapters = chapterList(seq);
 	const made = compileOne({ scene, words: said, length: where.duration, ground: source.ground, accent: source.accent, lib: projectLibrary(p), at: where.start, chapters });

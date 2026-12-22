@@ -1,12 +1,14 @@
 /** Film scenes from the Effects panel: click a tile, draw a box if it asks for one, and the scene lands on a track of its own with its sounds. */
 import { camAt, type CamKey, type R } from '@cls/engine/src/film/stage';
+import { getLook } from '@cls/engine/src/look/index';
 import type { Clip } from '@cls/engine/src/seq/schema';
 import { boxPlace, ROLE_DB } from '../../shared/film';
 import { placeScene, refreshOps, sceneAt, sceneTile, sourceOf, type SaidWord, type SceneTile } from '../../shared/scenes';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { placeWords } from '../../shared/transcript';
-import { pickAudioTrack, pickTrack, type Region } from './quick';
+import { componentContent, pickAudioTrack, pickTrack, type Region } from './quick';
 import { useEd } from './store';
+import { cutNear, cutOps, type CutTile } from '../../shared/cuts';
 
 type Sounds = Record<string, { itemId: string; duration: number }[]>;
 const sets = new Map<string, Sounds>();
@@ -23,13 +25,19 @@ function onPicture(host: Clip | null, time: number, r: Region): R {
 	return { x: c.x + x0 * c.w, y: c.y + y0 * c.h, w: (x1 - x0) * c.w, h: (y1 - y0) * c.h };
 }
 
-async function put(tile: SceneTile, region?: Region, o: { at?: number; said?: SaidWord[] } = {}) {
-	const dir = useEd.getState().dir;
-	if (!dir) return;
+/** The scene sounds of this project, put into it the first time they are needed. */
+async function soundsOf(dir: string): Promise<Sounds> {
 	if (!sets.has(dir)) {
 		const res = await fetch('/api/v2/film/sounds', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir }) }).then((x) => x.json()).catch(() => null) as { sounds?: Sounds } | null;
 		if (res?.sounds) sets.set(dir, res.sounds);
 	}
+	return sets.get(dir) ?? {};
+}
+
+async function put(tile: SceneTile, region?: Region, o: { at?: number; said?: SaidWord[] } = {}) {
+	const dir = useEd.getState().dir;
+	if (!dir) return;
+	await soundsOf(dir);
 	const st = useEd.getState(), p = st.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0];
 	if (!p || !seq) return;
 	const time = o.at ?? st.time, words = placeWords(st.words, seq, p.items), host = tile.into ? sceneAt(seq, time, tile.into) : null;
@@ -75,4 +83,48 @@ export async function syncScenes() {
 export async function sceneClick(tile: SceneTile) {
 	if (!tile.draw) { await put(tile); return; }
 	useEd.setState({ quickPick: { kind: 'box', label: tile.label, done: (r) => void put(tile, r) }, status: `Drag a box on the Program Monitor: ${tile.label}` });
+}
+
+/** A cut tile: onto the cut nearest the playhead (or `at`), or the selected clip's own, with its sound. */
+export async function cutClick(tile: CutTile, at?: number) {
+	const dir = useEd.getState().dir, now = () => { const st = useEd.getState(), p = st.project; return { st, p, seq: p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0] }; };
+	if (!dir) return;
+	const first = now();
+	if (!first.seq || !cutNear(first.seq, at ?? first.st.time)) { useEd.setState({ status: `${tile.label} goes between two clips. Split a clip (C) or put two clips next to each other first.` }); return; }
+	const sounds = tile.sound ? await soundsOf(dir) : {}, { st, p, seq } = now();
+	const hit = p && seq ? cutNear(seq, at ?? st.time, at === undefined ? st.selection : []) : undefined;
+	if (!p || !seq || !hit) return;
+	const takes = tile.sound ? sounds[tile.sound.role] : undefined, take = takes?.length ? takes[Math.round(hit.at * 7) % takes.length] : undefined;
+	await st.run(cutOps(p, seq, tile, hit, take && tile.sound ? {
+		...take, gain: ROLE_DB[tile.sound.role] ?? 0,
+		track: (ops, t, len) => pickAudioTrack(applySeqOps(p, ops, 'user').project.sequences.find((x) => x.id === seq.id)!, t, len),
+	} : undefined), `${tile.label} cut`);
+	// Show it: the playhead goes to just before the cut when it was somewhere else.
+	if (Math.abs(st.time - hit.at) > 1.5) st.seek(Math.max(0, hit.at - 0.6));
+}
+
+export type Picture = { kind: 'icon' | 'sticker'; id: string } | { kind: 'item'; id: string };
+/**
+ * A picture on the word: on screen half a second before it is said (never before its sentence begins), large and in the
+ * middle, gone shortly after. That is how the creator's own videos place them.
+ */
+export async function pictureOnWord(pic: Picture, said: readonly SaidWord[]) {
+	const dir = useEd.getState().dir;
+	if (!dir || !said.length) return;
+	// In a flat look a logo sits on a light tile, so it reads on any footage.
+	const tiled = !!getLook((useEd.getState().project?.sequences.find((s) => s.id === useEd.getState().project!.activeSequence))?.look ?? '').flat;
+	const lib = pic.kind === 'item' ? null : await fetch('/api/v2/library', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, kind: pic.kind, id: pic.id, ink: pic.kind === 'icon' && tiled }) }).then((x) => x.json()).catch((e) => ({ error: String(e) })) as { component: string; props: Record<string, unknown>; name: string; error?: string };
+	if (lib?.error) { useEd.setState({ status: `Couldn't add it: ${lib.error}` }); return; }
+	const takes = (await soundsOf(dir)).mark, st = useEd.getState(), p = st.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0], item = pic.kind === 'item' ? p?.items.find((i) => i.id === pic.id) : undefined;
+	if (!p || !seq || (pic.kind === 'item' && !item?.path)) return;
+	const first = said[0], last = said[said.length - 1], before = placeWords(st.words, seq, p.items).filter((w) => w.end <= first.start + 0.01).pop();
+	const at = Math.max(0, before && /[.!?]$/.test(before.text) ? before.end : 0, first.start - 0.5), len = Math.max(1.5, last.end + 1.2 - at);
+	const shape = item?.width && item.height ? item.width / item.height : 1, w = Math.min(seq.width * (shape > 1.2 ? 0.46 : 0.62), seq.height * 0.58 * shape), h = w / shape;
+	const box = { x: 50 - (w / seq.width) * 50, y: 47 - (h / seq.height) * 50, w: (w / seq.width) * 100, h: (h / seq.height) * 100 };
+	const content = lib ? componentContent(lib.component, { ...lib.props, ...(pic.kind === 'icon' && tiled ? { card: 'light' } : {}) }, box, 'screen') : componentContent('PopImage', { src: item!.path, rounded: true }, box, 'screen');
+	const tr = pickTrack(p, seq, at, len, 'screen'), ops: SeqOp[] = [...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: `Picture · ${said.map((x) => x.text).join(' ').replace(/[.,!?;:]+$/, '').slice(0, 40)}`, component: content, why: 'a picture on the word' } as SeqOp];
+	if (takes?.length) { const now = applySeqOps(p, ops, 'user').project.sequences.find((x) => x.id === seq.id)!, au = pickAudioTrack(now, at, takes[0].duration); ops.push(...au.ops, { op: 'add_clip', track: au.track, at, duration: takes[0].duration, itemId: takes[0].itemId, name: 'mark', audioType: 'sfx', effects: [{ type: 'volume', params: { level: (ROLE_DB.mark ?? 0) - 5 } }], why: 'a picture on the word' } as unknown as SeqOp); }
+	const notes = await st.run(ops, 'Picture on the word'), id = notes.find((n) => n.ok && n.id && (n.op as { op: string }).op === 'add_clip')?.id;
+	if (id) useEd.setState({ selection: [id] });
+	useEd.getState().seek(first.start);
 }

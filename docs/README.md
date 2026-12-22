@@ -9,6 +9,7 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | [guide/getting-started.md](guide/getting-started.md) | Install, start, where files go, your first edit, troubleshooting |
 | [guide/editor-guide.md](guide/editor-guide.md) | The whole interface: workspaces, every panel, editing, effects and keyframes, audio, captions, graphics, the AI assistant, export |
 | [guide/quick-effects.md](guide/quick-effects.md) | The one-click effects: placing, editing their settings, what follows the zoom, every tile |
+| [guide/film-scenes.md](guide/film-scenes.md) | The launch film's effects: scenes that follow your voice, cuts with sound, pictures on words, one-click looks |
 | [reference/shortcuts.md](reference/shortcuts.md) | Every menu command and keyboard shortcut |
 | [guide/otio.md](guide/otio.md) | Hand an edit to Premiere Pro or DaVinci Resolve (OpenTimelineIO) |
 | [guide/offline-mode.md](guide/offline-mode.md) | Strict Offline Mode: nothing leaves your computer |

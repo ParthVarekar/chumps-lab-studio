@@ -22,7 +22,7 @@ export const FilmDialog: React.FC = () => {
 	useEffect(() => {
 		if (!lastJob) return;
 		let live = true;
-		const tick = async () => { if (!live || !lastJob) return; try { const j = await post<Job>('/api/v2/film/status', { jobId: lastJob }); if (!live) return; setJob(j); if (j.state !== 'running') { lastJob = null; return; } } catch { lastJob = null; return; } setTimeout(tick, 900); };
+		const tick = async () => { if (!live || !lastJob) return; try { const j = await post<Job>('/api/v2/film/status', { jobId: lastJob }); if (!live) return; setJob(j); if (j.state !== 'running') { lastJob = null; if (j.state === 'done' && dir) void useEd.getState().open(dir); return; } } catch { lastJob = null; return; } setTimeout(tick, 900); };
 		void tick();
 		return () => { live = false; };
 	}, [job?.jobId]);

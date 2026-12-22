@@ -39,7 +39,7 @@ export const Scenes = {
 	switches: z.strictObject({ type: z.literal('switches'), text: z.string().max(50).optional(), items: z.array(z.strictObject({ label: z.string().max(28), on: On, to: z.enum(['on', 'off']).optional() })).min(1).max(5) }),
 	transcript: z.strictObject({ type: z.literal('transcript'), before: z.string(), cut: z.string(), after: z.string(), select: On, remove: On }),
 	terminal: z.strictObject({ type: z.literal('terminal'), lines: z.array(z.strictObject({ cmd: z.string().max(90), result: z.string().max(60).optional(), on: On, to: z.string().optional().describe('media that shows the app after this command') })).min(1).max(7), title: z.string().optional(), media: z.string().optional(), crop: Place.optional() }),
-	quiz: z.strictObject({ type: z.literal('quiz'), media: z.string(), from: z.number().optional().describe('seconds into the recording: that frame is shown'), question: z.string().max(48), seconds: z.number().int().min(0).max(9).optional(), clockOn: On.optional(), answers: z.array(z.strictObject({ at: Place, label: z.string().max(26), on: On, go: z.boolean().optional() })).max(4).optional(), verdict: z.string().max(18).optional(), verdictOn: On.optional() }),
+	quiz: z.strictObject({ type: z.literal('quiz'), media: z.string(), from: z.number().optional().describe('seconds into the recording: that frame is shown'), question: z.string().max(48), goesOn: z.boolean().optional().describe('the picture is already there from the scene before'), seconds: z.number().int().min(0).max(9).optional(), clockOn: On.optional(), answers: z.array(z.strictObject({ at: Place, label: z.string().max(26), on: On, go: z.boolean().optional() })).max(4).optional(), verdict: z.string().max(18).optional(), verdictOn: On.optional() }),
 	vote: z.strictObject({ type: z.literal('vote'), media: z.string(), from: z.number().optional(), sample: z.string().max(60), options: z.array(z.strictObject({ letter: z.string().max(2), name: z.string().max(14), style: z.enum(['pop', 'line', 'karaoke']), on: On })).min(2).max(3), ask: z.string().max(50), askOn: On.optional() }),
 	rapid: z.strictObject({ type: z.literal('rapid'), keysOn: On.optional().describe('when the shortcut keys appear'), items: z.array(z.strictObject({ label: z.string().max(16), key: z.string().max(3).optional(), on: On, media: z.string(), crop: Place.optional(), from: z.number().optional() })).min(2).max(7), size: z.number().optional() }),
 	element: z.strictObject({ type: z.literal('element'), element: z.string().describe('id of an element from the media list'), text: z.string().max(50).optional(), startOn: On.optional(), size: z.number().optional(), knobs: z.array(z.strictObject({ key: z.string(), label: z.string().max(14), on: On, from: z.union([z.number(), z.string()]), to: z.union([z.number(), z.string()]), kind: z.enum(['param', 'size', 'speed']).optional(), min: z.number().optional(), max: z.number().optional() })).max(4).optional() }),
@@ -92,7 +92,7 @@ export interface SoundCue { role: SoundRole; at: number; gain?: number }
 export type SoundRole = 'dive' | 'slide' | 'cut' | 'fly' | 'key' | 'click' | 'tick' | 'time' | 'mark' | 'land' | 'switch' | 'zoom' | 'send';
 /** Balance of the sound set against the voice (dB): small clicks up, anything that hits hard down. */
 export const ROLE_DB: Record<string, number> = { time: -7, land: -2, click: 4, switch: 3, mark: 3, zoom: 3, send: 3, slide: 2, dive: 2 };
-export interface FilmClip { id: string; chapter: number; name: string; component: string; at: number; duration: number; props: Record<string, unknown> }
+export interface FilmClip { id: string; chapter: number; name: string; component: string; at: number; duration: number; props: Record<string, unknown>; /** what it was written as, in the words of the plan */ written?: { scene: Scene | { type: 'chapter'; title: string }; ground: GroundName; accent: ClipColor } }
 export interface CompiledFilm {
 	clips: FilmClip[];
 	voice: { id: string; at: number; duration: number; file: string; from?: number }[];
@@ -167,7 +167,7 @@ export function compileFilm(plan: FilmPlan, voice: Voice, lib: FilmLibrary): Com
 			const id = `ch${number + 1}`, line = voice[id], lead = 0.12, speech = line?.duration ?? 1.6, dive = 0.95;
 			const len = Math.max(2.25, Math.ceil((lead + speech + 0.5) / HALF) * HALF);
 			const cues = line ? cuesFor(chapter.title, line.words, lead) : [];
-			clips.push({ id, chapter: ci, name: `${number + 1} · ${chapter.title}`, component: 'FilmChapter', at: t, duration: len, props: { chapters: entries, from: inside, to: number, diveAt: dive, cues: cues.map((c) => Math.max(0.35, c)), out: round(len - 0.3), time: round(t) } });
+			clips.push({ id, chapter: ci, name: `${number + 1} · ${chapter.title}`, component: 'FilmChapter', at: t, duration: len, props: { chapters: entries, from: inside, to: number, diveAt: dive, cues: cues.map((c) => Math.max(0.35, c)), out: round(len - 0.3), time: round(t) }, written: { scene: { type: 'chapter', title: chapter.title }, ground: accent, accent } });
 			if (line) spoken.push({ id, at: t + lead, duration: line.duration, file: line.file });
 			else issues.push({ beat: id, level: 'warn', message: `Chapter "${chapter.title}" has no intro line, so its title appears in silence.` });
 			sounds.push({ role: 'dive', at: t + 0.02 }, { role: 'land', at: t + dive * 1.24 - 0.04, gain: -4 });
@@ -185,7 +185,7 @@ export function compileFilm(plan: FilmPlan, voice: Voice, lib: FilmLibrary): Com
 			const at = t;
 			const ctx: Ctx = { beat, chapter, index: ci, accent, ground: beat.ground ?? ground, line, lead, length, at, lib, issue, prev, sound: (role, when, gain) => { if (beat.sounds !== false) sounds.push({ role, at: round(at + Math.max(0, when)), gain }); } };
 			const made = compileScene(ctx, entries, titled.map(({ i }) => i));
-			clips.push({ id: beat.id, chapter: ci, name: made.name, component: made.component, at, duration: length, props: made.props });
+			clips.push({ id: beat.id, chapter: ci, name: made.name, component: made.component, at, duration: length, props: made.props, written: { scene: beat.scene as Scene, ground: beat.ground ?? ground, accent } });
 			if (line) spoken.push({ id: beat.id, at: at + lead, duration: line.duration, file: line.file });
 			if (clip) { const m = lib.media[clip.media]; if (m) spoken.push({ id: `${beat.id}·${clip.media}`, at: at + clipAt, duration: heard, file: m.file, from: clip.from }); else issue('error', `there is no recording called "${clip.media}".`); }
 			prev = { scene: beat.scene as Scene, ...made.state };
@@ -215,11 +215,7 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 	};
 	const media = (id: string): MediaEntry => { const m = c.lib.media[id]; if (!m) { c.issue('error', `there is no media called "${id}". Use one of: ${Object.keys(c.lib.media).join(', ')}.`); return { file: '', kind: 'image' }; } return m; };
 	const region = (m: MediaEntry, id: string, name: string): R => {
-		if (name === 'all') return { x: 0, y: 0, w: 1, h: 1 };
-		const drawn = parseBox(name);
-		if (drawn) return drawn;
-		if (name.includes('+')) { const p = name.split('+').map((n) => region(m, id, n.trim())), x = Math.min(...p.map((r) => r.x)), y = Math.min(...p.map((r) => r.y)); return { x, y, w: Math.max(...p.map((r) => r.x + r.w)) - x, h: Math.max(...p.map((r) => r.y + r.h)) - y }; }
-		const r = m.regions?.[name] ?? m.reads?.find((x) => x.text.toLowerCase().includes(name.toLowerCase()))?.box;
+		const r = placeBox(m, name);
 		if (!r) { c.issue('error', `"${id}" has no region called "${name}". Use one of: ${[...Object.keys(m.regions ?? {}), 'all'].join(', ')}.`); return { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }; }
 		return r;
 	};
@@ -305,7 +301,7 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			const verdictAt = s.verdict ? when(s.verdictOn, 0.5, 'the verdict') : undefined;
 			if (verdictAt !== undefined) c.sound('land', verdictAt);
 			// The same question again (the round goes on): it stays where it is instead of arriving twice.
-			const again = c.prev?.scene.type === 'quiz', kept = again && (c.prev!.scene as { question?: string }).question === s.question;
+			const again = s.goesOn ?? c.prev?.scene.type === 'quiz', kept = s.goesOn ?? (again && (c.prev?.scene as { question?: string } | undefined)?.question === s.question);
 			if (!again) slide(0);
 			return { component: 'FilmQuiz', name: s.question.replace(/\*/g, ''), props: { media: src(m, s.from === undefined ? {} : { from: s.from, until: s.from }), accent: c.accent, question: s.question, seconds, startAt, answers, verdict: s.verdict, verdictAt, cues: kept ? s.question.split(/\s+/).map(() => -2) : cues(s.question), enter: again ? 'none' : 'drop' } };
 		}
@@ -357,6 +353,18 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 	}
 }
 
+/** What a place name stands for on a picture: everything, a drawn box, a named region, two of them together, or text that is on it. */
+export function placeBox(m: MediaEntry, name: string): R | undefined {
+	if (name === 'all') return { x: 0, y: 0, w: 1, h: 1 };
+	const drawn = parseBox(name);
+	if (drawn) return drawn;
+	if (m.regions?.[name]) return m.regions[name];
+	if (name.includes('+')) {
+		const p = name.split('+').map((n) => placeBox(m, n.trim()));
+		if (p.every(Boolean)) { const r = p as R[], x = Math.min(...r.map((q) => q.x)), y = Math.min(...r.map((q) => q.y)); return { x, y, w: Math.max(...r.map((q) => q.x + q.w)) - x, h: Math.max(...r.map((q) => q.y + q.h)) - y }; }
+	}
+	return m.reads?.find((x) => x.text.toLowerCase().includes(name.toLowerCase()))?.box;
+}
 /** "box:0.2,0.3,0.4,0.1": a place drawn on the picture by hand, as fractions of it. */
 export const boxPlace = (r: R) => `box:${[r.x, r.y, r.w, r.h].map((v) => +v.toFixed(4)).join(',')}`;
 export function parseBox(place: string): R | undefined {

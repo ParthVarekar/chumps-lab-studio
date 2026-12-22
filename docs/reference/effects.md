@@ -8,7 +8,7 @@ The library in `engine/src/seq/defs.ts` (names, Premiere categories, parameters)
 - **Adjustment-only** effects (Zoom camera, Mood) only do something on an adjustment-layer clip, where they apply to every track below.
 - Any parameter can be keyframed unless noted. Apply an effect with `add_effect`, change it with `set_param` / `set_keyframes`.
 
-Totals: 34 video effects, 14 audio effects, 21 transitions.
+Totals: 34 video effects, 14 audio effects, 25 transitions.
 
 ## Video effects
 
@@ -599,6 +599,7 @@ The incoming clip pushes the outgoing one off.
 | Param | Label | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
 | `direction` | Direction | select: `left`, `right`, `up`, `down` | `"left"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Slide (`slide`)
 
@@ -607,6 +608,7 @@ The incoming clip slides in over the outgoing one.
 | Param | Label | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
 | `direction` | Direction | select: `left`, `right`, `up`, `down` | `"left"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Whip (`whip`)
 
@@ -615,6 +617,7 @@ A fast push with motion blur.
 | Param | Label | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
 | `direction` | Direction | select: `left`, `right`, `up`, `down` | `"left"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Split (`split`)
 
@@ -623,6 +626,7 @@ The outgoing clip splits open.
 | Param | Label | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
 | `orientation` | Orientation | select: `horizontal`, `vertical` | `"horizontal"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 ### Video: Wipe
 
@@ -633,18 +637,23 @@ A straight edge wipes the incoming clip on.
 | Param | Label | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
 | `direction` | Direction | select: `left`, `right`, `up`, `down` | `"left"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Barn Doors (`barn_doors`)
 
 Opens from the centre like doors.
 
-No parameters.
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Clock Wipe (`clock_wipe`)
 
 Sweeps around like a clock hand.
 
-No parameters.
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Band Wipe (`band_wipe`)
 
@@ -653,6 +662,7 @@ Bands wipe in alternately.
 | Param | Label | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
 | `bands` | Bands | number | `6` | 2 – 30 |  |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 ### Video: Iris
 
@@ -660,19 +670,25 @@ Bands wipe in alternately.
 
 A growing circle.
 
-No parameters.
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Iris Box (`iris_box`)
 
 A growing rectangle.
 
-No parameters.
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 #### Iris Diamond (`iris_diamond`)
 
 A growing diamond.
 
-No parameters.
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 ### Video: Zoom
 
@@ -680,7 +696,46 @@ No parameters.
 
 Zooms into the outgoing clip and out of the incoming one.
 
-No parameters.
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
+
+### Video: Film
+
+#### Razor Slice (`razor_slice`)
+
+A razor cuts the old picture in two and the halves part on the new one.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
+
+#### Dive (`dive`)
+
+The camera dives into the old picture and arrives in the new one.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
+
+#### Colour Block (`colour_block`)
+
+A flat colour sweeps the old picture away and leaves the new one.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `direction` | Direction | select: `left`, `right`, `up`, `down` | `"left"` |  | not keyframable |
+| `color` | Colour | select: `mango`, `iris`, `rose`, `ember`, `mint`, `sky`, `lime`, `ink`, `paper` | `"mango"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
+
+#### Card Over (`card_over`)
+
+The new picture slides over the old one like a card, which steps back.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `direction` | Direction | select: `left`, `right`, `up`, `down` | `"left"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
 ### Audio: Crossfade
 
