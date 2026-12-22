@@ -10,6 +10,7 @@ import { LookalikeMask, LookalikeProps } from './LookalikeMask';
 import { TextBlock, TextProps } from './TextBlock';
 import type { ComponentDef } from './types';
 import { UILabel, UILabelProps } from './UILabel';
+import { FILM_SCENES } from '../film';
 
 export const COMPONENT_LIBRARY = 'cls-motion@0.3.0';
 
@@ -66,6 +67,8 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	BeforeAfter: { description: 'Animated vertical comparison divider sweeping across before/after tags', props: BeforeAfterProps, Component: BeforeAfter, space: 'screen' },
 	ChapterCard: { description: 'Numbered section or chapter opener card', props: ChapterCardProps, Component: ChapterCard, space: 'screen' },
 	Lookalike: { description: 'Opaque redaction mask: same-shape fake token replacement, pixelate mosaic, or solid cover', props: LookalikeProps, Component: LookalikeMask, space: 'stage' },
+	// Film scenes (full-frame, made by the film director)
+	...FILM_SCENES,
 };
 
 /** Compute named internal animation beat timestamps (seconds from clip start) for any component object. */

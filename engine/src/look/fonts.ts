@@ -8,6 +8,7 @@ import { staticFile } from 'remotion';
 const FONTS = [
 	{ family: 'Archivo Black', file: 'archivo-black-latin-400-normal.woff2', weight: '400' },
 	{ family: 'Inter', file: 'inter-latin-600-normal.woff2', weight: '600' },
+	{ family: 'Inter', file: 'inter-latin-700-normal.woff2', weight: '700' },
 	{ family: 'Inter', file: 'inter-latin-800-normal.woff2', weight: '800' },
 	{ family: 'JetBrains Mono', file: 'jetbrains-mono-latin-500-normal.woff2', weight: '500' },
 ] as const;

@@ -11,6 +11,7 @@ mkdirSync(out, { recursive: true });
 const files = [
 	['@fontsource/archivo-black', 'archivo-black-latin-400-normal.woff2'],
 	['@fontsource/inter', 'inter-latin-600-normal.woff2'],
+	['@fontsource/inter', 'inter-latin-700-normal.woff2'],
 	['@fontsource/inter', 'inter-latin-800-normal.woff2'],
 	['@fontsource/jetbrains-mono', 'jetbrains-mono-latin-500-normal.woff2'],
 ];
