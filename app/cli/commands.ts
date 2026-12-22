@@ -31,6 +31,7 @@ const examples = {
 	check: 'cls check --at 15 --at 17',
 	export: 'cls export --preset yt1080 --range 14-16 --encoder auto --out demo.mp4',
 	ai: 'cls ai "Place a title saying Loops at 15 seconds" --model local',
+	film: 'cls film "A trailer for my note app, for students" --facts facts.txt --name "Notely" --seconds 90',
 	guide: 'cls guide --human',
 } as const;
 type Command = keyof typeof examples;
@@ -41,9 +42,9 @@ const flags: Record<Command, readonly string[]> = {
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
 	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
-	ai: ['model', 'yes', 'at'], guide: [],
+	ai: ['model', 'yes', 'at'], film: ['facts', 'name', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
-const toggles = new Set(['human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
+const toggles = new Set(['plan-only', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
 
 const guide = [
 	'1. Run cls projects, then cls open <dir>. Set --project <dir> on each command when editing more than one project.',
@@ -330,6 +331,16 @@ export async function main(input: string[]) {
 			const apply = args.yes('yes') && preview.ops.length > 0;
 			const commit = apply ? await client.ops(dir, snapshot, preview.ops, { dryRun: false, note: preview.reply.slice(0, 280) }, 'ai') : undefined;
 			result = { ...preview, applied: commit?.applied ?? 0, ...(commit ? { rev: commit.rev } : {}) };
+			break;
+		}
+		case 'film': {
+			const brief = operands.join(' ').trim(), file = args.get('facts'), plan = args.get('plan');
+			if (!brief && !plan) throw new Error('Say in quotes what the film is about, or pass --plan plan.json.');
+			result = await client.film(dir, {
+				brief: brief || 'A film from a finished plan.', facts: file ? readFileSync(file, 'utf8').split(/\r?\n/).map((line) => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean) : [],
+				name: args.get('name') ?? project.name.slice(0, 28), seconds: number(args.get('seconds'), 'length', 90, 420), route: z.enum(['local', 'cloud']).default('local').parse(args.get('model')),
+				planOnly: args.yes('plan-only'), ...(plan ? { plan: readJson(plan) } : {}),
+			});
 			break;
 		}
 		default: throw new Error('Unknown command: ' + command);

@@ -41,7 +41,7 @@ export const Scenes = {
 	terminal: z.strictObject({ type: z.literal('terminal'), lines: z.array(z.strictObject({ cmd: z.string().max(90), result: z.string().max(60).optional(), on: On, to: z.string().optional().describe('media that shows the app after this command') })).min(1).max(7), title: z.string().optional(), media: z.string().optional(), crop: Place.optional() }),
 	quiz: z.strictObject({ type: z.literal('quiz'), media: z.string(), question: z.string().max(48), seconds: z.number().int().min(0).max(9).optional(), clockOn: On.optional(), answers: z.array(z.strictObject({ at: Place, label: z.string().max(26), on: On, go: z.boolean().optional() })).max(4).optional(), verdict: z.string().max(18).optional(), verdictOn: On.optional() }),
 	vote: z.strictObject({ type: z.literal('vote'), media: z.string(), sample: z.string().max(60), options: z.array(z.strictObject({ letter: z.string().max(2), name: z.string().max(14), style: z.enum(['pop', 'line', 'karaoke']), on: On })).min(2).max(3), ask: z.string().max(50), askOn: On.optional() }),
-	rapid: z.strictObject({ type: z.literal('rapid'), items: z.array(z.strictObject({ label: z.string().max(16), on: On, media: z.string(), crop: Place.optional(), from: z.number().optional() })).min(2).max(7), size: z.number().optional() }),
+	rapid: z.strictObject({ type: z.literal('rapid'), keysOn: On.optional().describe('when the shortcut keys appear'), items: z.array(z.strictObject({ label: z.string().max(16), key: z.string().max(3).optional(), on: On, media: z.string(), crop: Place.optional(), from: z.number().optional() })).min(2).max(7), size: z.number().optional() }),
 	element: z.strictObject({ type: z.literal('element'), element: z.string().describe('id of an element from the media list'), text: z.string().max(50).optional(), startOn: On.optional(), size: z.number().optional(), knobs: z.array(z.strictObject({ key: z.string(), label: z.string().max(14), on: On, from: z.union([z.number(), z.string()]), to: z.union([z.number(), z.string()]), kind: z.enum(['param', 'size', 'speed']).optional(), min: z.number().optional(), max: z.number().optional() })).max(4).optional() }),
 	meter: z.strictObject({ type: z.literal('meter'), value: z.string().max(5), unit: z.string().max(8), label: z.string().max(16), on: On, text: z.string().max(50).optional() }),
 	stat: z.strictObject({ type: z.literal('stat'), value: z.string().max(5).optional(), unit: z.string().max(24).optional(), sub: z.string().max(60).optional(), subOn: On.optional(), text: z.string().max(60).optional(), art: z.enum(['laptop', 'none']).optional(), cloudOn: On.optional().describe('a cloud appears and its cable is cut on this phrase') }),
@@ -242,7 +242,7 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			const inside = (r: R): R => (cropBox ? { x: (r.x - cropBox.x) / cropBox.w, y: (r.y - cropBox.y) / cropBox.h, w: r.w / cropBox.w, h: r.h / cropBox.h } : r);
 			const keys: CamKey[] = [cont && c.prev?.cam ? { ...c.prev.cam, t: 0, dur: 0 } : s.start && s.start !== 'all' ? { ...frameRegion(slab, inside(region(m, s.media, s.start)), { t: 0, dur: 0 }), rx: s.startTilt ? 24 : 0, ry: s.startTilt ?? 0, rz: s.startTilt ? -s.startTilt * 0.55 : 0 } : { t: 0, dur: 0, x: 960, y: 540, z: 1 }];
 			// A close-up near the edge of the window slides back until the picture fills the frame.
-			const full = <K extends CamKey>(k: K): K => { const hw = BOARD_W / 2 / k.z, hh = BOARD_H / 2 / k.z; return { ...k, x: slab.w > hw * 2 ? Math.min(slab.x + slab.w - hw, Math.max(slab.x + hw, k.x)) : k.x, y: slab.h > hh * 2 ? Math.min(slab.y + slab.h - hh, Math.max(slab.y + hh, k.y)) : k.y }; };
+			const full = <K extends CamKey>(k: K): K => { const hw = BOARD_W / 2 / k.z, hh = BOARD_H / 2 / k.z; return { ...k, x: slab.w > hw * 2 ? Math.min(slab.x + slab.w - hw, Math.max(slab.x + hw, k.x)) : slab.x + slab.w / 2, y: slab.h > hh * 2 ? Math.min(slab.y + slab.h - hh, Math.max(slab.y + hh, k.y)) : slab.y + slab.h / 2 }; };
 			if (!s.startTilt && !(cont && c.prev?.cam)) keys[0] = keys[0].z > 1.02 ? full(keys[0]) : keys[0];
 			let textOut: number | undefined;
 			for (const l of s.look ?? []) {
@@ -312,8 +312,10 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			return { component: 'FilmVote', name: s.ask.replace(/\*/g, ''), props: { ground: c.ground, media: src(m), words: Array.from({ length: reps }, (_, r) => sample.map((w, i) => ({ text: w, start: round(0.1 + r * loop + i * step), end: round(0.1 + r * loop + (i + 1) * step - 0.02) }))).flat(), options, ask: s.ask, askAt: when(s.askOn, 0.3, 'the question'), cues: cues(s.ask) } };
 		}
 		case 'rapid': {
-			const items = s.items.map((i, k) => { const m = media(i.media), t = when(i.on, 0.2 + k * 0.6, 'the item'); c.sound(k ? 'click' : 'slide', t, k ? -3 : -6); return { label: i.label, t: k ? t : Math.min(t, 0.05), media: src(m, { from: i.from }), crop: i.crop && i.crop !== 'all' ? region(m, i.media, i.crop) : undefined, aspect: m.aspect ?? 16 / 9 }; });
-			return { component: 'FilmRapid', name: s.items.map((i) => i.label).join(' '), props: { ...base, items, size: s.size ?? 118 } };
+			const items = s.items.map((i, k) => { const m = media(i.media), t = when(i.on, 0.2 + k * 0.6, 'the item'); c.sound(k ? 'click' : 'slide', t, k ? -3 : -6); return { label: i.label, key: i.key, t: k ? t : Math.min(t, 0.05), media: src(m, { from: i.from }), crop: i.crop && i.crop !== 'all' ? region(m, i.media, i.crop) : undefined, aspect: m.aspect ?? 16 / 9 }; });
+			const keysAt = s.keysOn === undefined ? undefined : when(s.keysOn, c.length - 1.5, 'the keys');
+			if (keysAt !== undefined) items.forEach((i, k) => { if (i.key) c.sound('key', keysAt + k * 0.09 + 0.1, 5); });
+			return { component: 'FilmRapid', name: s.items.map((i) => i.label).join(' '), props: { ...base, items, keysAt, size: s.size ?? 118 } };
 		}
 		case 'element': {
 			const e = c.lib.elements?.[s.element];

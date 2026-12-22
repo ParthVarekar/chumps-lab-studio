@@ -94,6 +94,7 @@ export const Statement: React.FC<ComponentProps<P>> = ({ props: p, elapsed: t })
 		const g = ground(p.ground as GroundName, p.accent), k = lerp(1, 1.62, at(t, p.effectAt, 0.42)) * (1 + 0.012 * Math.max(0, t - p.effectAt - 0.42));
 		return <Board bg={g.bg}><div style={{ position: 'absolute', inset: 0, transformOrigin: `${BOARD_W * 0.62}px ${BOARD_H / 2}px`, transform: `scale(${k})` }}><Face p={p} t={t} /></div></Board>;
 	}
-	return <Board><Face p={p} t={t} /></Board>;
+	// A held line keeps a slow push, so it never reads as a freeze.
+	return <Board bg={ground(p.ground as GroundName, p.accent).bg}><div style={{ position: 'absolute', inset: 0, transformOrigin: p.align === 'center' ? '50% 50%' : '12% 50%', transform: `scale(${1 + 0.0065 * Math.min(6, t)})` }}><Face p={p} t={t} clear /></div></Board>;
 };
 

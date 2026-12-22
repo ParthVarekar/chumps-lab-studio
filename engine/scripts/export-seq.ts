@@ -19,7 +19,7 @@ async function main() {
 			scale: flag('--scale') ? Number(flag('--scale')) : undefined, crf: flag('--crf') ? Number(flag('--crf')) : undefined,
 			preset: flag('--preset') as never, encoder: (flag('--encoder') as 'auto' | 'gpu' | 'cpu' | undefined) ?? 'auto',
 			concurrency: flag('--concurrency') ? Number(flag('--concurrency')) : undefined,
-			captions: flag('--captions') as never, loudness: loud === 'off' ? null : loud ? Number(loud) : undefined,
+			audioBitrate: flag('--audio-bitrate'), captions: flag('--captions') as never, loudness: loud === 'off' ? null : loud ? Number(loud) : undefined,
 			useCache: !args.includes('--no-cache'),
 		});
 		console.log(`exported ${r.frames} frames (${r.renderedFrames} rendered, ${r.chunks} chunks, ${r.audioClips} audio clips, ${r.encoder}, ${r.gl}, ${r.concurrency} threads) in ${r.seconds.toFixed(1)} s`);

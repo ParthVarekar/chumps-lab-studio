@@ -96,21 +96,23 @@ export const Vote: React.FC<ComponentProps<z.infer<typeof VoteProps>>> = ({ prop
 export const RapidProps = z.object({
 	ground: Ground.default('sky'),
 	accent: Accent.default('sky'),
-	items: z.array(z.object({ label: z.string(), t: z.number(), media: MediaSpec, crop: Rect.optional(), aspect: z.number().default(16 / 9) })).min(1).max(7),
+	items: z.array(z.object({ label: z.string(), key: z.string().max(3).optional().describe('keyboard shortcut, drawn as a key'), t: z.number(), media: MediaSpec, crop: Rect.optional(), aspect: z.number().default(16 / 9) })).min(1).max(7),
 	size: z.number().default(118),
+	keysAt: z.number().optional().describe('seconds when the shortcut keys appear'),
 	out: z.number().optional(),
 });
 export const Rapid: React.FC<ComponentProps<z.infer<typeof RapidProps>>> = ({ props: p, elapsed: t }) => {
 	const g = ground(p.ground as GroundName, p.accent), n = p.items.length;
 	const cur = Math.max(0, p.items.findLastIndex((i) => t >= i.t)), lh = Math.min(p.size * 1.16, 880 / n), top = (BOARD_H - lh * n) / 2, it = p.items[cur];
 	// The words take only the width they need, so the picture gets the rest of the frame.
-	const fs = Math.min(p.size, lh * 0.88), words = Math.max(...p.items.map((i) => wordWidth(i.label, 700, -0.05))) * fs, left = 96 + words + 72;
+	const fs = Math.min(p.size, lh * 0.88), words = Math.max(...p.items.map((i) => wordWidth(i.label, 700, -0.05) * fs + (i.key ? lh * 0.72 + 34 : 0))), left = 96 + words + 72;
 	const box: R = { x: left, y: 90, w: BOARD_W - left - 64, h: 900 }, asp = it.aspect * (it.crop ? it.crop.w / it.crop.h : 1), w = Math.min(box.w, box.h * asp), h = w / asp;
 	const r: R = { x: box.x + (box.w - w), y: box.y + (box.h - h) / 2, w, h }, k = at(t, it.t, 0.4);
 	return (
 		<Board bg={g.bg}>
 			{p.items.map((i, j) => { const a = at(t, i.t, 0.4), on = j === cur; return <div key={j} style={{ position: 'absolute', left: 96, top: top + j * lh, height: lh, overflow: 'hidden', display: 'flex', alignItems: 'center' }}><div style={{ fontFamily: FONT, fontWeight: 700, fontSize: fs, letterSpacing: '-0.05em', lineHeight: 1.05, color: g.fg, opacity: t < i.t ? 0.16 : on ? lerp(0.5, 1, a) : 0.42, whiteSpace: 'nowrap' }}>{i.label}</div></div>; })}
-			<div key={cur} style={{ position: 'absolute', inset: 0, transformOrigin: `${r.x + r.w / 2}px ${r.y + r.h / 2}px`, transform: `scale(${lerp(1.045, 1, k)})` }}><Slab r={r} m={it.media} t={t - it.t} crop={it.crop as R | undefined} g={g} radius={20} /></div>
+			{p.keysAt === undefined ? null : p.items.map((i, j) => { const a = at(t, p.keysAt! + j * 0.09, 0.4), press = at(t, p.keysAt! + j * 0.09 + 0.1, 0.18) - at(t, p.keysAt! + j * 0.09 + 0.3, 0.25), ks = lh * 0.72; return i.key ? <div key={`k${j}`} style={{ position: 'absolute', left: 96 + wordWidth(i.label, 700, -0.05) * fs + 34, top: top + j * lh + (lh - ks) / 2, width: Math.max(ks, i.key.length * ks * 0.62), height: ks, borderRadius: ks * 0.24, background: INK, color: g.bg, display: 'grid', placeItems: 'center', fontFamily: FONT, fontWeight: 700, fontSize: ks * 0.6, letterSpacing: '-0.02em', boxShadow: `0 ${ks * 0.09 * (1 - press)}px 0 color-mix(in oklab, ${INK} 55%, ${g.bg})`, transform: `translateY(${press * ks * 0.09}px) scale(${lerp(0.6, 1, a)})`, opacity: clamp(a * 3) }}>{i.key}</div> : null; })}
+			<div key={cur} style={{ position: 'absolute', inset: 0, transformOrigin: `${r.x + r.w / 2}px ${r.y + r.h / 2}px`, transform: `scale(${lerp(1.045, 1, k) + 0.009 * Math.max(0, t - it.t - 0.4)})` }}><Slab r={r} m={it.media} t={t - it.t} crop={it.crop as R | undefined} g={g} radius={20} /></div>
 		</Board>
 	);
 };

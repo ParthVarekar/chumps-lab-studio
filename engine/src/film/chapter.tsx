@@ -5,7 +5,7 @@
 import React from 'react';
 import { z } from 'zod';
 import type { ComponentProps } from '../components/types';
-import { at, Board, BOARD_H, BOARD_W, CLIP_COLORS, clamp, EASE, FONT, INK, layoutText, lerp, MONO, PAPER, Words, type ClipColor } from './kit';
+import { at, Board, BOARD_H, BOARD_W, CLIP_COLORS, clamp, EASE, FONT, INK, layoutText, lerp, MONO, PAPER, wordWidth, Words, type ClipColor } from './kit';
 import { camAt, project, World, type Cam, type CamKey } from './stage';
 import { Accent } from './statement';
 
@@ -69,7 +69,7 @@ export const Chapter: React.FC<ComponentProps<z.infer<typeof ChapterProps>>> = (
 					return (
 						<div key={i} style={{ position: 'absolute', left: b.x, top: b.y, width: w, height: b.h, borderRadius: 22 * (1 - grow), background: dimmed ? `color-mix(in oklab, ${col} 34%, ${INK})` : active ? col : `color-mix(in oklab, ${col} 46%, ${INK})`, overflow: 'hidden', transform: cur?.index === i ? `scale(${1 + 0.05 * at(t, cur.t + 0.18, 0.5)})` : undefined }}>
 							<div style={{ opacity: 1 - clamp(grow * 1.6) }}><Texture i={i} w={b.w} h={b.h} /></div>
-							{p.to === i ? null : <div style={{ position: 'absolute', left: 34 / Math.max(cam.z, 0.34) * 0.36 + 10, top: 26, right: 20, display: 'flex', alignItems: 'baseline', gap: 26, whiteSpace: 'nowrap', fontFamily: FONT, fontWeight: 700, letterSpacing: '-0.04em', color: INK, fontSize: 90, lineHeight: 1.05, opacity: p.from === i ? at(t, 0.12, 0.3) : clamp(line(i) * 2 - 1) }}><span style={{ opacity: 0.55 }}>{i + 1}</span><span>{c.title}</span></div>}
+							{p.to === i ? null : <div style={{ position: 'absolute', left: 34 / Math.max(cam.z, 0.34) * 0.36 + 10, top: 26, right: 20, display: 'flex', alignItems: 'baseline', gap: 26, whiteSpace: 'nowrap', fontFamily: FONT, fontWeight: 700, letterSpacing: '-0.04em', color: INK, fontSize: Math.min(90, (CW - 90) / (wordWidth(c.title, 700, -0.04) + 0.95)), lineHeight: 1.05, opacity: p.from === i ? at(t, 0.12, 0.3) : clamp(line(i) * 2 - 1) }}><span style={{ opacity: 0.55 }}>{i + 1}</span><span>{c.title}</span></div>}
 						</div>
 					);
 				})}

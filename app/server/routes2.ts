@@ -525,8 +525,9 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const dir = safeDir(input.dir);
 			const d = openDoc2(dir);
 			try {
-				const { proposeSmartZoom } = await import('./smartzoom');
-				return proposeSmartZoom(dir, d.project, {
+				const { ensureScreenText, proposeSmartZoom } = await import('./smartzoom');
+				if (existsSync(path.join(dir, 'words.json'))) await ensureScreenText(dir, d.project);
+				return proposeSmartZoom(dir, openDoc2(dir).project, {
 					seq: input.seq,
 					maxProposals: input.maxProposals,
 					minScore: input.minScore,

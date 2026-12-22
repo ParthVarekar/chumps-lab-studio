@@ -201,6 +201,8 @@ export const EndCardProps = z.object({
 });
 export const EndCard: React.FC<ComponentProps<z.infer<typeof EndCardProps>>> = ({ props: p, elapsed: t }) => {
 	const n = p.chapters.length + 1, W = BOARD_W - 256, gap = 14, cw = (W - gap * (n - 1)) / n, qa = at(t, p.questionAt, 0.6), blink = 0.55 + 0.45 * Math.sin(Math.max(0, t - p.questionAt) * 4.2);
+	// The chapters play again, clip by clip, up to the one that does not exist yet.
+	const lap = Math.max(0, t - 0.9) / 5.2, head = 128 + (lap % 1) * W, playing = Math.min(n - 1, Math.floor((lap % 1) * n));
 	return (
 		<Board bg={INK}>
 			<Abs x={128} y={150}>
@@ -210,8 +212,9 @@ export const EndCard: React.FC<ComponentProps<z.infer<typeof EndCardProps>>> = (
 				</div>
 				<Line t={t} start={p.lineAt} size={54} weight={600} color="#B9BBC2" style={{ marginTop: 34 }}>{p.line}</Line>
 			</Abs>
-			{p.chapters.map((c, i) => { const e = at(t, 0.15 + i * 0.05, 0.55); return <div key={i} style={{ position: 'absolute', left: 128 + i * (cw + gap), top: 800, width: cw * e, height: 150, borderRadius: 18, background: CLIP_COLORS[c as ClipColor], overflow: 'hidden' }}><span style={{ position: 'absolute', left: 20, top: 12, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: INK }}>{i + 1}</span></div>; })}
-			<div style={{ position: 'absolute', left: 128 + (n - 1) * (cw + gap), top: 800, width: cw, height: 150, borderRadius: 18, opacity: qa, border: `5px dashed rgba(246,246,242,${blink})`, boxSizing: 'border-box' }}><span style={{ position: 'absolute', left: 16, top: 7, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: PAPER }}>8?</span></div>
+			{p.chapters.map((c, i) => { const e = at(t, 0.15 + i * 0.05, 0.55); return <div key={i} style={{ position: 'absolute', left: 128 + i * (cw + gap), top: 800, width: cw * e, height: 150, borderRadius: 18, background: CLIP_COLORS[c as ClipColor], overflow: 'hidden', transform: `translateY(${t > 1.4 && playing === i ? -10 : 0}px)` }}><span style={{ position: 'absolute', left: 20, top: 12, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: INK }}>{i + 1}</span></div>; })}
+			<div style={{ position: 'absolute', left: 128 + (n - 1) * (cw + gap), top: 800, width: cw, height: 150, borderRadius: 18, opacity: qa, border: `5px dashed rgba(246,246,242,${blink})`, boxSizing: 'border-box' }}><span style={{ position: 'absolute', left: 16, top: 7, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: PAPER }}>{n}?</span></div>
+			{t > 0.9 ? <div style={{ position: 'absolute', left: head - 2.5, top: 776, width: 5, height: 198, borderRadius: 3, background: PAPER, opacity: at(t, 0.9, 0.3) }} /> : null}
 			{p.question ? <Abs x={128} y={672}><Words text={p.question} t={t} start={p.questionAt} size={76} maxWidth={W} maxLines={1} color={PAPER} align="right" emph={{ mode: 'color', color: CLIP_COLORS.lime }} /></Abs> : null}
 		</Board>
 	);

@@ -892,37 +892,43 @@
         "on": "Ripple",
         "media": "cut-ripple",
         "crop": "lanes",
-        "from": 0.2
+        "from": 0.2,
+        "key": "B"
        },
        {
         "label": "Roll",
         "on": "Roll",
         "media": "cut-roll",
         "crop": "lanes",
-        "from": 0.2
+        "from": 0.2,
+        "key": "N"
        },
        {
         "label": "Slip",
         "on": "Slip",
         "media": "cut-slip",
         "crop": "lanes",
-        "from": 0.2
+        "from": 0.2,
+        "key": "Y"
        },
        {
         "label": "Slide",
         "on": "Slide",
         "media": "cut-slide",
         "crop": "lanes",
-        "from": 0.2
+        "from": 0.2,
+        "key": "U"
        },
        {
         "label": "Razor",
         "on": "Razor",
         "media": "cut-razor",
         "crop": "lanes",
-        "from": 0.1
+        "from": 0.1,
+        "key": "C"
        }
-      ]
+      ],
+      "keysOn": "shortcuts"
      }
     },
     {
@@ -966,7 +972,7 @@
        {
         "label": "One click",
         "on": "Effects",
-        "media": "fx-1",
+        "media": "fx-play",
         "crop": "timeline"
        }
       ]

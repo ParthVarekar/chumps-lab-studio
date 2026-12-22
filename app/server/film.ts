@@ -7,36 +7,19 @@
  *        ── film_sound.py ──▶ music written to those sections, and the sound set
  *        ── ops ──────────▶ studio.json (one undo step)
  */
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ClipColor } from '@cls/engine/src/film/kit';
 import type { Project } from '@cls/engine/src/seq/schema';
-import { resolveAppPaths } from '../shared/app-paths';
 import { BEAT, compileFilm, FilmPlan, voiceLines, type CompiledFilm, type FilmLibrary, type Voice } from '../shared/film';
 import type { SeqNote, SeqOp } from '../shared/seqops';
-import { buildSidecarEnv, resolveSidecarRunner } from './packs';
+import { sidecar } from './sidecar';
 
 const LABEL: Record<ClipColor, string> = { mango: 'mango', iris: 'iris', rose: 'rose', ember: 'tan', mint: 'caribbean', sky: 'cerulean', lime: 'yellow' };
 export const FILM_VOICE = { name: 'af_heart', speed: 1.06 };
 
 export interface FilmFiles { voice: Voice; voiceDir: string; soundDir: string; sounds: Record<string, { file: string; duration: number }[]> }
-
-export async function sidecar(args: string[], log: (s: string) => void = () => undefined): Promise<string> {
-	const runner = resolveSidecarRunner();
-	if (!runner.available) throw new Error('The Python sidecar is not installed, so the voice and music cannot be made.');
-	const env = buildSidecarEnv(runner, resolveAppPaths(), { PYTHONIOENCODING: 'utf-8' });
-	return new Promise((resolve, reject) => {
-		const child = spawn(runner.command, [...runner.baseArgs, '-m', ...args], { cwd: runner.cwd || undefined, env, windowsHide: true });
-		let out = '';
-		const take = (b: Buffer) => { const s = b.toString(); out += s; for (const line of s.split(/\r?\n/)) if (/^\w+: \d|->/.test(line)) log(line); };
-		child.stdout.on('data', take);
-		child.stderr.on('data', take);
-		child.on('error', reject);
-		child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(out.trim().split(/\r?\n/).slice(-6).join('\n') || `${args[0]} failed`))));
-	});
-}
 
 /** Record every line of the plan (only what changed) and make the sound set once. */
 export async function filmFiles(plan: FilmPlan, workDir: string, log?: (s: string) => void): Promise<FilmFiles> {

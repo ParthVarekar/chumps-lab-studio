@@ -148,6 +148,7 @@ export const Switches: React.FC<ComponentProps<z.infer<typeof SwitchesProps>>> =
 	const cue = p.cues[0] ?? 0, wait = hasText && cue > 1 ? 1 - EASE.inOut(clamp((t - cue + 0.45) / 0.65)) : 0, mid = (BOARD_W - w) / 2 - x;
 	return (
 		<Board bg={g.bg}>
+			<div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.0065 * Math.min(6, t)})` }}>
 			{p.text ? <Abs x={128} y={BOARD_H / 2 - 170}><Words text={p.text} t={t} cues={p.cues} size={132} maxWidth={820} maxLines={3} color={g.fg} out={p.out} emph={emphFor(g)} /></Abs> : null}
 			<div style={{ position: 'absolute', inset: 0, transformOrigin: `${x + w / 2}px ${BOARD_H / 2}px`, transform: wait > 0 ? `translateX(${mid * wait}px) scale(${1 + 0.32 * wait})` : undefined }}>{p.items.map((it, i) => {
 				const a = at(t, 0.02 + i * 0.06, 0.45), k = at(t, it.t, 0.32, 'inOut'), on = it.to === 'on' ? k : 1 - k, q = p.out === undefined ? 0 : at(t, p.out + i * 0.03, 0.26, 'exit');
@@ -158,6 +159,7 @@ export const Switches: React.FC<ComponentProps<z.infer<typeof SwitchesProps>>> =
 					</div>
 				);
 			})}</div>
+			</div>
 		</Board>
 	);
 };
