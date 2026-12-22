@@ -1,0 +1,1265 @@
+{
+ "title": "An AI edited this video",
+ "voice": {
+  "name": "af_heart",
+  "speed": 1.06
+ },
+ "chapters": [
+  {
+   "ground": "ink",
+   "color": "lime",
+   "mood": "open",
+   "beats": [
+    {
+     "id": "h1",
+     "say": "An AI edited this video.",
+     "lead": 0.0,
+     "scene": {
+      "type": "statement",
+      "text": "An *AI* edited\nthis video.",
+      "size": 250
+     }
+    },
+    {
+     "id": "h2",
+     "say": "Every cut.",
+     "ground": "mango",
+     "scene": {
+      "type": "statement",
+      "text": "Every cut.",
+      "size": 340,
+      "lines": 1,
+      "effect": "slice",
+      "effectOn": 0.62,
+      "to": "iris"
+     }
+    },
+    {
+     "id": "h3",
+     "say": "Every zoom.",
+     "ground": "iris",
+     "scene": {
+      "type": "statement",
+      "text": "Every zoom.",
+      "size": 320,
+      "lines": 1,
+      "effect": "through",
+      "effectOn": 0.6,
+      "to": "rose"
+     }
+    },
+    {
+     "id": "h4",
+     "say": "Every graphic you're about to see.",
+     "ground": "rose",
+     "hold": 0.2,
+     "scene": {
+      "type": "statement",
+      "text": "Every graphic\nyou're about\nto see.",
+      "size": 150,
+      "lines": 3,
+      "tiles": [
+       "bars",
+       "ring",
+       "clips",
+       "toggle",
+       "curve",
+       "wave"
+      ]
+     }
+    },
+    {
+     "id": "h5",
+     "say": "No human touched the timeline. And it did all of it in here.",
+     "hold": 0.3,
+     "scene": {
+      "type": "window",
+      "media": "self",
+      "start": "tracks",
+      "startTilt": 9,
+      "enter": "cut",
+      "look": [
+       {
+        "on": "And",
+        "at": "all",
+        "dur": 1.5
+       }
+      ],
+      "pointer": "AI",
+      "click": [
+       {
+        "on": "timeline",
+        "at": "track"
+       }
+      ]
+     }
+    },
+    {
+     "id": "h6",
+     "say": "This is Chumps Lab Studio. A video editor that works like Premiere, and takes orders in plain English.",
+     "ground": "ink",
+     "scene": {
+      "type": "window",
+      "media": "ai-4",
+      "text": "Chumps Lab Studio",
+      "look": [
+       {
+        "on": "works like",
+        "at": "timeline",
+        "fill": 0.94
+       },
+       {
+        "on": "takes orders",
+        "at": "panel",
+        "fill": 0.86
+       }
+      ]
+     }
+    },
+    {
+     "id": "h6b",
+     "say": "It's made for people who record their screen, and dread the edit.",
+     "ground": "paper",
+     "scene": {
+      "type": "statement",
+      "text": "For people who record\ntheir screen and *dread*\n*the edit.*",
+      "size": 150,
+      "lines": 3
+     }
+    },
+    {
+     "id": "h7",
+     "say": "It zooms in when you talk.",
+     "ground": "mango",
+     "hold": 0.4,
+     "scene": {
+      "type": "window",
+      "media": "zoom-play",
+      "crop": "picture",
+      "enter": "cut",
+      "from": 0.35
+     }
+    },
+    {
+     "id": "h8",
+     "say": "It catches the API key you forgot to hide.",
+     "ground": "ember",
+     "scene": {
+      "type": "window",
+      "media": "leak",
+      "enter": "cut",
+      "start": "key-area",
+      "mark": [
+       {
+        "on": "API key",
+        "at": "key",
+        "label": "API key",
+        "dim": true
+       }
+      ]
+     }
+    },
+    {
+     "id": "h9",
+     "say": "And its AI runs on your own computer, so your footage never leaves it.",
+     "ground": "sky",
+     "scene": {
+      "type": "stat",
+      "text": "Your footage *never* leaves it.",
+      "cloudOn": "never leaves"
+     }
+    },
+    {
+     "id": "h10",
+     "say": "Seven features. Number four is a game. And number seven is how this video got made.",
+     "ground": "ink",
+     "hold": 0.15,
+     "scene": {
+      "type": "chapters",
+      "visit": [
+       {
+        "on": "Number four",
+        "chapter": 4
+       },
+       {
+        "on": "number seven",
+        "chapter": 7
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "It zooms when you talk",
+   "color": "mango",
+   "intro": "Number one. It zooms when you talk.",
+   "mood": "light",
+   "beats": [
+    {
+     "id": "z2",
+     "say": "Tutorials lose people the second the code gets too small to read.",
+     "scene": {
+      "type": "window",
+      "media": "code",
+      "look": [
+       {
+        "on": "too small",
+        "at": "all",
+        "dur": 0.4
+       }
+      ],
+      "text": "Can you *read* this?"
+     }
+    },
+    {
+     "id": "z2b",
+     "say": "And one zoom by hand takes four keyframes. Every single time.",
+     "scene": {
+      "type": "statement",
+      "text": "One zoom.\nFour keyframes.\n*Every single time.*",
+      "size": 176,
+      "lines": 3,
+      "tiles": [
+       "curve",
+       "curve",
+       "curve",
+       "curve"
+      ]
+     }
+    },
+    {
+     "id": "z3",
+     "say": "So while you talk, it listens. It reads every word on your screen. And when the two match, it zooms.",
+     "hold": 1.1,
+     "scene": {
+      "type": "listen",
+      "media": "code",
+      "line": "while count",
+      "heard": "the while loop",
+      "read": "It reads",
+      "match": "match",
+      "zoom": "it zooms"
+     }
+    },
+    {
+     "id": "z4",
+     "say": "You say, the while loop, and it's already there.",
+     "hold": 0.2,
+     "scene": {
+      "type": "window",
+      "media": "zoom-play",
+      "from": 0.35,
+      "delay": 0.4,
+      "start": "all"
+     }
+    },
+    {
+     "id": "z4p",
+     "say": "",
+     "play": {
+      "media": "narrator",
+      "from": 9.2,
+      "to": 12.85,
+      "at": 0.15
+     },
+     "scene": {
+      "type": "window",
+      "media": "zoom-play",
+      "crop": "picture",
+      "from": 0.78,
+      "enter": "cut"
+     }
+    },
+    {
+     "id": "z4b",
+     "say": "It zooms in, draws the box, and pulls back out when you move on.",
+     "scene": {
+      "type": "window",
+      "media": "zoom-play",
+      "from": 0.55,
+      "speed": 1.0,
+      "start": "picture",
+      "look": [
+       {
+        "on": "pulls back",
+        "at": "all"
+       }
+      ]
+     },
+     "hold": 0.3
+    },
+    {
+     "id": "z5",
+     "say": "No keyframes. And no AI guessing, either. Just speech and text recognition, running offline.",
+     "scene": {
+      "type": "switches",
+      "text": "Just speech and text.",
+      "items": [
+       {
+        "label": "Keyframes",
+        "on": "keyframes"
+       },
+       {
+        "label": "AI guessing",
+        "on": "AI guessing"
+       },
+       {
+        "label": "Internet",
+        "on": "offline"
+       }
+      ]
+     }
+    },
+    {
+     "id": "z6",
+     "say": "You get a list of zooms. Untick the ones you don't like. Hit apply. Done.",
+     "hold": 0.9,
+     "scene": {
+      "type": "window",
+      "media": "zoom-2",
+      "look": [
+       {
+        "on": "list of zooms",
+        "at": "list",
+        "fill": 0.7
+       },
+       {
+        "on": "Done",
+        "at": "timeline",
+        "fill": 0.9
+       }
+      ],
+      "click": [
+       {
+        "on": "Untick",
+        "at": "tick3",
+        "to": "zoom-3"
+       },
+       {
+        "on": "apply",
+        "at": "apply",
+        "to": "zoom-4"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "An assistant that edits",
+   "color": "iris",
+   "intro": "Number two. An assistant that actually edits.",
+   "mood": "light",
+   "beats": [
+    {
+     "id": "a2",
+     "say": "Ask a chatbot for help with a video, and you get advice.",
+     "hold": 0.9,
+     "scene": {
+      "type": "ask",
+      "prompt": "How do I zoom in on the while loop?",
+      "advice": [
+       "Great question! Zooming in on part of your video can make it more engaging. Here is how to do it:",
+       "1. Open your editor and import your clip.",
+       "2. Find the Effects panel and look for Scale.",
+       "3. Add a keyframe where the zoom should start.",
+       "4. Move the playhead forward half a second.",
+       "5. Raise the scale, then fix the position.",
+       "6. Add a keyframe to hold the zoom.",
+       "7. Add two more to zoom back out."
+      ]
+     }
+    },
+    {
+     "id": "a3",
+     "say": "Ask this one, and you get the edit.",
+     "hold": 0.5,
+     "scene": {
+      "type": "statement",
+      "text": "Ask this one.\nGet *the edit.*",
+      "size": 230
+     }
+    },
+    {
+     "id": "a3b",
+     "say": "Zoom in on the while loop. Put a title at the start. Speed up the boring part.",
+     "scene": {
+      "type": "ask",
+      "prompt": "Zoom in on the while loop, title at the start, speed up 20 to 23",
+      "typeOn": 0.05,
+      "edits": [
+       {
+        "label": "Zoom on while count > 0:",
+        "detail": "0:09",
+        "on": "while loop"
+       },
+       {
+        "label": "Title: Countdown",
+        "detail": "0:00",
+        "on": "title"
+       },
+       {
+        "label": "Speed up 20 s to 23 s",
+        "detail": "2×",
+        "on": "Speed up"
+       }
+      ]
+     },
+     "hold": 0.6
+    },
+    {
+     "id": "a4",
+     "say": "It answers in real editing commands, and shows you a preview before anything changes.",
+     "hold": 0.6,
+     "scene": {
+      "type": "window",
+      "media": "ai-4",
+      "look": [
+       {
+        "on": "real editing",
+        "at": "msgs",
+        "fill": 0.88
+       },
+       {
+        "on": "preview",
+        "at": "all"
+       }
+      ],
+      "mark": [
+       {
+        "on": "preview",
+        "at": "picture",
+        "label": "Live preview"
+       }
+      ]
+     }
+    },
+    {
+     "id": "a5",
+     "say": "Like it? Apply. Hate it? One undo.",
+     "hold": 0.35,
+     "scene": {
+      "type": "window",
+      "media": "ai-4",
+      "look": [
+       {
+        "on": 0.05,
+        "at": "msgs",
+        "fill": 0.8,
+        "dur": 0.7
+       },
+       {
+        "on": "One undo",
+        "at": "timeline",
+        "fill": 0.95
+       }
+      ],
+      "click": [
+       {
+        "on": "Apply",
+        "at": "apply",
+        "to": "ai-5"
+       }
+      ],
+      "swap": [
+       {
+        "on": "undo",
+        "to": "ai-6"
+       }
+      ]
+     }
+    },
+    {
+     "id": "a6",
+     "say": "And the model runs on your own machine. No account. No API key. Nobody else watching your footage.",
+     "scene": {
+      "type": "switches",
+      "text": "Runs on your own machine.",
+      "items": [
+       {
+        "label": "Account",
+        "on": "account"
+       },
+       {
+        "label": "API key",
+        "on": "API key"
+       },
+       {
+        "label": "Somebody else's server",
+        "on": "Nobody else"
+       }
+      ]
+     }
+    },
+    {
+     "id": "a7",
+     "say": "That's a thirty five billion parameter model. On a laptop.",
+     "hold": 0.4,
+     "scene": {
+      "type": "stat",
+      "value": "35",
+      "unit": "billion parameters",
+      "sub": "Qwen4 35B, on a laptop with an 8 GB graphics card",
+      "subOn": "On a laptop"
+     }
+    }
+   ]
+  },
+  {
+   "title": "Graphics from a sentence",
+   "color": "rose",
+   "intro": "Number three. Graphics from one sentence.",
+   "mood": "light",
+   "beats": [
+    {
+     "id": "e2",
+     "say": "Type what you want to see.",
+     "hold": 1.1,
+     "scene": {
+      "type": "ask",
+      "prompt": "A rocket with a big flickering flame",
+      "typeOn": 0.3
+     }
+    },
+    {
+     "id": "e3",
+     "say": "And there it is. Drawn from scratch, and already moving.",
+     "hold": 0.2,
+     "scene": {
+      "type": "element",
+      "element": "rocket",
+      "size": 940,
+      "startOn": 0.05
+     }
+    },
+    {
+     "id": "e3b",
+     "say": "It's on your timeline, too.",
+     "hold": 1.0,
+     "scene": {
+      "type": "window",
+      "media": "gfx-3",
+      "look": [
+       {
+        "on": 0.35,
+        "at": "picture+timeline",
+        "fill": 0.98
+       },
+       {
+        "on": 2.0,
+        "at": "controls",
+        "fill": 0.86
+       }
+      ],
+      "enter": "cut"
+     }
+    },
+    {
+     "id": "e4",
+     "say": "It's not a flat clip, either. The color, the size, the speed. All still sliders.",
+     "hold": 0.9,
+     "scene": {
+      "type": "element",
+      "element": "rocket",
+      "size": 800,
+      "startOn": -1,
+      "knobs": [
+       {
+        "key": "bodyColor",
+        "label": "Color",
+        "on": "color",
+        "from": "#E8ECF1",
+        "to": "#56B4FF"
+       },
+       {
+        "key": "flameSize",
+        "label": "Size",
+        "on": "size",
+        "from": 28,
+        "to": 50,
+        "min": 10,
+        "max": 50
+       },
+       {
+        "key": "flickerRate",
+        "label": "Speed",
+        "on": "speed",
+        "from": 8,
+        "to": 30,
+        "min": 4,
+        "max": 30
+       }
+      ]
+     }
+    },
+    {
+     "id": "e5",
+     "say": "So when the client says, make it bigger. You just, make it bigger.",
+     "hold": 0.5,
+     "scene": {
+      "type": "statement",
+      "text": "Client:\n“Make it *bigger.*”",
+      "size": 240,
+      "lines": 2,
+      "align": "left",
+      "effect": "grow",
+      "effectOn": "bigger#2"
+     }
+    }
+   ]
+  },
+  {
+   "title": "Spot the leak",
+   "color": "ember",
+   "intro": "Number four. The game.",
+   "mood": "tense",
+   "beats": [
+    {
+     "id": "s2",
+     "say": "Something in this recording should never go public. You have three seconds.",
+     "hold": 3.35,
+     "scene": {
+      "type": "quiz",
+      "media": "leak",
+      "question": "What should *never* go public?",
+      "seconds": 3
+     }
+    },
+    {
+     "id": "s3",
+     "say": "Time's up. There were two.",
+     "scene": {
+      "type": "quiz",
+      "media": "leak",
+      "question": "There were *two.*",
+      "seconds": 0,
+      "answers": [
+       {
+        "at": "key",
+        "label": "One",
+        "on": 0.95,
+        "go": false
+       },
+       {
+        "at": "mail",
+        "label": "Two",
+        "on": 1.15,
+        "go": false
+       }
+      ]
+     }
+    },
+    {
+     "id": "s4",
+     "say": "An API key. And a personal email.",
+     "hold": 0.8,
+     "scene": {
+      "type": "quiz",
+      "media": "leak",
+      "question": "There were *two.*",
+      "seconds": 0,
+      "answers": [
+       {
+        "at": "key",
+        "label": "API key",
+        "on": "API key"
+       },
+       {
+        "at": "mail",
+        "label": "Personal email",
+        "on": "personal email"
+       }
+      ]
+     }
+    },
+    {
+     "id": "s5",
+     "say": "Post that by accident, and a stranger finds it before you do.",
+     "scene": {
+      "type": "statement",
+      "text": "Post that,\nand a *stranger* finds it.",
+      "size": 190,
+      "lines": 2
+     }
+    },
+    {
+     "id": "s6",
+     "say": "So before you export, the Inspector scans the recording, finds them, and covers them up.",
+     "scene": {
+      "type": "window",
+      "media": "spy-2",
+      "look": [
+       {
+        "on": "Inspector",
+        "at": "panel",
+        "fill": 0.9
+       },
+       {
+        "on": "finds them",
+        "at": "item0+item1",
+        "fill": 0.94,
+        "dur": 0.8
+       }
+      ],
+      "mark": [
+       {
+        "on": "finds them",
+        "at": "item0"
+       },
+       {
+        "on": "finds them",
+        "at": "item1"
+       }
+      ],
+      "swap": [
+       {
+        "on": "covers",
+        "to": "spy-4"
+       }
+      ]
+     }
+    },
+    {
+     "id": "s7",
+     "say": "With a blur. Or with a believable fake, so nobody knows there was anything to hide.",
+     "hold": 0.8,
+     "scene": {
+      "type": "window",
+      "media": "leak-blur",
+      "enter": "cut",
+      "start": "key-area",
+      "swap": [
+       {
+        "on": "believable",
+        "to": "leak-fake"
+       }
+      ],
+      "mark": [
+       {
+        "on": "believable",
+        "at": "key",
+        "label": "Fake"
+       }
+      ]
+     }
+    },
+    {
+     "id": "s8",
+     "say": "Round two. Same recording, after the Inspector. Find them now.",
+     "hold": 3.35,
+     "scene": {
+      "type": "quiz",
+      "media": "leak-fake",
+      "question": "Round two. *Find them now.*",
+      "seconds": 3
+     }
+    },
+    {
+     "id": "s9",
+     "say": "Exactly.",
+     "hold": 0.6,
+     "scene": {
+      "type": "quiz",
+      "media": "leak-fake",
+      "question": "Round two. *Find them now.*",
+      "seconds": 0,
+      "verdict": "Exactly.",
+      "verdictOn": "Exactly"
+     }
+    }
+   ]
+  },
+  {
+   "title": "Delete words, cut video",
+   "color": "mint",
+   "intro": "Number five. Delete words. Cut video.",
+   "mood": "light",
+   "beats": [
+    {
+     "id": "t2",
+     "say": "Your recording becomes a transcript. Select the part you messed up. Delete it. And the timeline closes the gap.",
+     "hold": 0.3,
+     "scene": {
+      "type": "transcript",
+      "before": "Print the number, and take one away.",
+      "cut": "Sorry, let me say that again.",
+      "after": "We print the count, then we take one away.",
+      "select": "Select",
+      "remove": "Delete it"
+     }
+    },
+    {
+     "id": "t2b",
+     "say": "No more scrubbing through a waveform, looking for the moment you said, sorry, let me say that again.",
+     "hold": 0.2,
+     "scene": {
+      "type": "window",
+      "media": "text-2",
+      "look": [
+       {
+        "on": "waveform",
+        "at": "timeline",
+        "fill": 0.92
+       },
+       {
+        "on": "sorry",
+        "at": "sel",
+        "fill": 0.62
+       }
+      ],
+      "swap": [
+       {
+        "on": "again",
+        "to": "text-4"
+       }
+      ]
+     }
+    },
+    {
+     "id": "t3",
+     "say": "Then the same words turn into captions.",
+     "scene": {
+      "type": "statement",
+      "text": "Same words.\n*Now captions.*",
+      "size": 220
+     }
+    },
+    {
+     "id": "t3b",
+     "say": "Restyle them any time, or export them as subtitles.",
+     "scene": {
+      "type": "window",
+      "media": "cli-4",
+      "look": [
+       {
+        "on": "Restyle",
+        "at": "picture",
+        "fill": 0.9
+       }
+      ],
+      "enter": "cut"
+     }
+    },
+    {
+     "id": "t4",
+     "say": "A, B, or C? Pick one, and tell me in the comments.",
+     "hold": 2.2,
+     "scene": {
+      "type": "vote",
+      "media": "launch",
+      "sample": "And we have liftoff!",
+      "ask": "A, B or C? *Tell me below.*",
+      "askOn": 0.1,
+      "options": [
+       {
+        "letter": "A",
+        "name": "Pop",
+        "style": "pop",
+        "on": "A"
+       },
+       {
+        "letter": "B",
+        "name": "Clean",
+        "style": "line",
+        "on": "B"
+       },
+       {
+        "letter": "C",
+        "name": "Karaoke",
+        "style": "karaoke",
+        "on": "C"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "A real editor underneath",
+   "color": "sky",
+   "intro": "Number six. Underneath, it's a real editor.",
+   "mood": "rapid",
+   "beats": [
+    {
+     "id": "p2",
+     "say": "Ripple. Roll. Slip. Slide. Razor. With the shortcuts your hands already know.",
+     "scene": {
+      "type": "rapid",
+      "items": [
+       {
+        "label": "Ripple",
+        "on": "Ripple",
+        "media": "cut-ripple",
+        "crop": "lanes",
+        "from": 0.2
+       },
+       {
+        "label": "Roll",
+        "on": "Roll",
+        "media": "cut-roll",
+        "crop": "lanes",
+        "from": 0.2
+       },
+       {
+        "label": "Slip",
+        "on": "Slip",
+        "media": "cut-slip",
+        "crop": "lanes",
+        "from": 0.2
+       },
+       {
+        "label": "Slide",
+        "on": "Slide",
+        "media": "cut-slide",
+        "crop": "lanes",
+        "from": 0.2
+       },
+       {
+        "label": "Razor",
+        "on": "Razor",
+        "media": "cut-razor",
+        "crop": "lanes",
+        "from": 0.1
+       }
+      ]
+     }
+    },
+    {
+     "id": "p2b",
+     "say": "Drag a box on the picture, and it's a zoom, a highlight, or a blur.",
+     "hold": 0.3,
+     "scene": {
+      "type": "window",
+      "media": "fx-drag",
+      "look": [
+       {
+        "on": 0.3,
+        "at": "picture",
+        "fill": 0.86
+       },
+       {
+        "on": "or a blur",
+        "at": "all"
+       }
+      ]
+     }
+    },
+    {
+     "id": "p3",
+     "say": "Color wheels, with live scopes. Music that ducks when you speak. Effects that come with their own sound.",
+     "scene": {
+      "type": "rapid",
+      "size": 104,
+      "items": [
+       {
+        "label": "Color",
+        "on": "Color wheels",
+        "media": "color-play"
+       },
+       {
+        "label": "Ducking",
+        "on": "Music",
+        "media": "duck-2",
+        "crop": "lanes"
+       },
+       {
+        "label": "One click",
+        "on": "Effects",
+        "media": "fx-1",
+        "crop": "timeline"
+       }
+      ]
+     },
+     "hold": 0.5
+    },
+    {
+     "id": "p3b",
+     "say": "Eight workspaces. Fifteen tools. And undo for everything, including what the AI did.",
+     "hold": 0.2,
+     "scene": {
+      "type": "statement",
+      "text": "Eight workspaces.\nFifteen tools.\nUndo *everything.*",
+      "size": 200,
+      "lines": 3
+     }
+    },
+    {
+     "id": "p4",
+     "say": "And every export lands at the loudness YouTube plays at.",
+     "hold": 0.6,
+     "scene": {
+      "type": "meter",
+      "value": "−14",
+      "unit": "LUFS",
+      "label": "YouTube level",
+      "on": "lands"
+     }
+    }
+   ]
+  },
+  {
+   "title": "How this video got made",
+   "color": "lime",
+   "intro": "And number seven. How this video got made.",
+   "mood": "reveal",
+   "ground": "ink",
+   "beats": [
+    {
+     "id": "c2",
+     "say": "This whole editor can be driven from a command line.",
+     "scene": {
+      "type": "terminal",
+      "title": "terminal",
+      "lines": [
+       {
+        "cmd": "cls open rocket-countdown",
+        "result": "opened, 35.9 s",
+        "on": 0.3
+       },
+       {
+        "cmd": "cls guide --human",
+        "on": "command line"
+       }
+      ]
+     }
+    },
+    {
+     "id": "c3",
+     "say": "So the AI agent you already use can open a project, look at a frame, make a cut, add a zoom, and export.",
+     "hold": 0.9,
+     "scene": {
+      "type": "terminal",
+      "title": "your AI agent",
+      "media": "cli-0",
+      "crop": "program+timeline",
+      "lines": [
+       {
+        "cmd": "cls open rocket-countdown",
+        "on": "open"
+       },
+       {
+        "cmd": "cls frame --at 10",
+        "on": "look at"
+       },
+       {
+        "cmd": "cls intent cut --at 9",
+        "on": "make a cut",
+        "to": "cli-1"
+       },
+       {
+        "cmd": "cls intent zoom_on --target o8",
+        "on": "add a zoom",
+        "to": "cli-2"
+       },
+       {
+        "cmd": "cls export --preset yt1080",
+        "on": "export"
+       }
+      ]
+     }
+    },
+    {
+     "id": "c3b",
+     "say": "It can read your transcript. It can read your screen. And it checks its own work, by rendering a frame and looking at it.",
+     "scene": {
+      "type": "switches",
+      "text": "It checks its *own work.*",
+      "items": [
+       {
+        "label": "Reads the transcript",
+        "on": "transcript",
+        "to": "on"
+       },
+       {
+        "label": "Reads the screen",
+        "on": "screen",
+        "to": "on"
+       },
+       {
+        "label": "Looks at its frames",
+        "on": "rendering a frame",
+        "to": "on"
+       }
+      ]
+     }
+    },
+    {
+     "id": "c3c",
+     "say": "That's how the AI that made this one caught its own mistakes.",
+     "hold": 0.2,
+     "scene": {
+      "type": "window",
+      "media": "cli-2",
+      "look": [
+       {
+        "on": "caught",
+        "at": "picture",
+        "fill": 0.86
+       }
+      ],
+      "pointer": "AI",
+      "click": [
+       {
+        "on": "made this one",
+        "at": "picture"
+       }
+      ]
+     }
+    },
+    {
+     "id": "c4",
+     "say": "Which is exactly what happened here.",
+     "scene": {
+      "type": "statement",
+      "text": "Exactly what\nhappened *here.*",
+      "size": 230
+     }
+    },
+    {
+     "id": "c5",
+     "say": "This is the real timeline of the video you're watching. And that line? That's you. Right now.",
+     "hold": 1.6,
+     "scene": {
+      "type": "timeline",
+      "media": "self",
+      "pull": 0.15,
+      "dive": "timeline",
+      "live": "And that line",
+      "still": "self-still"
+     }
+    },
+    {
+     "id": "c6",
+     "say": "Every clip on it was placed by an AI. And every one of them can be undone.",
+     "scene": {
+      "type": "timeline",
+      "media": "self",
+      "pull": 0,
+      "dive": 0,
+      "live": 0,
+      "facts": [
+       {
+        "value": "{clips}",
+        "label": "clips",
+        "on": "Every clip"
+       },
+       {
+        "value": "{sounds}",
+        "label": "sound effects",
+        "on": "placed"
+       },
+       {
+        "value": "0",
+        "label": "human edits",
+        "on": "undone"
+       }
+      ]
+     },
+     "hold": 1.4
+    }
+   ]
+  },
+  {
+   "ground": "ink",
+   "color": "lime",
+   "mood": "warm",
+   "beats": [
+    {
+     "id": "l1",
+     "say": "All of it runs on your computer. The transcription. The assistant. Even this voice.",
+     "ground": "paper",
+     "scene": {
+      "type": "switches",
+      "text": "On *your* computer.",
+      "items": [
+       {
+        "label": "Transcription",
+        "on": "transcription",
+        "to": "on"
+       },
+       {
+        "label": "Assistant",
+        "on": "assistant",
+        "to": "on"
+       },
+       {
+        "label": "This voice",
+        "on": "voice",
+        "to": "on"
+       }
+      ]
+     }
+    },
+    {
+     "id": "l1b",
+     "say": "And you don't need a monster PC. All of this was made on a laptop.",
+     "ground": "mango",
+     "scene": {
+      "type": "stat",
+      "text": "Made on a *laptop.*"
+     }
+    },
+    {
+     "id": "l2",
+     "say": "Switch on offline mode, and nothing leaves it.",
+     "ground": "ink",
+     "hold": 0.4,
+     "scene": {
+      "type": "switches",
+      "items": [
+       {
+        "label": "Offline mode",
+        "on": "offline mode",
+        "to": "on"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "ground": "ink",
+   "color": "lime",
+   "mood": "close",
+   "beats": [
+    {
+     "id": "o1",
+     "say": "So. An AI edited this video. And you watched it to the end.",
+     "scene": {
+      "type": "statement",
+      "text": "An *AI* edited this video.\nYou watched it *to the end.*",
+      "size": 160,
+      "lines": 2
+     }
+    },
+    {
+     "id": "o2",
+     "say": "Imagine what it does with yours.",
+     "ground": "lime",
+     "hold": 0.3,
+     "scene": {
+      "type": "statement",
+      "text": "Imagine *yours.*",
+      "size": 320,
+      "lines": 1
+     }
+    },
+    {
+     "id": "o3",
+     "say": "Chumps Lab Studio. The link is in the description. And tell me, what should number eight be?",
+     "hold": 5.2,
+     "scene": {
+      "type": "end",
+      "name": "Chumps Lab Studio",
+      "mark": "CL",
+      "line": "Link in the description",
+      "lineOn": "The link",
+      "question": "What should *number eight* be?",
+      "questionOn": "what should"
+     }
+    }
+   ]
+  }
+ ]
+}

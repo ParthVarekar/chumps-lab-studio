@@ -1,0 +1,14 @@
+{
+  "voice": "am_michael", "speed": 1.0,
+  "lines": [
+    { "id": "d1", "say": "Let's build a rocket countdown, in Python." },
+    { "id": "d2", "say": "First, set the count to ten." },
+    { "id": "d3", "say": "Here's the while loop. It runs until the count hits zero." },
+    { "id": "d4", "say": "Each time around, print the number, and take one away." },
+    { "id": "d5", "say": "Sorry, let me say that again." },
+    { "id": "d6", "say": "We print the count, then we take one away." },
+    { "id": "d7", "say": "When the loop ends, print liftoff." },
+    { "id": "d8", "say": "Now run it. Ten. Nine. Eight." },
+    { "id": "d9", "say": "And we have liftoff!" }
+  ]
+}

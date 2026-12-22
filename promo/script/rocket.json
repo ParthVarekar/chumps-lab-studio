@@ -1,0 +1,226 @@
+{
+ "spec": {
+  "name": "Rocket with flickering flame",
+  "viewBox": [
+   200,
+   200
+  ],
+  "params": [
+   {
+    "key": "flameColor",
+    "label": "Flame colour",
+    "type": "color",
+    "default": "#FF6B35"
+   },
+   {
+    "key": "flickerRate",
+    "label": "Flicker rate",
+    "type": "number",
+    "min": 6,
+    "max": 30,
+    "step": 1,
+    "default": 18
+   },
+   {
+    "key": "flameScale",
+    "label": "Flame size",
+    "type": "number",
+    "min": 0.5,
+    "max": 1.5,
+    "step": 0.05,
+    "default": 1
+   }
+  ],
+  "nodes": [
+   {
+    "type": "polygon",
+    "attrs": {
+     "points": "100,28 112,72 88,72",
+     "fill": "accent2",
+     "stroke": "ink",
+     "strokeWidth": 3,
+     "strokeLinejoin": "round"
+    },
+    "anim": [
+     {
+      "prop": "translateY",
+      "kind": "sin",
+      "from": -1.5,
+      "to": 1.5,
+      "period": 2.5
+     }
+    ]
+   },
+   {
+    "type": "rect",
+    "attrs": {
+     "x": 88,
+     "y": 72,
+     "width": 24,
+     "height": 68,
+     "fill": "white",
+     "stroke": "ink",
+     "strokeWidth": 3,
+     "strokeLinejoin": "round"
+    },
+    "anim": [
+     {
+      "prop": "translateY",
+      "kind": "sin",
+      "from": -1.5,
+      "to": 1.5,
+      "period": 2.5
+     }
+    ]
+   },
+   {
+    "type": "circle",
+    "attrs": {
+     "cx": 100,
+     "cy": 90,
+     "r": 7,
+     "fill": "#4FC3F7",
+     "stroke": "ink",
+     "strokeWidth": 2.5
+    },
+    "anim": [
+     {
+      "prop": "translateY",
+      "kind": "sin",
+      "from": -1.5,
+      "to": 1.5,
+      "period": 2.5
+     }
+    ]
+   },
+   {
+    "type": "polygon",
+    "attrs": {
+     "points": "88,118 88,140 72,140",
+     "fill": "accent2",
+     "stroke": "ink",
+     "strokeWidth": 3,
+     "strokeLinejoin": "round"
+    },
+    "anim": [
+     {
+      "prop": "translateY",
+      "kind": "sin",
+      "from": -1.5,
+      "to": 1.5,
+      "period": 2.5
+     }
+    ]
+   },
+   {
+    "type": "polygon",
+    "attrs": {
+     "points": "112,118 112,140 128,140",
+     "fill": "accent2",
+     "stroke": "ink",
+     "strokeWidth": 3,
+     "strokeLinejoin": "round"
+    },
+    "anim": [
+     {
+      "prop": "translateY",
+      "kind": "sin",
+      "from": -1.5,
+      "to": 1.5,
+      "period": 2.5
+     }
+    ]
+   },
+   {
+    "type": "rect",
+    "attrs": {
+     "x": 94,
+     "y": 140,
+     "width": 12,
+     "height": 8,
+     "rx": 2,
+     "fill": "ink",
+     "stroke": "ink",
+     "strokeWidth": 2
+    },
+    "anim": [
+     {
+      "prop": "translateY",
+      "kind": "sin",
+      "from": -1.5,
+      "to": 1.5,
+      "period": 2.5
+     }
+    ]
+   },
+   {
+    "type": "path",
+    "attrs": {
+     "d": "M 94,148 Q 88,172 100,192 Q 112,172 106,148 Z",
+     "fill": "$flameColor",
+     "stroke": "none",
+     "glow": 8,
+     "opacity": 0.9
+    },
+    "origin": [
+     100,
+     148
+    ],
+    "anim": [
+     {
+      "prop": "scaleY",
+      "kind": "sin",
+      "from": 0.7,
+      "to": 1.3,
+      "period": "=1/flickerRate"
+     },
+     {
+      "prop": "scaleX",
+      "kind": "sin",
+      "from": 0.85,
+      "to": 1.15,
+      "period": "=1.4/flickerRate",
+      "phase": 0.25
+     }
+    ]
+   },
+   {
+    "type": "path",
+    "attrs": {
+     "d": "M 97,148 Q 94,164 100,178 Q 106,164 103,148 Z",
+     "fill": "accent",
+     "stroke": "none",
+     "glow": 5,
+     "opacity": 0.85
+    },
+    "origin": [
+     100,
+     148
+    ],
+    "anim": [
+     {
+      "prop": "scaleY",
+      "kind": "sin",
+      "from": 0.6,
+      "to": 1.2,
+      "period": "=1.2/flickerRate",
+      "phase": 0.5
+     },
+     {
+      "prop": "scaleX",
+      "kind": "sin",
+      "from": 0.9,
+      "to": 1.1,
+      "period": "=1/flickerRate",
+      "phase": 0.75
+     }
+    ]
+   }
+  ]
+ },
+ "params": {
+  "flameColor": "#FF6B35",
+  "flickerRate": 18,
+  "flameScale": 1
+ }
+}

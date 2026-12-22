@@ -1,0 +1,262 @@
+{
+ "voice": "af_heart",
+ "speed": 1.06,
+ "lines": [
+  {
+   "id": "h1",
+   "say": "An AI edited this video."
+  },
+  {
+   "id": "h2",
+   "say": "Every cut."
+  },
+  {
+   "id": "h3",
+   "say": "Every zoom."
+  },
+  {
+   "id": "h4",
+   "say": "Every graphic you're about to see."
+  },
+  {
+   "id": "h5",
+   "say": "No human touched the timeline. And it did all of it in here."
+  },
+  {
+   "id": "h6",
+   "say": "This is Chumps Lab Studio. A video editor that works like Premiere, and takes orders in plain English."
+  },
+  {
+   "id": "h6b",
+   "say": "It's made for people who record their screen, and dread the edit."
+  },
+  {
+   "id": "h7",
+   "say": "It zooms in when you talk."
+  },
+  {
+   "id": "h8",
+   "say": "It catches the API key you forgot to hide."
+  },
+  {
+   "id": "h9",
+   "say": "And its AI runs on your own computer, so your footage never leaves it."
+  },
+  {
+   "id": "h10",
+   "say": "Seven features. Number four is a game. And number seven is how this video got made."
+  },
+  {
+   "id": "z1",
+   "say": "Number one. It zooms when you talk."
+  },
+  {
+   "id": "z2",
+   "say": "Tutorials lose people the second the code gets too small to read."
+  },
+  {
+   "id": "z2b",
+   "say": "And zooming by hand means keyframes. Four of them. Every single time."
+  },
+  {
+   "id": "z3",
+   "say": "So while you talk, it listens. It reads every word on your screen. And when the two match, it zooms."
+  },
+  {
+   "id": "z4",
+   "say": "You say, the while loop, and it's already there."
+  },
+  {
+   "id": "z4b",
+   "say": "It zooms in, draws the box, and pulls back out when you move on."
+  },
+  {
+   "id": "z5",
+   "say": "No keyframes. And no AI guessing, either. Just speech and text recognition, running offline."
+  },
+  {
+   "id": "z6",
+   "say": "You get a list of zooms. Untick the ones you don't like. Hit apply. Done."
+  },
+  {
+   "id": "a1",
+   "say": "Number two. An assistant that actually edits."
+  },
+  {
+   "id": "a2",
+   "say": "Ask a chatbot for help with a video, and you get advice."
+  },
+  {
+   "id": "a3",
+   "say": "Ask this one, and you get the edit."
+  },
+  {
+   "id": "a3b",
+   "say": "Zoom in on the while loop. Put a title at the start. Speed up the boring part."
+  },
+  {
+   "id": "a4",
+   "say": "It answers in real editing commands, and shows you a preview before anything changes."
+  },
+  {
+   "id": "a5",
+   "say": "Like it? Apply. Hate it? One undo."
+  },
+  {
+   "id": "a6",
+   "say": "And the model runs on your own machine. No account. No API key. Nobody else watching your footage."
+  },
+  {
+   "id": "a7",
+   "say": "That's a thirty five billion parameter model. On a laptop."
+  },
+  {
+   "id": "e1",
+   "say": "Number three. Graphics from one sentence."
+  },
+  {
+   "id": "e2",
+   "say": "Type what you want to see."
+  },
+  {
+   "id": "e3",
+   "say": "And there it is. Animated, and already on your timeline."
+  },
+  {
+   "id": "e4",
+   "say": "It's not a flat clip, either. The color, the size, the speed. All still sliders."
+  },
+  {
+   "id": "e5",
+   "say": "So when the client says, make it bigger. You just, make it bigger."
+  },
+  {
+   "id": "s1",
+   "say": "Number four. The game."
+  },
+  {
+   "id": "s2",
+   "say": "Something in this recording should never go public. You have three seconds."
+  },
+  {
+   "id": "s3",
+   "say": "Time's up. There were two."
+  },
+  {
+   "id": "s4",
+   "say": "An API key. And a personal email."
+  },
+  {
+   "id": "s5",
+   "say": "Post that by accident, and a stranger finds it before you do."
+  },
+  {
+   "id": "s6",
+   "say": "So before you export, the Secret Inspector scans the recording, finds them, and covers them up."
+  },
+  {
+   "id": "s7",
+   "say": "With a blur. Or with a believable fake, so nobody knows there was anything to hide."
+  },
+  {
+   "id": "s8",
+   "say": "Round two. Same recording, after the Inspector. Find them now."
+  },
+  {
+   "id": "s9",
+   "say": "Exactly."
+  },
+  {
+   "id": "t1",
+   "say": "Number five. Delete words. Cut video."
+  },
+  {
+   "id": "t2",
+   "say": "Your recording becomes a transcript. Select the part you messed up. Delete it. And the timeline closes the gap."
+  },
+  {
+   "id": "t2b",
+   "say": "No more scrubbing through a waveform, looking for the moment you said, sorry, let me say that again."
+  },
+  {
+   "id": "t3",
+   "say": "Then the same words turn into captions."
+  },
+  {
+   "id": "t4",
+   "say": "A, B, or C? Pick one, and tell me in the comments."
+  },
+  {
+   "id": "p1",
+   "say": "Number six. Underneath, it's a real editor."
+  },
+  {
+   "id": "p2",
+   "say": "Ripple. Roll. Slip. Slide. Razor. With the shortcuts your hands already know."
+  },
+  {
+   "id": "p2b",
+   "say": "Drag a box on the picture, and it's a zoom, a highlight, or a blur."
+  },
+  {
+   "id": "p3",
+   "say": "Color wheels, with live scopes. Music that ducks when you speak. Effects that come with their own sound."
+  },
+  {
+   "id": "p4",
+   "say": "And every export lands at the loudness YouTube plays at."
+  },
+  {
+   "id": "c1",
+   "say": "And number seven. How this video got made."
+  },
+  {
+   "id": "c2",
+   "say": "This whole editor can be driven from a command line."
+  },
+  {
+   "id": "c3",
+   "say": "So the AI agent you already use can open a project, look at a frame, make a cut, add a zoom, and export."
+  },
+  {
+   "id": "c3b",
+   "say": "It can read your transcript. It can read your screen. And it checks its own work, by rendering a frame and looking at it."
+  },
+  {
+   "id": "c4",
+   "say": "Which is exactly what happened here."
+  },
+  {
+   "id": "c5",
+   "say": "This is the real timeline of the video you're watching. And that line? That's you. Right now."
+  },
+  {
+   "id": "c6",
+   "say": "Every clip on it was placed by an AI. And every one of them can be undone."
+  },
+  {
+   "id": "l1",
+   "say": "All of it runs on your computer. The transcription. The assistant. Even this voice."
+  },
+  {
+   "id": "l1b",
+   "say": "And you don't need a monster PC. All of this was made on a laptop."
+  },
+  {
+   "id": "l2",
+   "say": "Switch on offline mode, and nothing leaves it."
+  },
+  {
+   "id": "o1",
+   "say": "So. An AI edited this video. And you watched it to the end."
+  },
+  {
+   "id": "o2",
+   "say": "Imagine what it does with yours."
+  },
+  {
+   "id": "o3",
+   "say": "Chumps Lab Studio. The link is in the description. And tell me, what should number eight be?"
+  }
+ ]
+}

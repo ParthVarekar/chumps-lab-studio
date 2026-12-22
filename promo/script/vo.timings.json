@@ -1,0 +1,3553 @@
+{
+ "lines": {
+  "h1": {
+   "duration": 0.995,
+   "say": "You say, for loop,",
+   "words": [
+    {
+     "text": "You",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "say",
+     "start": 0.16,
+     "end": 0.48
+    },
+    {
+     "text": "for",
+     "start": 0.48,
+     "end": 0.64
+    },
+    {
+     "text": "loop.",
+     "start": 0.64,
+     "end": 0.995
+    }
+   ],
+   "asr": "You say for loop.",
+   "wer": 0.0
+  },
+  "h2": {
+   "duration": 1.557,
+   "say": "and your editor zooms straight to it.",
+   "words": [
+    {
+     "text": "and",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "your",
+     "start": 0.16,
+     "end": 0.32
+    },
+    {
+     "text": "editor",
+     "start": 0.32,
+     "end": 0.64
+    },
+    {
+     "text": "zooms",
+     "start": 0.64,
+     "end": 1.04
+    },
+    {
+     "text": "straight",
+     "start": 1.04,
+     "end": 1.2
+    },
+    {
+     "text": "to",
+     "start": 1.2,
+     "end": 1.28
+    },
+    {
+     "text": "it.",
+     "start": 1.28,
+     "end": 1.557
+    }
+   ],
+   "asr": "and your editor zooms straight to it.",
+   "wer": 0.0
+  },
+  "h3": {
+   "duration": 1.296,
+   "say": "You type one sentence,",
+   "words": [
+    {
+     "text": "You",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "type",
+     "start": 0.24,
+     "end": 0.48
+    },
+    {
+     "text": "one",
+     "start": 0.48,
+     "end": 0.72
+    },
+    {
+     "text": "sentence.",
+     "start": 0.72,
+     "end": 1.296
+    }
+   ],
+   "asr": "You type one sentence.",
+   "wer": 0.0
+  },
+  "h4": {
+   "duration": 1.097,
+   "say": "and the edit appears.",
+   "words": [
+    {
+     "text": "and",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "the",
+     "start": 0.16,
+     "end": 0.24
+    },
+    {
+     "text": "edit",
+     "start": 0.24,
+     "end": 0.56
+    },
+    {
+     "text": "appears.",
+     "start": 0.56,
+     "end": 1.097
+    }
+   ],
+   "asr": "and the edit appears.",
+   "wer": 0.0
+  },
+  "h5": {
+   "duration": 1.817,
+   "say": "You leak an API key on screen,",
+   "words": [
+    {
+     "text": "You",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "leak",
+     "start": 0.16,
+     "end": 0.4
+    },
+    {
+     "text": "an",
+     "start": 0.4,
+     "end": 0.56
+    },
+    {
+     "text": "API",
+     "start": 0.56,
+     "end": 0.96
+    },
+    {
+     "text": "key",
+     "start": 0.96,
+     "end": 1.2
+    },
+    {
+     "text": "on",
+     "start": 1.2,
+     "end": 1.36
+    },
+    {
+     "text": "screen.",
+     "start": 1.36,
+     "end": 1.817
+    }
+   ],
+   "asr": "You leak an API key on screen.",
+   "wer": 0.0
+  },
+  "h6": {
+   "duration": 1.685,
+   "say": "and it's caught before you hit export.",
+   "words": [
+    {
+     "text": "and",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "it's",
+     "start": 0.16,
+     "end": 0.32
+    },
+    {
+     "text": "caught",
+     "start": 0.32,
+     "end": 0.64
+    },
+    {
+     "text": "before",
+     "start": 0.64,
+     "end": 0.8
+    },
+    {
+     "text": "you",
+     "start": 0.8,
+     "end": 0.88
+    },
+    {
+     "text": "hit",
+     "start": 0.88,
+     "end": 1.12
+    },
+    {
+     "text": "export.",
+     "start": 1.12,
+     "end": 1.685
+    }
+   ],
+   "asr": "and it's caught before you hit export.",
+   "wer": 0.0
+  },
+  "h7": {
+   "duration": 1.905,
+   "say": "And none of it ever touches the cloud.",
+   "words": [
+    {
+     "text": "And",
+     "start": 0.08,
+     "end": 0.24
+    },
+    {
+     "text": "none",
+     "start": 0.24,
+     "end": 0.4
+    },
+    {
+     "text": "of",
+     "start": 0.4,
+     "end": 0.48
+    },
+    {
+     "text": "it",
+     "start": 0.48,
+     "end": 0.72
+    },
+    {
+     "text": "ever",
+     "start": 0.72,
+     "end": 0.88
+    },
+    {
+     "text": "touches",
+     "start": 0.88,
+     "end": 1.28
+    },
+    {
+     "text": "the",
+     "start": 1.28,
+     "end": 1.36
+    },
+    {
+     "text": "cloud.",
+     "start": 1.36,
+     "end": 1.905
+    }
+   ],
+   "asr": "And none of it ever touches the cloud.",
+   "wer": 0.0
+  },
+  "h8": {
+   "duration": 1.438,
+   "say": "This is Chumps Lab Studio.",
+   "words": [
+    {
+     "text": "This",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "is",
+     "start": 0.16,
+     "end": 0.24
+    },
+    {
+     "text": "Chump's",
+     "start": 0.24,
+     "end": 0.72
+    },
+    {
+     "text": "lab",
+     "start": 0.72,
+     "end": 0.96
+    },
+    {
+     "text": "studio.",
+     "start": 0.96,
+     "end": 1.438
+    }
+   ],
+   "asr": "This is Chump's lab studio.",
+   "wer": 0.2
+  },
+  "i1": {
+   "duration": 5.386,
+   "say": "It's a video editor that works like Premiere. Same panels. Same tools. Same shortcuts.",
+   "words": [
+    {
+     "text": "It's",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "a",
+     "start": 0.24,
+     "end": 0.32
+    },
+    {
+     "text": "video",
+     "start": 0.32,
+     "end": 0.56
+    },
+    {
+     "text": "editor",
+     "start": 0.56,
+     "end": 0.96
+    },
+    {
+     "text": "that",
+     "start": 0.96,
+     "end": 1.04
+    },
+    {
+     "text": "works",
+     "start": 1.04,
+     "end": 1.28
+    },
+    {
+     "text": "like",
+     "start": 1.28,
+     "end": 1.52
+    },
+    {
+     "text": "Premiere.",
+     "start": 1.52,
+     "end": 2.32
+    },
+    {
+     "text": "Same",
+     "start": 2.32,
+     "end": 2.72
+    },
+    {
+     "text": "panels,",
+     "start": 2.72,
+     "end": 3.36
+    },
+    {
+     "text": "same",
+     "start": 3.36,
+     "end": 3.68
+    },
+    {
+     "text": "tools,",
+     "start": 3.68,
+     "end": 4.32
+    },
+    {
+     "text": "same",
+     "start": 4.32,
+     "end": 4.64
+    },
+    {
+     "text": "shortcuts.",
+     "start": 4.64,
+     "end": 5.386
+    }
+   ],
+   "asr": "It's a video editor that works like Premiere. Same panels, same tools, same shortcuts.",
+   "wer": 0.0
+  },
+  "i2": {
+   "duration": 5.484,
+   "say": "But it's built for one job: turning raw screen recordings into tutorials people actually finish.",
+   "words": [
+    {
+     "text": "But",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "it's",
+     "start": 0.16,
+     "end": 0.4
+    },
+    {
+     "text": "built",
+     "start": 0.4,
+     "end": 0.64
+    },
+    {
+     "text": "for",
+     "start": 0.64,
+     "end": 0.8
+    },
+    {
+     "text": "one",
+     "start": 0.8,
+     "end": 1.04
+    },
+    {
+     "text": "job,",
+     "start": 1.04,
+     "end": 1.68
+    },
+    {
+     "text": "turning",
+     "start": 1.68,
+     "end": 2.0
+    },
+    {
+     "text": "raw",
+     "start": 2.0,
+     "end": 2.4
+    },
+    {
+     "text": "screen",
+     "start": 2.4,
+     "end": 2.8
+    },
+    {
+     "text": "recordings",
+     "start": 2.8,
+     "end": 3.28
+    },
+    {
+     "text": "into",
+     "start": 3.28,
+     "end": 3.52
+    },
+    {
+     "text": "tutorials",
+     "start": 3.52,
+     "end": 4.24
+    },
+    {
+     "text": "people",
+     "start": 4.24,
+     "end": 4.56
+    },
+    {
+     "text": "actually",
+     "start": 4.56,
+     "end": 4.88
+    },
+    {
+     "text": "finish.",
+     "start": 4.88,
+     "end": 5.484
+    }
+   ],
+   "asr": "But it's built for one job, turning raw screen recordings into tutorials people actually finish.",
+   "wer": 0.0
+  },
+  "i3": {
+   "duration": 3.49,
+   "say": "And there's an AI inside it that runs on your own graphics card.",
+   "words": [
+    {
+     "text": "And",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "there's",
+     "start": 0.16,
+     "end": 0.32
+    },
+    {
+     "text": "an",
+     "start": 0.32,
+     "end": 0.48
+    },
+    {
+     "text": "AI",
+     "start": 0.48,
+     "end": 0.96
+    },
+    {
+     "text": "inside",
+     "start": 0.96,
+     "end": 1.36
+    },
+    {
+     "text": "it",
+     "start": 1.36,
+     "end": 1.6
+    },
+    {
+     "text": "that",
+     "start": 1.6,
+     "end": 1.84
+    },
+    {
+     "text": "runs",
+     "start": 1.84,
+     "end": 2.16
+    },
+    {
+     "text": "on",
+     "start": 2.16,
+     "end": 2.24
+    },
+    {
+     "text": "your",
+     "start": 2.24,
+     "end": 2.4
+    },
+    {
+     "text": "own",
+     "start": 2.4,
+     "end": 2.64
+    },
+    {
+     "text": "graphics",
+     "start": 2.64,
+     "end": 3.12
+    },
+    {
+     "text": "card.",
+     "start": 3.12,
+     "end": 3.49
+    }
+   ],
+   "asr": "And there's an AI inside it that runs on your own graphics card.",
+   "wer": 0.0
+  },
+  "i4": {
+   "duration": 7.353,
+   "say": "Here are seven things it does that your editor probably can't. Stay for number seven. It lets other AIs do the editing for you.",
+   "words": [
+    {
+     "text": "Here",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "are",
+     "start": 0.24,
+     "end": 0.4
+    },
+    {
+     "text": "seven",
+     "start": 0.4,
+     "end": 0.72
+    },
+    {
+     "text": "things",
+     "start": 0.72,
+     "end": 1.04
+    },
+    {
+     "text": "it",
+     "start": 1.04,
+     "end": 1.2
+    },
+    {
+     "text": "does",
+     "start": 1.2,
+     "end": 1.52
+    },
+    {
+     "text": "that",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "your",
+     "start": 1.68,
+     "end": 1.84
+    },
+    {
+     "text": "editor",
+     "start": 1.84,
+     "end": 2.4
+    },
+    {
+     "text": "probably",
+     "start": 2.4,
+     "end": 2.8
+    },
+    {
+     "text": "can't.",
+     "start": 2.8,
+     "end": 3.52
+    },
+    {
+     "text": "Stay",
+     "start": 3.52,
+     "end": 3.92
+    },
+    {
+     "text": "for",
+     "start": 3.92,
+     "end": 4.08
+    },
+    {
+     "text": "number",
+     "start": 4.08,
+     "end": 4.4
+    },
+    {
+     "text": "seven,",
+     "start": 4.4,
+     "end": 5.04
+    },
+    {
+     "text": "it",
+     "start": 5.04,
+     "end": 5.2
+    },
+    {
+     "text": "lets",
+     "start": 5.2,
+     "end": 5.44
+    },
+    {
+     "text": "other",
+     "start": 5.44,
+     "end": 5.76
+    },
+    {
+     "text": "AIs",
+     "start": 5.76,
+     "end": 6.32
+    },
+    {
+     "text": "do",
+     "start": 6.32,
+     "end": 6.48
+    },
+    {
+     "text": "the",
+     "start": 6.48,
+     "end": 6.56
+    },
+    {
+     "text": "editing",
+     "start": 6.56,
+     "end": 6.96
+    },
+    {
+     "text": "for",
+     "start": 6.96,
+     "end": 7.04
+    },
+    {
+     "text": "you.",
+     "start": 7.04,
+     "end": 7.353
+    }
+   ],
+   "asr": "Here are seven things it does that your editor probably can't. Stay for number seven, it lets other AIs do the editing for you.",
+   "wer": 0.0
+  },
+  "z1": {
+   "duration": 1.51,
+   "say": "Number one. Smart Zoom.",
+   "words": [
+    {
+     "text": "Number",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "one",
+     "start": 0.32,
+     "end": 0.72
+    },
+    {
+     "text": "Smart",
+     "start": 0.72,
+     "end": 1.04
+    },
+    {
+     "text": "Zoom",
+     "start": 1.04,
+     "end": 1.51
+    }
+   ],
+   "asr": "Number one Smart Zoom",
+   "wer": 0.0
+  },
+  "z2": {
+   "duration": 3.739,
+   "say": "Tutorials lose viewers the moment the code gets too small to read.",
+   "words": [
+    {
+     "text": "Tutorials",
+     "start": 0.0,
+     "end": 0.72
+    },
+    {
+     "text": "lose",
+     "start": 0.72,
+     "end": 0.96
+    },
+    {
+     "text": "viewers",
+     "start": 0.96,
+     "end": 1.52
+    },
+    {
+     "text": "the",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "moment",
+     "start": 1.68,
+     "end": 1.92
+    },
+    {
+     "text": "the",
+     "start": 1.92,
+     "end": 2.08
+    },
+    {
+     "text": "code",
+     "start": 2.08,
+     "end": 2.4
+    },
+    {
+     "text": "gets",
+     "start": 2.4,
+     "end": 2.64
+    },
+    {
+     "text": "too",
+     "start": 2.64,
+     "end": 2.88
+    },
+    {
+     "text": "small",
+     "start": 2.88,
+     "end": 3.2
+    },
+    {
+     "text": "to",
+     "start": 3.2,
+     "end": 3.36
+    },
+    {
+     "text": "read.",
+     "start": 3.36,
+     "end": 3.739
+    }
+   ],
+   "asr": "Tutorials lose viewers the moment the code gets too small to read.",
+   "wer": 0.0
+  },
+  "z3": {
+   "duration": 5.316,
+   "say": "So the editor listens to what you say, reads every line of text on screen, and matches the two.",
+   "words": [
+    {
+     "text": "So",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "the",
+     "start": 0.24,
+     "end": 0.32
+    },
+    {
+     "text": "editor",
+     "start": 0.32,
+     "end": 0.72
+    },
+    {
+     "text": "listens",
+     "start": 0.72,
+     "end": 1.12
+    },
+    {
+     "text": "to",
+     "start": 1.12,
+     "end": 1.2
+    },
+    {
+     "text": "what",
+     "start": 1.2,
+     "end": 1.36
+    },
+    {
+     "text": "you",
+     "start": 1.36,
+     "end": 1.6
+    },
+    {
+     "text": "say,",
+     "start": 1.6,
+     "end": 2.08
+    },
+    {
+     "text": "reads",
+     "start": 2.08,
+     "end": 2.48
+    },
+    {
+     "text": "every",
+     "start": 2.48,
+     "end": 2.72
+    },
+    {
+     "text": "line",
+     "start": 2.72,
+     "end": 2.96
+    },
+    {
+     "text": "of",
+     "start": 2.96,
+     "end": 3.12
+    },
+    {
+     "text": "text",
+     "start": 3.12,
+     "end": 3.44
+    },
+    {
+     "text": "on",
+     "start": 3.44,
+     "end": 3.68
+    },
+    {
+     "text": "screen,",
+     "start": 3.68,
+     "end": 4.16
+    },
+    {
+     "text": "and",
+     "start": 4.16,
+     "end": 4.4
+    },
+    {
+     "text": "matches",
+     "start": 4.4,
+     "end": 4.8
+    },
+    {
+     "text": "the",
+     "start": 4.8,
+     "end": 4.96
+    },
+    {
+     "text": "two.",
+     "start": 4.96,
+     "end": 5.316
+    }
+   ],
+   "asr": "So the editor listens to what you say, reads every line of text on screen, and matches the two.",
+   "wer": 0.0
+  },
+  "z4": {
+   "duration": 4.373,
+   "say": "Say, the for loop, and it finds that exact line, then punches in. Right on cue.",
+   "words": [
+    {
+     "text": "Say",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "the",
+     "start": 0.24,
+     "end": 0.32
+    },
+    {
+     "text": "for",
+     "start": 0.32,
+     "end": 0.64
+    },
+    {
+     "text": "loop",
+     "start": 0.64,
+     "end": 1.04
+    },
+    {
+     "text": "and",
+     "start": 1.04,
+     "end": 1.12
+    },
+    {
+     "text": "it",
+     "start": 1.12,
+     "end": 1.28
+    },
+    {
+     "text": "finds",
+     "start": 1.28,
+     "end": 1.52
+    },
+    {
+     "text": "that",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "exact",
+     "start": 1.68,
+     "end": 1.92
+    },
+    {
+     "text": "line",
+     "start": 1.92,
+     "end": 2.24
+    },
+    {
+     "text": "then",
+     "start": 2.24,
+     "end": 2.48
+    },
+    {
+     "text": "punches",
+     "start": 2.48,
+     "end": 3.04
+    },
+    {
+     "text": "in.",
+     "start": 3.04,
+     "end": 3.44
+    },
+    {
+     "text": "Right",
+     "start": 3.44,
+     "end": 3.68
+    },
+    {
+     "text": "on",
+     "start": 3.68,
+     "end": 3.92
+    },
+    {
+     "text": "Q.",
+     "start": 3.92,
+     "end": 4.373
+    }
+   ],
+   "asr": "Say the for loop and it finds that exact line then punches in. Right on Q.",
+   "wer": 0.062
+  },
+  "z5": {
+   "duration": 5.434,
+   "say": "No keyframes. Not even an AI model. Just speech and text recognition, running offline.",
+   "words": [
+    {
+     "text": "No",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "keyframes,",
+     "start": 0.24,
+     "end": 1.12
+    },
+    {
+     "text": "not",
+     "start": 1.12,
+     "end": 1.36
+    },
+    {
+     "text": "even",
+     "start": 1.36,
+     "end": 1.52
+    },
+    {
+     "text": "an",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "AI",
+     "start": 1.68,
+     "end": 2.16
+    },
+    {
+     "text": "model,",
+     "start": 2.16,
+     "end": 2.72
+    },
+    {
+     "text": "just",
+     "start": 2.72,
+     "end": 2.96
+    },
+    {
+     "text": "speech",
+     "start": 2.96,
+     "end": 3.36
+    },
+    {
+     "text": "and",
+     "start": 3.36,
+     "end": 3.52
+    },
+    {
+     "text": "text",
+     "start": 3.52,
+     "end": 3.84
+    },
+    {
+     "text": "recognition",
+     "start": 3.84,
+     "end": 4.48
+    },
+    {
+     "text": "running",
+     "start": 4.48,
+     "end": 4.8
+    },
+    {
+     "text": "offline.",
+     "start": 4.8,
+     "end": 5.434
+    }
+   ],
+   "asr": "No keyframes, not even an AI model, just speech and text recognition running offline.",
+   "wer": 0.0
+  },
+  "z6": {
+   "duration": 4.126,
+   "say": "You get a list of suggested zooms. Keep the good ones, hit apply, and you're done.",
+   "words": [
+    {
+     "text": "You",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "get",
+     "start": 0.16,
+     "end": 0.32
+    },
+    {
+     "text": "a",
+     "start": 0.32,
+     "end": 0.4
+    },
+    {
+     "text": "list",
+     "start": 0.4,
+     "end": 0.56
+    },
+    {
+     "text": "of",
+     "start": 0.56,
+     "end": 0.64
+    },
+    {
+     "text": "suggested",
+     "start": 0.64,
+     "end": 1.12
+    },
+    {
+     "text": "zooms.",
+     "start": 1.12,
+     "end": 1.84
+    },
+    {
+     "text": "Keep",
+     "start": 1.84,
+     "end": 2.08
+    },
+    {
+     "text": "the",
+     "start": 2.08,
+     "end": 2.24
+    },
+    {
+     "text": "good",
+     "start": 2.24,
+     "end": 2.4
+    },
+    {
+     "text": "ones,",
+     "start": 2.4,
+     "end": 2.8
+    },
+    {
+     "text": "hit",
+     "start": 2.8,
+     "end": 3.04
+    },
+    {
+     "text": "apply,",
+     "start": 3.04,
+     "end": 3.52
+    },
+    {
+     "text": "and",
+     "start": 3.52,
+     "end": 3.6
+    },
+    {
+     "text": "you're",
+     "start": 3.6,
+     "end": 3.84
+    },
+    {
+     "text": "done.",
+     "start": 3.84,
+     "end": 4.126
+    }
+   ],
+   "asr": "You get a list of suggested zooms. Keep the good ones, hit apply, and you're done.",
+   "wer": 0.0
+  },
+  "a1": {
+   "duration": 2.572,
+   "say": "Number two. An assistant that actually edits.",
+   "words": [
+    {
+     "text": "Number",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "two,",
+     "start": 0.32,
+     "end": 0.8
+    },
+    {
+     "text": "an",
+     "start": 0.8,
+     "end": 0.96
+    },
+    {
+     "text": "assistant",
+     "start": 0.96,
+     "end": 1.44
+    },
+    {
+     "text": "that",
+     "start": 1.44,
+     "end": 1.6
+    },
+    {
+     "text": "actually",
+     "start": 1.6,
+     "end": 2.0
+    },
+    {
+     "text": "edits.",
+     "start": 2.0,
+     "end": 2.572
+    }
+   ],
+   "asr": "Number two, an assistant that actually edits.",
+   "wer": 0.0
+  },
+  "a2": {
+   "duration": 1.97,
+   "say": "Type what you want, in plain English.",
+   "words": [
+    {
+     "text": "Type",
+     "start": 0.0,
+     "end": 0.4
+    },
+    {
+     "text": "what",
+     "start": 0.4,
+     "end": 0.56
+    },
+    {
+     "text": "you",
+     "start": 0.56,
+     "end": 0.72
+    },
+    {
+     "text": "want",
+     "start": 0.72,
+     "end": 0.96
+    },
+    {
+     "text": "in",
+     "start": 0.96,
+     "end": 1.12
+    },
+    {
+     "text": "plain",
+     "start": 1.12,
+     "end": 1.44
+    },
+    {
+     "text": "English.",
+     "start": 1.44,
+     "end": 1.97
+    }
+   ],
+   "asr": "Type what you want in plain English.",
+   "wer": 0.0
+  },
+  "a3": {
+   "duration": 6.342,
+   "say": "It doesn't just chat back. It answers with the same commands the editor uses, and shows you a live preview first.",
+   "words": [
+    {
+     "text": "It",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "doesn't",
+     "start": 0.16,
+     "end": 0.4
+    },
+    {
+     "text": "just",
+     "start": 0.4,
+     "end": 0.64
+    },
+    {
+     "text": "chat",
+     "start": 0.64,
+     "end": 1.04
+    },
+    {
+     "text": "back.",
+     "start": 1.04,
+     "end": 1.6
+    },
+    {
+     "text": "It",
+     "start": 1.6,
+     "end": 1.76
+    },
+    {
+     "text": "answers",
+     "start": 1.76,
+     "end": 2.24
+    },
+    {
+     "text": "with",
+     "start": 2.24,
+     "end": 2.4
+    },
+    {
+     "text": "the",
+     "start": 2.4,
+     "end": 2.56
+    },
+    {
+     "text": "same",
+     "start": 2.56,
+     "end": 2.8
+    },
+    {
+     "text": "commands",
+     "start": 2.8,
+     "end": 3.28
+    },
+    {
+     "text": "the",
+     "start": 3.28,
+     "end": 3.44
+    },
+    {
+     "text": "editor",
+     "start": 3.44,
+     "end": 3.84
+    },
+    {
+     "text": "uses",
+     "start": 3.84,
+     "end": 4.32
+    },
+    {
+     "text": "and",
+     "start": 4.32,
+     "end": 4.56
+    },
+    {
+     "text": "shows",
+     "start": 4.56,
+     "end": 4.8
+    },
+    {
+     "text": "you",
+     "start": 4.8,
+     "end": 4.96
+    },
+    {
+     "text": "a",
+     "start": 4.96,
+     "end": 5.12
+    },
+    {
+     "text": "live",
+     "start": 5.12,
+     "end": 5.44
+    },
+    {
+     "text": "preview",
+     "start": 5.44,
+     "end": 5.92
+    },
+    {
+     "text": "first.",
+     "start": 5.92,
+     "end": 6.342
+    }
+   ],
+   "asr": "It doesn't just chat back. It answers with the same commands the editor uses and shows you a live preview first.",
+   "wer": 0.0
+  },
+  "a4": {
+   "duration": 2.639,
+   "say": "Like it? Apply. Don't? One undo, and it's gone.",
+   "words": [
+    {
+     "text": "Like",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "it,",
+     "start": 0.24,
+     "end": 0.48
+    },
+    {
+     "text": "apply",
+     "start": 0.48,
+     "end": 0.88
+    },
+    {
+     "text": "don't,",
+     "start": 0.88,
+     "end": 1.28
+    },
+    {
+     "text": "one",
+     "start": 1.28,
+     "end": 1.6
+    },
+    {
+     "text": "undo",
+     "start": 1.6,
+     "end": 2.0
+    },
+    {
+     "text": "and",
+     "start": 2.0,
+     "end": 2.08
+    },
+    {
+     "text": "it's",
+     "start": 2.08,
+     "end": 2.24
+    },
+    {
+     "text": "gone.",
+     "start": 2.24,
+     "end": 2.639
+    }
+   ],
+   "asr": "Like it, apply don't, one undo and it's gone.",
+   "wer": 0.0
+  },
+  "a5": {
+   "duration": 6.855,
+   "say": "And the model runs on your own GPU. No API key. No cloud account. Nobody else watching your footage.",
+   "words": [
+    {
+     "text": "And",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "the",
+     "start": 0.16,
+     "end": 0.32
+    },
+    {
+     "text": "model",
+     "start": 0.32,
+     "end": 0.64
+    },
+    {
+     "text": "runs",
+     "start": 0.64,
+     "end": 0.88
+    },
+    {
+     "text": "on",
+     "start": 0.88,
+     "end": 1.04
+    },
+    {
+     "text": "your",
+     "start": 1.04,
+     "end": 1.2
+    },
+    {
+     "text": "own",
+     "start": 1.2,
+     "end": 1.44
+    },
+    {
+     "text": "GPU.",
+     "start": 1.44,
+     "end": 2.4
+    },
+    {
+     "text": "No",
+     "start": 2.4,
+     "end": 2.72
+    },
+    {
+     "text": "API",
+     "start": 2.72,
+     "end": 3.36
+    },
+    {
+     "text": "key,",
+     "start": 3.36,
+     "end": 3.84
+    },
+    {
+     "text": "no",
+     "start": 3.84,
+     "end": 4.08
+    },
+    {
+     "text": "cloud",
+     "start": 4.08,
+     "end": 4.56
+    },
+    {
+     "text": "account,",
+     "start": 4.56,
+     "end": 5.12
+    },
+    {
+     "text": "nobody",
+     "start": 5.12,
+     "end": 5.6
+    },
+    {
+     "text": "else",
+     "start": 5.6,
+     "end": 5.84
+    },
+    {
+     "text": "watching",
+     "start": 5.84,
+     "end": 6.16
+    },
+    {
+     "text": "your",
+     "start": 6.16,
+     "end": 6.32
+    },
+    {
+     "text": "footage.",
+     "start": 6.32,
+     "end": 6.855
+    }
+   ],
+   "asr": "And the model runs on your own GPU. No API key, no cloud account, nobody else watching your footage.",
+   "wer": 0.0
+  },
+  "e1": {
+   "duration": 1.901,
+   "say": "Number three. Graphics on demand.",
+   "words": [
+    {
+     "text": "Number",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "three",
+     "start": 0.32,
+     "end": 0.8
+    },
+    {
+     "text": "Graphics",
+     "start": 0.8,
+     "end": 1.28
+    },
+    {
+     "text": "on",
+     "start": 1.28,
+     "end": 1.44
+    },
+    {
+     "text": "Demand.",
+     "start": 1.44,
+     "end": 1.901
+    }
+   ],
+   "asr": "Number three Graphics on Demand.",
+   "wer": 0.0
+  },
+  "e2": {
+   "duration": 3.218,
+   "say": "Describe an animated element, and the AI designs it.",
+   "words": [
+    {
+     "text": "Describe",
+     "start": 0.0,
+     "end": 0.48
+    },
+    {
+     "text": "an",
+     "start": 0.48,
+     "end": 0.64
+    },
+    {
+     "text": "animated",
+     "start": 0.64,
+     "end": 1.12
+    },
+    {
+     "text": "element",
+     "start": 1.12,
+     "end": 1.68
+    },
+    {
+     "text": "and",
+     "start": 1.68,
+     "end": 1.84
+    },
+    {
+     "text": "the",
+     "start": 1.84,
+     "end": 2.0
+    },
+    {
+     "text": "AI",
+     "start": 2.0,
+     "end": 2.56
+    },
+    {
+     "text": "designs",
+     "start": 2.56,
+     "end": 2.96
+    },
+    {
+     "text": "it.",
+     "start": 2.96,
+     "end": 3.218
+    }
+   ],
+   "asr": "Describe an animated element and the AI designs it.",
+   "wer": 0.0
+  },
+  "e3": {
+   "duration": 8.125,
+   "say": "Not as a blurry image, and not as random code, but as a checked design, where every color, size and timing stays editable with sliders.",
+   "words": [
+    {
+     "text": "Not",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "as",
+     "start": 0.24,
+     "end": 0.32
+    },
+    {
+     "text": "a",
+     "start": 0.32,
+     "end": 0.48
+    },
+    {
+     "text": "blurry",
+     "start": 0.48,
+     "end": 0.96
+    },
+    {
+     "text": "image,",
+     "start": 0.96,
+     "end": 1.36
+    },
+    {
+     "text": "and",
+     "start": 1.36,
+     "end": 1.52
+    },
+    {
+     "text": "not",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "as",
+     "start": 1.68,
+     "end": 1.92
+    },
+    {
+     "text": "random",
+     "start": 1.92,
+     "end": 2.32
+    },
+    {
+     "text": "code,",
+     "start": 2.32,
+     "end": 2.72
+    },
+    {
+     "text": "but",
+     "start": 2.72,
+     "end": 2.96
+    },
+    {
+     "text": "as",
+     "start": 2.96,
+     "end": 3.12
+    },
+    {
+     "text": "a",
+     "start": 3.12,
+     "end": 3.2
+    },
+    {
+     "text": "check",
+     "start": 3.2,
+     "end": 3.6
+    },
+    {
+     "text": "design,",
+     "start": 3.6,
+     "end": 4.24
+    },
+    {
+     "text": "where",
+     "start": 4.24,
+     "end": 4.48
+    },
+    {
+     "text": "every",
+     "start": 4.48,
+     "end": 4.8
+    },
+    {
+     "text": "color,",
+     "start": 4.8,
+     "end": 5.36
+    },
+    {
+     "text": "size,",
+     "start": 5.36,
+     "end": 5.84
+    },
+    {
+     "text": "and",
+     "start": 5.84,
+     "end": 6.0
+    },
+    {
+     "text": "timing",
+     "start": 6.0,
+     "end": 6.4
+    },
+    {
+     "text": "stays",
+     "start": 6.4,
+     "end": 6.8
+    },
+    {
+     "text": "editable",
+     "start": 6.8,
+     "end": 7.28
+    },
+    {
+     "text": "with",
+     "start": 7.28,
+     "end": 7.44
+    },
+    {
+     "text": "sliders.",
+     "start": 7.44,
+     "end": 8.125
+    }
+   ],
+   "asr": "Not as a blurry image, and not as random code, but as a check design, where every color, size, and timing stays editable with sliders.",
+   "wer": 0.04
+  },
+  "e4": {
+   "duration": 2.415,
+   "say": "Sharp at any resolution, and yours to tweak.",
+   "words": [
+    {
+     "text": "Sharp",
+     "start": 0.0,
+     "end": 0.48
+    },
+    {
+     "text": "at",
+     "start": 0.48,
+     "end": 0.56
+    },
+    {
+     "text": "any",
+     "start": 0.56,
+     "end": 0.8
+    },
+    {
+     "text": "resolution,",
+     "start": 0.8,
+     "end": 1.36
+    },
+    {
+     "text": "and",
+     "start": 1.36,
+     "end": 1.52
+    },
+    {
+     "text": "yours",
+     "start": 1.52,
+     "end": 1.84
+    },
+    {
+     "text": "to",
+     "start": 1.84,
+     "end": 2.0
+    },
+    {
+     "text": "tweak.",
+     "start": 2.0,
+     "end": 2.415
+    }
+   ],
+   "asr": "Sharp at any resolution, and yours to tweak.",
+   "wer": 0.0
+  },
+  "s1": {
+   "duration": 1.487,
+   "say": "Number four. Quick test.",
+   "words": [
+    {
+     "text": "Number",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "four",
+     "start": 0.32,
+     "end": 0.72
+    },
+    {
+     "text": "Quick",
+     "start": 0.72,
+     "end": 1.04
+    },
+    {
+     "text": "Test",
+     "start": 1.04,
+     "end": 1.487
+    }
+   ],
+   "asr": "Number four Quick Test",
+   "wer": 0.0
+  },
+  "s2": {
+   "duration": 3.148,
+   "say": "There's a secret hiding in this frame. You've got three seconds.",
+   "words": [
+    {
+     "text": "There's",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "a",
+     "start": 0.24,
+     "end": 0.32
+    },
+    {
+     "text": "secret",
+     "start": 0.32,
+     "end": 0.64
+    },
+    {
+     "text": "hiding",
+     "start": 0.64,
+     "end": 1.04
+    },
+    {
+     "text": "in",
+     "start": 1.04,
+     "end": 1.12
+    },
+    {
+     "text": "this",
+     "start": 1.12,
+     "end": 1.36
+    },
+    {
+     "text": "frame.",
+     "start": 1.36,
+     "end": 1.84
+    },
+    {
+     "text": "You've",
+     "start": 1.84,
+     "end": 2.16
+    },
+    {
+     "text": "got",
+     "start": 2.16,
+     "end": 2.32
+    },
+    {
+     "text": "three",
+     "start": 2.32,
+     "end": 2.56
+    },
+    {
+     "text": "seconds.",
+     "start": 2.56,
+     "end": 3.148
+    }
+   ],
+   "asr": "There's a secret hiding in this frame. You've got three seconds.",
+   "wer": 0.0
+  },
+  "s3": {
+   "duration": 4.004,
+   "say": "Found it? There are actually two. An API key, and a personal email.",
+   "words": [
+    {
+     "text": "Found",
+     "start": 0.08,
+     "end": 0.32
+    },
+    {
+     "text": "it",
+     "start": 0.32,
+     "end": 0.56
+    },
+    {
+     "text": "there",
+     "start": 0.56,
+     "end": 0.72
+    },
+    {
+     "text": "are",
+     "start": 0.72,
+     "end": 0.8
+    },
+    {
+     "text": "actually",
+     "start": 0.8,
+     "end": 1.12
+    },
+    {
+     "text": "two,",
+     "start": 1.12,
+     "end": 1.68
+    },
+    {
+     "text": "an",
+     "start": 1.68,
+     "end": 1.84
+    },
+    {
+     "text": "API",
+     "start": 1.84,
+     "end": 2.48
+    },
+    {
+     "text": "key",
+     "start": 2.48,
+     "end": 2.8
+    },
+    {
+     "text": "and",
+     "start": 2.8,
+     "end": 3.04
+    },
+    {
+     "text": "a",
+     "start": 3.04,
+     "end": 3.12
+    },
+    {
+     "text": "personal",
+     "start": 3.12,
+     "end": 3.44
+    },
+    {
+     "text": "email.",
+     "start": 3.44,
+     "end": 4.004
+    }
+   ],
+   "asr": "Found it there are actually two, an API key and a personal email.",
+   "wer": 0.0
+  },
+  "s4": {
+   "duration": 6.347,
+   "say": "Before every export, the Secret Inspector scans your whole recording for keys, tokens and personal info,",
+   "words": [
+    {
+     "text": "Before",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "every",
+     "start": 0.32,
+     "end": 0.64
+    },
+    {
+     "text": "export,",
+     "start": 0.64,
+     "end": 1.28
+    },
+    {
+     "text": "the",
+     "start": 1.28,
+     "end": 1.44
+    },
+    {
+     "text": "secret",
+     "start": 1.44,
+     "end": 1.84
+    },
+    {
+     "text": "inspector",
+     "start": 1.84,
+     "end": 2.48
+    },
+    {
+     "text": "scans",
+     "start": 2.48,
+     "end": 2.88
+    },
+    {
+     "text": "your",
+     "start": 2.88,
+     "end": 3.04
+    },
+    {
+     "text": "whole",
+     "start": 3.04,
+     "end": 3.28
+    },
+    {
+     "text": "recording",
+     "start": 3.28,
+     "end": 3.76
+    },
+    {
+     "text": "for",
+     "start": 3.76,
+     "end": 3.92
+    },
+    {
+     "text": "keys,",
+     "start": 3.92,
+     "end": 4.64
+    },
+    {
+     "text": "tokens,",
+     "start": 4.64,
+     "end": 5.2
+    },
+    {
+     "text": "and",
+     "start": 5.2,
+     "end": 5.36
+    },
+    {
+     "text": "personal",
+     "start": 5.36,
+     "end": 5.76
+    },
+    {
+     "text": "info.",
+     "start": 5.76,
+     "end": 6.347
+    }
+   ],
+   "asr": "Before every export, the secret inspector scans your whole recording for keys, tokens, and personal info.",
+   "wer": 0.0
+  },
+  "s5": {
+   "duration": 4.354,
+   "say": "then hides them with a blur, or a believable fake, so the shot still looks clean.",
+   "words": [
+    {
+     "text": "then",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "hides",
+     "start": 0.32,
+     "end": 0.64
+    },
+    {
+     "text": "them",
+     "start": 0.64,
+     "end": 0.72
+    },
+    {
+     "text": "with",
+     "start": 0.72,
+     "end": 0.88
+    },
+    {
+     "text": "a",
+     "start": 0.88,
+     "end": 0.96
+    },
+    {
+     "text": "blur",
+     "start": 0.96,
+     "end": 1.36
+    },
+    {
+     "text": "or",
+     "start": 1.36,
+     "end": 1.52
+    },
+    {
+     "text": "a",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "believable",
+     "start": 1.68,
+     "end": 2.24
+    },
+    {
+     "text": "fake,",
+     "start": 2.24,
+     "end": 2.72
+    },
+    {
+     "text": "so",
+     "start": 2.72,
+     "end": 2.96
+    },
+    {
+     "text": "the",
+     "start": 2.96,
+     "end": 3.04
+    },
+    {
+     "text": "shot",
+     "start": 3.04,
+     "end": 3.44
+    },
+    {
+     "text": "still",
+     "start": 3.44,
+     "end": 3.68
+    },
+    {
+     "text": "looks",
+     "start": 3.68,
+     "end": 3.92
+    },
+    {
+     "text": "clean.",
+     "start": 3.92,
+     "end": 4.354
+    }
+   ],
+   "asr": "then hides them with a blur or a believable fake, so the shot still looks clean.",
+   "wer": 0.0
+  },
+  "s6": {
+   "duration": 3.236,
+   "say": "Because the worst place to find a leaked key is in your comments.",
+   "words": [
+    {
+     "text": "Because",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "the",
+     "start": 0.32,
+     "end": 0.48
+    },
+    {
+     "text": "worst",
+     "start": 0.48,
+     "end": 0.72
+    },
+    {
+     "text": "place",
+     "start": 0.72,
+     "end": 0.96
+    },
+    {
+     "text": "to",
+     "start": 0.96,
+     "end": 1.04
+    },
+    {
+     "text": "find",
+     "start": 1.04,
+     "end": 1.28
+    },
+    {
+     "text": "a",
+     "start": 1.28,
+     "end": 1.36
+    },
+    {
+     "text": "leaked",
+     "start": 1.36,
+     "end": 1.84
+    },
+    {
+     "text": "key",
+     "start": 1.84,
+     "end": 2.24
+    },
+    {
+     "text": "is",
+     "start": 2.24,
+     "end": 2.4
+    },
+    {
+     "text": "in",
+     "start": 2.4,
+     "end": 2.56
+    },
+    {
+     "text": "your",
+     "start": 2.56,
+     "end": 2.72
+    },
+    {
+     "text": "comments.",
+     "start": 2.72,
+     "end": 3.236
+    }
+   ],
+   "asr": "Because the worst place to find a leaked key is in your comments.",
+   "wer": 0.0
+  },
+  "t1": {
+   "duration": 2.468,
+   "say": "Number five. Edit video like a document.",
+   "words": [
+    {
+     "text": "Number5.",
+     "start": 0.0,
+     "end": 0.88
+    },
+    {
+     "text": "Edit",
+     "start": 0.88,
+     "end": 1.28
+    },
+    {
+     "text": "video",
+     "start": 1.28,
+     "end": 1.6
+    },
+    {
+     "text": "like",
+     "start": 1.6,
+     "end": 1.84
+    },
+    {
+     "text": "a",
+     "start": 1.84,
+     "end": 1.92
+    },
+    {
+     "text": "document.",
+     "start": 1.92,
+     "end": 2.468
+    }
+   ],
+   "asr": "Number5. Edit video like a document.",
+   "wer": 0.286
+  },
+  "t2": {
+   "duration": 8.165,
+   "say": "Your recording is transcribed on your own machine, word by word. Delete a sentence from the transcript, and the video cuts itself to match.",
+   "words": [
+    {
+     "text": "Your",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "recording",
+     "start": 0.24,
+     "end": 0.72
+    },
+    {
+     "text": "is",
+     "start": 0.72,
+     "end": 0.88
+    },
+    {
+     "text": "transcribed",
+     "start": 0.88,
+     "end": 1.52
+    },
+    {
+     "text": "on",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "your",
+     "start": 1.68,
+     "end": 1.84
+    },
+    {
+     "text": "own",
+     "start": 1.84,
+     "end": 2.08
+    },
+    {
+     "text": "machine,",
+     "start": 2.08,
+     "end": 2.8
+    },
+    {
+     "text": "word",
+     "start": 2.8,
+     "end": 3.12
+    },
+    {
+     "text": "by",
+     "start": 3.12,
+     "end": 3.44
+    },
+    {
+     "text": "word.",
+     "start": 3.44,
+     "end": 4.0
+    },
+    {
+     "text": "Delete",
+     "start": 4.0,
+     "end": 4.56
+    },
+    {
+     "text": "a",
+     "start": 4.56,
+     "end": 4.72
+    },
+    {
+     "text": "sentence",
+     "start": 4.72,
+     "end": 5.12
+    },
+    {
+     "text": "from",
+     "start": 5.12,
+     "end": 5.28
+    },
+    {
+     "text": "the",
+     "start": 5.28,
+     "end": 5.44
+    },
+    {
+     "text": "transcript,",
+     "start": 5.44,
+     "end": 6.16
+    },
+    {
+     "text": "and",
+     "start": 6.16,
+     "end": 6.4
+    },
+    {
+     "text": "the",
+     "start": 6.4,
+     "end": 6.48
+    },
+    {
+     "text": "video",
+     "start": 6.48,
+     "end": 6.8
+    },
+    {
+     "text": "cuts",
+     "start": 6.8,
+     "end": 7.2
+    },
+    {
+     "text": "itself",
+     "start": 7.2,
+     "end": 7.44
+    },
+    {
+     "text": "to",
+     "start": 7.44,
+     "end": 7.68
+    },
+    {
+     "text": "match.",
+     "start": 7.68,
+     "end": 8.165
+    }
+   ],
+   "asr": "Your recording is transcribed on your own machine, word by word. Delete a sentence from the transcript, and the video cuts itself to match.",
+   "wer": 0.0
+  },
+  "t3": {
+   "duration": 8.19,
+   "say": "Then turn that same transcript into captions. Pop-up words, clean subtitles, or karaoke. Burned in, or exported as a file.",
+   "words": [
+    {
+     "text": "Then",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "turn",
+     "start": 0.24,
+     "end": 0.56
+    },
+    {
+     "text": "that",
+     "start": 0.56,
+     "end": 0.72
+    },
+    {
+     "text": "same",
+     "start": 0.72,
+     "end": 0.96
+    },
+    {
+     "text": "transcript",
+     "start": 0.96,
+     "end": 1.6
+    },
+    {
+     "text": "into",
+     "start": 1.6,
+     "end": 1.84
+    },
+    {
+     "text": "captions.",
+     "start": 1.84,
+     "end": 2.64
+    },
+    {
+     "text": "Pop",
+     "start": 2.64,
+     "end": 3.04
+    },
+    {
+     "text": "up",
+     "start": 3.04,
+     "end": 3.2
+    },
+    {
+     "text": "words,",
+     "start": 3.2,
+     "end": 3.68
+    },
+    {
+     "text": "clean",
+     "start": 3.68,
+     "end": 4.08
+    },
+    {
+     "text": "subtitles,",
+     "start": 4.08,
+     "end": 4.72
+    },
+    {
+     "text": "or",
+     "start": 4.72,
+     "end": 4.88
+    },
+    {
+     "text": "karaoke,",
+     "start": 4.88,
+     "end": 6.0
+    },
+    {
+     "text": "burned",
+     "start": 6.0,
+     "end": 6.56
+    },
+    {
+     "text": "in",
+     "start": 6.56,
+     "end": 6.8
+    },
+    {
+     "text": "or",
+     "start": 6.8,
+     "end": 6.96
+    },
+    {
+     "text": "exported",
+     "start": 6.96,
+     "end": 7.6
+    },
+    {
+     "text": "as",
+     "start": 7.6,
+     "end": 7.68
+    },
+    {
+     "text": "a",
+     "start": 7.68,
+     "end": 7.76
+    },
+    {
+     "text": "file.",
+     "start": 7.76,
+     "end": 8.19
+    }
+   ],
+   "asr": "Then turn that same transcript into captions. Pop up words, clean subtitles, or karaoke, burned in or exported as a file.",
+   "wer": 0.0
+  },
+  "p1": {
+   "duration": 2.372,
+   "say": "Number six. It's a real editor, not a toy.",
+   "words": [
+    {
+     "text": "Number",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "six,",
+     "start": 0.32,
+     "end": 0.8
+    },
+    {
+     "text": "it's",
+     "start": 0.8,
+     "end": 1.04
+    },
+    {
+     "text": "a",
+     "start": 1.04,
+     "end": 1.12
+    },
+    {
+     "text": "real",
+     "start": 1.12,
+     "end": 1.28
+    },
+    {
+     "text": "editor,",
+     "start": 1.28,
+     "end": 1.76
+    },
+    {
+     "text": "not",
+     "start": 1.76,
+     "end": 1.92
+    },
+    {
+     "text": "a",
+     "start": 1.92,
+     "end": 2.0
+    },
+    {
+     "text": "toy.",
+     "start": 2.0,
+     "end": 2.372
+    }
+   ],
+   "asr": "Number six, it's a real editor, not a toy.",
+   "wer": 0.0
+  },
+  "p2": {
+   "duration": 3.976,
+   "say": "Ripple, roll, slip, slide and razor, with Premiere's own shortcuts.",
+   "words": [
+    {
+     "text": "Ripple,",
+     "start": 0.0,
+     "end": 0.56
+    },
+    {
+     "text": "roll,",
+     "start": 0.56,
+     "end": 0.96
+    },
+    {
+     "text": "slip,",
+     "start": 0.96,
+     "end": 1.36
+    },
+    {
+     "text": "slide,",
+     "start": 1.36,
+     "end": 1.68
+    },
+    {
+     "text": "and",
+     "start": 1.68,
+     "end": 1.84
+    },
+    {
+     "text": "razor,",
+     "start": 1.84,
+     "end": 2.4
+    },
+    {
+     "text": "with",
+     "start": 2.4,
+     "end": 2.56
+    },
+    {
+     "text": "Premier's",
+     "start": 2.56,
+     "end": 3.2
+    },
+    {
+     "text": "own",
+     "start": 3.2,
+     "end": 3.36
+    },
+    {
+     "text": "shortcuts.",
+     "start": 3.36,
+     "end": 3.976
+    }
+   ],
+   "asr": "Ripple, roll, slip, slide, and razor, with Premier's own shortcuts.",
+   "wer": 0.1
+  },
+  "p3": {
+   "duration": 6.884,
+   "say": "Drag a box on the picture to zoom, highlight or blur. Quick Effects drop a zoom, a whoosh and a title in one click.",
+   "words": [
+    {
+     "text": "Drag",
+     "start": 0.0,
+     "end": 0.4
+    },
+    {
+     "text": "a",
+     "start": 0.4,
+     "end": 0.48
+    },
+    {
+     "text": "box",
+     "start": 0.48,
+     "end": 0.72
+    },
+    {
+     "text": "on",
+     "start": 0.72,
+     "end": 0.88
+    },
+    {
+     "text": "the",
+     "start": 0.88,
+     "end": 0.96
+    },
+    {
+     "text": "picture",
+     "start": 0.96,
+     "end": 1.28
+    },
+    {
+     "text": "to",
+     "start": 1.28,
+     "end": 1.44
+    },
+    {
+     "text": "zoom,",
+     "start": 1.44,
+     "end": 2.0
+    },
+    {
+     "text": "highlight,",
+     "start": 2.0,
+     "end": 2.48
+    },
+    {
+     "text": "or",
+     "start": 2.48,
+     "end": 2.64
+    },
+    {
+     "text": "blur.",
+     "start": 2.64,
+     "end": 3.28
+    },
+    {
+     "text": "Quick",
+     "start": 3.28,
+     "end": 3.68
+    },
+    {
+     "text": "Effects",
+     "start": 3.68,
+     "end": 4.16
+    },
+    {
+     "text": "drop",
+     "start": 4.16,
+     "end": 4.4
+    },
+    {
+     "text": "a",
+     "start": 4.4,
+     "end": 4.48
+    },
+    {
+     "text": "zoom,",
+     "start": 4.48,
+     "end": 4.96
+    },
+    {
+     "text": "a",
+     "start": 4.96,
+     "end": 5.04
+    },
+    {
+     "text": "woosh,",
+     "start": 5.04,
+     "end": 5.68
+    },
+    {
+     "text": "and",
+     "start": 5.68,
+     "end": 5.76
+    },
+    {
+     "text": "a",
+     "start": 5.76,
+     "end": 5.84
+    },
+    {
+     "text": "title",
+     "start": 5.84,
+     "end": 6.16
+    },
+    {
+     "text": "in",
+     "start": 6.16,
+     "end": 6.32
+    },
+    {
+     "text": "one",
+     "start": 6.32,
+     "end": 6.48
+    },
+    {
+     "text": "click.",
+     "start": 6.48,
+     "end": 6.884
+    }
+   ],
+   "asr": "Drag a box on the picture to zoom, highlight, or blur. Quick Effects drop a zoom, a woosh, and a title in one click.",
+   "wer": 0.042
+  },
+  "p4": {
+   "duration": 6.643,
+   "say": "Your music ducks under your voice automatically, and exports land at minus fourteen loofs, right where YouTube wants them.",
+   "words": [
+    {
+     "text": "Your",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "music",
+     "start": 0.16,
+     "end": 0.48
+    },
+    {
+     "text": "ducks",
+     "start": 0.48,
+     "end": 0.96
+    },
+    {
+     "text": "under",
+     "start": 0.96,
+     "end": 1.12
+    },
+    {
+     "text": "your",
+     "start": 1.12,
+     "end": 1.28
+    },
+    {
+     "text": "voice",
+     "start": 1.28,
+     "end": 1.6
+    },
+    {
+     "text": "automatically",
+     "start": 1.6,
+     "end": 2.4
+    },
+    {
+     "text": "and",
+     "start": 2.4,
+     "end": 2.64
+    },
+    {
+     "text": "exports",
+     "start": 2.64,
+     "end": 3.28
+    },
+    {
+     "text": "land",
+     "start": 3.28,
+     "end": 3.52
+    },
+    {
+     "text": "at",
+     "start": 3.52,
+     "end": 3.68
+    },
+    {
+     "text": "minus",
+     "start": 3.68,
+     "end": 4.08
+    },
+    {
+     "text": "fourteen",
+     "start": 4.08,
+     "end": 4.48
+    },
+    {
+     "text": "loofs,",
+     "start": 4.48,
+     "end": 5.2
+    },
+    {
+     "text": "right",
+     "start": 5.2,
+     "end": 5.36
+    },
+    {
+     "text": "where",
+     "start": 5.36,
+     "end": 5.6
+    },
+    {
+     "text": "YouTube",
+     "start": 5.6,
+     "end": 6.08
+    },
+    {
+     "text": "wants",
+     "start": 6.08,
+     "end": 6.32
+    },
+    {
+     "text": "them.",
+     "start": 6.32,
+     "end": 6.643
+    }
+   ],
+   "asr": "Your music ducks under your voice automatically and exports land at minus fourteen loofs, right where YouTube wants them.",
+   "wer": 0.0
+  },
+  "p5": {
+   "duration": 3.65,
+   "say": "Color wheels, scopes, keyframes, transitions. It's all in here.",
+   "words": [
+    {
+     "text": "Color",
+     "start": 0.0,
+     "end": 0.4
+    },
+    {
+     "text": "wheels,",
+     "start": 0.4,
+     "end": 0.8
+    },
+    {
+     "text": "scopes,",
+     "start": 0.8,
+     "end": 1.28
+    },
+    {
+     "text": "keyframes,",
+     "start": 1.28,
+     "end": 1.92
+    },
+    {
+     "text": "transitions,",
+     "start": 1.92,
+     "end": 2.72
+    },
+    {
+     "text": "it's",
+     "start": 2.72,
+     "end": 2.96
+    },
+    {
+     "text": "all",
+     "start": 2.96,
+     "end": 3.12
+    },
+    {
+     "text": "in",
+     "start": 3.12,
+     "end": 3.28
+    },
+    {
+     "text": "here.",
+     "start": 3.28,
+     "end": 3.65
+    }
+   ],
+   "asr": "Color wheels, scopes, keyframes, transitions, it's all in here.",
+   "wer": 0.0
+  },
+  "c1": {
+   "duration": 2.014,
+   "say": "And number seven. The one I promised.",
+   "words": [
+    {
+     "text": "And",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "number",
+     "start": 0.24,
+     "end": 0.48
+    },
+    {
+     "text": "seven,",
+     "start": 0.48,
+     "end": 0.96
+    },
+    {
+     "text": "the",
+     "start": 0.96,
+     "end": 1.12
+    },
+    {
+     "text": "one",
+     "start": 1.12,
+     "end": 1.28
+    },
+    {
+     "text": "I",
+     "start": 1.28,
+     "end": 1.44
+    },
+    {
+     "text": "promised.",
+     "start": 1.44,
+     "end": 2.014
+    }
+   ],
+   "asr": "And number seven, the one I promised.",
+   "wer": 0.0
+  },
+  "c2": {
+   "duration": 2.752,
+   "say": "The entire editor can be driven from the command line.",
+   "words": [
+    {
+     "text": "The",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "entire",
+     "start": 0.24,
+     "end": 0.56
+    },
+    {
+     "text": "editor",
+     "start": 0.56,
+     "end": 1.12
+    },
+    {
+     "text": "can",
+     "start": 1.12,
+     "end": 1.28
+    },
+    {
+     "text": "be",
+     "start": 1.28,
+     "end": 1.44
+    },
+    {
+     "text": "driven",
+     "start": 1.44,
+     "end": 1.76
+    },
+    {
+     "text": "from",
+     "start": 1.76,
+     "end": 1.92
+    },
+    {
+     "text": "the",
+     "start": 1.92,
+     "end": 2.0
+    },
+    {
+     "text": "command",
+     "start": 2.0,
+     "end": 2.4
+    },
+    {
+     "text": "line.",
+     "start": 2.4,
+     "end": 2.752
+    }
+   ],
+   "asr": "The entire editor can be driven from the command line.",
+   "wer": 0.0
+  },
+  "c3": {
+   "duration": 9.958,
+   "say": "So the AI coding agent you already use can open your project, find the right frame, cut, zoom and export, while you watch every step land live on the timeline.",
+   "words": [
+    {
+     "text": "So",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "the",
+     "start": 0.24,
+     "end": 0.32
+    },
+    {
+     "text": "AI",
+     "start": 0.32,
+     "end": 0.8
+    },
+    {
+     "text": "coding",
+     "start": 0.8,
+     "end": 1.2
+    },
+    {
+     "text": "agent",
+     "start": 1.2,
+     "end": 1.6
+    },
+    {
+     "text": "you",
+     "start": 1.6,
+     "end": 1.76
+    },
+    {
+     "text": "already",
+     "start": 1.76,
+     "end": 2.08
+    },
+    {
+     "text": "use",
+     "start": 2.08,
+     "end": 2.4
+    },
+    {
+     "text": "can",
+     "start": 2.4,
+     "end": 2.56
+    },
+    {
+     "text": "open",
+     "start": 2.56,
+     "end": 2.88
+    },
+    {
+     "text": "your",
+     "start": 2.88,
+     "end": 3.04
+    },
+    {
+     "text": "project,",
+     "start": 3.04,
+     "end": 3.84
+    },
+    {
+     "text": "find",
+     "start": 3.84,
+     "end": 4.16
+    },
+    {
+     "text": "the",
+     "start": 4.16,
+     "end": 4.24
+    },
+    {
+     "text": "right",
+     "start": 4.24,
+     "end": 4.48
+    },
+    {
+     "text": "frame,",
+     "start": 4.48,
+     "end": 5.2
+    },
+    {
+     "text": "cut,",
+     "start": 5.2,
+     "end": 5.68
+    },
+    {
+     "text": "zoom,",
+     "start": 5.68,
+     "end": 6.24
+    },
+    {
+     "text": "and",
+     "start": 6.24,
+     "end": 6.4
+    },
+    {
+     "text": "export,",
+     "start": 6.4,
+     "end": 7.12
+    },
+    {
+     "text": "while",
+     "start": 7.12,
+     "end": 7.44
+    },
+    {
+     "text": "you",
+     "start": 7.44,
+     "end": 7.6
+    },
+    {
+     "text": "watch",
+     "start": 7.6,
+     "end": 7.84
+    },
+    {
+     "text": "every",
+     "start": 7.84,
+     "end": 8.16
+    },
+    {
+     "text": "step",
+     "start": 8.16,
+     "end": 8.56
+    },
+    {
+     "text": "land",
+     "start": 8.56,
+     "end": 8.88
+    },
+    {
+     "text": "live",
+     "start": 8.88,
+     "end": 9.12
+    },
+    {
+     "text": "on",
+     "start": 9.12,
+     "end": 9.2
+    },
+    {
+     "text": "the",
+     "start": 9.2,
+     "end": 9.28
+    },
+    {
+     "text": "timeline.",
+     "start": 9.28,
+     "end": 9.958
+    }
+   ],
+   "asr": "So the AI coding agent you already use can open your project, find the right frame, cut, zoom, and export, while you watch every step land live on the timeline.",
+   "wer": 0.0
+  },
+  "c4": {
+   "duration": 1.832,
+   "say": "And every single step can be undone.",
+   "words": [
+    {
+     "text": "and",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "every",
+     "start": 0.24,
+     "end": 0.48
+    },
+    {
+     "text": "single",
+     "start": 0.48,
+     "end": 0.72
+    },
+    {
+     "text": "step",
+     "start": 0.72,
+     "end": 1.04
+    },
+    {
+     "text": "can",
+     "start": 1.04,
+     "end": 1.2
+    },
+    {
+     "text": "be",
+     "start": 1.2,
+     "end": 1.28
+    },
+    {
+     "text": "undone.",
+     "start": 1.28,
+     "end": 1.832
+    }
+   ],
+   "asr": "and every single step can be undone.",
+   "wer": 0.0
+  },
+  "l1": {
+   "duration": 5.084,
+   "say": "Everything you've seen runs on your machine. The transcription, the AI, the voice, the renderer.",
+   "words": [
+    {
+     "text": "Everything",
+     "start": 0.0,
+     "end": 0.4
+    },
+    {
+     "text": "you've",
+     "start": 0.4,
+     "end": 0.64
+    },
+    {
+     "text": "seen",
+     "start": 0.64,
+     "end": 0.96
+    },
+    {
+     "text": "runs",
+     "start": 0.96,
+     "end": 1.2
+    },
+    {
+     "text": "on",
+     "start": 1.2,
+     "end": 1.28
+    },
+    {
+     "text": "your",
+     "start": 1.28,
+     "end": 1.44
+    },
+    {
+     "text": "machine.",
+     "start": 1.44,
+     "end": 2.16
+    },
+    {
+     "text": "The",
+     "start": 2.16,
+     "end": 2.32
+    },
+    {
+     "text": "transcription,",
+     "start": 2.32,
+     "end": 3.2
+    },
+    {
+     "text": "the",
+     "start": 3.2,
+     "end": 3.36
+    },
+    {
+     "text": "AI,",
+     "start": 3.36,
+     "end": 3.92
+    },
+    {
+     "text": "the",
+     "start": 3.92,
+     "end": 4.0
+    },
+    {
+     "text": "voice,",
+     "start": 4.0,
+     "end": 4.4
+    },
+    {
+     "text": "the",
+     "start": 4.4,
+     "end": 4.56
+    },
+    {
+     "text": "renderer.",
+     "start": 4.56,
+     "end": 5.084
+    }
+   ],
+   "asr": "Everything you've seen runs on your machine. The transcription, the AI, the voice, the renderer.",
+   "wer": 0.0
+  },
+  "l2": {
+   "duration": 4.024,
+   "say": "Switch on Strict Offline Mode, and nothing leaves your computer. At all.",
+   "words": [
+    {
+     "text": "Switch",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "on",
+     "start": 0.32,
+     "end": 0.56
+    },
+    {
+     "text": "strict",
+     "start": 0.56,
+     "end": 0.88
+    },
+    {
+     "text": "offline",
+     "start": 0.88,
+     "end": 1.44
+    },
+    {
+     "text": "mode",
+     "start": 1.44,
+     "end": 1.76
+    },
+    {
+     "text": "and",
+     "start": 1.76,
+     "end": 1.92
+    },
+    {
+     "text": "nothing",
+     "start": 1.92,
+     "end": 2.24
+    },
+    {
+     "text": "leaves",
+     "start": 2.24,
+     "end": 2.56
+    },
+    {
+     "text": "your",
+     "start": 2.56,
+     "end": 2.72
+    },
+    {
+     "text": "computer.",
+     "start": 2.72,
+     "end": 3.44
+    },
+    {
+     "text": "At",
+     "start": 3.44,
+     "end": 3.68
+    },
+    {
+     "text": "all.",
+     "start": 3.68,
+     "end": 4.024
+    }
+   ],
+   "asr": "Switch on strict offline mode and nothing leaves your computer. At all.",
+   "wer": 0.0
+  },
+  "l3": {
+   "duration": 5.341,
+   "say": "Export on your GPU, or hand the whole timeline to Premiere Pro or DaVinci Resolve.",
+   "words": [
+    {
+     "text": "Export",
+     "start": 0.0,
+     "end": 0.48
+    },
+    {
+     "text": "on",
+     "start": 0.48,
+     "end": 0.56
+    },
+    {
+     "text": "your",
+     "start": 0.56,
+     "end": 0.72
+    },
+    {
+     "text": "GPU,",
+     "start": 0.72,
+     "end": 1.52
+    },
+    {
+     "text": "or",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "hand",
+     "start": 1.68,
+     "end": 2.0
+    },
+    {
+     "text": "the",
+     "start": 2.0,
+     "end": 2.08
+    },
+    {
+     "text": "whole",
+     "start": 2.08,
+     "end": 2.32
+    },
+    {
+     "text": "timeline",
+     "start": 2.32,
+     "end": 2.8
+    },
+    {
+     "text": "to",
+     "start": 2.8,
+     "end": 2.96
+    },
+    {
+     "text": "Premiere",
+     "start": 2.96,
+     "end": 3.6
+    },
+    {
+     "text": "Pro",
+     "start": 3.6,
+     "end": 3.92
+    },
+    {
+     "text": "or",
+     "start": 3.92,
+     "end": 4.16
+    },
+    {
+     "text": "DaVinci",
+     "start": 4.16,
+     "end": 4.88
+    },
+    {
+     "text": "Resolve.",
+     "start": 4.88,
+     "end": 5.341
+    }
+   ],
+   "asr": "Export on your GPU, or hand the whole timeline to Premiere Pro or DaVinci Resolve.",
+   "wer": 0.0
+  },
+  "o1": {
+   "duration": 6.191,
+   "say": "That's Chumps Lab Studio. Premiere's timeline, with an AI that works for you, on hardware you already own.",
+   "words": [
+    {
+     "text": "That's",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "Chumps",
+     "start": 0.16,
+     "end": 0.72
+    },
+    {
+     "text": "Lab",
+     "start": 0.72,
+     "end": 1.04
+    },
+    {
+     "text": "Studio,",
+     "start": 1.04,
+     "end": 1.6
+    },
+    {
+     "text": "Premier's",
+     "start": 1.6,
+     "end": 2.24
+    },
+    {
+     "text": "timeline",
+     "start": 2.24,
+     "end": 2.96
+    },
+    {
+     "text": "with",
+     "start": 2.96,
+     "end": 3.12
+    },
+    {
+     "text": "an",
+     "start": 3.12,
+     "end": 3.28
+    },
+    {
+     "text": "AI",
+     "start": 3.28,
+     "end": 3.76
+    },
+    {
+     "text": "that",
+     "start": 3.76,
+     "end": 3.92
+    },
+    {
+     "text": "works",
+     "start": 3.92,
+     "end": 4.24
+    },
+    {
+     "text": "for",
+     "start": 4.24,
+     "end": 4.32
+    },
+    {
+     "text": "you",
+     "start": 4.32,
+     "end": 4.56
+    },
+    {
+     "text": "on",
+     "start": 4.56,
+     "end": 4.8
+    },
+    {
+     "text": "hardware",
+     "start": 4.8,
+     "end": 5.28
+    },
+    {
+     "text": "you",
+     "start": 5.28,
+     "end": 5.52
+    },
+    {
+     "text": "already",
+     "start": 5.52,
+     "end": 5.76
+    },
+    {
+     "text": "own.",
+     "start": 5.76,
+     "end": 6.191
+    }
+   ],
+   "asr": "That's Chumps Lab Studio, Premier's timeline with an AI that works for you on hardware you already own.",
+   "wer": 0.056
+  },
+  "o2": {
+   "duration": 4.82,
+   "say": "The link is in the description. And tell us in the comments what feature number eight should be.",
+   "words": [
+    {
+     "text": "The",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "link",
+     "start": 0.16,
+     "end": 0.48
+    },
+    {
+     "text": "is",
+     "start": 0.48,
+     "end": 0.64
+    },
+    {
+     "text": "in",
+     "start": 0.64,
+     "end": 0.8
+    },
+    {
+     "text": "the",
+     "start": 0.8,
+     "end": 0.96
+    },
+    {
+     "text": "description,",
+     "start": 0.96,
+     "end": 1.76
+    },
+    {
+     "text": "and",
+     "start": 1.76,
+     "end": 2.0
+    },
+    {
+     "text": "tell",
+     "start": 2.0,
+     "end": 2.24
+    },
+    {
+     "text": "us",
+     "start": 2.24,
+     "end": 2.48
+    },
+    {
+     "text": "in",
+     "start": 2.48,
+     "end": 2.56
+    },
+    {
+     "text": "the",
+     "start": 2.56,
+     "end": 2.72
+    },
+    {
+     "text": "comments",
+     "start": 2.72,
+     "end": 3.12
+    },
+    {
+     "text": "what",
+     "start": 3.12,
+     "end": 3.36
+    },
+    {
+     "text": "feature",
+     "start": 3.36,
+     "end": 3.84
+    },
+    {
+     "text": "number8",
+     "start": 3.84,
+     "end": 4.4
+    },
+    {
+     "text": "should",
+     "start": 4.4,
+     "end": 4.56
+    },
+    {
+     "text": "be.",
+     "start": 4.56,
+     "end": 4.82
+    }
+   ],
+   "asr": "The link is in the description, and tell us in the comments what feature number8 should be.",
+   "wer": 0.111
+  }
+ },
+ "voice": "af_heart",
+ "speed": 1.06,
+ "total_speech_s": 200.98,
+ "wpm": 188.4
+}
