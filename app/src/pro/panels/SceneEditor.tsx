@@ -7,7 +7,7 @@ import { CLIP_COLORS, GROUNDS, INK, PAPER, type ClipColor, type GroundName } fro
 import { TILE_KINDS, TileArt, type TileKind } from '@cls/engine/src/film/tiles';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { typeSize } from '../../../shared/film-director';
-import { makeScene, refreshOps, rewriteOps, sourceOf, wordsDuring, type AnyScene, type SaidWord, type SceneSource } from '../../../shared/scenes';
+import { makeScene, refreshOps, rewriteOps, sameLook, sourceOf, wordsDuring, type AnyScene, type SaidWord, type SceneSource } from '../../../shared/scenes';
 import { applySeqOps } from '../../../shared/seqops';
 import { placeWords } from '../../../shared/transcript';
 import { drawPlace } from '../scenes';
@@ -118,7 +118,7 @@ export const SceneEditor: React.FC<{ clip: Clip }> = ({ clip }) => {
 	const words = useMemo(() => placeWords(transcript, seq, project.items) as SaidWord[], [transcript, seq, project.items]);
 	const source = sourceOf(clip)!, scene = source.scene as unknown as Values & { type: AnyScene['type'] }, form = FORMS[scene.type], said = useMemo(() => wordsDuring(words, clip.start, clip.duration), [words, clip.start, clip.duration]);
 	const media = useMemo(() => project.items.find((i) => i.kind === 'video' || i.kind === 'image')?.id, [project.items]);
-	const stale = useMemo(() => { try { const made = makeScene(project, seq, clip, source, words).props, now = clip.component!.props as Values; return Object.keys(made).some((k) => k !== 'source' && JSON.stringify(made[k]) !== JSON.stringify(now[k])); } catch { return false; } }, [project, seq, clip, source, words]);
+	const stale = useMemo(() => { try { return !sameLook(clip.component!.props, makeScene(project, seq, clip, source, words).props); } catch { return false; } }, [project, seq, clip, source, words]);
 
 	const apply = (next: SceneSource, done = true) => {
 		const st = useEd.getState(), ops = rewriteOps(project, seq, clip, next, words);

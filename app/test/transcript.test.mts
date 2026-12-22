@@ -39,3 +39,17 @@ assert.deepEqual(placeWords(old, seqOf(), project.items).map((w) => w.start), [1
 const legacy = { ...project, items: [item('i1', 'media/narration.m4a')] };
 assert.equal(placeWords(old, seqOf(), legacy.items)[0].start, 1);
 console.log('Transcript placement: 9 checks passed');
+
+// ---- the server notices a transcript that something else wrote
+{
+	const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+	const { loadContext } = await import('../server/context');
+	const dir = mkdtempSync(join(tmpdir(), 'cls-words-'));
+	try {
+		assert.equal(loadContext(dir).words.length, 0);
+		writeFileSync(join(dir, 'words.json'), JSON.stringify({ words: [{ text: 'Liftoff', start: 0, end: 0.5 }] }));
+		assert.equal(loadContext(dir).words.length, 1, 'read again once the file is there');
+		assert.equal(loadContext(dir), loadContext(dir), 'and kept while nothing changes');
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+	console.log('Transcript freshness: checks passed');
+}

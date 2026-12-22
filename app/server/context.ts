@@ -1,5 +1,5 @@
 /** What the server knows about a project's footage: transcript with timestamps, on-screen text (OCR), scroll/cut times. */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 /** `media` and `src`: the recording the word was spoken in and when in it (see shared/transcript.ts). */
@@ -30,13 +30,15 @@ function motionSegments(rows: number[][]): [number, number, number][] {
 	return out;
 }
 
-const cache = new Map<string, Ctx>();
+const cache = new Map<string, { ctx: Ctx; stamp: string }>();
 export function invalidateContext(dir: string): void {
 	cache.delete(dir);
 }
+/** Changes when one of the files does: a film build or another tool writes them without telling the server. */
+const stampOf = (dir: string) => ['words.json', 'ocr.json', path.join('analysis', 'motion.json')].map((f) => { const s = statSync(path.join(dir, f), { throwIfNoEntry: false }); return s ? `${s.mtimeMs}:${s.size}` : '-'; }).join('|');
 export function loadContext(dir: string): Ctx {
-	const hit = cache.get(dir);
-	if (hit) return hit;
+	const hit = cache.get(dir), stamp = stampOf(dir);
+	if (hit?.stamp === stamp) return hit.ctx;
 	const words: Word[] = (readJson(path.join(dir, 'words.json'))?.words ?? [])
 		.map((w: Word) => ({ ...w, text: String(w.text).replace('<unk>', '') }))
 		.filter((w: Word) => w.text.trim());
@@ -47,7 +49,7 @@ export function loadContext(dir: string): Ctx {
 		ocrStep: ocr?.step ?? 1.5,
 		motion: motionSegments(readJson(path.join(dir, 'analysis', 'motion.json')) ?? []),
 	};
-	cache.set(dir, ctx);
+	cache.set(dir, { ctx, stamp });
 	return ctx;
 }
 

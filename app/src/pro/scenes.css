@@ -24,7 +24,7 @@
 /* ---- effect tiles that show what they do */
 .qe-tile.film { padding: 0 0 5px; gap: 4px; overflow: hidden; }
 .qe-tile.film .qe-shot { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #121316; pointer-events: none; }
-.qe-tile.film b { padding: 0 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; }
+.qe-tile.film b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; box-sizing: border-box; padding: 0 7px; line-height: 1.2; }
 .qe-tile:focus-visible, .qe-look button:focus-visible { outline: 2px solid var(--blue2); outline-offset: 1px; }
 
 /* ---- the look of the whole sequence */

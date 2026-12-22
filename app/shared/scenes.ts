@@ -69,7 +69,7 @@ export function makeScene(p: Project, seq: Sequence, where: { id?: string; start
 	if (scene.type === 'progress') {
 		const cards = inOrder(seq, 'chapter'), end = where.start + where.duration;
 		const sections = (cards.length ? cards : [{ start: where.start } as Clip]).map((c, i, a) => ({ start: r3(Math.max(c.start, where.start)), end: r3(a[i + 1]?.start ?? end), color: cards.length ? sourceOf(c)!.accent : source.accent })).filter((s) => s.end > s.start + 0.05);
-		return finish('FilmProgress', 'Progress', { sections, hide: all(seq).filter((c) => ['chapter', 'chapters', 'end'].includes(typeOf(c) ?? '') || c.component?.component === 'FilmLiveTimeline').sort((a, b) => a.start - b.start).map((c) => ({ from: r3(c.start), to: r3(c.start + c.duration) })).filter((h) => h.to > where.start && h.from < end) });
+		return finish('FilmProgress', 'Progress', { sections, hide: all(seq).filter((c) => ['chapter', 'chapters', 'end'].includes(typeOf(c) ?? '') || c.component?.component === 'FilmLiveTimeline').sort((a, b) => a.start - b.start).map((c) => ({ from: r3(c.start), to: r3(c.start + c.duration) })).filter((h) => h.to > where.start + 0.02 && h.from < end - 0.02) });
 	}
 	const chapters = chapterList(seq);
 	const made = compileOne({ scene, words: said, length: where.duration, ground: source.ground, accent: source.accent, lib: projectLibrary(p), at: where.start, chapters });
@@ -82,13 +82,25 @@ export function rewriteOps(p: Project, seq: Sequence, clip: Clip, source: SceneS
 	for (const k of Object.keys(old)) if (!(k in props)) props[k] = null;
 	return [{ op: 'set_clip', id: clip.id, props, name: made.name } as SeqOp];
 }
+/**
+ * Do two versions of a scene look the same? Clips snap to whole frames and the voice does not, so times may be a frame
+ * apart: that is no change. Everything else has to match.
+ */
+export function sameLook(a: unknown, b: unknown): boolean {
+	if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 0.045;
+	if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameLook(x, b[i]));
+	if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+		const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+		return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => k === 'source' || sameLook(x[k], y[k]));
+	}
+	return a === b;
+}
 /** Scenes that depend on the whole video (chapter cards, roadmap, progress, end card) or on the words under them, brought up to date. */
 export function refreshOps(p: Project, seq: Sequence, words: SaidWord[], which: 'linked' | 'all' = 'linked'): SeqOp[] {
 	const linked = new Set(['chapter', 'chapters', 'progress', 'end']);
 	return all(seq).filter((c) => { const t = typeOf(c); return t && (which === 'all' || linked.has(t)); }).flatMap((c) => {
 		const made = makeScene(p, seq, c, sourceOf(c)!, words), old = c.component!.props as Record<string, unknown>;
-		const same = made.name === c.name && Object.keys({ ...old, ...made.props }).every((k) => JSON.stringify(old[k]) === JSON.stringify(made.props[k]));
-		return same ? [] : rewriteOps(p, seq, c, sourceOf(c)!, words);
+		return sameLook(old, made.props) ? [] : rewriteOps(p, seq, c, sourceOf(c)!, words);
 	});
 }
 

@@ -197,7 +197,9 @@ export async function buildFilm(o: { plan: unknown; library: FilmLibrary; dir: s
 	const ops = filmOps(film, library, project, {
 		music, voice: (id) => voicePath.get(id)!, sound: (role, n) => { const t = soundPath.get(role)!; return t[n % t.length]; },
 	}, (rel) => { const id = ids.get(rel); if (!id) throw new Error(`${rel} was not imported.`); return id; });
-	const notes = await o.studio.apply([...binOps(project, 'Film media', copies), { op: 'set_sequence', seq: project.activeSequence, name: plan.title, fps: o.fps ?? 30, look: 'launch' } as SeqOp, ...ops], `Film: ${plan.title}`), refused = notes.filter((n) => !n.ok);
+	// A picture is called what it shows, in the project and on its clips.
+	const named = Object.values(library.media).flatMap((m): SeqOp[] => { const it = m.about ? project.items.find((i) => i.path?.replace(/\\/g, '/') === m.file) : undefined; return it && it.name !== m.about ? [{ op: 'set_item', id: it.id, name: m.about } as SeqOp] : []; });
+	const notes = await o.studio.apply([...binOps(project, 'Film media', copies), ...named, { op: 'set_sequence', seq: project.activeSequence, name: plan.title, fps: o.fps ?? 30, look: 'launch' } as SeqOp, ...ops], `Film: ${plan.title}`), refused = notes.filter((n) => !n.ok);
 	if (refused.length) throw new Error(`The editor refused ${refused.length} of ${notes.length} edits: ${[...new Set(refused.map((n) => n.message))].slice(0, 4).join(' | ')}. If the scenes were just changed, restart the editor's server.`);
 	// The script is the transcript: words can be found, cut and shown again, and the scene controls know what is said where.
 	const file = path.join(o.dir, 'words.json'), had = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { words?: TWord[] } : {}, main = project.sequences.find((s) => s.id === project.activeSequence)!;

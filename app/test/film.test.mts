@@ -62,7 +62,7 @@ console.log('Film compiler and director checks passed');
 // ---- films made by the AI are edited with the same controls as scenes placed by hand
 {
 	const { filmOps } = await import('../server/film');
-	const { makeScene, sourceOf, SCENE_TILES, placeScene, sentence, listed } = await import('../shared/scenes');
+	const { makeScene, sourceOf, SCENE_TILES, placeScene, sentence, listed, refreshOps, sameLook } = await import('../shared/scenes');
 	const { applySeqOps } = await import('../shared/seqops');
 	const { emptyProject } = await import('@cls/engine/src/seq/migrate');
 	const p = FilmPlan.parse({ title: 'Edit me', chapters: [{ ground: 'ink', beats: [{ id: 'h', say: 'Say it once.', scene: { type: 'statement', text: 'Say it\n*once.*', size: 300, lines: 2 } }] }, { title: 'It moves', color: 'iris', intro: 'Number one. It moves.', beats: [
@@ -72,7 +72,7 @@ console.log('Film compiler and director checks passed');
 		{ id: 's', say: 'No setup. No waiting.', scene: { type: 'switches', items: [{ label: 'Setup', on: 'setup' }, { label: 'Waiting', on: 'waiting' }] } },
 	] }, { title: 'It ends', color: 'rose', intro: 'Number two. It ends.', beats: [{ id: 'e', say: 'Bye.', scene: { type: 'end', name: 'Demo', mark: 'D', line: '' } }] }] });
 	const film2 = compileFilm(p, guessVoice(p), lib);
-	let project = emptyProject('edit-me', 1920, 1080, 60);
+	let project = emptyProject('edit-me', 1920, 1080, 30);
 	const files = ['editor.png', 'leak.png', 'music.wav', ...film2.voice.map((v) => `vo-${v.id}.wav`), 'fx.wav'];
 	project.items = files.map((f, i) => ({ id: `i${i}`, name: f, kind: /png/.test(f) ? 'image' : 'audio', path: f, width: 1920, height: 1080, duration: /png/.test(f) ? null : 400, hasAudio: true, hasVideo: false, binId: null, fps: null })) as never;
 	const id = (rel: string) => project.items.find((i) => i.path === rel)!.id;
@@ -84,10 +84,11 @@ console.log('Film compiler and director checks passed');
 	assert.equal(clips.filter((c) => sourceOf(c)).length, clips.length, 'every scene of this film has its controls');
 	for (const c of clips) {
 		const again = makeScene(project, seq, c, sourceOf(c)!, spoken).props, now = c.component!.props as Record<string, unknown>;
-		for (const k of Object.keys(now)) if (k !== 'source' && !['camera', 'time'].includes(k)) assert.deepEqual(JSON.parse(JSON.stringify(again[k] ?? null)), now[k] ?? null, `${c.name}: "${k}" stays as the film made it`);
-		const cam = (x: unknown) => (x as { x: number; y: number; z: number }[] | undefined)?.map((q) => [q.x, q.y, q.z].map((n) => Math.round(n * 20) / 20));
-		if (now.camera) cam(again.camera)!.forEach((q, i) => q.forEach((n, j) => assert.ok(Math.abs(n - cam(now.camera)![i][j]) < 1.5, `${c.name}: camera ${i}`)));
+		for (const k of Object.keys(now)) assert.ok(k === 'source' || sameLook(again[k], now[k]), `${c.name}: "${k}" stays as the film made it (${JSON.stringify(now[k])} → ${JSON.stringify(again[k])})`);
 	}
+	assert.equal(refreshOps(project, seq, spoken, 'all').length, 0, 'an untouched film is in sync, although clips snap to frames and the voice does not');
+	assert.ok(refreshOps(project, seq, spoken.map((w) => ({ ...w, start: w.start + 0.3, end: w.end + 0.3 })), 'all').length > 3, 'and speech that moved is noticed');
+	assert.ok(sameLook({ a: [1, { t: 2 }], source: 1 }, { a: [1.02, { t: 2.01 }], source: 2 }) && !sameLook([1], [1, 2]) && !sameLook({ on: true }, {}) && !sameLook('a', 'b'));
 	// ---- what the tiles read from speech
 	assert.equal(sentence(say('0. Each time around, print the number and take one away.'), 6).map((w) => w.text).join(' '), 'Each time around,');
 	assert.deepEqual(listed(say('Ripple. Roll. Slip. Then we go on for a while.'), 5).map((l) => l.label), ['Ripple', 'Roll', 'Slip']);
