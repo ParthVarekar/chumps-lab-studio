@@ -6,6 +6,7 @@ Everything needed to upload the launch film. Length 5:03, 1440p, 60 fps.
 |---|---|
 | Video | `D:\ChumpsLabStudio\promo\out\ai-edited-this-1440p60.mp4` |
 | Thumbnails A, B, C | `D:\ChumpsLabStudio\promo\thumbnails\thumb-a.jpg`, `thumb-b.jpg`, `thumb-c.jpg` |
+| A trailer made by the local Qwen alone, for comparison | `D:\ChumpsLabStudio\promo\out\qwen-made-this-1080p.mp4` (1:43) |
 | Subtitles | `D:\ChumpsLabStudio\projects\ai-edited-this\film\captions.srt` (upload as English, "with timing") |
 
 ## Before you publish
@@ -71,10 +72,10 @@ Chumps Lab Studio is not affiliated with or endorsed by Adobe. Premiere is a tra
 
 ```
 Two questions:
-1. A, B or C? (3:21)
+1. A, B or C? (3:17)
 2. What should number eight be?
 
-And yes, both leaks at 2:18 were on screen the whole time. How many did you find in three seconds?
+And yes, both leaks at 2:17 were on screen the whole time. How many did you find in three seconds?
 ```
 
 It asks for something easy to answer, and answers bring people back to a moment in the film.

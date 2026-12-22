@@ -215,6 +215,8 @@ export function mendBeat(b: DirectorBeat, lib: FilmLibrary): DirectorBeat {
 		const kinds = [...new Set(scene.icons)];
 		if (!(kinds.length === 1 && scene.icons.length === 4)) scene.icons = kinds.length >= 6 ? kinds.slice(0, 6) : kinds.length >= 4 ? kinds.slice(0, 4) : [];
 	}
+	// The right-hand column is for times and amounts. Words there are leftovers of a sentence.
+	if (scene.type === 'ask') for (const a of scene.answers) if (a.detail && !/^[~+−-]?\d[\d:.,]*\s?[×x%a-zA-Z]{0,3}$/.test(a.detail.trim())) delete a.detail;
 	if (scene.type === 'rapid') {
 		// A tall, thin place shown as its own picture is a sliver: show the whole screen instead.
 		for (const i of scene.items) { const m = lib.media[i.media], r = i.at ? m?.regions?.[i.at] ?? m?.reads?.find((x) => x.text === i.at)?.box : undefined; if (r && ((r.w * (m.aspect ?? 16 / 9)) / r.h < 0.9 || r.w < 0.12)) i.at = undefined; }

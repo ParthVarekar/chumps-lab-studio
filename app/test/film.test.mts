@@ -44,6 +44,8 @@ assert.equal(nearestPlace('somewhere else', lib.media.editor), 'all');
 const mended = mendBeat({ say: 'You publish it and go home.', scene: { type: 'window', media: 'editor', look: [{ on: 'publishing', at: 'export btn' }, { on: 'nowhere', at: 'moon' }], mark: [{ on: 'home', at: 'moon' }] } }, lib);
 assert.deepEqual(lintBeats([mended], '', lib), []);
 assert.equal(mendBeat({ say: 'Ripple, roll and slip.', scene: { type: 'rapid', items: ['Ripple', 'Roll', 'Slip'].map((label) => ({ label, on: label, media: 'editor', at: 'tools' })) } }, lib).scene.type, 'switches', 'one unchanging picture becomes a list');
+const asked = mendBeat({ say: 'Type it and it is done.', scene: { type: 'ask', prompt: 'Trim the start', answers: [{ label: 'Trimmed', detail: '0:04' }, { label: 'Moved', detail: 'The AI is' }] } }, lib).scene;
+assert.deepEqual(asked.type === 'ask' && asked.answers.map((a) => a.detail), ['0:04', undefined], 'only times and amounts in the right-hand column');
 const quiz = toBeats('q', { say: 'Something here should stay private.', scene: { type: 'quiz', media: 'leak', question: 'What is *wrong* here?', reveal: 'The API key.', answers: [{ on: 'API key', at: 'API_KEY = "live"', label: 'API key' }] } });
 assert.deepEqual(quiz.map((b) => b.id), ['q', 'qa']);
 
