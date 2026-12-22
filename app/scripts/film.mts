@@ -10,7 +10,7 @@ import { guessVoice } from '../shared/film-director';
 const args = process.argv.slice(2), flag = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined), json = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
 if (args[0] === 'direct') {
 	const [, library, brief, out] = args, [text, facts = ''] = readFileSync(brief, 'utf8').split(/^FACTS\s*$/m);
-	const r = await directFilm({ brief: text.trim(), facts: facts.split('\n').map((l) => l.replace(/^[-*]\s*/, '').trim()).filter(Boolean), library: json(library), seconds: Number(flag('--seconds') ?? 90), name: flag('--name') ?? 'Chumps Lab Studio', route: (flag('--route') as 'local' | undefined), log: (l) => console.log(' ', l) });
+	const r = await directFilm({ brief: text.trim(), facts: facts.split('\n').map((l) => l.replace(/^[-*]\s*/, '').trim()).filter(Boolean), library: json(library), seconds: Number(flag('--seconds') ?? 90), name: flag('--name') ?? 'Chumps Lab Studio', link: flag('--link'), route: (flag('--route') as 'local' | undefined), log: (l) => console.log(' ', l) });
 	writeFileSync(out, JSON.stringify(r.plan, null, 1));
 	for (const n of r.notes) console.log('  ·', n);
 	for (const i of r.issues) console.log(`${i.level === 'error' ? '✗' : '!'} ${i.beat}: ${i.message}`);

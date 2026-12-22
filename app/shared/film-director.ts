@@ -35,7 +35,7 @@ export const Outline = z.strictObject({
 	title: z.string().min(4).max(60),
 	hook: z.string().min(4).max(70).describe('the first spoken line: a claim or a result, at most 9 words'),
 	chapters: z.array(z.strictObject({ title: z.string().min(3).max(30), point: z.string().max(200), media: z.array(z.string()).max(4) })).min(2).max(7),
-	question: z.string().max(60).describe('a question viewers can answer in one word or line'),
+	question: z.string().max(100).describe('a question viewers can answer in one word or line, at most 10 words'),
 });
 export type Outline = z.infer<typeof Outline>;
 
@@ -96,6 +96,7 @@ export function toBeats(id: string, b: DirectorBeat): Beat[] {
 	}
 }
 
+/** `link`: where viewers should go; empty when there is nowhere to send them. */
 export interface DirectorNotes { name: string; link: string }
 /** Opening, numbered chapters, closing: the structure that every film gets, whoever wrote the words. */
 export function assemble(outline: Outline, opening: DirectorBeat[], chapters: DirectorBeat[][], notes: DirectorNotes): FilmPlan {
@@ -107,6 +108,7 @@ export function assemble(outline: Outline, opening: DirectorBeat[], chapters: Di
 	const visit = [...(game >= 0 ? [{ on: `Number ${NUMBER[game]}`, chapter: game + 1 }] : []), { on: `number ${NUMBER[n - 1]}#1`, chapter: n }].filter((v, i, a) => a.findIndex((w) => w.chapter === v.chapter) === i);
 	const last = outline.chapters[n - 1].title.replace(/[.!?]+$/, ''), count = NUMBER[n - 1];
 	const roadmap: Beat = { id: 'map', hold: 0.15, say: `${cap(count)} things. ${game >= 0 && game !== n - 1 ? `Number ${NUMBER[game]} is a game. ` : ''}And number ${count}: ${last.charAt(0).toLowerCase()}${last.slice(1)}.`, scene: { type: 'chapters', visit } };
+	const question = `${outline.question.trim().replace(/[?.!\s]+$/, '')}?`;
 	const initials = notes.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'CL';
 	return {
 		title: outline.title,
@@ -117,7 +119,7 @@ export function assemble(outline: Outline, opening: DirectorBeat[], chapters: Di
 				mood: (i === game ? 'tense' : i === n - 1 ? 'reveal' : i % 2 ? 'drive' : 'light') as 'tense' | 'reveal' | 'drive' | 'light',
 				beats: chapters[i].flatMap((b, k) => toBeats(`${'abcdefg'[i]}${k + 1}`, b)),
 			})),
-			{ ground: 'ink' as const, color: COLORS[(n - 1) % 7], mood: 'close' as const, beats: [{ id: 'end', say: `${notes.name}. The link is in the description. And tell me, ${outline.question.charAt(0).toLowerCase()}${outline.question.slice(1)}`, hold: 5.2, scene: { type: 'end' as const, name: notes.name.slice(0, 28), mark: initials, line: notes.link.slice(0, 50), lineOn: 'The link', question: outline.question } }] },
+			{ ground: 'ink' as const, color: COLORS[(n - 1) % 7], mood: 'close' as const, beats: [{ id: 'end', say: `${notes.name}. ${notes.link ? 'The link is in the description. ' : ''}And tell me, ${question.charAt(0).toLowerCase()}${question.slice(1)}`, hold: 5.2, scene: { type: 'end' as const, name: notes.name.slice(0, 28), mark: initials, line: notes.link.slice(0, 50), ...(notes.link ? { lineOn: 'The link' } : {}), question } }] },
 		],
 	};
 }
@@ -134,6 +136,8 @@ export function guessVoice(plan: FilmPlan): Voice {
 
 // ------------------------------------------------------------------ checks a director would make, in plain words
 const HYPE = /\b(revolutioni[sz]\w*|game[- ]chang\w*|unlock\w*|seamless\w*|effortless\w*|elevat\w*|supercharg\w*|cutting[- ]edge|next[- ]level|unleash\w*|dive in|delve|harness\w*|empower\w*|state[- ]of[- ]the[- ]art|mind[- ]blowing|incredibl\w*|amazing\w*|say goodbye|look no further|transform your)\b/i;
+/** Subjects of the worked example in the prompt. A small model likes to borrow them for films about something else. */
+const BORROWED = [/key ?frames?/i, /\bAPI keys?\b/i, /personal e-?mail/i, /smart zoom/i, /tick(?:ed)? box/i];
 const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const WORDS_TO_DIGITS: Record<string, string> = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', sixty: '60', ninety: '90', hundred: '100', thousand: '1000', million: '1000000', billion: '1000000000' };
 const numbersIn = (s: string) => new Set([...(s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,/g, '')), ...s.toLowerCase().split(/[^a-z]+/).filter((w) => w in WORDS_TO_DIGITS).map((w) => WORDS_TO_DIGITS[w])]);
@@ -144,6 +148,7 @@ export function lintBeats(beats: DirectorBeat[], known: string, lib: FilmLibrary
 	beats.forEach((b, index) => {
 		const add = (message: string) => out.push({ index, message }), s = b.scene, words = count(b.say);
 		if (words > 34) add(`"say" has ${words} words. Keep it under 30, or split it into two beats.`);
+		for (const w of BORROWED) if (w.test(b.say) && !w.test(known)) add(`"${w.exec(b.say)![0]}" comes from the example, not from this film. Talk about what is in FACTS.`);
 		if (HYPE.test(b.say)) add(`"${HYPE.exec(b.say)![0]}" is an advertising word. Say what it does instead.`);
 		for (const n of numbersIn(`${b.say} ${s.type === 'stat' ? s.value : ''}`)) if (!facts.has(n) && Number(n) > 3) add(`the number ${n} is not in the facts. Remove it or use a number from the facts.`);
 		if (s.type === 'statement' && count(plainText(s.text)) > 9) add('the statement has too many words on screen. Pick the 2 to 7 that matter.');

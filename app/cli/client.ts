@@ -84,8 +84,12 @@ export class StudioClient {
 	async film(dir: string, input: Record<string, unknown>) {
 		if (!this.origin) throw new Error('Start Chumps Lab Studio first: a film is made by the running editor.');
 		const { jobId } = await this.post<{ jobId: string }>('/api/v2/film', { dir, ...input });
-		for (let shown = 0; ;) {
-			const job = await this.post<{ state: string; step: string; log: string[]; message?: string; seconds?: number; scenes?: number; plan?: string }>('/api/v2/film/status', { jobId });
+		type Status = { state: string; step: string; log: string[]; message?: string; seconds?: number; scenes?: number; plan?: string };
+		for (let shown = 0, missed = 0; ;) {
+			// The editor can be too busy to answer for a moment (or close an idle connection): that is not the end of the film.
+			const job = await this.post<Status>('/api/v2/film/status', { jobId }).catch((error: unknown) => { if (++missed > 20 || !/fetch failed|terminated/i.test(messageOf(error))) throw error; return null; });
+			if (!job) { await new Promise((resolve) => setTimeout(resolve, 1500)); continue; }
+			missed = 0;
 			for (; shown < job.log.length; shown++) console.error(job.log[shown]);
 			if (job.state !== 'running') { if (job.state !== 'done') throw new Error(job.message ?? job.state); return { state: job.state, seconds: job.seconds, scenes: job.scenes, plan: job.plan, message: job.step }; }
 			await new Promise((resolve) => setTimeout(resolve, 1000));

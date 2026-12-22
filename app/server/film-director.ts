@@ -161,7 +161,7 @@ idea: first, in one or two sentences: the moment every viewer knows, and which p
 	const best = [...new Set(outline.chapters.flatMap((c) => c.media))].slice(0, 6);
 	const opening = await write('Opening', `${base}\n\nThe film is written:\n${outline.chapters.map((c, i) => `${i + 1}. ${c.title}: ${chapters[i].map((b) => b.say).join(' ')}`).join('\n')}\n\nPICTURES:\n${pictures(lib, best, true)}\n\nThe film opens with the line "${outline.hook}". Write the 3 beats that come right after it and prove it: each 4 to 14 words, fast, no two about the same thing. At least two are "window" beats on the most striking pictures. One of them says what this is called ("${a.name}") and who it is for.`, best, { min: 3, max: 3 });
 
-	const plan = assemble(outline, opening, chapters, { name: a.name, link: a.link ?? 'Link in the description' } satisfies DirectorNotes);
+	const plan = assemble(outline, opening, chapters, { name: a.name, link: a.link ?? '' } satisfies DirectorNotes);
 	const { issues, duration } = checkFilm(plan, lib);
 	return { plan, outline, issues, notes, seconds: duration, ms: Date.now() - t0, calls };
 }

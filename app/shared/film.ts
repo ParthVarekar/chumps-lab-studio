@@ -47,7 +47,7 @@ export const Scenes = {
 	stat: z.strictObject({ type: z.literal('stat'), value: z.string().max(5).optional(), unit: z.string().max(24).optional(), sub: z.string().max(60).optional(), subOn: On.optional(), text: z.string().max(60).optional(), art: z.enum(['laptop', 'none']).optional(), cloudOn: On.optional().describe('a cloud appears and its cable is cut on this phrase') }),
 	timeline: z.strictObject({ type: z.literal('timeline'), media: z.string(), pull: On, dive: On, live: On, back: On.optional(), facts: z.array(z.strictObject({ value: z.string().max(9).describe('digits, or {clips} / {sounds} for the real counts of this film'), label: z.string().max(22), on: On })).max(4).optional(), still: z.string().optional() }),
 	chapters: z.strictObject({ type: z.literal('chapters'), visit: z.array(z.strictObject({ on: On, chapter: z.number().int().min(1).max(9) })).max(5).optional() }),
-	end: z.strictObject({ type: z.literal('end'), name: z.string().max(28), mark: z.string().max(3), line: z.string().max(50), lineOn: On.optional(), question: z.string().max(60).optional(), questionOn: On.optional() }),
+	end: z.strictObject({ type: z.literal('end'), name: z.string().max(28), mark: z.string().max(3), line: z.string().max(50), lineOn: On.optional(), question: z.string().max(110).optional(), questionOn: On.optional() }),
 } as const;
 export type SceneType = keyof typeof Scenes;
 export const Scene = z.discriminatedUnion('type', [Scenes.statement, Scenes.window, Scenes.listen, Scenes.ask, Scenes.switches, Scenes.transcript, Scenes.terminal, Scenes.quiz, Scenes.vote, Scenes.rapid, Scenes.element, Scenes.meter, Scenes.stat, Scenes.timeline, Scenes.chapters, Scenes.end]);

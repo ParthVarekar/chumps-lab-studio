@@ -42,7 +42,7 @@ const flags: Record<Command, readonly string[]> = {
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
 	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
-	ai: ['model', 'yes', 'at'], film: ['facts', 'name', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
+	ai: ['model', 'yes', 'at'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
 const toggles = new Set(['plan-only', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
 
@@ -338,7 +338,7 @@ export async function main(input: string[]) {
 			if (!brief && !plan) throw new Error('Say in quotes what the film is about, or pass --plan plan.json.');
 			result = await client.film(dir, {
 				brief: brief || 'A film from a finished plan.', facts: file ? readFileSync(file, 'utf8').split(/\r?\n/).map((line) => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean) : [],
-				name: args.get('name') ?? project.name.slice(0, 28), seconds: number(args.get('seconds'), 'length', 90, 420), route: z.enum(['local', 'cloud']).default('local').parse(args.get('model')),
+				name: args.get('name') ?? project.name.slice(0, 28), link: args.get('link'), seconds: number(args.get('seconds'), 'length', 90, 420), route: z.enum(['local', 'cloud']).default('local').parse(args.get('model')),
 				planOnly: args.yes('plan-only'), ...(plan ? { plan: readJson(plan) } : {}),
 			});
 			break;

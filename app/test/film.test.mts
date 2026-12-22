@@ -33,6 +33,7 @@ const wrong = (b: DirectorBeat[], facts = '') => lintBeats(b, facts, lib).map((w
 assert.match(wrong([window('It is 47 times faster to export.', 'Export')]), /47 is not in the facts/);
 assert.equal(wrong([window('It is 47 times faster to export.', 'Export')], 'Exports 47 times faster'), '');
 assert.match(wrong([window('A seamless export.', 'Export')]), /advertising word/);
+assert.match(wrong([window('Export without keyframes.', 'Export')]), /comes from the example/);
 assert.match(wrong([window('Hit export.', 'Export', 'publish')]), /"publish" is not said/);
 assert.match(wrong([{ say: 'It finds the API key in your recording.', scene: { type: 'window', media: 'editor', look: [{ on: 'API key', at: 'panel' }], mark: [] } }]), /"leak" fits better/);
 
