@@ -232,6 +232,25 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 		}
 		case 'speed': {
 			const { clip } = clipFor(ctx, step.clip_id);
+			if (step.from !== undefined || step.until !== undefined) {
+				// Only a stretch of the clip: cut it out, change its speed and let everything after it close up.
+				const from = Math.max(clip.start, resolveTime(ctx, step.from, clip.start)), to = Math.min(clip.start + clip.duration, resolveTime(ctx, step.until, clip.start + clip.duration));
+				if (to - from < 0.2) throw new Error(`The range ${from.toFixed(2)} to ${to.toFixed(2)} s is not inside ${clip.name || clip.id}.`);
+				const cuts: SeqOp[] = [from, to].filter((at) => at > clip.start + 0.02 && at < clip.start + clip.duration - 0.02).map((at) => ({ op: 'razor', at, ids: [clip.id] }) as SeqOp);
+				const ops: SeqOp[] = [];
+				let after = project, target = clip.id;
+				for (const cut of cuts) {
+					const covering = allTracks(activeSequence(after)).flatMap((track) => track.clips.map((c) => ({ track, c }))).find(({ track, c }) => track.id === clipFor(ctx, step.clip_id).track.id && 'at' in cut && c.start < (cut as { at: number }).at && c.start + c.duration > (cut as { at: number }).at);
+					const op = { ...cut, ids: [covering?.c.id ?? target] } as SeqOp;
+					ops.push(op);
+					after = applySeqOps(after, [op]).project;
+				}
+				const trackId = clipFor(ctx, step.clip_id).track.id;
+				const part = allTracks(activeSequence(after)).find((track) => track.id === trackId)?.clips.find((c) => Math.abs(c.start - from) < 0.05);
+				if (!part) throw new Error('Could not isolate that range.');
+				target = part.id;
+				return { ops: [...ops, { op: 'set_clip', id: target, speed: step.factor, maintainPitch: true, ripple: true }], summary: `Set ${from.toFixed(1)} to ${to.toFixed(1)} s to ${Math.round(step.factor * 100)}% speed` };
+			}
 			return { ops: [{ op: 'set_clip', id: clip.id, speed: step.factor, maintainPitch: true }], summary: `Set ${clip.name || clip.id} to ${Math.round(step.factor * 100)}% speed` };
 		}
 		case 'transition': {

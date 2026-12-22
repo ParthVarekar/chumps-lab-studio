@@ -11,6 +11,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { anchorWords } from '../shared/transcript';
 import path from 'node:path';
 import { z } from 'zod';
 import { activeSequence, Project, sequenceDuration } from '@cls/engine/src/seq/schema';
@@ -465,6 +466,11 @@ export function routes2(deps: Deps): Record<string, Handler> {
 					...(mapped.code ? { code: mapped.code } : {}),
 					...(mapped.packId ? { packId: mapped.packId, pack: preflightPack(mapped.packId).pack } : {}),
 				};
+			}
+			if (ag.count > 0) {
+				// Tie every word to its recording, so the transcript follows later cuts and moves.
+				const heard = JSON.parse(readFileSync(outJson, 'utf8'));
+				writeFileSync(outJson, JSON.stringify({ ...heard, words: anchorWords(heard.words ?? [], seq, d.project.items) }));
 			}
 			invalidateContext(dir);
 			const words = loadContext(dir).words;

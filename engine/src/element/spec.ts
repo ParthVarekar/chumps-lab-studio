@@ -212,6 +212,7 @@ export function checkSpec(spec: ElementSpec): SpecIssue[] {
 				if (k === 'transform' && typeof v === 'string' && !/^[a-zA-Z0-9 ().,\-]+$/.test(v)) issues.push({ level: 'error', where: `${w}.transform`, message: 'transform has unsafe characters' });
 				if (typeof v === 'string' && v.includes('{{')) for (const m of v.matchAll(/\{\{(.+?)\}\}/g)) { const ex = m[1].trim(); if (ex.startsWith('$')) { if (!keys.has(ex.slice(1))) issues.push({ level: 'error', where: `${w}.${k}`, message: `unknown parameter ${ex}` }); } else checkVal(`=${ex}`, `${w}.${k}`); }
 				if (k === 'd' && typeof v === 'string' && !v.includes('{{') && !isExpr(v) && !isParamRef(v) && !/^[MmLlHhVvCcSsQqTtAaZz0-9 ,.\-eE]+$/.test(v)) issues.push({ level: 'error', where: `${w}.d`, message: 'path data has unexpected characters' });
+				if (k === 'points' && !/^[0-9 ,.\-eE\s]*$/.test(String(v).replace(/\{\{.+?\}\}/g, '0'))) issues.push({ level: 'error', where: `${w}.points`, message: 'points must be numbers; write a computed one as {{expression}}, e.g. "90,140 100,{{140+size}} 110,140"' });
 				if (typeof v === 'string' && /javascript:|url\(|<|>|&#/i.test(v)) issues.push({ level: 'error', where: `${w}.${k}`, message: 'unsafe value' });
 				checkVal(coerceAttr(k, v as number | string), `${w}.${k}`);
 			}

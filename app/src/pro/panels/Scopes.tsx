@@ -277,6 +277,16 @@ function activeVisualAt(seq: Sequence, items: Map<string, Item>, t: number): { c
 	return null;
 }
 
+/** Resolves true once the video shows a decoded frame at its current time (false if it never gets there). */
+const frameReady = (v: HTMLVideoElement, ms: number) => new Promise<boolean>((res) => {
+	const events = ['loadeddata', 'seeked', 'canplay'] as const, ok = () => v.readyState >= 2 && !v.seeking;
+	if (ok()) { res(true); return; }
+	const check = () => { if (ok()) finish(true); };
+	const timer = setTimeout(() => finish(ok()), ms);
+	const finish = (done: boolean) => { clearTimeout(timer); for (const e of events) v.removeEventListener(e, check); res(done); };
+	for (const e of events) v.addEventListener(e, check);
+});
+
 export const ScopesPanel: React.FC = () => {
 	const project = useProject();
 	const seq = useSeq();
@@ -353,8 +363,9 @@ export const ScopesPanel: React.FC = () => {
 					octx.fillRect(0, 0, SW, SH);
 				} else if (item.path) {
 					const url = assetBase + item.path.split('/').map(encodeURIComponent).join('/');
-					// First prefer the live Program Monitor <video> element if it matches our clip & is already decoded.
-					const liveVid = item.kind === 'video' ? Array.from(document.querySelectorAll<HTMLVideoElement>('.monitor video')).find((v) => v.readyState >= 2 && decodeURIComponent(v.currentSrc || v.src).includes(item.path!)) : null;
+					// First prefer the live Program Monitor <video> element if it matches our clip & is already decoded. Only one loaded with
+					// CORS: drawing any other taints this canvas for good and every scope stays black from then on.
+					const liveVid = item.kind === 'video' ? Array.from(document.querySelectorAll<HTMLVideoElement>('.monitor video')).find((v) => v.crossOrigin !== null && v.readyState >= 2 && decodeURIComponent(v.currentSrc || v.src).includes(item.path!)) : null;
 					if (liveVid) {
 						try { octx.drawImage(liveVid, 0, 0, SW, SH); } catch { /* fall through */ }
 					} else if (item.kind === 'image') {
@@ -373,7 +384,8 @@ export const ScopesPanel: React.FC = () => {
 						if (!cached || cached.url !== url || cached.kind !== 'video') {
 							const v = document.createElement('video');
 							v.muted = true; v.playsInline = true; v.crossOrigin = 'anonymous'; v.preload = 'auto'; v.src = url;
-							await new Promise<void>((res) => { v.onloadeddata = () => res(); v.onerror = () => res(); setTimeout(res, 1000); });
+							await frameReady(v, 4000);
+							if (!alive) return;
 							cached = { url, kind: 'video', el: v };
 							mediaCache.current = cached;
 						}
@@ -381,9 +393,12 @@ export const ScopesPanel: React.FC = () => {
 						const effLt = clip.reverse ? Math.max(0, clip.duration - lt) : lt;
 						const target = Math.max(0, Math.min(Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.01) : 1e6, clip.srcIn + effLt * clip.speed));
 						if (Math.abs(v.currentTime - target) > 0.025) {
-							await new Promise<void>((res) => { v.onseeked = () => res(); setTimeout(res, 250); v.currentTime = target; });
+							v.currentTime = target;
+							await frameReady(v, 4000);
 						}
-						if (v.readyState >= 2) try { octx.drawImage(v, 0, 0, SW, SH); } catch { /* ignore */ }
+						// No frame yet: keep the last good scopes instead of painting black.
+						if (!alive || v.readyState < 2) return;
+						try { octx.drawImage(v, 0, 0, SW, SH); } catch { /* ignore */ }
 					}
 				}
 				const imgData = octx.getImageData(0, 0, SW, SH);

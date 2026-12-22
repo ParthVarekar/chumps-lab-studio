@@ -147,6 +147,26 @@ const raw: { id: string; tags: string[]; spec: unknown }[] = [
 		},
 	},
 	{
+		id: 'idea-bulb',
+		tags: ['idea', 'bulb', 'light', 'lamp', 'tip', 'insight', 'eureka', 'learn'],
+		spec: {
+			name: 'Idea bulb', description: 'A chunky light bulb that switches on, with rays that pulse around it.',
+			viewBox: [200, 200],
+			params: [{ key: 'light_color', label: 'Light colour', type: 'color', default: '#FFD23F' }, num('rays', 'Rays', 7, 3, 11), num('speed', 'Speed', 1, 0.3, 3, 0.1)],
+			nodes: [
+				{ type: 'line', repeat: { count: '=rays' }, attrs: { x1: '=100+72*cos(180+i*180/(rays-1))', y1: '=86+72*sin(180+i*180/(rays-1))', x2: '=100+92*cos(180+i*180/(rays-1))', y2: '=86+92*sin(180+i*180/(rays-1))', stroke: '$light_color', strokeWidth: 8, strokeLinecap: 'round' }, anim: [{ prop: 'draw', kind: 'ramp', from: 0, to: 1, duration: 0.4, delay: '=0.3+i*0.04', ease: 'expo' }, { prop: 'opacity', kind: 'sin', from: 0.45, to: 1, period: '=1.6/speed', phase: '=i*0.12' }] },
+				{ type: 'group', origin: [100, 190], anim: [{ prop: 'scale', kind: 'ramp', from: 0.7, to: 1, duration: 0.5, ease: 'expo' }], children: [
+					{ type: 'rect', attrs: { x: 74, y: 146, width: 52, height: 34, rx: 9, fill: '#8D93A3', stroke: 'ink', strokeWidth: 6 } },
+					{ type: 'path', attrs: { d: 'M 76 163 L 124 163', fill: 'none', stroke: 'ink', strokeWidth: 5, strokeLinecap: 'round' } },
+					{ type: 'path', attrs: { d: 'M 100 26 C 64 26 42 52 42 84 C 42 112 64 122 70 148 L 130 148 C 136 122 158 112 158 84 C 158 52 136 26 100 26 Z', fill: '$light_color', stroke: 'ink', strokeWidth: 6, strokeLinejoin: 'round' } },
+					{ type: 'path', attrs: { d: 'M 112 30 C 140 36 155 58 155 84 C 155 110 134 121 128 145 L 108 145 C 116 118 134 106 134 82 C 134 58 126 42 112 30 Z', fill: 'black', opacity: 0.14 } },
+					{ type: 'path', attrs: { d: 'M 86 146 L 86 106 L 100 118 L 114 106 L 114 146', fill: 'none', stroke: 'ink', strokeWidth: 5, strokeLinecap: 'round', strokeLinejoin: 'round' } },
+					{ type: 'path', attrs: { d: 'M 60 82 C 60 66 69 53 82 47', fill: 'none', stroke: 'white', strokeWidth: 8, strokeLinecap: 'round' } },
+				] },
+			],
+		},
+	},
+	{
 		id: 'waving-plant',
 		tags: ['plant', 'nature', 'leaf', 'green', 'grow', 'tree', 'wave', 'decor', 'eco'],
 		spec: {

@@ -1,7 +1,7 @@
 import { renderFrames, type RenderFramesOptions } from '@remotion/renderer';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { h264Mp4Args, runFfmpeg } from './ffmpeg';
+import { h264Mp4Args, runFfmpeg, toBt709 } from './ffmpeg';
 
 export class H264EncodingError extends Error {
 	constructor(cause: unknown) {
@@ -22,7 +22,7 @@ export async function renderH264(
 		try {
 			runFfmpeg([
 				'-framerate', String(render.composition.fps), '-start_number', String(assetsInfo.firstFrameIndex),
-				'-i', assetsInfo.imageSequenceName, '-an', '-vf', 'scale=' + width + ':' + height + ':out_range=pc,setsar=1',
+				'-i', assetsInfo.imageSequenceName, '-an', '-vf', `scale=${width}:${height}:${toBt709({ matrix: 'bt601', range: 'pc' })},setsar=1`,
 				...encoderArgs, ...h264Mp4Args, '-frames:v', String(frameCount), output,
 			]);
 		} catch (error) {

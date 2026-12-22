@@ -108,11 +108,24 @@ def find_cuts(audio: np.ndarray) -> list[int]:
     return cuts
 
 
+# The recogniser writes a spoken number without the space before it ("set the count to10"). After an everyday word that
+# is always two words; names such as mp4, utf8 or Python3 are left alone because they are not in this list.
+_WORDS_BEFORE_NUMBERS = frozenset(
+    "a about above add after all and are around as at be been before below but by chapter count counts do does down episode equals every "
+    "exactly for from get gets go goes had has have here hits hit if in into is it its just last least less level like line lines make "
+    "makes maybe minus month more most nearly need next no not now number of off on one only or out over page part past plus reach "
+    "reaches roughly runs run row say says season set step steps subtract than that the them then these they this those through till "
+    "times to total under until up was were when with within you".split()
+)
+
+
 def tokens_to_words(tokens: list[str], times: list[float], offset: float, chunk_end: float) -> list[Word]:
     """Merge SentencePiece-style tokens into words. A token that starts with a space begins a new word."""
     words: list[Word] = []
     for i, (tok, t) in enumerate(zip(tokens, times)):
         begins_word = tok.startswith((" ", "▁")) or not words
+        if not begins_word and tok[:1].isdigit() and words[-1].text.lower().strip("'\"(") in _WORDS_BEFORE_NUMBERS:
+            begins_word = True
         piece = tok.replace("▁", " ")
         if begins_word:
             text = piece.strip()

@@ -204,6 +204,12 @@ def test_asr_tokens_non_negative_and_footage_60fps_segments():
     assert segs and segs[0][0] >= 0.0
 
 
+def test_spoken_numbers_are_their_own_words():
+    tokens = [" set", " the", " count", " to", "1", "0", ".", " It", " hit", "s", "0", " in", " an", " mp", "4", " with", " Python", "3"]
+    ws = asr.tokens_to_words(tokens, [i * 0.2 for i in range(len(tokens))], offset=0.0, chunk_end=4.0)
+    assert " ".join(w.text for w in ws) == "set the count to 10. It hits 0 in an mp4 with Python3"
+
+
 def test_ocr_guards_and_qa_disabled_and_write_markdown(tmp_path: Path):
     frame = np.zeros((100, 100, 3), dtype=np.uint8)
     assert ocr.read_region(frame, {"x": 110, "y": 110, "w": 5, "h": 5}) == ""

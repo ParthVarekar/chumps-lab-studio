@@ -42,6 +42,8 @@ export interface SidecarRedactHit {
 	end: number;
 	box: PctRect;
 	trackBoxes?: TrackBox[];
+	/** Only for text that stands still: how it is drawn, so a lookalike can match it. */
+	match?: LookalikeMatch;
 }
 
 export interface RedactProposal {
@@ -91,6 +93,8 @@ function round3(v: number): number {
 	return Math.round(v * 1000) / 1000;
 }
 
+export interface LookalikeMatch { box: PctRect; text: string; bg: string; fg: string; size: number; weight: number; x: number; y: number }
+
 /** Pick an unlocked video overlay track >= V2 that has space across [start, end). */
 export function pickMaskTrack(seq: Sequence, start: number, end: number): string {
 	for (let i = 1; i < seq.videoTracks.length; i++) {
@@ -113,6 +117,8 @@ export function buildMaskOps(
 		lookalike: string;
 		box: PctRect;
 		trackBoxes?: Array<{ t: number; box: PctRect }>;
+		/** How the text under the mask is drawn, measured in its frame: lets the lookalike blend in. */
+		match?: LookalikeMatch;
 		seqWidth: number;
 		seqHeight: number;
 	},
@@ -126,7 +132,9 @@ export function buildMaskOps(
 			? { component: 'BlurRegion', props: { mode: 'blackout', amount: 24, shape: 'box' }, box, space: 'stage' as const, enter: baseEnter }
 			: style === 'pixelate'
 				? { component: 'Lookalike', props: { mode: 'pixelate', cellSize: 10, bg: '#16181d' }, box, space: 'stage' as const, enter: baseEnter }
-				: { component: 'Lookalike', props: { mode: 'lookalike', text: opts.lookalike, bg: '#16181d', fg: '#d4d8e2', font: 'mono' }, box, space: 'stage' as const, enter: baseEnter };
+				: opts.match
+					? { component: 'Lookalike', props: { mode: 'lookalike', text: opts.match.text, bg: opts.match.bg, fg: opts.match.fg, font: 'mono', size: opts.match.size, weight: opts.match.weight, x: opts.match.x, y: opts.match.y, radius: 0 }, box: { ...opts.match.box, rotation: 0 }, space: 'stage' as const, enter: baseEnter }
+					: { component: 'Lookalike', props: { mode: 'lookalike', text: opts.lookalike, bg: '#16181d', fg: '#d4d8e2', font: 'mono' }, box, space: 'stage' as const, enter: baseEnter };
 
 	const effects: Array<{ type: string; params?: Record<string, any> }> = [];
 	if (opts.trackBoxes && opts.trackBoxes.length >= 2) {
@@ -316,6 +324,7 @@ export function scanProjectSecrets(dir: string, project: Project, opts: RedactSc
 							lookalike: hit.lookalike,
 							box: hit.box,
 							trackBoxes: mapped.trackBoxes,
+							match: hit.match,
 							seqWidth: seq.width,
 							seqHeight: seq.height,
 						},

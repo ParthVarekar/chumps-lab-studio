@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
 import math
 import os
@@ -24,6 +25,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 import cls_sidecar  # noqa: F401
 from cls_sidecar import ocr as ocr_mod
@@ -147,6 +149,8 @@ class RawDetection:
     raw_value: str
     preview: str
     lookalike: str
+    value_start: int = -1  # the secret itself, without the key name in front of it
+    value_end: int = -1
 
 
 def shannon_entropy(text: str) -> float:
@@ -288,6 +292,99 @@ def make_lookalike(raw: str, detector: str) -> str:
     return ("demo_token_" + ("0" * target_len))[:target_len]
 
 
+_NAMES = {3: "sam", 4: "alex", 5: "jamie", 6: "taylor", 7: "sam.lee", 8: "alex.kim", 9: "jamie.ray", 10: "taylor.fox", 11: "morgan.reed", 12: "jordan.blake", 13: "taylor.morgan", 14: "charlie.brooks", 15: "jamie.henderson", 16: "alexandra.turner"}
+_PREFIX_RE = re.compile(r"^(?:[A-Za-z]{2,12}[_-]){1,3}")
+
+
+def shape_fake(value: str, detector: str) -> str:
+    """A made-up value with the same shape: same length, same kinds of characters, and none of the real ones in place.
+
+    Only a harmless word prefix ("sk_live_") is kept, so the shot still reads as what it was. E-mail addresses use the
+    reserved example.com domain and phone-book names, so a fake can never be somebody's real address.
+    """
+    s = value.strip()
+    if detector == "email":
+        room = max(3, len(s) - len("@example.com"))
+        return f"{_NAMES[min(16, room)]}@example.com"
+    if detector == "ipv4":
+        return "203.0.113.42"
+    prefix = m.group(0) if (m := _PREFIX_RE.match(s)) and len(m.group(0)) <= len(s) * 0.6 else ""
+    seed = hashlib.sha256(s.encode("utf-8")).digest()
+    out = []
+    for i, ch in enumerate(s[len(prefix):]):
+        n = seed[i % len(seed)] + i * 7
+        pool = "0123456789" if ch.isdigit() else "abcdefghjkmnpqrstuvwxyz" if ch.islower() else "ABCDEFGHJKLMNPQRSTUVWXYZ" if ch.isupper() else ""
+        if not pool:
+            out.append(ch)
+            continue
+        pick = pool[n % len(pool)]
+        out.append(pick if pick != ch else pool[(n + 1) % len(pool)])
+    return prefix + "".join(out)
+
+
+def _hex(c: np.ndarray) -> str:
+    b, g, rr = (int(round(float(v))) for v in c[:3])
+    return f"#{rr:02x}{g:02x}{b:02x}"
+
+
+def _as_rendered(bgr: np.ndarray, height: int) -> np.ndarray:
+    """OpenCV decodes every video with the SD colour matrix (BT.601); browsers and our renderer use BT.709 for HD."""
+    if height < 720:
+        return bgr
+    b, g, rr = (float(v) for v in bgr[:3])
+    y = 0.299 * rr + 0.587 * g + 0.114 * b
+    cb, cr = (b - y) / 1.772, (rr - y) / 1.402
+    return np.clip(np.array([y + 1.8556 * cb, y - 0.1873 * cb - 0.4681 * cr, y + 1.5748 * cr]), 0, 255)
+
+
+def match_style(frame: np.ndarray, rect: dict, text: str, start: int, end: int, detector: str) -> dict | None:
+    """Measure how a piece of on-screen text is drawn, so a fake can be drawn the same way in its place.
+
+    `rect` is the OCR box of the whole line in percent. Returns the box of just the secret (percent), the colours around
+    and in it, the type size (px at 1080p, for a monospaced face with a 0.6 em advance) and where its line starts.
+    """
+    fh, fw = frame.shape[:2]
+    x0, y0 = int(rect["x"] / 100 * fw), int(rect["y"] / 100 * fh)
+    x1, y1 = int((rect["x"] + rect["w"]) / 100 * fw), int((rect["y"] + rect["h"]) / 100 * fh)
+    pad = max(2, int((y1 - y0) * 0.2))
+    ax, ay = max(0, x0 - pad), max(0, y0 - pad)
+    line = frame[ay : min(fh, y1 + pad), ax : min(fw, x1 + pad)].astype(np.int32)
+    if line.shape[0] < 8 or line.shape[1] < 12 or not text:
+        return None
+    flat = line.reshape(-1, 3)
+    coarse = (flat // 12) @ np.array([1, 64, 4096])
+    values, counts = np.unique(coarse, return_counts=True)
+    bg = np.median(flat[coarse == values[np.argmax(counts)]], axis=0)
+    away = np.abs(line - bg).sum(axis=2)
+    ink = away > max(60, 0.34 * float(np.percentile(away, 99.5)))
+    cols, rows = np.where(ink.any(axis=0))[0], np.where(ink.sum(axis=1) >= 2)[0]
+    if len(cols) < 6 or len(rows) < 4:
+        return None
+    advance = (cols[-1] - cols[0] + 1) / max(1.0, len(text) - 0.16)
+    left = cols[0] - advance * 0.08
+    vx0, vx1 = left + advance * start, left + advance * end
+    part = ink[:, max(0, int(vx0)) : int(math.ceil(vx1))]
+    prow = np.where(part.any(axis=1))[0]
+    if len(prow) < 4:
+        return None
+    dist = away[:, max(0, int(vx0)) : int(math.ceil(vx1))]
+    pix = line[:, max(0, int(vx0)) : int(math.ceil(vx1))][dist > 0.8 * float(np.percentile(dist, 99))]
+    fg = np.median(pix, axis=0) if len(pix) else 255 - bg
+    size = advance / 0.6
+    cover = float(part[prow[0] : prow[-1] + 1].mean())
+    margin = advance * 0.12
+    top, bottom = prow[0] - size * 0.16, prow[-1] + size * 0.16
+    box = {"x": (ax + vx0 - margin) / fw * 100, "y": (ay + top) / fh * 100, "w": (vx1 - vx0 + 2 * margin) / fw * 100, "h": (bottom - top) / fh * 100}
+    k = 1080 / fh
+    return {
+        "box": {q: round(v, 3) for q, v in box.items()},
+        "text": shape_fake(text[start:end], detector),
+        "bg": _hex(_as_rendered(bg, fh)), "fg": _hex(_as_rendered(fg, fh)),
+        "size": round(size * k, 2), "weight": 700 if cover > 0.235 else 500,
+        "x": round(margin * k, 2), "y": round((prow[0] - top) * k - 0.075 * size * k, 2),
+    }
+
+
 def _overlaps_any(start: int, end: int, taken: list[tuple[int, int]]) -> bool:
     return any(max(start, a) < min(end, b) for a, b in taken)
 
@@ -300,7 +397,7 @@ def detect_in_text(text: str, blocklist: list[str] | None = None) -> list[RawDet
     hits: list[RawDetection] = []
     taken: list[tuple[int, int]] = []
 
-    def add_hit(detector: str, label: str, group: str, conf: float, s: int, e: int, val: str | None = None):
+    def add_hit(detector: str, label: str, group: str, conf: float, s: int, e: int, val: str | None = None, value: tuple[int, int] | None = None):
         raw = val if val is not None else text[s:e]
         hits.append(
             RawDetection(
@@ -313,6 +410,8 @@ def detect_in_text(text: str, blocklist: list[str] | None = None) -> list[RawDet
                 raw_value=raw,
                 preview=mask_preview(raw, detector),
                 lookalike=make_lookalike(raw, detector),
+                value_start=value[0] if value else s,
+                value_end=value[1] if value else e,
             )
         )
         taken.append((s, e))
@@ -366,7 +465,7 @@ def detect_in_text(text: str, blocklist: list[str] | None = None) -> list[RawDet
             continue
         # Localize box to the key=value span cleanly.
         kv_start = m.start(1)
-        add_hit("env_secret", f".env assignment ({key})", "likely_secret", 0.91, kv_start, val_end, f"{key}={val}")
+        add_hit("env_secret", f".env assignment ({key})", "likely_secret", 0.91, kv_start, val_end, f"{key}={val}", value=(val_start, val_end))
 
     # 4. PII detectors (possible_pii)
     for m in _RE_CARD.finditer(text):
@@ -577,11 +676,29 @@ def _merge_rects(a: dict, b: dict) -> dict:
     return {"x": round(x0, 2), "y": round(y0, 2), "w": round(x1 - x0, 2), "h": round(y1 - y0, 2)}
 
 
+def _add_matches(video: Path, tracks: list[dict]) -> None:
+    """Measure each still hit in its own frame, for a lookalike that matches the shot (moving text keeps the plain cover)."""
+    cap = cv2.VideoCapture(str(video))
+    try:
+        for tr in tracks:
+            if len(tr["trackBoxes"]) > 1 or "\n" in tr["_line"][3]:
+                continue
+            t0, t1, rect, text, a, b = tr["_line"]
+            cap.set(cv2.CAP_PROP_POS_MSEC, (t0 + min(t1, tr["end"])) / 2 * 1000)
+            ok, frame = cap.read()
+            if ok and (style := match_style(frame, rect, text, a, b, tr["detector"])):
+                tr["match"] = style
+                tr["lookalike"] = style["text"]
+    finally:
+        cap.release()
+
+
 def track_observations(
     elements: list[dict],
     duration: float,
     step: float = 1.5,
     blocklist: list[str] | None = None,
+    video: Path | None = None,
 ) -> list[dict]:
     """Detect secrets/PII across OCR observations and merge matching hits across frames."""
     max_gap = max(step * 1.6, 2.2)
@@ -648,9 +765,12 @@ def track_observations(
                         "trackBoxes": [{"t": round(t_from, 2), "box": box}],
                         "_last_box": box,
                         "_raw": det.raw_value,
+                        "_line": (t_from, t_to, rect, txt, det.value_start if det.value_start >= 0 else det.char_start, det.value_end if det.value_end >= 0 else det.char_end),
                     }
                 )
 
+    if video is not None:
+        _add_matches(video, tracks)
     out: list[dict] = []
     for idx, tr in enumerate(sorted(tracks, key=lambda r: (r["start"], -_DETECTOR_PRIORITY.get(r["detector"], 0)))):
         tr_clean = {k: v for k, v in tr.items() if not k.startswith("_")}
@@ -661,11 +781,11 @@ def track_observations(
     return out
 
 
-def scan_ocr_data(ocr_data: dict, blocklist: list[str] | None = None) -> dict:
+def scan_ocr_data(ocr_data: dict, blocklist: list[str] | None = None, video: Path | None = None) -> dict:
     """Detect and track secrets/PII from an already-computed ocr.json dictionary."""
     duration = float(ocr_data.get("duration") or 0.0)
     step = float(ocr_data.get("step") or 1.5)
-    hits = track_observations(ocr_data.get("elements") or [], duration=duration, step=step, blocklist=blocklist)
+    hits = track_observations(ocr_data.get("elements") or [], duration=duration, step=step, blocklist=blocklist, video=video)
     return {
         "video": ocr_data.get("video"),
         "width": int(ocr_data.get("width") or 1920),
@@ -689,12 +809,12 @@ def scan_video(
     t0 = time.perf_counter()
     if ocr_path is not None and ocr_path.is_file() and not rescan:
         data = json.loads(ocr_path.read_text(encoding="utf-8"))
-        res = scan_ocr_data(data, blocklist=blocklist)
+        res = scan_ocr_data(data, blocklist=blocklist, video=video)
         res["seconds"] = round(time.perf_counter() - t0, 2)
         return res
 
     data = scan_video_observations(video, step=step, include_scene_changes=True)
-    hits = track_observations(data["elements"], duration=data["duration"], step=step, blocklist=blocklist)
+    hits = track_observations(data["elements"], duration=data["duration"], step=step, blocklist=blocklist, video=video)
     return {
         "video": str(video),
         "width": data["width"],

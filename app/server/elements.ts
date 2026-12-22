@@ -118,6 +118,14 @@ SPEC = {name, description, viewBox:[w,h], params:[...], nodes:[...]}
 
 DETAIL: a recognisable object is built from 5-12 parts, not one or two. A rocket = body, nose cone, round window, two fins, a flame (the flame is what moves).
 A plant = pot, stem, 3+ leaves that sway. An explainer = the boxes/icons for each part, arrows that draw between them (appear kind draw), a label per part, and a dot or packet that travels the path. A gauge = arc, ticks, needle, hub, number. If the first idea is a single triangle or circle, add the parts that make it that thing.
+DRAWING an object well (rocket, bulb, cup, bug, trophy): make it a chunky sticker, not a diagram.
+- Chunky proportions: a tall object is at least 40% as wide as it is high. No slivers: every part is at least 10% of the box.
+- Curves: the main silhouette is ONE path with C curves (bulging sides, soft corners). Straight-sided boxes and bare triangles look cheap.
+- Colour every part, and shade it: draw the right third of the main shape again in black with opacity 0.14, and put one short white highlight stroke on the left.
+- Detail: a window or screen has a rim, a glass colour and a glint. Fins, legs and handles are big filled shapes with curved edges (a fin is a third of the body's height) in a strong second colour.
+- A flame is three nested teardrops (orange widest, yellow, white smallest). Each is one path that starts INSIDE the nozzle, bulges just below it and ends in a point, like
+  "M 84 140 C 66 164 92 172 100 {{150+flame}} C 108 172 134 164 116 140 Z". Draw the flame BEFORE the body so the body covers its top, let it flicker by scaleY with origin [100,140], and leave the lower third of the box for it.
+- Order: things behind first (fins, flame, handle), then the body, then shade, then details.
 FORMULAS: write every computed number as "=expression" (a leading "="), also in anim from/to/period/duration. There is NO ?: operator: use if(cond, a, b).
 A repeat count draws ONE node several times (bars 0..n-1): never copy-paste the same node and repeat each copy.
 
@@ -142,17 +150,48 @@ Stagger parts 0.15-0.4 s apart in the order the idea unfolds (the thing, then it
   object shapes: box | cylinder | cone | pyramid | sphere | plane (a floor, size [w,0,d]) | line (needs 'to:[x,y,z]', 'arrow:true' for a head) | label (needs 'text', fontSize).
   object fields: size [w,h,d] (or one number), at, rotate [rx,ry,rz] degrees, color (theme word, #hex or $param), opacity, appear, repeat {count}, show. Numbers may be "=formulas" in t, i, n and your params.
   camera yaw like "=30+t*20" orbits slowly (use pitch 20-30). zoom is a multiplier (default 1 = auto-fitted: you never need to scale to fit). Use 3-8 objects, labels for names, a plane floor for grounding.
-  Use a scene3d when the brief says 3D / cube / model / stack / layers / solid / orbit / depth; otherwise stay 2D. Put the dark backing plate (rect or circle, fill black) behind it as for any element.
-BLENDING: you are told how light or dark the footage is under the region. On dark footage light shapes read well. On light or busy footage put a soft black backing plate
+  Use a scene3d when the brief says 3D / cube / model / stack / layers / solid / orbit / depth; otherwise stay 2D. 
+ATTACHED PARTS: parts of one object touch or overlap by 2-4 units. A flame starts inside the nozzle, a needle starts at the centre of its own dial, a leaf starts on its stem.
+Everything that turns or curves around a point uses the SAME centre. Fill the box: the main object spans at least 70% of its height or width.
+BLENDING: you are told how light or dark the footage is under the region. On dark footage draw NO backing plate: light shapes read well by themselves. Only on light or busy footage put a soft black plate
 (circle or rect, fill "black", opacity 0.5) behind text and thin lines. Keep the design simple enough to read at a glance when small.
 DATA: if the request or the narration gives a number for this element (78%, 4 bars), put it in the matching param's default.
 
 ANSWER FORMAT: reply with ONE JSON object and nothing else: {"spec": { ...the SPEC... }}`;
 
+/**
+ * The built-in element a request is really asking for. A small model redraws a gauge badly (needle and dial end up with
+ * different centres), but it adapts a working one well, so these requests start from proven geometry.
+ */
+const TEMPLATE_FOR: [string, RegExp][] = [
+	['pipeline-3d', /\bclient\b.*\bserver\b/i], ['bars-3d', /\b3d\b.*\b(?:bars?|chart|graph)\b/i], ['stack-3d', /\b(?:layers?|stack(?:ed)?)\b/i], ['cube-3d', /\bcube\b/i],
+	['speedometer', /\b(?:speedometer|gauge|dial|rev counter|tachometer)\b/i], ['wifi-pulse', /\bwi-?fi\b/i], ['battery', /\bbatter(?:y|ies)\b/i], ['thermometer', /\b(?:thermometer|temperature)\b/i],
+	['progress-bar', /\b(?:progress|loading|download|upload)\s+bar\b/i], ['spinner', /\b(?:spinner|loading (?:circle|ring|icon|wheel))\b/i], ['signal-bars', /\b(?:signal|reception)\s+bars?\b/i],
+	['heartbeat', /\b(?:heart ?beat|ecg|pulse line)\b/i], ['checkmark', /\b(?:check ?mark|tick mark|green tick)\b/i], ['notification-bell', /\bbell\b/i], ['radar-ping', /\b(?:radar|sonar)\b/i],
+	['bouncing-bars', /\b(?:equali[sz]er|audio bars|music bars|bouncing bars)\b/i], ['flow-steps', /\b(?:three|3)[ -]?steps?\b/i],
+];
+export function closestTemplate(brief: string) {
+	const id = TEMPLATE_FOR.find(([, test]) => test.test(brief))?.[0];
+	return id ? PRESETS.find((p) => p.id === id) : undefined;
+}
+
+/**
+ * A dark plate behind an element helps over bright, busy footage and looks clumsy anywhere else. If the model drew one,
+ * keep it as a switch that starts on only when the picture underneath is light.
+ */
+export function optionalPlate(spec: ElementSpec, light: boolean): ElementSpec {
+	const [w, h] = spec.viewBox, first = spec.nodes[0];
+	if (!first || first.show !== undefined || !['rect', 'circle', 'ellipse'].includes(first.type) || first.anim?.length || spec.params.some((p) => p.key === 'plate') || spec.nodes.length < 3) return spec;
+	const a = (first.attrs ?? {}) as Record<string, unknown>, n = (k: string) => Number(a[k] ?? 0);
+	const fill = String(a.fill ?? ''), dark = /^(?:black|ink|#0{3}|#0{6}|#1[0-9a-f]{5})$/i.test(fill), share = first.type === 'rect' ? (n('width') * n('height')) / (w * h) : first.type === 'circle' ? (Math.PI * n('r') ** 2) / (w * h) : (Math.PI * n('rx') * n('ry')) / (w * h);
+	if (!dark || !(share > 0.4) || n('opacity') === 1) return spec;
+	return { ...spec, params: [...spec.params.slice(0, 7), { key: 'plate', label: 'Dark backing', type: 'toggle', default: light }] as ElementSpec['params'], nodes: [{ ...first, show: 'plate' }, ...spec.nodes.slice(1)] };
+}
+
 // A fixed prefix lets llama.cpp resume the hybrid model from a saved message boundary across different briefs.
-const EXAMPLES = PRESETS.filter((p) => p.id === 'wifi-pulse' || p.id === 'stack-3d')
+const EXAMPLES = PRESETS.filter((p) => p.id === 'wifi-pulse' || p.id === 'idea-bulb' || p.id === 'stack-3d')
 	.map((p) => `${p.id}:\n${JSON.stringify(p.spec)}`).join('\n\n');
-const SYSTEM = `${DOCS}\n\nExamples of 2D and 3D elements in this format:\n${EXAMPLES}`;
+const SYSTEM = `${DOCS}\n\nExamples of a 2D symbol, a drawn object and a 3D scene in this format:\n${EXAMPLES}`;
 
 export function messagesFor(a: DesignArgs, sit: ReturnType<typeof situation>): { role: string; content: string }[] {
 	const r = a.region;
@@ -166,7 +205,10 @@ export function messagesFor(a: DesignArgs, sit: ReturnType<typeof situation>): {
 	].filter(Boolean).join('\n');
 	const task = a.current
 		? `CURRENT SPEC:\n${JSON.stringify(a.current.spec)}\nCURRENT SETTINGS: ${JSON.stringify(a.current.params)}\n\nCHANGE REQUEST: ${a.instruction}\nReturn the full updated spec. Keep everything the request does not mention, and keep the existing param keys unless asked.`
-		: `REQUEST: ${a.brief}`;
+		: (() => {
+			const base = closestTemplate(a.brief);
+			return base ? `REQUEST: ${a.brief}\n\nSTART FROM THIS WORKING ELEMENT ("${base.name}") and return it adapted to the request:\n${JSON.stringify(base.spec)}\nKeep its geometry, formulas and param keys. Change the name, the defaults (numbers from the request), colours and labels, and add a part only if the request needs it.` : `REQUEST: ${a.brief}`;
+		})();
 	return [
 		{ role: 'system', content: SYSTEM },
 		{ role: 'user', content: ctx },
@@ -242,6 +284,7 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 	const t0 = Date.now();
 	const sit = situation(a);
 	const messages = messagesFor(a, sit);
+	const finish = (spec: ElementSpec) => (a.current ? spec : optionalPlate(spec, (sit.colour?.light ?? 0) > 0.55));
 	let issues: SpecIssue[] = [];
 	let lastSpec: ElementSpec | undefined;
 	let bestValid: { spec: ElementSpec; issues: SpecIssue[]; attempt: number; provider: string } | null = null;
@@ -290,15 +333,15 @@ export async function designElement(a: DesignArgs): Promise<DesignResult> {
 		if (v.spec && !hard.length) bestValid ??= { spec: v.spec, issues, attempt, provider };
 		const errors = issues.filter((i) => i.level === 'error' || (attempt === 1 && !simpleIndicator && i.where === 'nodes' && /drawn shape/.test(i.message)));
 		if (v.spec && !errors.length) {
-			const params = { ...defaultParams(v.spec) };
-			const knobs = v.spec.params.map((p) => p.label).join(', ');
-			return { ok: true, say: `Made “${v.spec.name}”${knobs ? ` with settings: ${knobs}` : ''} (${provider}).`, spec: v.spec, params, issues, ms: Date.now() - t0, attempts: attempt };
+			const spec = finish(v.spec), params = { ...defaultParams(spec) };
+			const knobs = spec.params.map((p) => p.label).join(', ');
+			return { ok: true, say: `Made “${spec.name}”${knobs ? ` with settings: ${knobs}` : ''} (${provider}).`, spec, params, issues, ms: Date.now() - t0, attempts: attempt };
 		}
 		messages.push({ role: 'assistant', content }, { role: 'user', content: `The spec failed these checks:\n${errors.slice(0, 8).map((e) => `- ${e.where}: ${e.message}`).join('\n')}\nFix them and return the full corrected {"spec": {...}}.` });
 	}
 	if (bestValid) {
-		const params = { ...defaultParams(bestValid.spec) };
-		return { ok: true, say: `Made “${bestValid.spec.name}” with settings: ${bestValid.spec.params.map((p) => p.label).join(', ')} (${bestValid.provider}).`, spec: bestValid.spec, params, issues: bestValid.issues, ms: Date.now() - t0, attempts: bestValid.attempt };
+		const spec = finish(bestValid.spec), params = { ...defaultParams(spec) };
+		return { ok: true, say: `Made “${spec.name}” with settings: ${spec.params.map((p) => p.label).join(', ')} (${bestValid.provider}).`, spec, params, issues: bestValid.issues, ms: Date.now() - t0, attempts: bestValid.attempt };
 	}
 	return { ok: false, say: `I couldn't get a working element out of that after a few tries (${issues.find((i) => i.level === 'error')?.message ?? 'unknown problem'}). Try rewording it, or start from a similar preset.`, spec: lastSpec, issues, ms: Date.now() - t0, attempts: 3 };
 }

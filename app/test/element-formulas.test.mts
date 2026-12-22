@@ -24,7 +24,18 @@ const literal: NodeSpec[] = [{ type: 'text', text: '=Ready? Yes: No', attrs: { x
 normalizeElementNodes(literal);
 assert.equal(literal[0].text, '=Ready? Yes: No');
 assert.equal(literal[0].attrs?.x, '=i?"left":"right"');
+const countdown: NodeSpec[] = [{ type: 'text', text: '=floor(count*(1-t/duration))', attrs: {} }];
+normalizeElementNodes(countdown);
+assert.equal(countdown[0].text, '{{floor(count*(1-t/duration))}}');
 assert.equal(literal[0].attrs?.y, '=i?20');
+
+const flame: NodeSpec[] = [{ type: 'polygon', attrs: { points: '90,140 100,=140+$flameSize 110,=max(140, 120+$flameSize)' } }, { type: 'path', attrs: { d: 'M 90 =140-$flameSize L$flameSize {{100-2}}' } }, { type: 'circle', attrs: { r: '=10+$flameSize' } }];
+normalizeElementNodes(flame);
+assert.equal(flame[0].attrs?.points, '90,140 100,{{140+flameSize}} 110,{{max(140, 120+flameSize)}}');
+assert.equal(flame[1].attrs?.d, 'M 90 {{140-flameSize}} L{{flameSize}} {{100-2}}');
+assert.equal(flame[2].attrs?.r, '=10+flameSize');
+const broken = { name: 'Broken', viewBox: [200, 200], nodes: [{ type: 'polygon', attrs: { points: '0,0 ten,20 5,5' }, anim: [{ prop: 'opacity', kind: 'sin', period: 1 }] }] };
+assert.match(verify(broken).issues.map((issue) => issue.message).join(), /points must be numbers/);
 
 const context = { heard: '', nums: [], near: [], colour: null };
 const first = messagesFor({ dir: '', brief: 'First brief', time: 0, duration: 2 }, context);

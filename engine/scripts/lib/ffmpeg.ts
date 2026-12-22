@@ -53,7 +53,28 @@ export function h264Args(encoder: EncoderName, options: { width: number; height:
 	return ['-c:v', encoder, ...settings[encoder], '-pix_fmt', pixelFormat];
 }
 
-export const h264Mp4Args = ['-color_range', 'pc', '-bsf:v', 'h264_metadata=video_full_range_flag=1', '-video_track_timescale', '90000'];
+/**
+ * Every chunk of an export is BT.709, limited range, and says so: that is what YouTube and players expect of HD video.
+ * The filters below convert the pixels; these arguments only label them.
+ */
+export const h264Mp4Args = [
+	'-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+	'-bsf:v', 'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1', '-video_track_timescale', '90000',
+];
+/** Options for ffmpeg's `scale` filter that turn a source into the export's colours. */
+export const toBt709 = (from?: { matrix: string; range?: 'pc' | 'tv' }) => `${from ? `in_color_matrix=${from.matrix}:${from.range ? `in_range=${from.range}:` : ''}` : ''}out_color_matrix=bt709:out_range=tv`;
+
+const matrices = new Map<string, string>();
+/** The colour matrix a video was made with; an unlabelled one is read the way browsers read it (HD is BT.709). */
+export function sourceMatrix(file: string): string {
+	const known = matrices.get(file);
+	if (known) return known;
+	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-i', file], { encoding: 'utf8', windowsHide: true });
+	const line = /Stream #.*Video:.*/.exec(r.stderr ?? '')?.[0] ?? '', height = Number(/\d{2,5}x(\d{2,5})/.exec(line)?.[1] ?? 1080);
+	const matrix = /bt2020/.test(line) ? 'bt2020' : /bt709/.test(line) ? 'bt709' : /smpte170m|bt470bg|bt601/.test(line) ? 'bt601' : height >= 720 ? 'bt709' : 'bt601';
+	matrices.set(file, matrix);
+	return matrix;
+}
 
 export function runFfmpeg(args: string[]) {
 	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8', maxBuffer: 64e6, windowsHide: true });

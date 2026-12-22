@@ -1,6 +1,7 @@
 import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import type { IntentChoices, IntentName, IntentRegion } from '../shared/intents';
 import { seqDuration } from '../shared/seqops';
+import { placeWords } from '../shared/transcript';
 import { COMBOS } from '../src/pro/combos';
 import type { Ctx, OcrEl, Word } from './context';
 
@@ -52,17 +53,9 @@ export function makeIntentContext(project: Project, context: Ctx, time = 0): Int
 	const sequence = activeSequence(project), duration = seqDuration(sequence);
 	const items = new Map(project.items.map((item) => [item.id, item]));
 	const clips = allTracks(sequence).flatMap((track) => track.clips.map((clip) => ({ track, clip, item: clip.itemId ? items.get(clip.itemId) : undefined })));
-	const narration = clips.filter(({ track, item }) => track.kind === 'audio' && /^narration\./.test(filename(item)));
 	const footprint = clips.filter(({ track, item }) => track.kind === 'video' && filename(item) === 'footage.mp4');
 	const video = footprint.length ? footprint : clips.filter(({ track, item }) => track === sequence.videoTracks[0] && item?.kind === 'video');
-	const words = context.words.flatMap((word, index) => {
-		const id = `w${index}`;
-		if (!narration.length) return [{ ...word, id }];
-		return narration.filter(({ clip }) => clip.enabled).flatMap(({ clip }) => {
-			const span = projectSpan(word.start, word.end, clip);
-			return span ? [{ id, text: word.text, start: span[0], end: span[1] }] : [];
-		});
-	}).sort((a, b) => a.start - b.start);
+	const words = placeWords(context.words, sequence, project.items).map(({ index, text, start, end }) => ({ id: `w${index}`, text, start, end }));
 	const screen = mergeOcrRuns(context.ocr).flatMap((element) => video.filter(({ track, clip }) => !track.hidden && clip.enabled).flatMap(({ clip, item }) => {
 		const span = projectSpan(element.from - context.ocrStep, element.to, clip);
 		if (!span) return [];
@@ -124,13 +117,39 @@ const focusWords: Partial<Record<IntentName, RegExp>> = {
 	zoom_on: /\b(?:zoom|punch|push)\b/i, highlight: /\b(?:highlight|circle|outline|underline)\b/i,
 	spotlight: /\bspotlight\b/i, label: /\blabel\b/i, blur: /\bblur\b/i,
 };
-const codeText = /\.cpp\b|\b(cout|include|int|main|return|while|for)\b.*[();<]|\bcode\b/i;
+/** A line of code in any common language: a source file name, a keyword with code punctuation, a call, an assignment or a block opener. */
+const codeText = /\.(?:cpp|c|h|py|js|ts|tsx|jsx|java|go|rs|cs|rb|php|html|css|sh)\b|\b(?:cout|include|int|main|return|while|for|if|elif|else|def|class|import|from|const|let|var|function|fn|func|public|print|console)\b.*[(){};<>=:]|^[\w.]+\([^)]*\)?;?$|^[\w.[\]]+\s*[-+*/]?=\s*\S|\bcode\b/i;
 const quotes = /"([^"]+)"|“([^”]+)”|'([^'\r\n]+)'/g;
 const clipActions: ReadonlySet<IntentName> = new Set(['delete_clip', 'set_text', 'move_clip', 'reposition']);
-const clauseBreak = /\b(?:and\s+(?:then\s+)?|then\s+)(?=(?:ripple\s+)?(?:add|cut|split|move|reposition|delete|remove|change|update|highlight|label|zoom|spotlight|blur|mute|set|place|give)\b)/i;
+const clauseVerbs = 'add|put|insert|show|cut|split|trim|move|reposition|delete|remove|change|update|rename|highlight|circle|underline|label|zoom|punch|spotlight|blur|mute|unmute|set|place|give|speed|slow|caption|duck|lower|raise|turn|mark';
+const clauseBreak = new RegExp(`(?:[,;.]\\s*(?:and\\s+)?(?:then\\s+)?|\\b(?:and\\s+(?:then\\s+)?|then\\s+))(?=(?:please\\s+)?(?:ripple\\s+)?(?:${clauseVerbs})\\b)`, 'i');
 const withoutQuotes = (text: string) => text.replace(quotes, (quoted) => ' '.repeat(quoted.length));
 const namedTime = (text: string) => /\b(?:at|around)\s+(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/i.exec(withoutQuotes(text))?.[1];
 const normalized = (text: string) => text.toLowerCase().replace(/[^\w]+/g, ' ').trim();
+
+const fillerWords = new Set(['the', 'and', 'for', 'this', 'that', 'part', 'line', 'zoom', 'highlight', 'circle', 'underline', 'spotlight', 'blur', 'label', 'into', 'onto', 'with', 'when', 'where', 'over', 'please', 'show', 'code', 'text', 'screen', 'frame', 'video', 'clip', 'moment', 'say', 'says', 'said', 'talk', 'about', 'box', 'punch', 'push', 'right', 'here', 'now']);
+const spokenNumbers: Record<string, string> = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10' };
+const subjectWords = (text: string) => (text.toLowerCase().match(/[a-z_][a-z0-9_]*|\d+/g) ?? []).map((w) => spokenNumbers[w] ?? w).filter((w) => (w.length >= 3 || /^\d+$/.test(w)) && !fillerWords.has(w));
+
+/**
+ * What "zoom in on the while loop" points at: the lines on screen that share its words, best first, and the moment the
+ * phrase is spoken. A small model picks from the right two or three lines instead of guessing among forty.
+ */
+export function namedSubject(context: IntentContext, clause: string): { lines: ScreenCandidate[]; spokenAt?: number } {
+	const wanted = [...new Set(subjectWords(withoutQuotes(clause).replace(/\b(?:at|from|until|to|for)\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)?\b/gi, ' ')))];
+	if (!wanted.length) return { lines: [] };
+	const score = (text: string) => { const have = subjectWords(text); return wanted.reduce((sum, w) => sum + (have.includes(w) ? 1 : have.some((h) => h.length > 3 && w.length > 3 && (h.startsWith(w) || w.startsWith(h))) ? 0.6 : 0), 0); };
+	const ranked = context.screen.map((line) => ({ line, points: score(line.text) + (codeText.test(line.text) ? 0.25 : 0) - (line.rect.x < 14 || line.rect.y < 6 ? 0.4 : 0) })).filter((r) => r.points >= 0.9).sort((a, b) => b.points - a.points || (b.line.to - b.line.from) - (a.line.to - a.line.from));
+	const best = ranked[0]?.points ?? 0;
+	const lines: ScreenCandidate[] = [];
+	for (const { line, points } of ranked) if (points >= best - 0.3 && !lines.some((l) => l.id === line.id) && lines.length < 3) lines.push(line);
+	let spokenAt: number | undefined, top = 0;
+	context.words.forEach((word, i) => {
+		const near = context.words.slice(i, i + 5).filter((w) => w.start - word.start < 2.5), said = near.flatMap((w) => subjectWords(w.text)), hits = wanted.filter((w) => said.includes(w)).length;
+		if (hits > top && subjectWords(word.text).some((w) => wanted.includes(w))) { top = hits; spokenAt = word.start; }
+	});
+	return { lines, spokenAt: top >= Math.min(2, wanted.length) ? spokenAt : undefined };
+}
 
 export function intentClauses(request: string) {
 	const clean = withoutQuotes(request);
@@ -181,7 +200,9 @@ export function intentCandidates(context: IntentContext, request: string, select
 	const needsClips = focus || actions.some((action) => clipActions.has(action) || ['cut', 'speed', 'transition'].includes(action));
 	const needsWords = !actions.every((action) => ['volume', 'mute', 'duck_music', 'speed', 'transition'].includes(action));
 	const plain = withoutQuotes(request);
-	const times = [...plain.matchAll(/\b(?:at|from|around|until|to)\s+(\d+(?:\.\d+)?)(?:\s*(?:seconds?|secs?|s))?\b/gi)].map((match) => Number(match[1]));
+	// Times in another instruction ("… and speed up 20 to 23 s") say nothing about where to zoom.
+	const timed = focus && visualSteps.length === actions.length && focusClause ? withoutQuotes(focusClause) : plain;
+	const times = [...(focus && visualSteps.length === 1 && focusClause ? withoutQuotes(focusClause) : timed).matchAll(/\b(?:at|from|around|until|to)\s+(\d+(?:\.\d+)?)(?:\s*(?:seconds?|secs?|s))?\b/gi)].map((match) => Number(match[1]));
 	const anchors = times.length ? times : [context.time];
 	const distances = (from: number, to: number) => Math.min(...anchors.map((t) => closest(t, from, to)));
 	const selected = new Set(selection);
@@ -216,12 +237,14 @@ export function intentCandidates(context: IntentContext, request: string, select
 	const missingTarget = focusAt !== undefined && scopedText && !exactScreen.length ? {
 		at: focusAt, next: upcoming.length ? Math.min(...upcoming) : undefined, subject: terminalTarget ? 'the terminal output' : 'the requested text',
 	} : undefined;
+	const named_ = visualSteps.length === 1 && !namedRegion && !scopedText && focusClause ? namedSubject(context, focusClause) : { lines: [] as ScreenCandidate[], spokenAt: undefined };
+	const subject = named_.lines.filter(visibleText);
 	const screenRate = (el: ScreenCandidate) => rate(el.text, el.from, el.to) + scoreExactText(el.text) + (wantsCode && codeText.test(el.text) ? 8 : 0);
 	const visibleCode = wantsCode && visualSteps.length === 1 && visualSteps[0] === 'zoom_on'
 		? context.screen.filter((el) => visibleText(el) && (codeText.test(el.text) || scoreExactText(el.text) > 0) && (focusAt === undefined ? anchors : [focusAt]).some((time) => el.from <= time && el.to - time >= 0.65))
 		: [];
 	const screen = focus && !namedRegion
-		? [...(scopedText ? exactScreen : visibleCode.length ? visibleCode : context.screen)].filter(visibleText).sort((a, b) => screenRate(b) - screenRate(a)).slice(0, limit)
+		? [...(scopedText ? exactScreen : subject.length ? subject : visibleCode.length ? visibleCode : context.screen)].filter(visibleText).sort((a, b) => screenRate(b) - screenRate(a)).slice(0, limit)
 		: [];
 	const clipSource = clipRepair && actions[0] === 'move_clip' ? plain.split(/\bto\b/i)[0] : plain;
 	const sourceTrack = clipRepair ? clipSource.match(/\b(?:on|from)\s+(?:track\s+)?([VA]\d+)\b/i)?.[1].toUpperCase() : undefined;
@@ -251,7 +274,7 @@ export function intentCandidates(context: IntentContext, request: string, select
 	const videoClips = clips.filter(({ track, clip, item }) => track.kind === 'video' && !track.hidden && clip.enabled && !clip.component && item?.kind !== 'adjustment' && visible(clip.start, clip.start + clip.duration));
 	const targets = namedRegion ? [namedRegion] : [
 		...screen.map((el) => el.id),
-		...(scopedText || visibleCode.length ? [] : [...(focusAt !== undefined && screen.length && !wholeClipBlur ? [] : videoClips.map(({ clip }) => clip.id)), ...Object.keys(regions)]),
+		...(scopedText || subject.length || visibleCode.length ? [] : [...(focusAt !== undefined && screen.length && !wholeClipBlur ? [] : videoClips.map(({ clip }) => clip.id)), ...Object.keys(regions)]),
 	];
 	const choices: IntentChoices = {
 		words: [...new Set(words.map((word) => word.id))],

@@ -13,8 +13,10 @@ import numpy as np
 
 from cls_sidecar.footage import Motion
 from cls_sidecar.smartzoom import (
+    choose_zooms,
     compute_zoom_box,
     is_chrome_box,
+    merge_typed_lines,
     propose_smart_zooms,
     run_project,
 )
@@ -30,6 +32,42 @@ def _boxes_overlap_or_close(a: dict[str, float], b: dict[str, float], margin: fl
         and a["y"] < b["y"] + b["h"] + margin
         and a["y"] + a["h"] + margin > b["y"]
     )
+
+
+def _line(i: str, text: str, y: float, start: float, end: float, w: float = 14.0) -> dict:
+    return {"id": i, "text": text, "rect": {"x": 20.0, "y": y, "w": w, "h": 4.0}, "from": start, "to": end}
+
+
+class LiveCodingTests(unittest.TestCase):
+    """Code that is typed while it is explained: the most common kind of tutorial."""
+
+    def test_a_line_being_typed_is_one_line(self) -> None:
+        got = merge_typed_lines([
+            _line("a", "while", 24, 6.0, 6.5, 5), _line("b", "while count", 24, 6.5, 7.0, 11),
+            _line("c", "while count > 0:|", 24, 7.0, 12.0), _line("d", "while count > 0:", 24, 12.0, 30.0),
+            _line("e", "print(count)", 28, 9.0, 30.0),
+        ])
+        self.assertEqual([(g["text"], g["from"], g["to"]) for g in got], [("while count > 0:", 6.0, 30.0), ("print(count)", 9.0, 30.0)])
+
+    def test_zoom_lands_on_the_line_that_was_just_typed(self) -> None:
+        say = [("First,", 3.7, 4.1), ("set", 4.1, 4.3), ("the", 4.3, 4.4), ("count", 4.4, 4.8), ("to10.", 4.8, 5.4),
+               ("Here's", 9.0, 9.3), ("the", 9.3, 9.4), ("while", 9.4, 9.9), ("loop.", 9.9, 10.6)]
+        words = [{"text": x, "start": a, "end": b} for x, a, b in say]
+        elements = [_line("a", "count = 10", 16, 3.5, 30.0, 9), _line("b", "while", 24, 8.4, 8.9, 5), _line("c", "while count > 0:", 24, 8.9, 30.0)]
+        got = propose_smart_zooms(words=words, elements=elements, motion_segs=[], duration=30.0)["proposals"]
+        self.assertEqual([p["targetText"] for p in got], ["count = 10", "while count > 0:"])
+        self.assertGreaterEqual(got[1]["start"] - got[0]["end"], 2.5 - 1e-6)
+
+    def test_a_lone_digit_is_not_a_match(self) -> None:
+        words = [{"text": t, "start": 5 + i * 0.3, "end": 5.3 + i * 0.3} for i, t in enumerate("then we take one away.".split())]
+        self.assertEqual(propose_smart_zooms(words=words, elements=[_line("a", "sleep(1)", 36, 4.0, 30.0, 7)], motion_segs=[], duration=30.0)["proposals"], [])
+
+    def test_staying_on_a_line_is_one_zoom_and_near_misses_are_kept(self) -> None:
+        def c(start: float, end: float, score: float, oid: str) -> dict:
+            return {"start": start, "end": end, "score": score, "ocrId": oid, "matchedTokens": [], "kind": "zoom"}
+        got = choose_zooms([c(4.0, 6.6, 0.9, "a"), c(8.9, 11.3, 0.8, "b"), c(10.6, 13.3, 0.85, "b"), c(14.6, 19.0, 1.0, "d")], min_gap=2.5, limit=12)
+        self.assertEqual([(g["ocrId"], g["start"]) for g in got], [("a", 4.0), ("b", 8.9), ("d", 14.6)])
+        self.assertTrue(all(q["start"] - p["end"] >= 2.5 - 1e-6 for p, q in zip(got, got[1:])))
 
 
 class SmartZoomTests(unittest.TestCase):

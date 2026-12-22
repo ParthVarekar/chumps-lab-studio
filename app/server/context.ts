@@ -2,7 +2,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-export interface Word { text: string; start: number; end: number }
+/** `media` and `src`: the recording the word was spoken in and when in it (see shared/transcript.ts). */
+export interface Word { text: string; start: number; end: number; media?: string; src?: [number, number] }
 export interface OcrEl { id: string; text: string; rect: { x: number; y: number; w: number; h: number }; from: number; to: number }
 export interface Ctx {
 	words: Word[];

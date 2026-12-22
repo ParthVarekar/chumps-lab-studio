@@ -76,6 +76,36 @@ class DetectorUnitTest(unittest.TestCase):
                 self.assertNotIn(matched.raw_value, matched.preview)
                 self.assertNotEqual(matched.raw_value, matched.lookalike)
 
+    def test_fakes_keep_the_shape_and_nothing_else(self) -> None:
+        real = "launch_live_" + "8fQ2vX7mL4tZ9b"
+        fake = redact.shape_fake(real, "env_secret")
+        self.assertEqual(len(fake), len(real))
+        self.assertTrue(fake.startswith("launch_live_"))
+        self.assertTrue(all(a != b for a, b in zip(fake[12:], real[12:])), "no real character may stay in its place")
+        self.assertEqual([c.isdigit() for c in fake], [c.isdigit() for c in real])
+        self.assertEqual(fake, redact.shape_fake(real, "env_secret"), "the same secret gets the same fake on every frame")
+        mail = redact.shape_fake("maya.rao@" + "rocketworks.dev", "email")
+        self.assertTrue(mail.endswith("@example.com") and "maya" not in mail)
+
+    def test_a_lookalike_is_measured_from_the_shot(self) -> None:
+        import cv2
+        import numpy as np
+
+        frame = np.full((540, 960, 3), (44, 26, 25), np.uint8)  # navy, BGR
+        text = 'API_KEY = "launch_live_8fQ2vX7m"'
+        for i, ch in enumerate(text):  # a 14 px grid stands in for a monospaced face
+            cv2.putText(frame, ch, (100 + i * 14, 200), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (168, 217, 59), 1, cv2.LINE_AA)
+        rect = {"x": 100 / 960 * 100, "y": 184 / 540 * 100, "w": len(text) * 14 / 960 * 100, "h": 22 / 540 * 100}
+        a, b = text.index("launch"), len(text) - 1
+        got = redact.match_style(frame, rect, text, a, b, "env_secret")
+        self.assertIsNotNone(got)
+        self.assertEqual(got["bg"], "#191a2c")
+        r, g, bl = (int(got["fg"][k : k + 2], 16) for k in (1, 3, 5))
+        self.assertTrue(abs(r - 59) < 40 and abs(g - 217) < 40 and abs(bl - 168) < 40, got["fg"])
+        self.assertAlmostEqual(got["box"]["x"], (100 + a * 14) / 960 * 100, delta=0.9)
+        self.assertAlmostEqual(got["box"]["w"], (b - a) * 14 / 960 * 100, delta=1.4)
+        self.assertAlmostEqual(got["size"], 14 / 0.6 * 2, delta=2.0)
+
     def test_blocklist_luhn_negative_and_benign_code(self) -> None:
         self.assertEqual(redact.detect_in_text(BAD_CARD), [])
         self.assertEqual(redact.detect_in_text("for (int i = 0; i < 5; i++) { std::cout << i; }"), [])

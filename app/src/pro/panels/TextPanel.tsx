@@ -2,6 +2,7 @@
  * OWNED BY ANTIGRAVITY (see docs/premiere/handoff-antigravity.md, task D).
  * Text panel: Transcript / Captions / Graphics tabs.
  */
+import { placeWords } from '../../../shared/transcript';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CaptionTrack, Clip, GraphicLayer, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
@@ -148,8 +149,14 @@ export const TextPanel: React.FC = () => {
 // ------------------------------------------------------------------ 1. Transcript Tab
 interface WordEntry { w: Word; idx: number }
 
+/** The transcript as the timeline plays it now: cut a sentence and its words are gone, move a clip and they move. */
+const useTimelineWords = (): Word[] => {
+	const raw = useEd((s) => s.words), items = useEd((s) => s.project?.items), seq = useSeq();
+	return useMemo(() => (seq && items ? placeWords(raw, seq, items) : raw), [raw, seq, items]);
+};
+
 const TranscriptTab: React.FC<{ onCreateCaptions: () => void; onImportedCaptions: () => void }> = ({ onCreateCaptions, onImportedCaptions }) => {
-	const words = useEd((s) => s.words);
+	const words = useTimelineWords();
 	const time = useEd((s) => s.time);
 	const dir = useEd((s) => s.dir);
 	const system = useEd((s) => s.system);
@@ -405,7 +412,7 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void; onImportedCaptions
 // ------------------------------------------------------------------ 2. Captions Tab
 const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void }> = ({ openGen, setOpenGen }) => {
 	const seq = useSeq();
-	const words = useEd((s) => s.words);
+	const words = useTimelineWords();
 	const time = useEd((s) => s.time);
 
 	const [maxChars, setMaxChars] = useState(42);
@@ -445,7 +452,7 @@ const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void
 
 	const generateFromTranscript = async () => {
 		if (generating) return;
-		const srcWords = words.length ? words : useEd.getState().words;
+		const srcWords = words;
 		if (!srcWords.length) {
 			setErr('No transcript words available for this project.');
 			return;

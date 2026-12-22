@@ -152,7 +152,11 @@ def _tokenize(s: str, keep_stop: bool = False) -> list[str]:
 def _expand_spoken_tokens(tokens: list[str]) -> list[str]:
     expanded: list[str] = []
     seen: set[str] = set()
-    for t in tokens:
+    # The recogniser glues numbers to the word before them ("to10", "hits0"): keep the pieces too.
+    pieces = [q for t in tokens for q in ([t, *re.findall(r"[a-z]{2,}|\d+", t)] if re.fullmatch(r"[a-z]{2,}\d+", t) else [t])]
+    for t in pieces:
+        if t in STOPWORDS and t not in TECH_KEEP:
+            continue
         if t not in seen:
             seen.add(t)
             expanded.append(t)
@@ -203,6 +207,34 @@ def load_ocr(ocr_path: Path) -> tuple[list[dict[str, Any]], float]:
             "to": to,
         })
     return out, dur
+
+
+_CARET_RE = re.compile(r"[|\u2502\u258f\u2588_]+$")
+
+
+def merge_typed_lines(elements: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Join the pictures of one line being typed ("while", "while count", "while count > 0:|") into a single element.
+
+    OCR samples a line several times while it grows, so its early versions are on screen for half a second each. They
+    share an origin and each text starts with the one before it; together they are one line, seen from the first
+    character on. Without this, live coding never gets a zoom: the best match is a half-typed line that is gone again.
+    """
+    out: list[dict[str, Any]] = []
+    for e in sorted(elements, key=lambda x: (x["from"], x["to"])):
+        text = _CARET_RE.sub("", e["text"]).rstrip()
+        joined = False
+        for prev in reversed(out):
+            a, b = prev["rect"], e["rect"]
+            if abs(a["x"] - b["x"]) > 0.9 or abs((a["y"] + a["h"] / 2) - (b["y"] + b["h"] / 2)) > 1.4 or not -0.05 <= e["from"] - prev["to"] <= 1.6:
+                continue
+            old = prev["text"]
+            if len(old) >= 2 and re.sub(r"\s+", "", text).startswith(re.sub(r"\s+", "", old)):
+                prev.update(text=text or old, rect=b if b["w"] >= a["w"] else a, to=max(prev["to"], e["to"]))
+                joined = True
+            break
+        if not joined:
+            out.append({**e, "text": text or e["text"]})
+    return out
 
 
 def _compute_persistent_sidebar_texts(elements: list[dict[str, Any]], total_dur: float) -> set[str]:
@@ -334,7 +366,8 @@ def _lexical_score(cue_text: str, ocr_el: dict[str, Any]) -> tuple[float, list[s
             matched.append(ct)
             score += 0.18 * best_sim
 
-    if not matched:
+    # Small numbers are everywhere on a screen: "take one away" must not zoom in on sleep(1).
+    if not matched or (all(m.isdigit() and len(m) == 1 for m in matched) and len(set(matched)) < 3):
         return 0.0, []
 
     # Space-collapsed sequence match bonus (e.g. spoken "12345" -> OCR "1 2 3 4 5")
@@ -511,6 +544,56 @@ def _resolve_still_span(
     return round(start, 2), round(end, 2)
 
 
+MIN_CORE = 2.2  # a zoom can be cut this short to make room for the next one
+MAX_HOLD = 7.0
+
+
+def choose_zooms(candidates: list[dict[str, Any]], *, min_gap: float, limit: int) -> list[dict[str, Any]]:
+    """Pick the best set of zooms, the way an editor would.
+
+    Talking on about the same line keeps the camera there (one longer zoom, not out and in again). Then the set with the
+    highest total score wins, where a zoom may end early so that the next good moment still gets its `min_gap` of air.
+    Taking the highest score first instead loses good moments to a conflict of a few frames.
+    """
+    merged: list[dict[str, Any]] = []
+    last_on: dict[Any, dict[str, Any]] = {}
+    for c in sorted(candidates, key=lambda p: (p["start"], -p["score"])):
+        prev = last_on.get(c["ocrId"]) if c["ocrId"] is not None else None
+        if prev is not None and c["start"] <= prev["end"] + 1.0:
+            prev["end"] = round(max(prev["end"], min(c["end"], prev["start"] + MAX_HOLD)), 2)
+            if c["score"] > prev["score"]:
+                prev.update(score=c["score"], matchedTokens=c["matchedTokens"], kind=c["kind"])
+            continue
+        c = dict(c)
+        merged.append(c)
+        last_on[c["ocrId"]] = c
+
+    merged.sort(key=lambda p: p["start"])
+    core = [min(p["end"], p["start"] + MIN_CORE) for p in merged]
+    n = len(merged)
+    best: list[list[tuple[float, int]]] = [[(0.0, -1)] * (limit + 1) for _ in range(n)]  # total score, previous pick
+    for i, p in enumerate(merged):
+        for k in range(1, limit + 1):
+            top, link = 0.0, -1
+            if k > 1:
+                for j in range(i):
+                    if core[j] + min_gap <= p["start"] and best[j][k - 1][0] > top:
+                        top, link = best[j][k - 1][0], j
+                if link < 0:
+                    continue
+            best[i][k] = (top + p["score"], link)
+    end = max(((best[i][k][0], i, k) for i in range(n) for k in range(1, limit + 1)), default=None)
+    chosen: list[dict[str, Any]] = []
+    while end is not None and end[1] >= 0 and end[2] >= 1:
+        _, i, k = end
+        chosen.append(merged[i])
+        end = (0.0, best[i][k][1], k - 1)
+    chosen.reverse()
+    for p, q in zip(chosen, chosen[1:]):
+        p["end"] = round(min(p["end"], max(p["start"] + min(MIN_CORE, p["end"] - p["start"]), q["start"] - min_gap)), 2)
+    return chosen
+
+
 def propose_smart_zooms(
     *,
     words: list[dict[str, Any]],
@@ -527,6 +610,7 @@ def propose_smart_zooms(
     o_dur = max((e["to"] for e in elements), default=0.0)
     total_dur = max(float(duration or 0.0), w_dur, o_dur)
 
+    elements = merge_typed_lines(elements)
     persistent_sidebar = _compute_persistent_sidebar_texts(elements, total_dur)
     content_elements = [e for e in elements if not is_chrome_box(e["rect"], e["text"], persistent_sidebar)]
 
@@ -540,16 +624,15 @@ def propose_smart_zooms(
             e for e in content_elements
             if e["to"] >= c0 - 0.8 and e["from"] <= c1 + 1.2
         ]
-        best_score = 0.0
-        best_el: dict[str, Any] | None = None
-        best_matched: list[str] = []
-
+        ranked: list[tuple[float, dict[str, Any], list[str]]] = []
         for el in active:
             sc, matched = _lexical_score(cue["text"], el)
-            if sc > best_score:
-                best_score = sc
-                best_el = el
-                best_matched = matched
+            if sc > 0:
+                # People talk about the line they just wrote.
+                ranked.append((sc + (0.07 if -1.0 <= c0 - el["from"] <= 3.0 else 0.0), el, matched))
+        ranked.sort(key=lambda r: r[0], reverse=True)
+        fits = [r for r in ranked if _resolve_still_span(c0, c1, r[1]["from"], r[1]["to"], motion_segs, total_dur) is not None]
+        best_score, best_el, best_matched = (fits or ranked or [(0.0, None, [])])[0]
 
         cue_tokens_all = set(_tokenize(cue["text"], keep_stop=True))
         is_action = bool(cue_tokens_all & ACTION_CUE_WORDS)
@@ -604,21 +687,7 @@ def propose_smart_zooms(
                     "zoomBox": zbox,
                 })
 
-    # De-duplicate tightly overlapping proposals matching same area/cue, greedily keeping highest score
-    candidates.sort(key=lambda p: (p["score"], p["end"] - p["start"]), reverse=True)
-    chosen: list[dict[str, Any]] = []
-    for cand in candidates:
-        conflict = False
-        for prev in chosen:
-            if not (cand["end"] + min_gap <= prev["start"] or cand["start"] >= prev["end"] + min_gap):
-                conflict = True
-                break
-        if conflict:
-            continue
-        chosen.append(cand)
-        if len(chosen) >= max_proposals:
-            break
-
+    chosen = choose_zooms(candidates, min_gap=min_gap, limit=max_proposals)
     chosen.sort(key=lambda p: p["start"])
     for idx, p in enumerate(chosen, start=1):
         p["id"] = f"sz{idx}"

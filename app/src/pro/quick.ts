@@ -11,6 +11,7 @@
  * track below the zoom adjustment layer so they follow the camera; "screen" effects (titles, transitions, captions)
  * go above everything.
  */
+import { placeWords } from '../../shared/transcript';
 import { cameraViewAt } from '@cls/engine/src/seq/render';
 import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { LAYER_DEFAULTS } from '../../shared/ops';
@@ -251,7 +252,7 @@ export function labelOps(p: Project, seq: Sequence, at: number, target: Region, 
 }
 
 export function captionOps(p: Project, seq: Sequence, style: Record<string, unknown>, range: 'all' | 'here' | 'next10'): SeqOp[] | string {
-	const { words, time } = useEd.getState();
+	const { words: transcript, time } = useEd.getState(), words = placeWords(transcript, seq, p.items);
 	if (!words.length) return 'This project has no transcript to caption (the Text panel can transcribe later)';
 	const total = Math.max(...seq.videoTracks.concat(seq.audioTracks).flatMap((t) => t.clips.map((c) => c.start + c.duration)), words[words.length - 1].end);
 	const [a, b] = range === 'all' ? [0, total] : range === 'here' ? [time, total] : [time, Math.min(total, time + 10)];

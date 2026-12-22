@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { intentDescriptions, intentName, modelIntentPlan, type Intent, type IntentName } from '../shared/intents';
 import { seqDuration, type SeqNote, type SeqOp } from '../shared/seqops';
 import { loadContext, type Ctx } from './context';
-import { explicitClipAction, intentCandidates, intentClauses, makeIntentContext } from './intent-context';
+import { explicitClipAction, intentCandidates, intentClauses, makeIntentContext, namedSubject, type IntentContext } from './intent-context';
 import { previewIntentStep } from './intent-compiler';
 import { assistantSignal, chatJson, grammarSchema, modelProfile, unfence, withAssistantBudget, type ChatMessage, type ChatOptions } from './llm';
 
@@ -65,7 +65,31 @@ export const assistantTimedOut = (ms: number): AssistantResult => ({
 	ops: [], notes: [], ms, via: 'timeout',
 });
 
-function honorRequest(step: Intent, clause: string, focusAt?: number): Intent {
+/** "from 20 to 23 seconds", "between 20 and 23s", "20-23 seconds": the range an instruction names. */
+const namedRange = (clause: string): [number, number] | undefined => {
+	const m = /(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)?\s*(?:to|through|until|and|-|–)\s*(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/i.exec(clause);
+	return m && Number(m[2]) > Number(m[1]) ? [Number(m[1]), Number(m[2])] : undefined;
+};
+const namedFactor = (clause: string): number | undefined => {
+	const times = /(\d+(?:\.\d+)?)\s*(?:x|×|times)\b/i.exec(clause)?.[1], percent = /(\d+(?:\.\d+)?)\s*%/.exec(clause)?.[1];
+	if (times) return Number(times);
+	if (percent) return Number(percent) / 100;
+	return /\b(?:twice|double)\b/i.test(clause) ? 2 : /\bhalf\b/i.test(clause) ? 0.5 : undefined;
+};
+
+function honorRequest(step: Intent, clause: string, focusAt?: number, context?: IntentContext): Intent {
+	if (step.intent === 'speed') {
+		const range = namedRange(clause), factor = namedFactor(clause) ?? (/\bslow\b/i.test(clause) && step.factor >= 1 ? 0.5 : /\bspeed\s+up\b|\bfaster\b/i.test(clause) && step.factor <= 1 ? 2 : step.factor);
+		return { ...step, factor, ...(range && { from: range[0], until: range[1] }) };
+	}
+	if (context && focusAt === undefined && (step.intent === 'zoom_on' || step.intent === 'highlight' || step.intent === 'spotlight') && typeof step.target === 'string' && !/\b(?:right now|here|at (?:the )?playhead)\b/i.test(clause) && !/\d\s*(?:seconds?|secs?|s)\b/i.test(clause)) {
+		// No time was given: go there when it is talked about, or as soon as it is on screen.
+		const { lines, spokenAt } = namedSubject(context, clause), line = lines.find((l) => l.id === step.target);
+		if (line) {
+			const seen = line.observedFrom ?? line.from, at = spokenAt !== undefined && spokenAt >= seen - 1.2 && spokenAt < line.to - 1 ? Math.max(spokenAt - 0.1, seen) : seen;
+			return { ...step, from: +at.toFixed(2), until: undefined, duration: Math.min(3.2, Math.max(1.6, line.to - at)) };
+		}
+	}
 	if (step.intent === 'zoom_on' || step.intent === 'highlight' || step.intent === 'spotlight' || step.intent === 'label' || step.intent === 'blur') {
 		const anchor = focusAt ?? (/\b(?:right now|here|at (?:the )?playhead)\b/i.test(clause) ? 'playhead' : undefined);
 		if (anchor !== undefined) {
@@ -144,7 +168,7 @@ async function planAssistant(a: AssistantRequest, backend: Backend): Promise<Ass
 				steps = plan.steps.map((step, index) => {
 					const clause = clauses.length === names.length ? clauses[index] : a.message;
 					const at = choices.focusAt ?? (clause !== a.message ? intentCandidates(makeIntentContext(a.project, source, a.time), clause, a.selection, 1, [step.intent]).choices.focusAt : undefined);
-					return honorRequest(step, clause, at);
+					return honorRequest(step, clause, at, makeIntentContext(a.project, source, a.time));
 				});
 				break;
 			} catch (error) {
@@ -198,7 +222,7 @@ async function planAssistant(a: AssistantRequest, backend: Backend): Promise<Ass
 					const available = intentCandidates(makeIntentContext(current, source, a.time), clause, a.selection, profile.candidateLimit, [action]);
 					const single = modelIntentPlan(available.choices, [action], 1);
 					const repair = await ask(single, 'repair_edit_step', stageMessages(REPAIR_GUIDE, a.project, `${request}\nFailed step ${JSON.stringify(steps[index])}\nCheck failed: ${errorText(error)}\nCandidates: ${JSON.stringify(available.summary)}`), 420);
-					steps[index] = honorRequest(repair.steps[0], clause, available.choices.focusAt);
+					steps[index] = honorRequest(repair.steps[0], clause, available.choices.focusAt, makeIntentContext(current, source, a.time));
 				}
 			}
 		}

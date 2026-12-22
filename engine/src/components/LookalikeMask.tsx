@@ -13,6 +13,10 @@ export const LookalikeProps = z.object({
 	cellSize: z.number().min(4).max(32).default(10).describe('pixelate block size in px at 1080p'),
 	radius: z.number().min(0).max(24).default(4).describe('corner radius in px at 1080p'),
 	align: z.enum(['left', 'center']).default('left'),
+	size: z.number().min(4).max(400).optional().describe('exact type size in px at 1080p, measured from the text it replaces (omit to fit the box)'),
+	weight: z.number().min(100).max(900).default(500),
+	x: z.number().default(0).describe('px at 1080p from the left edge of the cover to the text, used with size'),
+	y: z.number().default(0).describe('px at 1080p from the top edge of the cover to the line of text, used with size'),
 });
 
 /**
@@ -52,6 +56,14 @@ export const LookalikeMask: React.FC<ComponentProps<z.infer<typeof LookalikeProp
 	}
 
 	const fontFamily = props.font === 'mono' ? 'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' : look.fontBody;
+	if (props.size) {
+		// Measured from the shot: same place, size and colours as the text underneath, so the cover can't be seen.
+		return (
+			<div style={{ position: 'relative', width: '100%', height: '100%', background: props.bg, overflow: 'hidden' }}>
+				<span style={{ position: 'absolute', left: props.x * scale, top: props.y * scale, fontFamily, fontSize: props.size * scale, fontWeight: props.weight, lineHeight: 1, letterSpacing: 0, color: props.fg, whiteSpace: 'pre' }}>{props.text}</span>
+			</div>
+		);
+	}
 	const padX = Math.max(4, Math.round(boxH * 0.16));
 	const charFactor = props.font === 'mono' ? 0.62 : 0.56;
 	const byWidth = (Math.max(20, boxW - padX * 2) * 0.96) / Math.max(4, props.text.length * charFactor);
