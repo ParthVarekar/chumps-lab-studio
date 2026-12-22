@@ -3,6 +3,8 @@
  * Text panel: Transcript / Captions / Graphics tabs.
  */
 import { placeWords } from '../../../shared/transcript';
+import { showWords } from '../scenes';
+import '../scenes.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CaptionTrack, Clip, GraphicLayer, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
@@ -357,6 +359,14 @@ const TranscriptTab: React.FC<{ onCreateCaptions: () => void; onImportedCaptions
 				</div>
 			) : null}
 
+			{selRange ? (
+				<div className="sc-say" data-testid="say-show">
+					<span>Show {selRange[1] === selRange[0] ? 'this word' : `these ${selRange[1] - selRange[0] + 1} words`} as</span>
+					{([['sc-statement', 'Big statement'], ['sc-over', 'Words over video'], ['sc-slice', 'Sliced'], ['sc-stat', 'Number'], ['sc-switches', 'List'], ['sc-chapter', 'Chapter']] as const).map(([id, name]) => (
+						<button key={id} type="button" className="btn mini" onClick={() => { const said = words.slice(selRange[0], selRange[1] + 1).map((w) => ({ text: w.text, start: w.start, end: w.end })); void showWords(id, said); }}>{name}</button>
+					))}
+				</div>
+			) : null}
 			<div className="txt-scroll">
 				{words.length === 0 ? (
 					<div className="panel-empty">

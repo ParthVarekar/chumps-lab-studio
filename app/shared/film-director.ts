@@ -63,10 +63,10 @@ const COLORS = Object.keys(CLIP_COLORS) as ClipColor[];
 const NUMBER = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 const lineCount = (text: string) => text.split('\n').filter((l) => l.trim()).length;
 /** The largest size that suits the length: two words fill the frame, a sentence stays readable. */
-const typeSize = (text: string, icons: number) => { const longest = Math.max(...plainText2(text).map((l) => l.length), 4); return Math.round(Math.max(icons ? 130 : 140, Math.min(icons ? 190 : 330, (icons ? 1000 : 1660) / (0.53 * longest)))); };
+export const typeSize = (text: string, icons = 0) => { const longest = Math.max(...plainText2(text).map((l) => l.length), 4); return Math.round(Math.max(icons ? 130 : 140, Math.min(icons ? 190 : 330, (icons ? 1000 : 1660) / (0.53 * longest)))); };
 const plainText2 = (text: string) => text.split('\n').map(plainText).filter(Boolean);
 /** Short lines read faster than one long one: break a long statement near its middle, after a comma or before a small word. */
-const broken = (text: string) => {
+export const broken = (text: string) => {
 	const t = text.replace(/\\n/g, '\n').trim();
 	if (t.includes('\n') || plainText(t).length <= 18) return t;
 	const words = t.split(/\s+/), total = plainText(t).length;

@@ -13,6 +13,8 @@ export const StatementProps = z.object({
 	sub: z.string().optional().describe('one short supporting line'),
 	ground: Ground.default('ink'),
 	accent: Accent.default('mango').describe('chapter colour used on neutral grounds'),
+	over: z.boolean().default(false).describe('draw over the video instead of on a colour'),
+	dim: z.number().min(0).max(0.9).default(0.35).describe('how much the video darkens behind the type'),
 	align: z.enum(['left', 'center']).default('left'),
 	place: z.enum(['middle', 'top', 'bottom']).default('middle'),
 	size: z.number().min(60).max(420).default(178).describe('largest type size in px on a 1920×1080 board; long lines shrink to fit'),
@@ -23,7 +25,7 @@ export const StatementProps = z.object({
 	tiles: z.array(z.enum(TILE_KINDS)).max(8).default([]).describe('small live drawings beside the text'),
 	effect: z.enum(['none', 'slice', 'through', 'grow']).default('none').describe('slice: a razor cuts the frame in two; through: the camera flies through a letter o; grow: the type gets much bigger, past the edge of the frame'),
 	effectAt: z.number().default(0.7),
-	to: Ground.optional().describe('the ground revealed by the effect'),
+	to: Ground.optional().describe('the ground revealed by the effect; leave out to reveal the video'),
 	out: z.number().optional().describe('seconds when the text leaves (omit to hold until the cut)'),
 });
 type P = z.infer<typeof StatementProps>;
@@ -32,7 +34,7 @@ type P = z.infer<typeof StatementProps>;
 const THROUGH_Y = 0.602;
 
 const Face: React.FC<{ p: P; t: number; clear?: boolean }> = ({ p, t, clear }) => {
-	const g = ground(p.ground as GroundName, p.accent);
+	const g = p.over ? { ...ground('ink', p.accent), bg: 'transparent' } : ground(p.ground as GroundName, p.accent);
 	const tiles = p.tiles.length;
 	const cols = tiles > 4 ? 3 : 2, size = tiles > 4 ? 262 : 300, gap = 22, gridW = cols * size + (cols - 1) * gap, rows = Math.ceil(tiles / cols), gridH = rows * size + (rows - 1) * gap;
 	const width = tiles ? Math.min(p.width, BOARD_W - 108 - gridW - 128 - 56) : p.width;
@@ -52,7 +54,7 @@ const Face: React.FC<{ p: P; t: number; clear?: boolean }> = ({ p, t, clear }) =
 };
 
 export const Statement: React.FC<ComponentProps<P>> = ({ props: p, elapsed: t }) => {
-	const next = p.to ? ground(p.to as GroundName, p.accent).bg : '#000';
+	const next = p.to ? ground(p.to as GroundName, p.accent).bg : 'transparent';
 	if (p.effect === 'slice' && t >= p.effectAt) {
 		// The razor: a line crosses the frame, the halves slip along the cut, then part.
 		const e = t - p.effectAt, line = EASE.out(clamp(e / 0.14)), slip = EASE.out(clamp((e - 0.1) / 0.22)), part = EASE.inOut(clamp((e - 0.26) / 0.5));
@@ -80,9 +82,21 @@ export const Statement: React.FC<ComponentProps<P>> = ({ props: p, elapsed: t })
 			const oy = top + (li * 1.02 + THROUGH_Y) * S;
 			const q = clamp((t - p.effectAt) / 0.62), z = Math.exp(Math.log(46) * EASE.exit(q)), c = EASE.inOut(clamp(q * 1.25));
 			if (q >= 1) return <Board bg={next} />;
+			const flight = `translate(${(BOARD_W / 2 - ox) * c}px, ${(BOARD_H / 2 - oy) * c}px) scale(${z})`;
+			if (!p.to) {
+				// Nothing behind the letter but the video itself: the ground is a sheet with a hole where the letter is open.
+				const M = 3000, open = at(t, p.effectAt - 0.12, 0.2), hole = `radial-gradient(ellipse ${S * 0.15 * open + 0.01}px ${S * 0.19 * open + 0.01}px at ${ox + M}px ${oy + M}px, transparent 97%, #000 100%)`, mask = open > 0 ? { WebkitMaskImage: hole, maskImage: hole } : {};
+				return (
+					<Board>
+						<div style={{ position: 'absolute', inset: 0, transformOrigin: `${ox}px ${oy}px`, transform: flight }}>
+							<div style={{ position: 'absolute', left: -M, top: -M, width: BOARD_W + 2 * M, height: BOARD_H + 2 * M, background: ground(p.ground as GroundName, p.accent).bg, ...mask }}><div style={{ position: 'absolute', left: M, top: M, width: BOARD_W, height: BOARD_H }}><Face p={p} t={t} clear /></div></div>
+						</div>
+					</Board>
+				);
+			}
 			return (
 				<Board bg={ground(p.ground as GroundName, p.accent).bg}>
-					<div style={{ position: 'absolute', inset: 0, transformOrigin: `${ox}px ${oy}px`, transform: `translate(${(BOARD_W / 2 - ox) * c}px, ${(BOARD_H / 2 - oy) * c}px) scale(${z})` }}>
+					<div style={{ position: 'absolute', inset: 0, transformOrigin: `${ox}px ${oy}px`, transform: flight }}>
 						{t > p.effectAt - 0.12 ? <div style={{ position: 'absolute', zIndex: 0, left: ox - S * 0.15, top: oy - S * 0.19, width: S * 0.3, height: S * 0.38, borderRadius: '50%', background: next, transform: `scale(${at(t, p.effectAt - 0.12, 0.2)})` }} /> : null}
 						<div style={{ position: 'absolute', inset: 0 }}><Face p={p} t={t} clear /></div>
 					</div>
@@ -95,6 +109,7 @@ export const Statement: React.FC<ComponentProps<P>> = ({ props: p, elapsed: t })
 		return <Board bg={g.bg}><div style={{ position: 'absolute', inset: 0, transformOrigin: `${BOARD_W * 0.62}px ${BOARD_H / 2}px`, transform: `scale(${k})` }}><Face p={p} t={t} /></div></Board>;
 	}
 	// A held line keeps a slow push, so it never reads as a freeze.
-	return <Board bg={ground(p.ground as GroundName, p.accent).bg}><div style={{ position: 'absolute', inset: 0, transformOrigin: p.align === 'center' ? '50% 50%' : '12% 50%', transform: `scale(${1 + 0.0065 * Math.min(6, t)})` }}><Face p={p} t={t} clear /></div></Board>;
+	const out = p.out === undefined ? 1 : 1 - at(t, p.out, 0.3);
+	return <Board bg={p.over ? `rgba(8,9,11,${p.dim * at(t, 0, 0.3) * out})` : ground(p.ground as GroundName, p.accent).bg}><div style={{ position: 'absolute', inset: 0, transformOrigin: p.align === 'center' ? '50% 50%' : '12% 50%', transform: `scale(${1 + 0.0065 * Math.min(6, t)})` }}><Face p={p} t={t} clear /></div></Board>;
 };
 

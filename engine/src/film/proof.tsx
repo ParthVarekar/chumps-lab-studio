@@ -112,7 +112,7 @@ export const Stat: React.FC<ComponentProps<z.infer<typeof StatProps>>> = ({ prop
 	const cue = p.value ? 0 : p.cues[0] ?? 0, wait = left && cue > 0.9 ? 1 - EASE.inOut(clamp((t - cue + 0.45) / 0.65)) : 0, art = `translateX(${(BOARD_W / 2 - lx - 330) * wait}px) scale(${1 + 0.18 * wait})`;
 	return (
 		<Board bg={g.bg}>
-			{p.value ? <Abs x={128} y={300}><Odometer value={p.value} t={t} start={p.valueAt} dur={1.1} size={400} color={g.fg} />{p.unit ? <Line t={t} start={p.valueAt + 0.35} size={78} weight={700} color={g.fg} style={{ marginTop: 6, letterSpacing: '-0.04em' }}>{p.unit}</Line> : null}{p.sub ? <Line t={t} start={p.subAt} size={48} color={g.soft} style={{ marginTop: 20 }}>{p.sub}</Line> : null}</Abs> : null}
+			{p.value ? <Abs x={p.art === 'none' ? 0 : 128} y={300} w={p.art === 'none' ? BOARD_W : undefined} style={p.art === 'none' ? { textAlign: 'center' } : undefined}><Odometer value={p.value} t={t} start={p.valueAt} dur={1.1} size={400} color={g.fg} />{p.unit ? <Line t={t} start={p.valueAt + 0.35} size={78} weight={700} color={g.fg} style={{ marginTop: 6, letterSpacing: '-0.04em' }}>{p.unit}</Line> : null}{p.sub ? <Line t={t} start={p.subAt} size={48} color={g.soft} style={{ marginTop: 20 }}>{p.sub}</Line> : null}</Abs> : null}
 			{p.text ? <Abs x={128} y={BOARD_H / 2 - 230}><Words text={p.text} t={t} cues={p.cues} size={136} maxWidth={940} maxLines={4} color={g.fg} emph={emphFor(g)} /></Abs> : null}
 			{p.art === 'laptop' ? <div style={{ position: 'absolute', left: lx, top: p.cloudAt === undefined ? 300 : 372, transformOrigin: '330px 238px', transform: `${art} translateY(${(1 - e) * 160}px)`, opacity: clamp(e * 3) }}><Laptop t={t} w={left ? 660 : 760} screen={g.bg} /></div> : null}
 			{p.cloudAt !== undefined ? <div style={{ position: 'absolute', left: lx, top: 372, transformOrigin: '330px 238px', transform: art }}><Cloud t={t} cut={p.cloudAt} x={left ? 165 : 215} y={-302} ink={g.fg} /></div> : null}
@@ -212,10 +212,12 @@ export const EndCard: React.FC<ComponentProps<z.infer<typeof EndCardProps>>> = (
 				</div>
 				<Line t={t} start={p.lineAt} size={54} weight={600} color="#B9BBC2" style={{ marginTop: 34 }}>{p.line}</Line>
 			</Abs>
+			{p.chapters.length ? <>
 			{p.chapters.map((c, i) => { const e = at(t, 0.15 + i * 0.05, 0.55); return <div key={i} style={{ position: 'absolute', left: 128 + i * (cw + gap), top: 800, width: cw * e, height: 150, borderRadius: 18, background: CLIP_COLORS[c as ClipColor], overflow: 'hidden', transform: `translateY(${t > 1.4 && playing === i ? -10 : 0}px)` }}><span style={{ position: 'absolute', left: 20, top: 12, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: INK }}>{i + 1}</span></div>; })}
 			<div style={{ position: 'absolute', left: 128 + (n - 1) * (cw + gap), top: 800, width: cw, height: 150, borderRadius: 18, opacity: qa, border: `5px dashed rgba(246,246,242,${blink})`, boxSizing: 'border-box' }}><span style={{ position: 'absolute', left: 16, top: 7, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: PAPER }}>{n}?</span></div>
 			{t > 0.9 ? <div style={{ position: 'absolute', left: head - 2.5, top: 776, width: 5, height: 198, borderRadius: 3, background: PAPER, opacity: at(t, 0.9, 0.3) }} /> : null}
-			{p.question ? <Abs x={128} y={672}><Words text={p.question} t={t} start={p.questionAt} size={76} maxWidth={W} maxLines={1} color={PAPER} align="right" emph={{ mode: 'color', color: CLIP_COLORS.lime }} /></Abs> : null}
+			</> : null}
+			{p.question ? <Abs x={128} y={p.chapters.length ? 672 : 790}><Words text={p.question} t={t} start={p.questionAt} size={p.chapters.length ? 76 : 104} maxWidth={W} maxLines={1} color={PAPER} align={p.chapters.length ? 'right' : 'left'} emph={{ mode: 'color', color: CLIP_COLORS.lime }} /></Abs> : null}
 		</Board>
 	);
 };

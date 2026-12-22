@@ -330,7 +330,7 @@ const ProgramOverlay: React.FC<{ seq: Sequence; w: number; h: number }> = ({ seq
 	const drawing = tool === 'type' || tool === 'rect' || tool === 'ellipse';
 	if (quickPick) {
 		const vector = quickPick.kind === 'tile' && quickPick.tile.placement === 'vector';
-		const label = quickPick.kind === 'tile' ? quickPick.tile.label : quickPick.kind === 'combo' ? quickPick.combo.label : quickPick.kind === 'zoom' ? 'the zoom' : quickPick.kind === 'label' ? 'the label target' : 'the focus';
+		const label = quickPick.kind === 'box' ? quickPick.label : quickPick.kind === 'tile' ? quickPick.tile.label : quickPick.kind === 'combo' ? quickPick.combo.label : quickPick.kind === 'zoom' ? 'the zoom' : quickPick.kind === 'label' ? 'the label target' : 'the focus';
 		const pointMode = (quickPick.kind === 'tile' && quickPick.tile.placement === 'point') || (quickPick.kind === 'combo' && quickPick.combo.placement === 'point');
 		const zoomBox = quickPick.kind === 'zoom' || quickPick.kind === 'focus' || (quickPick.kind === 'combo' && quickPick.combo.steps.some((s) => s.kind === 'zoom' && (!s.to || s.to === 'anchor')));
 		return (

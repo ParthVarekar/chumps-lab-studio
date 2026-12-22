@@ -1,4 +1,5 @@
 /** The film scenes, registered next to the other motion components. */
+import { z } from 'zod';
 import type { ComponentDef } from '../components/types';
 import { Chapter, ChapterProps } from './chapter';
 import { Ask, AskProps, Listen, ListenProps, Shell, ShellProps, Switches, SwitchesProps, Transcript, TranscriptProps } from './explain';
@@ -7,7 +8,12 @@ import { EndCard, EndCardProps, Knobs, KnobsProps, LiveTimeline, LiveTimelinePro
 import { Statement, StatementProps } from './statement';
 import { WindowProps, WindowScene } from './window';
 
-const scene = (description: string, props: ComponentDef['props'], Component: ComponentDef['Component']): ComponentDef => ({ description: `Film scene: ${description}`, props, Component, space: 'screen' });
+/** What the scene was written as (words, places, lists). The editor changes this and works the other settings out from it; nothing here is drawn. */
+const Source = z.record(z.string(), z.unknown()).optional().describe('the scene as written; edited in Effect Controls');
+const scene = (description: string, props: ComponentDef['props'], Component: ComponentDef['Component']): ComponentDef => ({ description: `Film scene: ${description}`, props: (props as unknown as z.ZodObject).extend({ source: Source }) as unknown as ComponentDef['props'], Component, space: 'screen' });
+
+/** Scenes that fill the frame with their own words: captions step aside while one is on. */
+export const SPEAKS_FOR_ITSELF: ReadonlySet<string> = new Set(['FilmStatement', 'FilmChapter', 'FilmListen', 'FilmAsk', 'FilmSwitches', 'FilmTranscript', 'FilmShell', 'FilmVote', 'FilmRapid', 'FilmKnobs', 'FilmMeter', 'FilmStat', 'FilmLiveTimeline', 'FilmEndCard']);
 
 export const FILM_SCENES: Record<string, ComponentDef> = {
 	FilmStatement: scene('one thought in big type, revealed on the spoken words; can cut the frame in two or fly through a letter', StatementProps, Statement),

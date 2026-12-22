@@ -27,7 +27,7 @@ const Click = z.strictObject({ on: On, at: Place, to: z.string().optional().desc
 export const Scenes = {
 	statement: z.strictObject({
 		type: z.literal('statement'), text: z.string().min(2).max(110), sub: z.string().max(90).optional(), align: z.enum(['left', 'center']).optional(), place: z.enum(['middle', 'top', 'bottom']).optional(),
-		size: z.number().optional(), lines: z.number().int().min(1).max(4).optional(), tiles: z.array(z.enum(TILE_KINDS)).max(6).optional(), effect: z.enum(['slice', 'through', 'grow']).optional().describe('slice: a razor cuts the frame; through: flies into a letter o; grow: the type gets much bigger'), effectOn: On.optional(), to: Ground.optional(),
+		size: z.number().optional(), lines: z.number().int().min(1).max(4).optional(), over: z.boolean().optional().describe('over the video instead of on a colour'), dim: z.number().min(0).max(0.9).optional().describe('how much the video darkens behind the type'), tiles: z.array(z.enum(TILE_KINDS)).max(6).optional(), effect: z.enum(['slice', 'through', 'grow']).optional().describe('slice: a razor cuts the frame; through: flies into a letter o; grow: the type gets much bigger'), effectOn: On.optional(), to: Ground.optional(),
 	}),
 	window: z.strictObject({
 		type: z.literal('window'), media: z.string(), crop: Place.optional().describe('show only this region of the picture, as its own panel'), layout: z.enum(['wide', 'left', 'right']).optional(), start: Place.optional().describe('begin close on this region'),
@@ -39,8 +39,8 @@ export const Scenes = {
 	switches: z.strictObject({ type: z.literal('switches'), text: z.string().max(50).optional(), items: z.array(z.strictObject({ label: z.string().max(28), on: On, to: z.enum(['on', 'off']).optional() })).min(1).max(5) }),
 	transcript: z.strictObject({ type: z.literal('transcript'), before: z.string(), cut: z.string(), after: z.string(), select: On, remove: On }),
 	terminal: z.strictObject({ type: z.literal('terminal'), lines: z.array(z.strictObject({ cmd: z.string().max(90), result: z.string().max(60).optional(), on: On, to: z.string().optional().describe('media that shows the app after this command') })).min(1).max(7), title: z.string().optional(), media: z.string().optional(), crop: Place.optional() }),
-	quiz: z.strictObject({ type: z.literal('quiz'), media: z.string(), question: z.string().max(48), seconds: z.number().int().min(0).max(9).optional(), clockOn: On.optional(), answers: z.array(z.strictObject({ at: Place, label: z.string().max(26), on: On, go: z.boolean().optional() })).max(4).optional(), verdict: z.string().max(18).optional(), verdictOn: On.optional() }),
-	vote: z.strictObject({ type: z.literal('vote'), media: z.string(), sample: z.string().max(60), options: z.array(z.strictObject({ letter: z.string().max(2), name: z.string().max(14), style: z.enum(['pop', 'line', 'karaoke']), on: On })).min(2).max(3), ask: z.string().max(50), askOn: On.optional() }),
+	quiz: z.strictObject({ type: z.literal('quiz'), media: z.string(), from: z.number().optional().describe('seconds into the recording: that frame is shown'), question: z.string().max(48), seconds: z.number().int().min(0).max(9).optional(), clockOn: On.optional(), answers: z.array(z.strictObject({ at: Place, label: z.string().max(26), on: On, go: z.boolean().optional() })).max(4).optional(), verdict: z.string().max(18).optional(), verdictOn: On.optional() }),
+	vote: z.strictObject({ type: z.literal('vote'), media: z.string(), from: z.number().optional(), sample: z.string().max(60), options: z.array(z.strictObject({ letter: z.string().max(2), name: z.string().max(14), style: z.enum(['pop', 'line', 'karaoke']), on: On })).min(2).max(3), ask: z.string().max(50), askOn: On.optional() }),
 	rapid: z.strictObject({ type: z.literal('rapid'), keysOn: On.optional().describe('when the shortcut keys appear'), items: z.array(z.strictObject({ label: z.string().max(16), key: z.string().max(3).optional(), on: On, media: z.string(), crop: Place.optional(), from: z.number().optional() })).min(2).max(7), size: z.number().optional() }),
 	element: z.strictObject({ type: z.literal('element'), element: z.string().describe('id of an element from the media list'), text: z.string().max(50).optional(), startOn: On.optional(), size: z.number().optional(), knobs: z.array(z.strictObject({ key: z.string(), label: z.string().max(14), on: On, from: z.union([z.number(), z.string()]), to: z.union([z.number(), z.string()]), kind: z.enum(['param', 'size', 'speed']).optional(), min: z.number().optional(), max: z.number().optional() })).max(4).optional() }),
 	meter: z.strictObject({ type: z.literal('meter'), value: z.string().max(5), unit: z.string().max(8), label: z.string().max(16), on: On, text: z.string().max(50).optional() }),
@@ -90,6 +90,8 @@ export type Voice = Record<string, VoiceLine>;
 
 export interface SoundCue { role: SoundRole; at: number; gain?: number }
 export type SoundRole = 'dive' | 'slide' | 'cut' | 'fly' | 'key' | 'click' | 'tick' | 'time' | 'mark' | 'land' | 'switch' | 'zoom' | 'send';
+/** Balance of the sound set against the voice (dB): small clicks up, anything that hits hard down. */
+export const ROLE_DB: Record<string, number> = { time: -7, land: -2, click: 4, switch: 3, mark: 3, zoom: 3, send: 3, slide: 2, dive: 2 };
 export interface FilmClip { id: string; chapter: number; name: string; component: string; at: number; duration: number; props: Record<string, unknown> }
 export interface CompiledFilm {
 	clips: FilmClip[];
@@ -214,6 +216,8 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 	const media = (id: string): MediaEntry => { const m = c.lib.media[id]; if (!m) { c.issue('error', `there is no media called "${id}". Use one of: ${Object.keys(c.lib.media).join(', ')}.`); return { file: '', kind: 'image' }; } return m; };
 	const region = (m: MediaEntry, id: string, name: string): R => {
 		if (name === 'all') return { x: 0, y: 0, w: 1, h: 1 };
+		const drawn = parseBox(name);
+		if (drawn) return drawn;
 		if (name.includes('+')) { const p = name.split('+').map((n) => region(m, id, n.trim())), x = Math.min(...p.map((r) => r.x)), y = Math.min(...p.map((r) => r.y)); return { x, y, w: Math.max(...p.map((r) => r.x + r.w)) - x, h: Math.max(...p.map((r) => r.y + r.h)) - y }; }
 		const r = m.regions?.[name] ?? m.reads?.find((x) => x.text.toLowerCase().includes(name.toLowerCase()))?.box;
 		if (!r) { c.issue('error', `"${id}" has no region called "${name}". Use one of: ${[...Object.keys(m.regions ?? {}), 'all'].join(', ')}.`); return { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }; }
@@ -231,7 +235,7 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			if (s.effect === 'slice') { c.sound('cut', effectAt - 0.02); } else if (s.effect === 'through') c.sound('fly', effectAt - 0.05); else if (s.effect === 'grow') c.sound('dive', effectAt - 0.05, -2);
 			const arrive = opening(cues(s.text));
 			if (arrive[0] > 0.95 && !s.tiles?.length) c.issue('warn', `the frame is empty for ${arrive[0].toFixed(1)} s, because its first words are only said then. Put the words that are said first on the first line, or use a scene with a picture.`);
-			return { component: 'FilmStatement', name: s.text.replace(/[*\n]+/g, ' ').trim().slice(0, 40), props: { ...base, text: s.text, sub: s.sub, align: s.align ?? 'left', place: s.place ?? 'middle', size: s.size ?? 178, lines: s.lines ?? 2, tiles: s.tiles ?? [], cues: arrive, effect: s.effect ?? 'none', effectAt, to: s.to } };
+			return { component: 'FilmStatement', name: s.text.replace(/[*\n]+/g, ' ').trim().slice(0, 40), props: { ...base, text: s.text, over: s.over, dim: s.dim, sub: s.sub, align: s.align ?? 'left', place: s.place ?? 'middle', size: s.size ?? 178, lines: s.lines ?? 2, tiles: s.tiles ?? [], cues: arrive, effect: s.effect ?? 'none', effectAt, to: s.to } };
 		}
 		case 'window': {
 			const m = media(s.media), aspect = m.aspect ?? 16 / 9, cropBox = s.crop && s.crop !== 'all' ? region(m, s.media, s.crop) : undefined;
@@ -303,13 +307,13 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			// The same question again (the round goes on): it stays where it is instead of arriving twice.
 			const again = c.prev?.scene.type === 'quiz', kept = again && (c.prev!.scene as { question?: string }).question === s.question;
 			if (!again) slide(0);
-			return { component: 'FilmQuiz', name: s.question.replace(/\*/g, ''), props: { media: src(m), accent: c.accent, question: s.question, seconds, startAt, answers, verdict: s.verdict, verdictAt, cues: kept ? s.question.split(/\s+/).map(() => -2) : cues(s.question), enter: again ? 'none' : 'drop' } };
+			return { component: 'FilmQuiz', name: s.question.replace(/\*/g, ''), props: { media: src(m, s.from === undefined ? {} : { from: s.from, until: s.from }), accent: c.accent, question: s.question, seconds, startAt, answers, verdict: s.verdict, verdictAt, cues: kept ? s.question.split(/\s+/).map(() => -2) : cues(s.question), enter: again ? 'none' : 'drop' } };
 		}
 		case 'vote': {
 			const m = media(s.media), sample = s.sample.split(/\s+/), options = s.options.map((o, i) => { const t = when(o.on, 0.6 + i * 0.4, 'the option'); c.sound('switch', t); return { letter: o.letter, name: o.name, style: o.style, t }; });
 			const step = 0.36, loop = sample.length * step, reps = Math.ceil((c.length + 0.5) / loop);
 			slide(0);
-			return { component: 'FilmVote', name: s.ask.replace(/\*/g, ''), props: { ground: c.ground, media: src(m), words: Array.from({ length: reps }, (_, r) => sample.map((w, i) => ({ text: w, start: round(0.1 + r * loop + i * step), end: round(0.1 + r * loop + (i + 1) * step - 0.02) }))).flat(), options, ask: s.ask, askAt: when(s.askOn, 0.3, 'the question'), cues: cues(s.ask) } };
+			return { component: 'FilmVote', name: s.ask.replace(/\*/g, ''), props: { ground: c.ground, media: src(m, { from: s.from }), words: Array.from({ length: reps }, (_, r) => sample.map((w, i) => ({ text: w, start: round(0.1 + r * loop + i * step), end: round(0.1 + r * loop + (i + 1) * step - 0.02) }))).flat(), options, ask: s.ask, askAt: when(s.askOn, 0.3, 'the question'), cues: cues(s.ask) } };
 		}
 		case 'rapid': {
 			const items = s.items.map((i, k) => { const m = media(i.media), t = when(i.on, 0.2 + k * 0.6, 'the item'); c.sound(k ? 'click' : 'slide', t, k ? -3 : -6); return { label: i.label, key: i.key, t: k ? t : Math.min(t, 0.05), media: src(m, { from: i.from }), crop: i.crop && i.crop !== 'all' ? region(m, i.media, i.crop) : undefined, aspect: m.aspect ?? 16 / 9 }; });
@@ -348,9 +352,29 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 		}
 		case 'end': {
 			for (let i = 0; i < entries.length; i++) c.sound('switch', 0.18 + i * 0.05, -11);
-			return { component: 'FilmEndCard', name: 'End card', props: { name: s.name, mark: s.mark, line: s.line, lineAt: when(s.lineOn, 1.2, 'the link line'), question: s.question, questionAt: when(s.questionOn, 2.6, 'the question'), cues: cues(s.name), chapters: entries.length ? entries.map((e) => e.color) : undefined } };
+			return { component: 'FilmEndCard', name: 'End card', props: { name: s.name, mark: s.mark, line: s.line, lineAt: when(s.lineOn, 1.2, 'the link line'), question: s.question, questionAt: when(s.questionOn, 2.6, 'the question'), cues: cues(s.name), chapters: entries.map((e) => e.color) } };
 		}
 	}
+}
+
+/** "box:0.2,0.3,0.4,0.1": a place drawn on the picture by hand, as fractions of it. */
+export const boxPlace = (r: R) => `box:${[r.x, r.y, r.w, r.h].map((v) => +v.toFixed(4)).join(',')}`;
+export function parseBox(place: string): R | undefined {
+	const m = /^box:(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)$/.exec(place);
+	return m ? { x: Number(m[1]), y: Number(m[2]), w: Math.max(0.005, Number(m[3])), h: Math.max(0.005, Number(m[4])) } : undefined;
+}
+
+export interface OneScene { scene: Scene; words: VoiceLine['words']; length: number; ground: GroundName; accent: ClipColor; lib: FilmLibrary; say?: string; at?: number; chapters?: { title: string; color: ClipColor }[] }
+/** One scene on its own, for a clip on somebody's timeline: `words` are what is said during it, in seconds from its start. */
+export function compileOne(o: OneScene): { component: string; name: string; props: Record<string, unknown>; sounds: SoundCue[]; issues: FilmIssue[] } {
+	const sounds: SoundCue[] = [], issues: FilmIssue[] = [], say = o.say ?? o.words.map((w) => w.text).join(' ');
+	const line: VoiceLine | undefined = o.words.length ? { file: '', duration: o.words[o.words.length - 1].end, words: o.words } : undefined;
+	const beat = { id: 'scene', say, scene: o.scene, ground: o.ground } as Beat, chapter = { color: o.accent, beats: [beat] } as Chapter;
+	const made = compileScene({
+		beat, chapter, index: 0, accent: o.accent, ground: o.ground, line, lead: 0, length: o.length, at: o.at ?? 1, lib: o.lib,
+		issue: (level, message) => issues.push({ beat: 'scene', level, message }), sound: (role, at, gain) => { if (at < o.length) sounds.push({ role, at: round(Math.max(0, at)), gain }); },
+	}, o.chapters ?? [], []);
+	return { component: made.component, name: made.name, props: JSON.parse(JSON.stringify(made.props)), sounds, issues };
 }
 
 /** One soft key sound per few characters: enough to feel typed, never a machine gun. */

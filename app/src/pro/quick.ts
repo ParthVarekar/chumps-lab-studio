@@ -22,7 +22,7 @@ import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import { useEd } from './store';
 
 export type Region = { x: number; y: number; w: number; h: number };
-export type QuickPick = { kind: 'tile'; tile: Tile } | { kind: 'zoom' } | { kind: 'focus'; effect: 'spotlight' | 'hl-box' } | { kind: 'label' } | { kind: 'combo'; combo: Combo };
+export type QuickPick = { kind: 'tile'; tile: Tile } | { kind: 'zoom' } | { kind: 'focus'; effect: 'spotlight' | 'hl-box' } | { kind: 'label' } | { kind: 'combo'; combo: Combo } | { kind: 'box'; label: string; done: (region: Region) => void };
 
 export const MOODS = ['shock', 'anger', 'sad', 'happy', 'confusion'] as const;
 export const ZOOM_TILES: { id: string; label: string; hint: string; pick: QuickPick }[] = [
@@ -278,6 +278,12 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 	const t = st.time;
 	const region: Region = { x: Math.min(raw.x0, raw.x1), y: Math.min(raw.y0, raw.y1), w: Math.abs(raw.x1 - raw.x0), h: Math.abs(raw.y1 - raw.y0) };
 	const small = Math.hypot((raw.x1 - raw.x0) * ASPECT, raw.y1 - raw.y0) < 1.6;
+	if (pick.kind === 'box') {
+		if (region.w < 1 || region.h < 1) { useEd.setState({ status: `Drag a box for ${pick.label}` }); return; }
+		useEd.setState({ quickPick: null });
+		pick.done(region);
+		return;
+	}
 	let ops: SeqOp[] | null = null;
 	let note = 'Quick effect';
 	if (pick.kind === 'tile') {

@@ -1,12 +1,12 @@
 /** Directing a film as a background job of the editor: read the pictures, write the plan, record, build it in a sequence of its own. */
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import type { Project } from '@cls/engine/src/seq/schema';
 import { FilmPlan } from '../shared/film';
 import type { SeqNote, SeqOp } from '../shared/seqops';
-import { buildFilm, clock, type FilmReport } from './film';
+import { buildFilm, clock, soundSet, type FilmReport } from './film';
 import { directFilm } from './film-director';
 import { filmLibrary } from './film-library';
 
@@ -77,6 +77,21 @@ export function filmRoutes(routes: Record<string, Handler>, deps: { safeDir: (d:
 		},
 		'POST /api/v2/film/status': (b) => { const j = jobs.get(z.object({ jobId: z.string() }).parse(b).jobId); if (!j) throw new Error('That film job is not known any more.'); return j.job; },
 		'POST /api/v2/film/cancel': (b) => { const j = jobs.get(z.object({ jobId: z.string() }).parse(b).jobId); if (j?.job.state === 'running') { j.cancelled = true; j.job.step = 'Stopping after this step'; } return { ok: !!j }; },
+		// The sounds that scenes placed by hand use: copied into the project once, then known by their item ids.
+		'POST /api/v2/film/sounds': async (b) => {
+			const dir = deps.safeDir(z.object({ dir: z.string() }).parse(b).dir), folder = path.join(dir, 'film', 'sounds'), set = await soundSet(folder), media = path.join(dir, 'media', 'film');
+			mkdirSync(media, { recursive: true });
+			const named = Object.fromEntries(Object.entries(set).map(([role, takes]) => [role, takes.map((t) => {
+				const from = path.join(folder, t.file), rel = `media/film/fx-${path.basename(t.file, '.wav')}-${createHash('sha256').update(readFileSync(from)).digest('hex').slice(0, 8)}.wav`;
+				if (!existsSync(path.join(dir, rel))) copyFileSync(from, path.join(dir, rel));
+				return { path: rel, duration: t.duration };
+			})]));
+			const find = async () => { const { project } = await call<{ project: Project }>('/api/v2/open', { dir }); return new Map(project.items.map((i) => [i.path?.replace(/\\/g, '/') ?? '', i.id])); };
+			let ids = await find();
+			const missing = Object.values(named).flat().map((t) => t.path).filter((p) => !ids.has(p));
+			if (missing.length) { await call('/api/v2/import', { dir, paths: missing }); ids = await find(); }
+			return { sounds: Object.fromEntries(Object.entries(named).map(([role, takes]) => [role, takes.flatMap((t) => (ids.has(t.path) ? [{ itemId: ids.get(t.path)!, duration: t.duration }] : []))])) };
+		},
 		'POST /api/v2/film/plan': (b) => { const file = path.join(deps.safeDir(z.object({ dir: z.string() }).parse(b).dir), 'film', 'plan.json'); return { plan: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null }; },
 	};
 }

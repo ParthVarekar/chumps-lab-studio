@@ -38,7 +38,7 @@ try {
 		for (let i = next++; i < times.length; i = next++) {
 			const frame = Math.max(0, Math.min(composition.durationInFrames - 1, Math.round(times[i] * composition.fps)));
 			const file = single ? out.replace(/(\.\w+)$/, `-${times[i].toFixed(2)}$1`) : join(tmp, `f${String(i).padStart(4, '0')}.jpg`);
-			await renderStill({ composition, serveUrl, frame, output: file, inputProps, scale, imageFormat: 'jpeg', jpegQuality: 90, chromiumOptions, puppeteerInstance: browser, logLevel: 'error' });
+			await renderStill({ composition, serveUrl, frame, output: file, inputProps, scale, imageFormat: 'jpeg', jpegQuality: 90, chromiumOptions, puppeteerInstance: browser, logLevel: 'error', offthreadVideoCacheSizeInBytes: 200 * 1024 ** 2 });
 		}
 	}));
 	if (!single) runFfmpeg(['-framerate', '1', '-i', join(tmp, 'f%04d.jpg'), '-vf', `tile=${cols}x${Math.ceil(times.length / cols)}:padding=6:margin=6:color=0x3a3a3a`, '-frames:v', '1', '-q:v', '3', out]);

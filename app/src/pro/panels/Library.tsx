@@ -10,6 +10,8 @@ import { QuickIcon } from '../quickIcons';
 import { findClip, seqNow, tc, useEd, type Tool } from '../store';
 import { openMenu } from '../ui';
 import * as Q from '../quick';
+import { SCENE_TILES } from '../../../shared/scenes';
+import { sceneClick, sceneDrop } from '../scenes';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../quick';
 import { COMBOS, COMBO_BY_ID } from '../combos';
 
@@ -124,7 +126,7 @@ export const EffectsPanel: React.FC = () => {
 };
 
 // ------------------------------------------------------------------ Quick Effects (the old editor's one-click effects)
-type QuickDrag = { kind: 'tile'; id: string } | { kind: 'zoom'; id: string } | { kind: 'combo'; id: string } | { kind: 'mood'; id: string } | { kind: 'icon' | 'sticker' | 'sfx'; id: string };
+type QuickDrag = { kind: 'tile'; id: string } | { kind: 'zoom'; id: string } | { kind: 'combo'; id: string } | { kind: 'mood'; id: string } | { kind: 'icon' | 'sticker' | 'sfx'; id: string } | { kind: 'scene'; id: string };
 export const ALL_TILES: Tile[] = [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES];
 const lib = { sfx: [] as SfxItem[], stickers: [] as Sticker[], loaded: false, loading: false };
 
@@ -210,7 +212,7 @@ const QuickGroup: React.FC<{ id: string; title: string; open: Set<string>; toggl
 
 export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 	const pick = useEd((s) => s.quickPick);
-	const [open, setOpen] = useState<Set<string>>(() => new Set(['qe', 'qe-combos', 'qe-zoom', 'qe-fx']));
+	const [open, setOpen] = useState<Set<string>>(() => new Set(['qe', 'qe-scenes', 'qe-combos', 'qe-zoom', 'qe-fx']));
 	const [, bump] = useState(0);
 	const [range, setRange] = useState<'all' | 'here' | 'next10'>('all');
 	const [logos, setLogos] = useState<{ id: string; svg: string }[]>([]);
@@ -314,7 +316,8 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 		setSzProposals(null);
 		setSzError(null);
 	};
-	const total = combos.length + zoomTiles.length + punch.length + tiles(EFFECT_TILES).length + tiles(ADD_TILES).length + moments.length + moods.length + caps.length + (ql ? logos.length + stickers.length + sounds.length : 3);
+	const scenes = SCENE_TILES.filter((t) => hit(`${t.label} ${t.hint} ${t.group} film scene`));
+	const total = scenes.length + combos.length + zoomTiles.length + punch.length + tiles(EFFECT_TILES).length + tiles(ADD_TILES).length + moments.length + moods.length + caps.length + (ql ? logos.length + stickers.length + sounds.length : 3);
 	if (!total) return null;
 	const isOpen = open.has('qe') || !!ql;
 	return (
@@ -323,6 +326,9 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 			{isOpen ? (
 				<div className="qe-body">
 					{pick ? <div className="qe-armed">Draw on the Program Monitor… <button className="mbtn" onClick={() => useEd.setState({ quickPick: null })}>Cancel (Esc)</button></div> : null}
+					<QuickGroup id="qe-scenes" title="Film Scenes (the launch video's effects)" open={open} toggle={toggle} forceOpen={!!ql} count={scenes.length}>
+						{scenes.map((t) => { const on = pick?.kind === 'box' && pick.label === t.label; return <QuickTile key={t.id} testId={t.id} label={t.label} hint={t.hint} armed={on} drag={{ kind: 'scene', id: t.id }} onClick={() => (on ? useEd.setState({ quickPick: null }) : void sceneClick(t))} />; })}
+					</QuickGroup>
 					<QuickGroup id="qe-combos" title="Combos (Motion + Sound)" open={open} toggle={toggle} forceOpen={!!ql} count={combos.length}>
 						{combos.map((c) => {
 							const on = pick?.kind === 'combo' && pick.combo.id === c.id;
@@ -442,6 +448,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 /** A quick-effect drag payload dropped at a time (and, on the Program Monitor, a point in % of the frame). */
 export async function dropQuick(raw: string, at: number, point?: { x: number; y: number }) {
 	const d = JSON.parse(raw) as QuickDrag;
+	if (d.kind === 'scene') { await sceneDrop(d.id, at); return; }
 	if (d.kind === 'tile') { const t = ALL_TILES.find((x) => x.id === d.id); if (t) await Q.dropTile(t, at, point); return; }
 	if (d.kind === 'combo') { const c = COMBO_BY_ID[d.id]; if (c) await Q.dropCombo(c, at, point); return; }
 	if (d.kind === 'mood') { const st = useEd.getState(); const p = st.project!; const seq = p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0]; await st.run(Q.moodOps(p, seq, d.id, at), `Mood ${d.id}`); return; }

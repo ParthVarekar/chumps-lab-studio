@@ -8,6 +8,7 @@
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { REGISTRY } from '../components/registry';
+import { SPEAKS_FOR_ITSELF } from '../film/index';
 import { CameraScaleContext, StudioProvider, useAsset, useFontsReady } from '../context';
 import type { Layer, Mood } from '../edd/schema';
 import { easeBy } from '../element/motion';
@@ -1040,12 +1041,12 @@ export const AudioTracks: React.FC<{ seq: Sequence; muteAll?: boolean }> = ({ se
 };
 
 // ------------------------------------------------------------------ captions
-export const CaptionLayer: React.FC<{ track: CaptionTrack }> = ({ track }) => {
+export const CaptionLayer: React.FC<{ track: CaptionTrack; aside?: [number, number][] }> = ({ track, aside }) => {
 	const frame = useCurrentFrame();
 	const { fps, height: H } = useVideoConfig();
 	const t = frame / fps;
 	const seg = track.segments.find((g) => t >= g.start && t < g.end);
-	if (!seg || !track.enabled) return null;
+	if (!seg || !track.enabled || aside?.some(([from, to]) => t >= from && t < to)) return null;
 	const s = track.style;
 	const pos: React.CSSProperties = s.position === 'top' ? { top: `${s.offset}%` } : s.position === 'middle' ? { top: '50%', transform: 'translateY(-50%)' } : { bottom: `${s.offset}%` };
 	return (
@@ -1081,7 +1082,7 @@ export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceI
 			<StudioProvider look={seq.look} assetBase={assetBase}>
 				<AbsoluteFill style={{ backgroundColor: transparent ? 'transparent' : '#000', overflow: 'hidden' }}>
 					{ready && !captionsOnly ? <VideoStack seq={seq} /> : null}
-					{ready && !hideCaptions && !overlaysOnly ? seq.captionTracks.map((ct) => <CaptionLayer key={ct.id} track={ct} />) : null}
+					{ready && !hideCaptions && !overlaysOnly ? seq.captionTracks.map((ct) => <CaptionLayer key={ct.id} track={ct} aside={seq.videoTracks.filter((v) => !v.hidden).flatMap((v) => v.clips).filter((c) => c.enabled && c.component && SPEAKS_FOR_ITSELF.has(c.component.component)).map((c) => [c.start, c.start + c.duration])} />) : null}
 					{noAudio || transparent ? null : <AudioTracks seq={seq} muteAll={muteAll} />}
 				</AbsoluteFill>
 			</StudioProvider>

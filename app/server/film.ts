@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import path from 'node:path';
 import type { ClipColor } from '@cls/engine/src/film/kit';
 import type { Project } from '@cls/engine/src/seq/schema';
-import { BEAT, compileFilm, FilmPlan, voiceLines, type CompiledFilm, type FilmLibrary, type Voice } from '../shared/film';
+import { BEAT, compileFilm, FilmPlan, ROLE_DB, voiceLines, type CompiledFilm, type FilmLibrary, type Voice } from '../shared/film';
 import type { SeqNote, SeqOp } from '../shared/seqops';
 import { sidecar } from './sidecar';
 
@@ -21,6 +21,14 @@ export const FILM_VOICE = { name: 'af_heart', speed: 1.06 };
 
 export interface FilmFiles { voice: Voice; voiceDir: string; soundDir: string; sounds: Record<string, { file: string; duration: number }[]> }
 
+type SoundSet = Record<string, { file: string; duration: number }[]>;
+/** The film's own sounds (cuts, clicks, landings…), made once per project. */
+export async function soundSet(soundDir: string, log?: (s: string) => void): Promise<SoundSet> {
+	const list = path.join(soundDir, 'sounds.json');
+	if (!existsSync(list)) await sidecar(['cls_sidecar.film_sound', 'sounds', soundDir], log);
+	return JSON.parse(readFileSync(list, 'utf8')) as SoundSet;
+}
+
 /** Record every line of the plan (only what changed) and make the sound set once. */
 export async function filmFiles(plan: FilmPlan, workDir: string, log?: (s: string) => void): Promise<FilmFiles> {
 	const voiceDir = path.join(workDir, 'voice'), soundDir = path.join(workDir, 'sounds'), lines = path.join(workDir, 'lines.json');
@@ -28,7 +36,7 @@ export async function filmFiles(plan: FilmPlan, workDir: string, log?: (s: strin
 	const voice = plan.voice ?? FILM_VOICE;
 	writeFileSync(lines, JSON.stringify({ voice: voice.name, speed: voice.speed, lines: voiceLines(plan) }, null, 1));
 	await sidecar(['cls_sidecar.film_voice', lines, voiceDir, '--jobs', '3'], log);
-	if (!existsSync(path.join(soundDir, 'sounds.json'))) await sidecar(['cls_sidecar.film_sound', 'sounds', soundDir], log);
+	await soundSet(soundDir, log);
 	return {
 		voiceDir, soundDir,
 		voice: JSON.parse(readFileSync(path.join(voiceDir, 'voice.json'), 'utf8')).lines as Voice,
@@ -97,8 +105,6 @@ export function filmOps(film: CompiledFilm, project: Project, files: { music: st
 }
 /** Music sits about 14 dB under the voice while it speaks and comes up in the gaps. */
 const MUSIC_DB = -10.5;
-/** Balance of the sound set against the voice (dB): small clicks up, anything that hits hard down. */
-const ROLE_DB: Record<string, number> = { time: -7, land: -2, click: 4, switch: 3, mark: 3, zoom: 3, send: 3, slide: 2, dive: 2 };
 const wavSecondsCache = new Map<string, number>();
 
 /** Stretches of speech, with short gaps closed so the music does not pump between sentences. */

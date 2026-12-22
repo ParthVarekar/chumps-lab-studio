@@ -3,6 +3,7 @@
  * only work while that panel has focus, like Premiere) and what it does. The menu bar, the keyboard and the shortcut
  * sheet are all built from this table.
  */
+import { syncScenes } from './scenes';
 import { useEffect } from 'react';
 import { activeSequence, allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../shared/seqops';
@@ -156,6 +157,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'seq.zoomFit', label: 'Zoom to Sequence', menu: 'Sequence', keys: ['\\'], panels: ['timeline', 'tools', 'program'], run: () => A.zoomTimeline('fit', (document.querySelector('.tl-lanes') as HTMLElement | null)?.clientWidth) },
 	{ id: 'seq.snap', label: 'Snap in Timeline', menu: 'Sequence', keys: ['S'], sep: true, run: () => { const v = !S().snap; useEd.setState({ snap: v, status: `Snapping ${v ? 'on' : 'off'}` }); savePref('snap', v); }, checked: () => S().snap },
 	{ id: 'seq.linked', label: 'Linked Selection', menu: 'Sequence', run: () => { const v = !S().linkedSelection; useEd.setState({ linkedSelection: v }); savePref('linked', v); }, checked: () => S().linkedSelection },
+	{ id: 'seq.syncScenes', label: 'Sync Scenes to the Voice', menu: 'Sequence', sep: true, enabled: hasProject, run: () => void syncScenes() },
 	{ id: 'seq.addTracks', label: 'Add Tracks…', menu: 'Sequence', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'add-tracks' }) },
 	{ id: 'seq.delEmpty', label: 'Delete Empty Tracks', menu: 'Sequence', enabled: hasProject, run: () => { const seq = seqNow(); if (!seq) return; const empty = allTracks(seq).filter((t) => !t.clips.length); const keepV = seq.videoTracks.filter((t) => t.clips.length).length ? 0 : 1, keepA = seq.audioTracks.filter((t) => t.clips.length).length ? 0 : 1; const ops = [...empty.filter((t) => t.kind === 'video').slice(keepV), ...empty.filter((t) => t.kind === 'audio').slice(keepA)].reverse().map((t) => ({ op: 'remove_track', id: t.id } as SeqOp)); if (ops.length) void S().run(ops, 'Delete Empty Tracks'); } },
 	{ id: 'seq.selectAt', label: 'Select Clip at Playhead', keys: ['D'], hidden: true, panels: ['timeline', 'program'], run: A.selectAtPlayhead },
