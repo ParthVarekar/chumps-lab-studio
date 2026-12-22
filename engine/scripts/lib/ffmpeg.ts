@@ -61,8 +61,12 @@ export const h264Mp4Args = [
 	'-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
 	'-bsf:v', 'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1', '-video_track_timescale', '90000',
 ];
-/** Options for ffmpeg's `scale` filter that turn a source into the export's colours. */
-export const toBt709 = (from?: { matrix: string; range?: 'pc' | 'tv' }) => `${from ? `in_color_matrix=${from.matrix}:${from.range ? `in_range=${from.range}:` : ''}` : ''}out_color_matrix=bt709:out_range=tv`;
+/**
+ * Options for ffmpeg's `scale` filter that turn a source into the export's colours. Measured on interfaces, flat colour,
+ * noise and a test pattern: without the rounding flags every frame comes out about two levels darker (of 255), and at the
+ * same size any smooth scaler blurs fine colour, so colour samples are carried over one to one (`neighbor`).
+ */
+export const toBt709 = (from?: { matrix: string; range?: 'pc' | 'tv' }, scaler: 'neighbor' | 'lanczos' = 'neighbor') => `flags=${scaler}+accurate_rnd+full_chroma_int+full_chroma_inp:${from ? `in_color_matrix=${from.matrix}:${from.range ? `in_range=${from.range}:` : ''}` : ''}out_color_matrix=bt709:out_range=tv`;
 
 const matrices = new Map<string, string>();
 /** The colour matrix a video was made with; an unlabelled one is read the way browsers read it (HD is BT.709). */

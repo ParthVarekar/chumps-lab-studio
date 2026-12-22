@@ -494,7 +494,7 @@ export async function exportSequence(o: ExportOptions) {
 			for (const t of visible) for (const c of t.clips) { const it = project.items.find((q) => q.id === c.itemId); if (it?.kind === 'sequence' && it.sequenceId) nestedIds.add(it.sequenceId); }
 			const usedItems = project.items.filter((it) => visible.some((t) => t.clips.some((c) => c.itemId === it.id)));
 			const key = sha256(stableStringify({
-				engineHash, v: 4, W, H, fps, a, b, look: seq.look, captions: captions === 'burn' ? seq.captionTracks.map((ct) => ({ ...ct, segments: ct.segments.filter((g) => g.start < tb && g.end > ta) })) : null,
+				engineHash, v: 6, W, H, fps, a, b, look: seq.look, captions: captions === 'burn' ? seq.captionTracks.map((ct) => ({ ...ct, segments: ct.segments.filter((g) => g.start < tb && g.end > ta) })) : null,
 				tracks: visible.map((t) => ({ hidden: t.hidden, clips: t.clips })), nested: project.sequences.filter((s) => nestedIds.has(s.id)),
 				items: usedItems.map((it) => ({ ...it, fp: it.path ? fileFingerprint(join(projectDir, it.path)) : null })),
 			})).slice(0, 24);
@@ -528,12 +528,12 @@ export async function exportSequence(o: ExportOptions) {
 						const preSeek = Math.max(0, smart.srcStart - 2);
 						const fineSeek = Math.max(0, smart.srcStart - preSeek);
 						const trimPrefix = fineSeek > 0.0005 ? `trim=start=${fineSeek.toFixed(4)},setpts=PTS-STARTPTS,` : 'setpts=PTS-STARTPTS,';
-						const colour = toBt709({ matrix: sourceMatrix(smart.srcFile) });
+						const colour = toBt709({ matrix: sourceMatrix(smart.srcFile) }, smart.exactSize ? 'neighbor' : 'lanczos');
 						const baseVf = smart.exactSize
 							? `${trimPrefix}scale=${W}:${H}:${colour},fps=${fps},setsar=1,format=yuv420p`
 							: smart.fit === 'fill'
-								? `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos:${colour},crop=${W}:${H},fps=${fps},setsar=1,format=yuv420p`
-								: `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos:${colour},pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1,format=yuv420p`;
+								? `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=increase:${colour},crop=${W}:${H},fps=${fps},setsar=1,format=yuv420p`
+								: `${trimPrefix}scale=${W}:${H}:force_original_aspect_ratio=decrease:${colour},pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1,format=yuv420p`;
 						const ffArgs: string[] = [
 							...(preSeek > 0 ? ['-ss', preSeek.toFixed(4)] : []),
 							'-i', smart.srcFile,
@@ -570,7 +570,7 @@ export async function exportSequence(o: ExportOptions) {
 				try {
 					await renderH264(`${file}.part.mp4`, encArgs, W, H, {
 						composition, serveUrl, inputProps, muted: true, scale, frameRange: [a, b - 1],
-						concurrency, offthreadVideoThreads: Math.max(2, concurrency), jpegQuality: 92,
+						concurrency, offthreadVideoThreads: Math.max(2, concurrency), jpegQuality: 96,
 						// Decoded 4K frames are 25 MB each: without a limit the cache takes half of the free memory and the PC starts swapping.
 						offthreadVideoCacheSizeInBytes: Math.round(Math.min(1.5, Math.max(0.25, hw.freeRamGb * 0.15)) * 1024 ** 3),
 						chromiumOptions: { gl: glMode }, puppeteerInstance: browser, logLevel: 'error',
