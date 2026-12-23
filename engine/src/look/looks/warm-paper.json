@@ -1,0 +1,35 @@
+{
+	"name": "warm-paper",
+	"background": "#2A211B",
+	"text": "#F6EEDF",
+	"textStroke": 0,
+	"strokeColor": "#2A211B",
+	"accent": "#EE8E62",
+	"accent2": "#F0BA55",
+	"fontDisplay": "Sitka Banner, Georgia, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0144,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.022,
+	"film": {
+		"ink": "#2A211B",
+		"paper": "#F6EEDF",
+		"colors": [
+			"#EE8E62",
+			"#F0BA55",
+			"#9FC292",
+			"#94B9D6",
+			"#E8A59E"
+		],
+		"ground": "paper",
+		"font": "Sitka Banner, Georgia, Inter",
+		"weight": 700,
+		"tracking": -0.022,
+		"leading": 1.06,
+		"radius": 0.8
+	},
+	"displayWeight": 700
+}

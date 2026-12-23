@@ -13,6 +13,7 @@ import type { Word } from '../../api';
 import '../panels.css';
 import { Icon } from '../icons';
 import { fetchPacksSnapshot, PackPrompt } from '../PackPrompt';
+import { subtitles } from '@cls/engine/src/components/caption-lines';
 import { parseTc, tc, useEd, useSeq } from '../store';
 import { Scrub, Swatch } from '../ui';
 
@@ -25,63 +26,10 @@ interface CaptionBuildOpts {
 	lines: 1 | 2;
 }
 
-function wrapLines(words: string[], maxChars: number, lines: 1 | 2): string {
-	if (lines === 1) return words.join(' ');
-	const total = words.join(' ');
-	if (total.length <= maxChars) return total;
-	let bestIdx = 1;
-	let bestDiff = Infinity;
-	for (let i = 1; i < words.length; i++) {
-		const a = words.slice(0, i).join(' ');
-		const b = words.slice(i).join(' ');
-		if (a.length <= maxChars && b.length <= maxChars) {
-			const diff = Math.abs(a.length - b.length);
-			if (diff < bestDiff) {
-				bestDiff = diff;
-				bestIdx = i;
-			}
-		}
-	}
-	return `${words.slice(0, bestIdx).join(' ')}\n${words.slice(bestIdx).join(' ')}`;
-}
-
 /** Group transcript words into timed caption segments obeying char-per-line, min duration, and frame gap rules. */
 function buildCaptionSegments(words: Word[], opts: CaptionBuildOpts, fps: number): { start: number; end: number; text: string }[] {
-	if (!words.length) return [];
-	const maxChars = Math.max(12, Number.isFinite(opts.maxChars) ? opts.maxChars : 42);
-	const minDur = Math.max(0.2, Number.isFinite(opts.minDur) ? opts.minDur : 1.2);
-	const gapFrames = Math.max(0, Number.isFinite(opts.gapFrames) ? opts.gapFrames : 0);
-	const capTotal = maxChars * opts.lines;
-	const gapSec = gapFrames / Math.max(1, fps);
-	const out: { start: number; end: number; words: string[] }[] = [];
-	let cur: { start: number; end: number; words: string[]; len: number } | null = null;
-
-	for (const w of words) {
-		const clean = w.text.trim();
-		if (!clean) continue;
-		const pause = cur ? w.start - cur.end : 0;
-		const nextLen = cur ? cur.len + 1 + clean.length : clean.length;
-		if (cur && (pause > 0.75 || nextLen > capTotal)) {
-			out.push({ start: cur.start, end: cur.end, words: cur.words });
-			cur = null;
-		}
-		if (!cur) cur = { start: w.start, end: w.end, words: [clean], len: clean.length };
-		else {
-			cur.words.push(clean);
-			cur.end = Math.max(cur.end, w.end);
-			cur.len = nextLen;
-		}
-	}
-	if (cur) out.push({ start: cur.start, end: cur.end, words: cur.words });
-
-	return out.map((seg, i) => {
-		const nextStart = i + 1 < out.length ? out[i + 1].start : Infinity;
-		const maxEnd = Number.isFinite(nextStart) ? Math.max(seg.end, nextStart - gapSec) : Infinity;
-		const desiredEnd = Math.max(seg.end, seg.start + minDur);
-		const end = Math.min(maxEnd, desiredEnd);
-		const safeEnd = Math.max(seg.start + 1 / fps, end);
-		return { start: seg.start, end: safeEnd, text: wrapLines(seg.words, maxChars, opts.lines) };
-	});
+	const number = (n: number, least: number, standard: number) => Math.max(least, Number.isFinite(n) ? n : standard);
+	return subtitles(words, { maxChars: number(opts.maxChars, 12, 42), lines: opts.lines, minDur: number(opts.minDur, 0.2, 1.2), gap: number(opts.gapFrames, 0, 0) / Math.max(1, fps) });
 }
 
 function fmtSrt(sec: number): string {

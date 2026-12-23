@@ -1,0 +1,299 @@
+{
+	"id": "review-product",
+	"name": "Product review",
+	"version": 1,
+	"family": "review",
+	"description": "Good, bad, verdict: a chapter for each point, figures counted up, a stamp at the end.",
+	"fit": {
+		"topics": [
+			"app-review",
+			"saas-review",
+			"hardware-review",
+			"gear",
+			"hands-on"
+		],
+		"audiences": [
+			"buyers",
+			"enthusiasts",
+			"consumers"
+		],
+		"moods": [
+			"objective",
+			"practical",
+			"balanced"
+		],
+		"platforms": [
+			"youtube"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.54,
+		"humor": 0.25,
+		"lengthSec": [
+			360,
+			1200
+		],
+		"keywords": [
+			"review",
+			"hands on",
+			"worth it",
+			"pros and cons",
+			"verdict"
+		],
+		"references": [
+			"MKBHD",
+			"Marques Brownlee",
+			"Dave2D",
+			"Mrwhosetheboss",
+			"Fireship (app reviews)"
+		],
+		"avoidWhen": [
+			"pure comedy skit",
+			"retro CRT glitch aesthetic"
+		]
+	},
+	"footage": [
+		"mixed",
+		"screen",
+		"broll"
+	],
+	"look": "review-studio",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				16,
+				22
+			],
+			"body": [
+				11,
+				16
+			],
+			"demo": [
+				8,
+				12
+			],
+			"outro": [
+				10,
+				14
+			]
+		},
+		"minGapSec": 1.8,
+		"maxHoldSec": 6.0,
+		"leadSec": 0.25,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.45
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.6,
+			"maxPerMin": 2.0,
+			"minGapSec": 10.7,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.5,
+			"maxPerMin": 1.0,
+			"minGapSec": 12.8
+		},
+		"list": {
+			"weight": 0.85,
+			"maxPerMin": 1.5,
+			"minGapSec": 13.8
+		},
+		"chapter": {
+			"weight": 0.85,
+			"maxPerMin": 1.3,
+			"minGapSec": 25.7
+		},
+		"go_to": {
+			"weight": 0.7,
+			"maxPerMin": 4.3,
+			"minGapSec": 3.0
+		},
+		"framed_screen": {
+			"weight": 0.6,
+			"maxPerMin": 1.8,
+			"minGapSec": 9.4
+		},
+		"outline": {
+			"weight": 0.6,
+			"maxPerMin": 3.1,
+			"minGapSec": 4.4
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0.8,
+			"maxPerMin": 2.3,
+			"minGapSec": 10.2,
+			"recipe": {
+				"angle": -10
+			}
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0.75,
+			"maxPerMin": 1.7,
+			"minGapSec": 11.8
+		},
+		"evidence_card": {
+			"weight": 0
+		},
+		"counter_roll": {
+			"weight": 0.75,
+			"maxPerMin": 1.8,
+			"minGapSec": 10.3
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0.4,
+			"maxPerMin": 0.7,
+			"minGapSec": 11.3
+		},
+		"toast_card": {
+			"weight": 0.5,
+			"maxPerMin": 1.3,
+			"minGapSec": 9.3
+		},
+		"word_illustration": {
+			"weight": 0.4,
+			"maxPerMin": 2.7,
+			"minGapSec": 3.4
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.75,
+			"maxPerMin": 4,
+			"minGapSec": 8.0,
+			"recipe": {
+				"inFrames": 10,
+				"outFrames": 14,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 1.0,
+			"minGapSec": 9.2,
+			"recipe": {
+				"kinds": [
+					"card_over",
+					"push"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"chapter_card": {
+			"weight": 0.8,
+			"maxPerMin": 1.5,
+			"minGapSec": 45.0
+		},
+		"before_after": {
+			"weight": 0.8,
+			"maxPerMin": 2,
+			"minGapSec": 25.0
+		},
+		"progress_bar": {
+			"weight": 0.6,
+			"maxPerMin": 2,
+			"minGapSec": 25.0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 10,
+			"outFrames": 14,
+			"scale": [
+				1.35,
+				2.0
+			],
+			"holdSec": [
+				2.0,
+				5.0
+			],
+			"tiltDeg": 0,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.15,
+			"frames": 8
+		},
+		"shake": {
+			"allowed": false,
+			"intensity": 0.0
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "none",
+			"case": "sentence",
+			"maxWords": 6,
+			"position": "bottom",
+			"highlight": false
+		},
+		"titles": {
+			"component": "ChapterCard",
+			"case": "title",
+			"enter": "fade",
+			"maxPerMin": 1.2
+		},
+		"labels": {
+			"component": "LowerThird",
+			"outline": false
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "film_dissolve",
+		"accentPerMin": 1.0
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.45,
+			"onZoom": "whoosh_out",
+			"onTitle": "chime",
+			"onCut": "tick",
+			"levelDb": -13
+		},
+		"music": {
+			"mood": "chill-beats",
+			"energy": 0.35,
+			"duckDb": -24,
+			"presence": "bed"
+		},
+		"loudnessLufs": -14
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0.12,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "neutral",
+		"humor": 0.25,
+		"memes": false,
+		"case": "title"
+	},
+	"rules": [
+		"Organize sections (Design, Performance, Pricing, Verdict) with ChapterCards.",
+		"Show price and key numeric claims via CounterRoll or LowerThird.",
+		"Reserve Stamp strictly for pros/cons or final Buy/Skip verdict."
+	]
+}

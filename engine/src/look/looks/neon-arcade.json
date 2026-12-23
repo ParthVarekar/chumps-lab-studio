@@ -1,0 +1,34 @@
+{
+	"name": "neon-arcade",
+	"background": "#0C0717",
+	"text": "#F7F0FF",
+	"textStroke": 0,
+	"strokeColor": "#0C0717",
+	"accent": "#FF6FE0",
+	"accent2": "#3CF0FF",
+	"fontDisplay": "Archivo Black",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.009,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.02,
+	"film": {
+		"ink": "#0C0717",
+		"paper": "#F7F0FF",
+		"colors": [
+			"#FF6FE0",
+			"#3CF0FF",
+			"#FFEA4F",
+			"#67FF93",
+			"#FF9A5C"
+		],
+		"ground": "ink",
+		"font": "Archivo Black",
+		"weight": 400,
+		"tracking": -0.02,
+		"upper": true,
+		"radius": 0.5
+	}
+}

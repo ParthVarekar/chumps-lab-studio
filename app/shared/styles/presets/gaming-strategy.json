@@ -1,0 +1,300 @@
+{
+	"id": "gaming-strategy",
+	"name": "Patient strategy",
+	"version": 1,
+	"family": "gaming",
+	"description": "The game carries the tension. Now and then an outline, a verdict or a figure, and time to think.",
+	"fit": {
+		"topics": [
+			"chess",
+			"strategy-games",
+			"speedrun-story",
+			"challenge-run",
+			"roguelike",
+			"puzzles"
+		],
+		"audiences": [
+			"strategy-gamers",
+			"story-viewers",
+			"chess-fans"
+		],
+		"moods": [
+			"clever",
+			"suspenseful",
+			"restrained",
+			"witty"
+		],
+		"platforms": [
+			"youtube"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.35,
+		"humor": 0.38,
+		"lengthSec": [
+			600,
+			2400
+		],
+		"keywords": [
+			"strategy",
+			"chess",
+			"challenge run",
+			"board",
+			"speedrun",
+			"bog"
+		],
+		"references": [
+			"bog",
+			"GothamChess",
+			"Summoning Salt",
+			"Real Civil Engineer"
+		],
+		"avoidWhen": [
+			"hyperactive Shorts",
+			"meme overload"
+		]
+	},
+	"footage": [
+		"gameplay",
+		"screen"
+	],
+	"look": "strategy-olive",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				8,
+				12
+			],
+			"body": [
+				3,
+				6
+			],
+			"demo": [
+				2,
+				5
+			],
+			"outro": [
+				5,
+				9
+			]
+		},
+		"minGapSec": 4.2,
+		"maxHoldSec": 18.0,
+		"leadSec": 0.2,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.75
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.35,
+			"maxPerMin": 1.0,
+			"minGapSec": 12.2,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.3,
+			"maxPerMin": 0.6,
+			"minGapSec": 13.9
+		},
+		"list": {
+			"weight": 0.4,
+			"maxPerMin": 0.6,
+			"minGapSec": 14.6
+		},
+		"chapter": {
+			"weight": 0.6,
+			"maxPerMin": 0.8,
+			"minGapSec": 27.2
+		},
+		"go_to": {
+			"weight": 0.5,
+			"maxPerMin": 2.7,
+			"minGapSec": 3.1
+		},
+		"framed_screen": {
+			"weight": 0
+		},
+		"outline": {
+			"weight": 0.95,
+			"maxPerMin": 4.2,
+			"minGapSec": 5.0
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0.7,
+			"maxPerMin": 1.6,
+			"minGapSec": 11.6,
+			"recipe": {
+				"angle": -14,
+				"slamFrames": 5
+			}
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0.5,
+			"maxPerMin": 1.0,
+			"minGapSec": 12.6
+		},
+		"evidence_card": {
+			"weight": 0
+		},
+		"counter_roll": {
+			"weight": 0.5,
+			"maxPerMin": 0.9,
+			"minGapSec": 11.2
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0
+		},
+		"toast_card": {
+			"weight": 0
+		},
+		"word_illustration": {
+			"weight": 0
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.65,
+			"maxPerMin": 2,
+			"minGapSec": 18.0,
+			"recipe": {
+				"inFrames": 10,
+				"outFrames": 14,
+				"tiltDeg": 8
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 0.8,
+			"minGapSec": 10.6,
+			"recipe": {
+				"kinds": [
+					"dip_to_black"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"arrow": {
+			"weight": 0.95,
+			"maxPerMin": 4,
+			"minGapSec": 8.0,
+			"recipe": {
+				"color": "#FF453A",
+				"thickness": 12
+			}
+		},
+		"highlight": {
+			"weight": 0.85,
+			"maxPerMin": 3,
+			"minGapSec": 10.0,
+			"recipe": {
+				"shape": "box",
+				"thickness": 6
+			}
+		},
+		"chapter_card": {
+			"weight": 0.6,
+			"maxPerMin": 1,
+			"minGapSec": 60.0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 10,
+			"outFrames": 14,
+			"scale": [
+				1.3,
+				1.85
+			],
+			"holdSec": [
+				2.5,
+				6.5
+			],
+			"tiltDeg": 8,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.15,
+			"frames": 8
+		},
+		"shake": {
+			"allowed": true,
+			"intensity": 0.35
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "none",
+			"case": "upper",
+			"maxWords": 4,
+			"position": "bottom",
+			"highlight": true
+		},
+		"titles": {
+			"component": "ChapterCard",
+			"case": "title",
+			"enter": "fade",
+			"maxPerMin": 1
+		},
+		"labels": {
+			"component": "UILabel",
+			"outline": true
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "dip_to_black",
+		"accentPerMin": 0.8
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.3,
+			"onZoom": "whoosh_short",
+			"onTitle": "riser",
+			"onCut": "stamp_hit",
+			"levelDb": -13
+		},
+		"music": {
+			"mood": "tension-synth",
+			"energy": 0.3,
+			"duckDb": -25,
+			"presence": "bed"
+		},
+		"loudnessLufs": -15
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0.15,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "playful",
+		"humor": 0.38,
+		"memes": true,
+		"case": "upper"
+	},
+	"rules": [
+		"Let the game board or live strategy carry the story (3-6 visuals/min).",
+		"Use clean red Arrows and Highlight boxes to explain key moves instead of full-frame cuts.",
+		"Save Stamps and boom SFX strictly for major blunders or checkmate reveals."
+	]
+}

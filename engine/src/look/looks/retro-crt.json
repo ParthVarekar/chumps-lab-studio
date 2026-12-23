@@ -1,0 +1,35 @@
+{
+	"name": "retro-crt",
+	"background": "#111015",
+	"text": "#EFE8D2",
+	"textStroke": 0,
+	"strokeColor": "#111015",
+	"accent": "#FF8B6B",
+	"accent2": "#69D9CE",
+	"fontDisplay": "Lucida Console, JetBrains Mono",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0027,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.055,
+	"film": {
+		"ink": "#111015",
+		"paper": "#EFE8D2",
+		"colors": [
+			"#FF8B6B",
+			"#69D9CE",
+			"#F5D868",
+			"#C6A6F2",
+			"#EFE8D2"
+		],
+		"ground": "ink",
+		"font": "Lucida Console, JetBrains Mono",
+		"weight": 400,
+		"tracking": -0.055,
+		"leading": 1.1,
+		"upper": true,
+		"radius": 0.15
+	}
+}

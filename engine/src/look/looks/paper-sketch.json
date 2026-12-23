@@ -1,0 +1,35 @@
+{
+	"name": "paper-sketch",
+	"background": "#20242B",
+	"text": "#FCFBF6",
+	"textStroke": 0,
+	"strokeColor": "#20242B",
+	"accent": "#7DB3FF",
+	"accent2": "#FF8E81",
+	"fontDisplay": "Segoe Print, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0216,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.045,
+	"film": {
+		"ink": "#20242B",
+		"paper": "#FCFBF6",
+		"colors": [
+			"#7DB3FF",
+			"#FF8E81",
+			"#8FDA96",
+			"#FFBB66",
+			"#C6ABFF"
+		],
+		"ground": "paper",
+		"font": "Segoe Print, Inter",
+		"weight": 700,
+		"tracking": -0.045,
+		"leading": 1.3,
+		"radius": 1.2
+	},
+	"displayWeight": 700
+}

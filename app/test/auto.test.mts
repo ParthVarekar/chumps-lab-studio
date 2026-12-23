@@ -47,7 +47,7 @@ assert.ok(schedule(material, all, style, paceOf(24, style, 1.75)).length >= chos
 assert.ok(!schedule(material, all, style, pace, [], [{ start: 0, end: 5 }]).some((c) => c.at < 5), 'nothing is laid over what a person put there');
 const picked = candidates(material, style, { strong: [{ n: 4, text: 'we are done' }], chapters: [{ n: 2, title: 'The loop' }] });
 assert.ok(picked.some((c) => c.kind === 'chapter' && c.title === 'The loop') && picked.find((c) => c.kind === 'statement' && c.n === 4), 'a model may name chapters and strong lines');
-assert.ok(candidates(material, composeStyle({ preset: 'chumps-lab' })).every((c) => c.kind === 'picture' || c.kind === 'zoom'), 'a style without big scenes gets none');
+assert.ok(candidates(material, composeStyle({ preset: 'chumps-lab' })).every((c) => ['picture', 'zoom', 'text'].includes(c.kind)), 'a style without big scenes gets none');
 const joined = joinUp([{ ...chosen[0], at: 0.4, end: 3 }, { ...all.find((c) => c.kind === 'zoom')!, at: 4, end: 7 }], 24);
 assert.deepEqual([joined[0].at, joined[1].at], [0, 3], 'no wide shot of a second in between');
 const near = closeUps(material, chosen, style); assert.ok(near.every((c) => c.kind === 'zoom' && c.region.w >= 50 && c.region.w <= 78));

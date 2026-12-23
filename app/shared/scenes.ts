@@ -6,6 +6,7 @@
  * made by the AI and a scene placed by hand are therefore the same thing and are edited the same way.
  */
 import { boardFor, CLIP_COLORS, plainText, WIDE, type BoardSize, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
+import { getLook } from '@cls/engine/src/look/index';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { boxPlace, parseBox, compileOne, cuesFor, Scene, type FilmLibrary, type SoundCue } from './film';
 import { broken, typeSize } from './film-director';
@@ -52,6 +53,8 @@ export function colourAt(seq: Sequence, t: number): ClipColor {
 	const last = all(seq).filter((c) => c.start <= t + 1e-3 && sourceOf(c) && typeOf(c) !== 'progress').sort((a, b) => a.start - b.start).at(-1);
 	return last ? sourceOf(last)!.accent : 'mango';
 }
+/** What a new scene stands on: its colour, or dark or light when the look sets its scenes that way. */
+export const groundOf = (seq: Sequence, colour: ClipColor): GroundName => { const g = getLook(seq.look).film?.ground; return g === 'ink' || g === 'paper' ? g : colour; };
 export const chapterList = (seq: Sequence): { title: string; color: ClipColor }[] => inOrder(seq, 'chapter').map((c) => { const s = sourceOf(c)!; return { title: (s.scene as ChapterCard).title, color: s.accent }; });
 
 // ------------------------------------------------------------------ from what it says to what is drawn
@@ -108,7 +111,7 @@ export function refreshOps(p: Project, seq: Sequence, words: SaidWord[], which: 
 }
 
 // ------------------------------------------------------------------ the tiles
-export interface Moment { words: SaidWord[]; footage: ReturnType<typeof footageAt>; /** the part of the footage in view, when a square or vertical frame shows only part of it */ view?: string; colour: ClipColor; name: string; duration: number }
+export interface Moment { words: SaidWord[]; footage: ReturnType<typeof footageAt>; /** the part of the footage in view, when a square or vertical frame shows only part of it */ view?: string; colour: ClipColor; /** what the scene stands on */ ground?: GroundName; name: string; duration: number }
 export interface SceneTile {
 	id: string; label: string; hint: string; group: 'Type' | 'Your screen' | 'Lists and proof' | 'Structure';
 	/** 'place': a box is drawn on the picture first. */
@@ -169,7 +172,7 @@ export function listed(words: SaidWord[], max: number): { label: string; at: num
 }
 
 const say = (m: Moment, max: number, fallback: string) => { const s = sentence(m.words, max); return { line: s.length ? cap(text(s)) : fallback, from: s[0]?.start ?? 0, to: s.length ? s[s.length - 1].end : 0 }; };
-const src = (scene: AnyScene, m: Moment, ground: GroundName = m.colour): SceneSource => ({ scene, ground, accent: m.colour });
+const src = (scene: AnyScene, m: Moment, ground: GroundName = scene.type === 'chapter' ? m.colour : m.ground ?? m.colour): SceneSource => ({ scene, ground, accent: m.colour });
 const statement = (m: Moment, max: number, extra: Partial<Extract<Scene, { type: 'statement' }>>, ground?: GroundName) => {
 	const s = say(m, max, 'Say one thing.'), t = broken(marked(s.line.slice(0, 100)));
 	return { source: src({ type: 'statement', text: t, size: typeSize(t), lines: Math.max(1, t.split('\n').length), ...extra } as Scene, m, ground), length: Math.max(1.5, s.to - s.from + 0.85), shift: Math.max(0, s.from - 0.12) };
@@ -237,7 +240,7 @@ export function placeScene(p: Project, seq: Sequence, tile: SceneTile, o: { time
 	if (tile.id === 'sc-roadmap' && !chapterList(seq).length) return { ops: [], sounds: [], issues: [], error: 'The roadmap shows your chapters. Add a “Chapter dive” or two first.' };
 	// A word that was already being said belongs to the sentence before.
 	const seen = footage && boardFor(seq.width, seq.height) !== WIDE ? seenOf(p, seq, footage.clip, o.time) : null;
-	const moment: Moment = { view: seen ? boxPlace(seen) : undefined, words: wordsDuring(o.said ?? o.words.filter((w) => w.start > o.time - 0.2), o.time, o.said ? 60 : 14), footage, colour, name: p.name, duration: end - (inOrder(seq, 'chapter')[0]?.start ?? 0) };
+	const moment: Moment = { view: seen ? boxPlace(seen) : undefined, words: wordsDuring(o.said ?? o.words.filter((w) => w.start > o.time - 0.2), o.time, o.said ? 60 : 14), footage, colour, ground: groundOf(seq, colour), name: p.name, duration: end - (inOrder(seq, 'chapter')[0]?.start ?? 0) };
 	const { source, length, shift = 0 } = tile.write(moment, o.place), fps = seq.fps, snap = (t: number) => Math.round(t * fps) / fps;
 	const at = tile.id === 'sc-progress' ? snap(inOrder(seq, 'chapter')[0]?.start ?? 0) : snap(o.time + shift), duration = Math.max(2 / fps, snap(length));
 	const made = makeScene(p, seq, { start: at, duration }, source, o.words), tr = o.trackFor(p, seq, at, duration);

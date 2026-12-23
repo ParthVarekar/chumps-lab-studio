@@ -1,0 +1,35 @@
+{
+	"name": "bench-cyan",
+	"background": "#0B1216",
+	"text": "#ECF7F9",
+	"textStroke": 0,
+	"strokeColor": "#0B1216",
+	"accent": "#62EBDD",
+	"accent2": "#FFB659",
+	"fontDisplay": "JetBrains Mono",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0054,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.06,
+	"film": {
+		"ink": "#0B1216",
+		"paper": "#ECF7F9",
+		"colors": [
+			"#62EBDD",
+			"#FFB659",
+			"#A9BAFF",
+			"#FF9393",
+			"#D3F07A"
+		],
+		"ground": "ink",
+		"font": "JetBrains Mono",
+		"weight": 800,
+		"tracking": -0.06,
+		"leading": 1.08,
+		"radius": 0.3
+	},
+	"displayWeight": 800
+}

@@ -41,6 +41,7 @@ Premiere, you already know most of it. This guide is the tour; the complete key 
 | **Properties** | A simpler card view of the same clip, plus text and shape styling for graphics. |
 | **Text** | **Transcript** (select words and delete them to cut the video), **Captions** (create from the transcript, edit, style, export SRT) and **Graphics** (find and replace across titles). |
 | **Graphics Templates** | Ready-made animated elements, and the AI designer that makes new ones from a sentence. |
+| **Style** | How the whole video looks, moves and sounds: say what it is for, browse 40 styles, or adjust the one there is ([guide](styles.md)). |
 | **AI Assistant** | Ask for edits in plain words. The change arrives as a live preview you **Apply** or **Discard**. |
 | **Lumetri Scopes** | Waveform (luma/RGB), RGB parade, vectorscope and histogram of the Program frame. |
 | **Color Clip Grid** | Color mode's overview of every clip, for matching shots. |

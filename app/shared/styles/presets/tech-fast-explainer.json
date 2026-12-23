@@ -1,0 +1,322 @@
+{
+	"id": "tech-fast-explainer",
+	"name": "Fast tech explainer",
+	"version": 1,
+	"family": "tech",
+	"description": "Dense and dry. Dark cards, quotes straight from the screen, myths crossed out, a new picture every two seconds.",
+	"fit": {
+		"topics": [
+			"programming",
+			"ai-models",
+			"frameworks",
+			"cloud",
+			"benchmarks",
+			"tech-news"
+		],
+		"audiences": [
+			"software-engineers",
+			"founders",
+			"tech-youtube"
+		],
+		"moods": [
+			"sharp",
+			"sardonic",
+			"urgent",
+			"analytical"
+		],
+		"platforms": [
+			"youtube"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.85,
+		"humor": 0.35,
+		"lengthSec": [
+			120,
+			480
+		],
+		"keywords": [
+			"fireship",
+			"fast explainer",
+			"evidence card",
+			"code",
+			"benchmark",
+			"100 seconds"
+		],
+		"references": [
+			"Fireship",
+			"Code Report"
+		],
+		"avoidWhen": [
+			"beginner step-by-step course",
+			"relaxing study walkthrough"
+		]
+	},
+	"footage": [
+		"screen",
+		"mixed"
+	],
+	"look": "noir-orange",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				32,
+				46
+			],
+			"body": [
+				26,
+				36
+			],
+			"demo": [
+				18,
+				26
+			],
+			"outro": [
+				24,
+				34
+			]
+		},
+		"minGapSec": 0.6,
+		"maxHoldSec": 3.5,
+		"leadSec": 0.35,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.2
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.8,
+			"maxPerMin": 3.6,
+			"minGapSec": 8.2
+		},
+		"number": {
+			"weight": 0.7,
+			"maxPerMin": 1.9,
+			"minGapSec": 10.9
+		},
+		"list": {
+			"weight": 0.85,
+			"maxPerMin": 1.9,
+			"minGapSec": 12.6
+		},
+		"chapter": {
+			"weight": 0.5,
+			"maxPerMin": 0.9,
+			"minGapSec": 23.2
+		},
+		"go_to": {
+			"weight": 0.85,
+			"maxPerMin": 6.3,
+			"minGapSec": 2.6
+		},
+		"framed_screen": {
+			"weight": 0.5,
+			"maxPerMin": 1.9,
+			"minGapSec": 8.4
+		},
+		"outline": {
+			"weight": 0.8,
+			"maxPerMin": 5.1,
+			"minGapSec": 3.5
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0.55,
+			"maxPerMin": 2.2,
+			"minGapSec": 8.1,
+			"recipe": {
+				"angle": -14,
+				"slamFrames": 5
+			}
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0
+		},
+		"evidence_card": {
+			"weight": 0.9,
+			"maxPerMin": 3.3,
+			"minGapSec": 7.8
+		},
+		"counter_roll": {
+			"weight": 0.5,
+			"maxPerMin": 1.6,
+			"minGapSec": 8.8
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0.8,
+			"maxPerMin": 1.8,
+			"minGapSec": 9.8
+		},
+		"toast_card": {
+			"weight": 0
+		},
+		"word_illustration": {
+			"weight": 0.7,
+			"maxPerMin": 6.3,
+			"minGapSec": 2.5
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.65,
+			"maxPerMin": 6,
+			"minGapSec": 5.0,
+			"recipe": {
+				"inFrames": 5,
+				"outFrames": 7,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 2.5,
+			"minGapSec": 7.0,
+			"recipe": {
+				"kinds": [
+					"whip",
+					"colour_block",
+					"razor_slice"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"bracket_callout": {
+			"weight": 0.85,
+			"maxPerMin": 6,
+			"minGapSec": 5.0,
+			"recipe": {
+				"color": "accent2",
+				"uppercase": true
+			}
+		},
+		"diagram_flow": {
+			"weight": 0.8,
+			"maxPerMin": 4,
+			"minGapSec": 10.0
+		},
+		"stat_chart": {
+			"weight": 0.7,
+			"maxPerMin": 3,
+			"minGapSec": 15.0
+		},
+		"code_block": {
+			"weight": 0.75,
+			"maxPerMin": 4,
+			"minGapSec": 10.0,
+			"recipe": {
+				"reveal": "lines"
+			}
+		},
+		"terminal": {
+			"weight": 0.65,
+			"maxPerMin": 3,
+			"minGapSec": 12.0,
+			"recipe": {
+				"charsPerSecond": 32
+			}
+		},
+		"before_after": {
+			"weight": 0.45,
+			"maxPerMin": 2,
+			"minGapSec": 20.0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 5,
+			"outFrames": 7,
+			"scale": [
+				1.4,
+				2.1
+			],
+			"holdSec": [
+				0.9,
+				2.4
+			],
+			"tiltDeg": 0,
+			"motionBlur": true
+		},
+		"punchIn": {
+			"scale": 1.22,
+			"frames": 4
+		},
+		"shake": {
+			"allowed": true,
+			"intensity": 0.3
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "none",
+			"case": "upper",
+			"maxWords": 4,
+			"position": "bottom",
+			"highlight": true
+		},
+		"titles": {
+			"component": "Title",
+			"case": "upper",
+			"enter": "pop",
+			"maxPerMin": 3
+		},
+		"labels": {
+			"component": "BracketCallout",
+			"outline": false
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "whip",
+		"accentPerMin": 2.5
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.8,
+			"onZoom": "whoosh_short",
+			"onTitle": "impact",
+			"onCut": "click",
+			"levelDb": -10
+		},
+		"music": {
+			"mood": "synth-pulse",
+			"energy": 0.65,
+			"duckDb": -22,
+			"presence": "bed"
+		},
+		"loudnessLufs": -14
+	},
+	"color": {
+		"mood": "mono-contrast",
+		"vignette": 0.2,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "neutral",
+		"humor": 0.35,
+		"memes": false,
+		"case": "upper"
+	},
+	"rules": [
+		"Hold compositions 5-7 s while adding layers every 1-2 s on spoken cues.",
+		"Lead with EvidenceCard, BracketCallout, and DiagramFlow over decoration.",
+		"Keep palette strict: near-black ground, off-white cards, orange/red accents.",
+		"Use StrikeReplace for debunked claims and CounterRoll for benchmarks.",
+		"Trim pauses above 0.2 s so narration stays relentless."
+	]
+}

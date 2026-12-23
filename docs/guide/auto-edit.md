@@ -19,10 +19,10 @@ Every shot is a normal clip with the same controls as if you had made it by hand
 
 | Setting | What it does |
 |---|---|
-| Style | *Launch film* is the look of the channel's launch film. *Chumps Lab* uses its older look and keeps to pictures and camera moves. |
+| Style | One of 40, or the one the project has. It decides what the edit looks like and how it is cut: [styles](styles.md) |
 | Pace | Calm for demos, Normal for explaining, Dense for short and fast videos |
-| Captions | None, lines at the bottom, a few words at a time, or words that light up |
-| Music | None, or written for the finished edit: calm, normal or driving |
+| Captions | As in the style, or none, lines at the bottom, a few words at a time, words that light up |
+| Music | As in the style, or none, or written for the finished edit: calm, normal or driving |
 | Pauses, retakes, silent work | Each can be left alone |
 | Ask the AI model | A local or cloud model picks the lines that matter and names chapters (for videos over 100 seconds). Without one, simple rules decide. |
 

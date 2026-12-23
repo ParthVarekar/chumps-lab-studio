@@ -1,0 +1,35 @@
+{
+	"name": "clean-night",
+	"background": "#13151E",
+	"text": "#EDEFF7",
+	"textStroke": 0,
+	"strokeColor": "#13151E",
+	"accent": "#93BBFF",
+	"accent2": "#A3E5BC",
+	"fontDisplay": "JetBrains Mono",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0144,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.062,
+	"film": {
+		"ink": "#13151E",
+		"paper": "#EDEFF7",
+		"colors": [
+			"#93BBFF",
+			"#A3E5BC",
+			"#FFD18A",
+			"#D8ACFF",
+			"#FFA6A0"
+		],
+		"ground": "ink",
+		"font": "JetBrains Mono",
+		"weight": 800,
+		"tracking": -0.062,
+		"leading": 1.08,
+		"radius": 0.8
+	},
+	"displayWeight": 800
+}

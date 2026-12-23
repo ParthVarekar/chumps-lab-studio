@@ -1,0 +1,31 @@
+{
+	"id": "text-clean-lower-thirds",
+	"name": "Names below",
+	"group": "text",
+	"description": "Replaces center screen titles with restrained lower-left LowerThird bars.",
+	"fit": {
+		"topics": [
+			"documentary",
+			"corporate",
+			"interview"
+		],
+		"keywords": [
+			"lower thirds",
+			"subtle titles",
+			"no big titles"
+		],
+		"avoidWhen": [
+			"Shorts"
+		]
+	},
+	"conflicts": [
+		"text-typewriter-titles"
+	],
+	"sectionSafe": false,
+	"patch": {
+		"devices.lower_third.weight": 0.8,
+		"text.titles.component": "LowerThird",
+		"text.titles.maxPerMin": 1.5,
+		"devices.tilted_label.weight": 0.0
+	}
+}

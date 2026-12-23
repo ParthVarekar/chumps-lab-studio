@@ -33,6 +33,7 @@ import { autoRoutes } from './auto-jobs';
 import { filmRoutes } from './film-jobs';
 import { reframeRoutes } from './reframe';
 import { scoreRoutes } from './score';
+import { receiveReference, styleProbeRoutes } from './style-probe';
 import { openDoc2, routes2, whole } from './routes2';
 import { listStudioProjects } from './studio';
 import { resolveChromiumLicensesPath, setRuntimeSecret, type CloudProvider } from './settings';
@@ -260,6 +261,7 @@ Object.assign(routes, routes2({
 }));
 Object.assign(routes, filmRoutes(routes as never, { safeDir: core.safeDir, emit }));
 Object.assign(routes, autoRoutes(routes as never, { safeDir: core.safeDir, emit, open: openDoc2, commit: (dir, next, note) => whole.commit(dir, next, note) }));
+Object.assign(routes, styleProbeRoutes({ safeDir: core.safeDir, emit, open: openDoc2 }));
 Object.assign(routes, scoreRoutes({ safeDir: core.safeDir, emit, open: openDoc2, commit: (dir, next, note) => whole.commit(dir, next, note) }));
 Object.assign(routes, reframeRoutes({ safeDir: core.safeDir, emit, open: openDoc2, commit: (dir, next, note) => whole.commit(dir, next, note) }));
 
@@ -319,6 +321,11 @@ http
 				} catch (e) {
 					sendJson(res, 400, errorBody(e));
 				}
+				return;
+			}
+			// A video whose style is measured: into the cache, and deleted once it was looked at.
+			if (url.pathname === '/api/v2/style/reference' && req.method === 'POST') {
+				try { sendJson(res, 200, await receiveReference(url.searchParams.get('name') ?? '', req)); } catch (e) { sendJson(res, 400, errorBody(e)); }
 				return;
 			}
 			if (url.pathname === '/api/v2/settings/runtime-secret' && req.method === 'POST') {

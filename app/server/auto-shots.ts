@@ -7,6 +7,7 @@
  * where something moves. A model may say which sentences matter and name the chapters (`Picks`), but it never invents a
  * shot, so a weak model, or none, still gives a sound edit. Pure: no files, no network.
  */
+import { askedFor } from '../shared/style';
 import type { DeviceId, StyleProfile, StyleSection } from '@cls/engine/src/look/style-schema';
 import type { Brand } from '../shared/brands';
 import { boxPlace } from '../shared/film';
@@ -27,6 +28,8 @@ export interface Material {
 	brands: Brand[];
 	/** Pictures of the project that can be shown on a word, by name. */
 	pictures: { id: string; name: string }[];
+	/** Animated stickers and the words they go with. */
+	stickers?: { id: string; tags: string[] }[];
 }
 /** What a model may decide. Sentences are numbered from 0. */
 export interface Picks { hook?: number; strong?: { n: number; text?: string }[]; chapters?: { n: number; title: string }[]; weak?: number[] }
@@ -36,7 +39,9 @@ export type Shot = { device: DeviceId; at: number; end: number; score: number; /
 	| { kind: 'stat'; value: string; unit: string }
 	| { kind: 'list'; items: { label: string; at: number }[] }
 	| { kind: 'chapter'; title: string }
-	| { kind: 'picture'; pic: { kind: 'icon' | 'idea' | 'item'; id: string }; said: SaidWord[] }
+	| { kind: 'picture'; pic: { kind: 'icon' | 'idea' | 'item' | 'sticker'; id: string }; said: SaidWord[] }
+	/** A graphic with words over the recording. `y`: where its middle stands, in percent of the height. */
+	| { kind: 'text'; component: string; props: Record<string, unknown>; size: { w: number; h: number }; x?: number; y: number; sound?: 'mark' | 'land' | 'switch' }
 	/** The recording in a frame; the camera goes from place to place, with an outline on what is meant. */
 	| { kind: 'framed'; looks: { at: number; place: string; mark?: { place: string; label?: string; at: number; side?: 'top' | 'bottom' } }[]; title?: string }
 	/** A camera move on the recording itself, with an outline when something exact is meant. */
@@ -162,12 +167,68 @@ export function strength(s: readonly SaidWord[], n: number, count: number): numb
 	return clamp(v, 0, 1);
 }
 
+// ------------------------------------------------------------------ words that carry a graphic of their own
+const BAD = /^(fail(s|ed|ing|ure)?|wrong|broken|breaks?|errors?|crash(es|ed)?|dead|impossible|nightmare|worst|mistakes?|useless|stuck|lost|missing|bug|bugs|slow|terrible|awful|banned)$/i;
+const GOOD = /^(works|working|done|fixed|solved|passed|success|finished|perfect|correct|won|ready|finally|easy|approved|saved|installed|complete|completed)$/i;
+const LOUD = /^(never|always|every|everything|nothing|only|free|huge|massive|insane|crazy|instantly|forever|secret|stop|wait|zero|million|millions|billion|billions|best|exactly|impossible|finally|everyone|nobody|again|biggest|fastest|hundred|thousand|unlimited|fast|faster)$/i;
+const NTH: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 };
+const plainWord = (w: SaidWord) => w.text.replace(/^["“'(]+|["”’'.,!?;:)]+$/g, '');
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** The height (middle, lower or upper part of the frame) that covers least of what can be read or moves there. */
+export function quietHeight(m: Material, at: number, end: number, size: { w: number; h: number }, captions = false): number {
+	const cost = (y: number) => {
+		const box = { x: 50 - size.w / 2, y: y - size.h / 2, w: size.w, h: size.h }, cover = (r: Box) => Math.max(0, Math.min(r.x + r.w, box.x + box.w) - Math.max(r.x, box.x)) * Math.max(0, Math.min(r.y + r.h, box.y + box.h) - Math.max(r.y, box.y));
+		return m.readings.filter((r) => r.from < end && r.to > at).reduce((a, r) => a + cover(r.rect), 0) / 100 + m.movement.filter((x) => x.t > at - 0.3 && x.t < end).flatMap((x) => x.fields).filter((f) => Math.abs((Math.floor(f / 16) + 0.5) * (100 / 9) - y) < size.h / 2 + 4).length * 0.6;
+	};
+	// Captions own the lower part.
+	return (captions ? [44, 23] : [48, 72, 25]).map((y, i) => ({ y, c: cost(y) + i * 0.7 })).sort((a, b) => a.c - b.c)[0].y;
+}
+/** Graphics a style may put on single words and short lines. Each device has one simple rule for when it fits. */
+function spokenGraphics(m: Material, s: readonly SaidWord[], n: number, o: { on: (d: DeviceId) => boolean; add: (s: Shot) => void; force: number; target: Target | null; brands: { at: number; count: number; name: string }[]; until: (b: number, extra: number, least: number) => number; style: StyleProfile; captions: boolean }) {
+	const { on, add, until, style } = o, caps = style.copy.case === 'upper' || style.text.titles.case === 'upper', line = bare(text(s)), a = s[0].start, b = s[s.length - 1].end;
+	const put = (device: DeviceId, component: string, props: Record<string, unknown>, size: { w: number; h: number }, at: number, end: number, score: number, why: string, more: Partial<Extract<Shot, { kind: 'text' }>> = {}) => add({ kind: 'text', device, component, props, size, at, end, score, hides: false, n, why, beats: [], y: quietHeight(m, at, end, size, o.captions), ...more, ...(o.captions && (more.y ?? 0) > 70 ? { y: 16 } : {}) } as Shot);
+	const verdicts = s.map((w, i) => ({ w, i, word: plainWord(w) })).filter((x) => BAD.test(x.word) || GOOD.test(x.word)), loud = s.map((w) => ({ w, word: plainWord(w) })).filter((x) => LOUD.test(x.word) || BAD.test(x.word));
+	if (on('stamp')) for (const { w, word } of verdicts.slice(-1)) put('stamp', 'Stamp', { text: word.toUpperCase(), color: BAD.test(word) ? '#FF453A' : 'accent', angle: Number(style.devices.stamp?.recipe?.angle ?? -8) }, { w: 44, h: 22 }, w.start - 0.05, Math.min(until(w.end, 1, 0.9), w.end + 1.2), 0.62, `“${word}” as a stamp`, { sound: 'land' });
+	if (on('kinetic_caption')) for (const { w, word } of loud.slice(0, 1)) put('kinetic_caption', 'KineticWord', { text: caps ? word.toUpperCase() : upperFirst(word), uppercase: caps }, { w: 76, h: 26 }, w.start - 0.06, w.end + 0.8, 0.6, `“${word}” in big type`, { sound: 'mark' });
+	if (on('typewriter_title') && s.length >= 2 && line.length <= 38 && o.force > 0.28) put('typewriter_title', 'TypewriterTitle', { text: caps ? line.toUpperCase() : line, charsPerSecond: Math.min(48, Math.max(9, Math.round(line.length / Math.max(0.5, (b - a) * 0.85)))), mono: !!style.devices.typewriter_title?.recipe?.mono }, { w: 76, h: 16 }, a - 0.1, until(b, 0.9, 0.5), o.force * 0.95, `“${line.slice(0, 40)}”, typed`);
+	if (on('tilted_label')) for (const x of o.brands.slice(0, 1)) put('tilted_label', 'TiltedLabel', { text: caps ? x.name.toUpperCase() : x.name, angle: Number(style.devices.tilted_label?.recipe?.angle ?? -14) }, { w: 50, h: 24 }, s[x.at].start - 0.12, s[x.at].start + 1.8, 0.58, `the name “${x.name}”`, { sound: 'mark' });
+	if (on('lower_third')) for (const x of o.brands.slice(0, 1)) put('lower_third', 'LowerThird', { title: x.name, subtitle: '' }, { w: 42, h: 14 }, s[x.at].start - 0.1, s[x.at].start + 3, 0.52, `“${x.name}” as a lower third`, { x: 27, y: 82 });
+	const nth = NTH[plainWord(s[0]).toLowerCase()] ?? (/^step$/i.test(plainWord(s[0])) && s[1] ? NTH[plainWord(s[1]).toLowerCase()] ?? (Number({ one: 1, two: 2, three: 3, four: 4, five: 5 }[plainWord(s[1]).toLowerCase()] ?? plainWord(s[1])) || undefined) : undefined);
+	if (on('step_badge') && nth && s.length > 3) { const rest = bare(text(s.slice(/^step$/i.test(plainWord(s[0])) ? 2 : 1))).replace(/^(of all|then|we|you|let's|i)[, ]+/i, ''); put('step_badge', 'LowerThird', { title: `Step ${nth}`, subtitle: upperFirst(rest).slice(0, 34) }, { w: 46, h: 15 }, a - 0.05, until(b, 1.2, 0.6), 0.76, `step ${nth}`, { x: 28, y: 81, sound: 'switch' }); }
+	const num = numberIn([...s]);
+	if (on('counter_roll') && num?.counted && !/^[01]$/.test(num.value) && Number.isFinite(Number(num.value.replace(/[,%$€£kKmM]/g, '')))) put('counter_roll', 'CounterRoll', { from: 0, to: Number(num.value.replace(/[,%$€£kKmM]/g, '')), suffix: /%/.test(num.value) || /^percent/i.test(num.unit) ? '%' : /[kKmM]$/.test(num.value) ? num.value.slice(-1) : '', label: upperFirst(num.unit), rollDuration: 0.9 }, { w: 34, h: 26 }, num.at.start - 0.35, num.at.start + 2.4, 0.72, `“${num.value} ${num.unit}” counted up`, { sound: 'land' });
+	const versus = /\binstead of (?:the |a |an )?([\w' -]{3,24}?)[,.] ?(?:use |just |we |you )?([\w' -]{3,24})|\bnot (?:the |a |an )?([\w'-]{3,18}),? but (?:the |a |an )?([\w'-]{3,18})/i.exec(text(s));
+	if (on('strike_replace') && versus) put('strike_replace', 'StrikeReplace', { oldText: (versus[1] ?? versus[3]).trim(), newText: (versus[2] ?? versus[4]).trim(), delay: 0.5 }, { w: 64, h: 28 }, a, until(b, 1, 0.6), 0.84, `“${(versus[1] ?? versus[3]).trim()}” → “${(versus[2] ?? versus[4]).trim()}”`, { sound: 'mark' });
+	const done = verdicts.find((x) => /^(done|saved|installed|finished|works|fixed|passed|success|complete|completed|ready)$/i.test(x.word));
+	if (on('toast_card') && done) put('toast_card', 'ToastCard', { kind: 'success', title: upperFirst(line).slice(0, 30), subtitle: '' }, { w: 40, h: 12 }, done.w.start - 0.05, done.w.end + 1.6, 0.6, `“${done.word}” as a notice`, { x: 76, y: 85, sound: 'switch' });
+	const read = o.target?.reading.text.replace(/\s+/g, ' ').trim() ?? '';
+	if (on('evidence_card') && o.target && o.target.reading.rect.w > 14 && read.length >= 24 && read.split(' ').length >= 5 && !/[{};=<>]|\w\(/.test(read)) {
+		const quote = read.slice(0, 150), words = quote.split(' '), hit = words.map((w) => tokensOf(w).some((t) => o.target!.words.some((x) => same(x, t)))), i = hit.indexOf(true), j = hit.lastIndexOf(true);
+		const site = m.readings.find((r) => r.from <= b && r.to >= a && /\b[\w-]+\.(com|org|io|net|dev|ai)\b/i.test(r.text))?.text.match(/\b[\w-]+\.(com|org|io|net|dev|ai)\b/i)?.[0];
+		put('evidence_card', 'DocHighlightCard', { headline: site ?? 'On the page', quote, highlightText: i >= 0 && j - i < 9 ? words.slice(i, j + 1).join(' ') : '', badge: '' }, { w: 60, h: 36 }, Math.max(a - 0.2, o.target.reading.from + 0.2), until(b, 0.7, 0.4), 0.5 + o.target.score * 0.36, `“${quote.slice(0, 40)}” quoted from the screen`, { y: 47 });
+	}
+	if (on('meme') && style.copy.memes) for (const [i, w] of s.entries()) { const word = plainWord(w).toLowerCase(), hit = word.length > 2 ? m.stickers?.find((x) => x.tags.includes(word)) : undefined; if (hit) { add({ kind: 'picture', device: 'meme', pic: { kind: 'sticker', id: hit.id }, at: Math.max(a - 0.1, w.start - 0.15), end: w.end + 1.3, score: 0.56, hides: false, n, why: `the sticker “${hit.id}” on “${word}”`, beats: [], said: [s[i]] }); break; } }
+}
+
+/** Chapters where the speaker announces them: "Let's start with the for loop", "Next, the while loop". For styles that want chapters when no model names them. */
+export function spokenChapters(sentences: readonly (readonly SaidWord[])[]): { n: number; title: string }[] {
+	const out: { n: number; title: string }[] = [];
+	for (const [n, s] of sentences.entries()) {
+		const line = text(s), m = /^(?:(?:so|now|okay|ok|alright|right|and)[, ]+)*(?:let's|let us|we'll|we will|i'll|next|now)\b[^.!?]{0,24}?\b(?:start with|begin with|look at|move on to|talk about|get to|go to|is|comes?|to)\b (.{3,40}?)[.!?,]?$/i.exec(line) ?? /^(?:next|now|finally|then|lastly)[, ]+((?:the|a|an) .{3,34}?)[.!?,]?$/i.exec(line) ?? /^((?:the )?(?:first|second|third|fourth|fifth|last|next) (?:step|part|kind|type|way|tool|thing|one|loop|rule|reason)\b.{0,20}?)(?: is\b.*)?[.!?,]?$/i.exec(line);
+		const title = m?.[1].replace(/\s+/g, ' ').replace(/\b(?:first|now|next|then)$/i, '').trim(), at = s[0].start, last = out.length ? sentences[out[out.length - 1].n][0].start : -99;
+		if (title && title.split(' ').length <= 5 && title.length <= 30 && at > 6 && at - last > 14) out.push({ n, title: upperFirst(title) });
+	}
+	return out.length >= 2 ? out : [];
+}
+
 /** Two of something in a row are fine, three are a habit. */
 const LIMITS = { sameInARow: 2 };
 
 // ------------------------------------------------------------------ everything that could be shown
-export function candidates(m: Material, style: StyleProfile, picks: Picks = {}): Shot[] {
+export function candidates(m: Material, style: StyleProfile, picks: Picks = {}, o: { captions?: boolean } = {}): Shot[] {
 	const sentences = sentencesOf(m.words), out: Shot[] = [], lead = style.pacing.leadSec, on = (d: DeviceId) => (style.devices[d]?.weight ?? 0) > 0 && style.devices[d]?.maxPerMin !== 0;
+	/** How much of the picture a close-up shows: the style's zooms, never so close that the words around are lost. */
+	const near = clamp(96 / style.camera.zoom.scale[1], 34, 82);
 	const lines = typedLines(m.readings), strong = new Map((picks.strong ?? []).map((s) => [s.n, s])), weak = new Set(picks.weak ?? []);
 	/** Lines that appear while a scene would hide the recording: the viewer would miss what is explained. */
 	const missed = (a: number, b: number) => Math.min(2, lines.filter((r) => r.from > a - 0.3 && r.from < b - 0.25 && !frameOf(r, m.duration) && m.movement.some((x) => x.fields.length && Math.abs(x.t - r.from) < 0.7)).length) * 0.2;
@@ -185,9 +246,9 @@ export function candidates(m: Material, style: StyleProfile, picks: Picks = {}):
 		if (j === i) continue;
 		const at = Math.max((sentences[i - 1]?.at(-1)?.end ?? -0.3) + 0.3, sentences[i][0].start - 0.25), looks: Extract<Shot, { kind: 'framed' }>['looks'] = [], beats: number[] = [];
 		for (let k = i; k <= j; k++) {
-			const t = targets[k]!, s = sentences[k], word = s.find((w) => tokensOf(w.text).some((x) => t.words.some((y) => same(x, y))))?.start ?? s[0].start, there = Math.max(word, t.reading.from + 0.1), known = looks.some((l) => l.mark?.place === place(t.reading.rect) || l.place === place(around(t.reading.rect)));
+			const t = targets[k]!, s = sentences[k], word = s.find((w) => tokensOf(w.text).some((x) => t.words.some((y) => same(x, y))))?.start ?? s[0].start, there = Math.max(word, t.reading.from + 0.1), known = looks.some((l) => l.mark?.place === place(t.reading.rect) || l.place === place(around(t.reading.rect, near)));
 			if (known || looks.length >= 3 || (looks.length && there - looks[looks.length - 1].at < 1.4)) continue;
-			looks.push({ at: k === i ? at + 0.3 : there - 0.25, place: place(around(t.reading.rect)), mark: t.reading.rect.w > 45 ? undefined : { place: place(t.reading.rect), label: nameOf(s, t), at: there + 0.4, side: sideOf(t.reading.rect, around(t.reading.rect)) } });
+			looks.push({ at: k === i ? at + 0.3 : there - 0.25, place: place(around(t.reading.rect, near)), mark: t.reading.rect.w > 45 ? undefined : { place: place(t.reading.rect), label: nameOf(s, t), at: there + 0.4, side: sideOf(t.reading.rect, around(t.reading.rect)) } });
 			beats.push(looks[looks.length - 1].at, there + 0.4);
 		}
 		const mean = targets.slice(i, j + 1).reduce((a, t) => a + t!.score, 0) / (j - i + 1);
@@ -199,7 +260,7 @@ export function candidates(m: Material, style: StyleProfile, picks: Picks = {}):
 		// A line in big type, on its colour or over the picture.
 		if (s.length >= 2 && (s.length <= 9 || chosen?.text) && force(n) > 0.3) {
 			const said = bare(line).length <= 74 ? line : chosen?.text ?? line, beats = s.slice(1).map((w) => w.start), over = n > 0 && picks.hook !== n;
-			add({ kind: 'statement', device: 'statement', at: a - 0.12, end: until(b, 0.72, 0.3), score: force(n), hides: !over, n, why: `“${bare(line).slice(0, 44)}”`, beats, text: said, over, effect: n === 0 ? 'slice' : undefined, said: s });
+			add({ kind: 'statement', device: 'statement', at: a - 0.12, end: until(b, 0.72, 0.3), score: force(n), hides: !over, n, why: `“${bare(line).slice(0, 44)}”`, beats, text: said, over, effect: n === 0 && style.devices.statement?.recipe?.effect !== 'none' ? 'slice' : undefined, said: s });
 		}
 		const list = listed(s, 5);
 		if (list.length >= 3) add({ kind: 'list', device: 'list', at: list[0].at - 0.55, end: until(list[list.length - 1].end, 0.9, 0.4), score: 0.93, hides: true, n, why: list.map((x) => x.label).join(', '), beats: list.map((x) => x.at), items: list.map((x) => ({ label: x.label, at: x.at })) });
@@ -210,26 +271,29 @@ export function candidates(m: Material, style: StyleProfile, picks: Picks = {}):
 		for (const x of m.brands) if (x.at >= first && x.at < index) pic(x.at - first, x.count, { kind: 'icon', id: x.id }, 0.9, `the logo on “${bare(text(s.slice(x.at - first, x.at - first + x.count)))}”`);
 		for (const h of ideasIn(s).slice(0, 3)) pic(h.at, h.count, { kind: 'idea', id: h.idea.id }, clamp(0.3 + h.score * 0.045, 0.4, 0.78), `a drawing on “${bare(text(s.slice(h.at, h.at + h.count)))}”`);
 		for (const p of m.pictures) { const name = tokensOf(p.name.replace(/\.\w+$/, '')), i = s.findIndex((w) => tokensOf(w.text).some((t) => name.some((x) => x.length > 3 && same(x, t)))); if (i >= 0) pic(i, 1, { kind: 'item', id: p.id }, 0.95, `your picture “${p.name}”`); }
+		spokenGraphics(m, s, n, { on, add, force: force(n), target: targets[n], brands: m.brands.filter((x) => x.at >= first && x.at < index).map((x) => ({ at: x.at - first, count: x.count, name: bare(text(s.slice(x.at - first, x.at - first + x.count))) })), until, style, captions: !!o.captions });
 		// The camera: to the thing that is named, else to where something is being done.
 		const target = targets[n], still = stillAround(m.movement, target ? Math.max(a + 0.5, target.reading.from + 0.2) : (a + b) / 2, m.duration);
 		const end = Math.min(until(b, 0.45, 0.1), a + 6.5, still[1]), at = Math.max(n ? before + 0.3 : 0, a - 0.25, still[0]);
 		const work = target ? null : workBetween(m.movement, a - 0.4, end);
 		if (end - at > 1.7 && (target || work)) {
-			const r = target ? target.reading.rect : work!, region = around(r), label = target ? nameOf(s, target) : undefined;
+			const r = target ? target.reading.rect : work!, region = around(r, near), label = target ? nameOf(s, target) : undefined;
 			const there = target ? Math.max(a, Math.min(end - 1.1, target.reading.from + 0.1, s.find((w) => tokensOf(w.text).some((t) => target.words.some((x) => same(x, t))))?.start ?? a)) : a, score = target ? 0.5 + target.score * 0.32 : 0.42, why = target ? `“${target.reading.text.slice(0, 34)}” on screen` : 'where something is being done';
 			add({ kind: 'framed', device: 'go_to', at, end, score: score + 0.03, hides: false, n, why, beats: [at + 0.35, ...(target ? [there + 0.5] : [])], looks: [{ at: at + 0.3, place: place(region), mark: target && r.w <= 45 ? { place: place(r), label, at: there + 0.45, side: sideOf(r, region) } : undefined }] });
 			add({ kind: 'zoom', device: 'zoom_hold', at, end, score, hides: false, n, why, beats: [], region, marks: target && r.w <= 45 ? [{ box: r, at: Math.max(at + 0.5, there + 0.2), end }] : [] });
 		}
 	}
-	for (const c of picks.chapters ?? []) { const s = sentences[c.n]; if (s) add({ kind: 'chapter', device: 'chapter', at: Math.max(sentences[c.n - 1]?.at(-1)?.end ?? 0, s[0].start - 0.2), end: s[0].start + 2.5, score: 0.97, hides: true, n: c.n, why: `chapter “${c.title}”`, beats: [s[0].start + 0.9], title: c.title }); }
+	const chapters = picks.chapters?.length ? picks.chapters : (style.devices.chapter?.weight ?? 0) >= 0.95 ? spokenChapters(sentences) : [];
+	for (const c of chapters) { const s = sentences[c.n]; if (s) add({ kind: 'chapter', device: 'chapter', at: Math.max(sentences[c.n - 1]?.at(-1)?.end ?? 0, s[0].start - 0.2), end: s[0].start + 2.5, score: 0.97, hides: true, n: c.n, why: `chapter “${c.title}”`, beats: [s[0].start + 0.9], title: c.title }); }
 	return out;
 }
 
 // ------------------------------------------------------------------ choosing
 export interface Pace { /** seconds without a change that are still fine, by moment */ limit: (t: number) => number; section: (t: number) => StyleSection }
 /** `speed`: 1 is the style's own pace; below it calmer, above it denser. */
-export function paceOf(duration: number, style: StyleProfile, speed = 1, plan?: { kind: StyleSection; startSec: number; endSec: number }[]): Pace {
-	const section = (t: number): StyleSection => plan?.find((s) => t >= s.startSec && t < s.endSec)?.kind ?? (duration < 25 ? 'body' : t < Math.min(20, duration * 0.14) ? 'intro' : t > duration - Math.min(16, duration * 0.12) ? 'outro' : 'body');
+export function paceOf(duration: number, style: StyleProfile, speed = 1, plan?: { kind: StyleSection; startSec: number; endSec: number }[], /** give it to let the parts breathe in which the recording itself is at work */ working?: Material): Pace {
+	const demo = (t: number) => !!working && working.movement.filter((x) => x.moved > 0 && Math.abs(x.t - t) < 3).length >= 5;
+	const section = (t: number): StyleSection => demo(t) ? 'demo' : plan?.find((s) => t >= s.startSec && t < s.endSec)?.kind ?? (duration < 25 ? 'body' : t < Math.min(20, duration * 0.14) ? 'intro' : t > duration - Math.min(16, duration * 0.12) ? 'outro' : 'body');
 	return { section, limit: (t) => { const [lo, hi] = style.pacing.visualsPerMin[section(t)], perMin = Math.min(40, ((lo + hi) / 2) * speed); return clamp((60 / perMin) * 1.35, 2.2, 14); } };
 }
 
@@ -315,6 +379,8 @@ export function closeUps(m: Material, shots: readonly Shot[], style: StyleProfil
 		const word = s.find((w) => tokensOf(w.text).some((x) => t.words.some((y) => same(x, y))))?.start ?? s[0].start, at = Math.max(from + 0.4, word, t.reading.from + 0.15), end = Math.min(to, Math.max(s[s.length - 1].end + 0.5, at + 1.4));
 		return end - at > 0.9 ? [{ box: b, at: r3(at), end: r3(end) }] : [];
 	}).filter((x, k, l) => k === 0 || x.at >= l[k - 1].end - 0.05);
+	/** Somebody asked for more zooms: go closer also where the text can be read already. */
+	const eager = askedFor(style, (p) => p.devices.zoom_hold?.weight) && (style.devices.zoom_hold?.weight ?? 0) >= 0.9;
 	let before: Box | null = null, seen = -99;
 	const switches = m.movement.filter((x) => x.moved >= 380).map((x) => x.t);
 	// Another window is another place: each part between two of them gets its own look.
@@ -325,16 +391,19 @@ export function closeUps(m: Material, shots: readonly Shot[], style: StyleProfil
 		const scrolls = jumps.some((t) => t > g.a + 0.1 && t < g.b), work = scrolls ? null : workBetween(m.movement, g.a - 0.3, g.b), fresh = scrolls ? [] : lines.filter((r) => r.from > g.a - 0.6 && r.from < g.b - 0.4).map((r) => r.rect);
 		const seenNow: Box[] = [...(work ? [work] : []), ...fresh], union: Box | null = seenNow.length ? seenNow.reduce((a, r) => { const x = Math.min(a.x, r.x), y = Math.min(a.y, r.y); return { x, y, w: Math.max(a.x + a.w, r.x + r.w) - x, h: Math.max(a.y + a.h, r.y + r.h) - y }; }) : !scrolls && g.a - seen < 9 ? before : null;
 		// Nothing is being done, or the page scrolls: lean in on the part of the picture with the most text, if that is small.
-		const region = union && around(union, 50).w <= 78 ? around(union, 50) : g.b - g.a > 1.8 ? fullest(lines, g.a, g.b) : null;
+		const region = union && around(union, 50).w <= (eager ? 88 : 78) ? around(union, 50) : g.b - g.a > 1.8 ? fullest(lines, g.a, g.b) : null;
 		if (union) { before = union; seen = g.b; }
 		if (!region) continue;
 		const inside = lines.filter((r) => r.from < g.b && r.to > g.a && r.rect.x >= region.x - 1 && r.rect.x + r.rect.w <= region.x + region.w + 1 && r.rect.y >= region.y - 1 && r.rect.y < region.y + region.h).map((r) => r.rect.h).sort((a, b) => a - b);
 		// Large text needs no help.
-		if (!inside.length || inside[Math.floor(inside.length / 2)] > 5.4) continue;
+		if (!inside.length || inside[Math.floor(inside.length / 2)] > (eager ? 9 : 5.4)) continue;
 		// Its beginning and end hide behind the scenes around it.
 		out.push({ kind: 'zoom', device: 'zoom_hold', at: r3(Math.max(0, g.a - (g.from ? 0.7 : 0))), end: r3(Math.min(m.duration, g.b + (g.to ? 0.7 : 0))), score: 0.4, hides: false, n: -1, why: union ? 'close to the work, so it can be read' : 'close to the text, so it can be read', beats: [], region, marks: scrolls ? [] : named(g.a, g.b, region) });
 	}
-	return out;
+	// A calm style moves its camera rarely: the longest of these stay.
+	const [lo, hi] = style.pacing.visualsPerMin.body, few = askedFor(style, (p) => p.devices.zoom_hold?.maxPerMin) && !eager ? style.devices.zoom_hold?.maxPerMin ?? 99 : 99;
+	const most = Math.max(1, Math.round(Math.min(((lo + hi) / 2) ** 2 / 19, few) * (m.duration / 60)));
+	return out.length <= most ? out : [...out].sort((a, b) => (b.end - b.at) - (a.end - a.at)).slice(0, most).sort((a, b) => a.at - b.at);
 }
 
 /** No crumbs: a wide shot of a second between two shots looks like a mistake, so the camera shot next to it takes that time. */

@@ -1,0 +1,273 @@
+{
+	"id": "short-native-captions",
+	"name": "Caption-led Short",
+	"version": 1,
+	"family": "short",
+	"description": "Your voice and its words in the middle of the picture, and little else. Looks made in the app.",
+	"fit": {
+		"topics": [
+			"founder-stories",
+			"opinions",
+			"daily-thoughts",
+			"creator-updates",
+			"podcasts"
+		],
+		"audiences": [
+			"tiktok-natives",
+			"reels-audience",
+			"linkedin-mobile"
+		],
+		"moods": [
+			"authentic",
+			"direct",
+			"conversational"
+		],
+		"platforms": [
+			"tiktok",
+			"reels",
+			"shorts"
+		],
+		"aspects": [
+			"9:16"
+		],
+		"energy": 0.55,
+		"humor": 0.3,
+		"lengthSec": [
+			15,
+			90
+		],
+		"keywords": [
+			"native captions",
+			"tiktok",
+			"talking head",
+			"minimal",
+			"karaoke captions"
+		],
+		"references": [
+			"CapCut",
+			"GaryVee"
+		],
+		"avoidWhen": [
+			"complex multi-diagram system design",
+			"no-caption cinema"
+		]
+	},
+	"footage": [
+		"talking-head",
+		"screen",
+		"mixed"
+	],
+	"look": "clean-social-white",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				16,
+				22
+			],
+			"body": [
+				12,
+				18
+			],
+			"demo": [
+				10,
+				14
+			],
+			"outro": [
+				12,
+				16
+			]
+		},
+		"minGapSec": 1.6,
+		"maxHoldSec": 4.5,
+		"leadSec": 0.15,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.25
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.25,
+			"maxPerMin": 0.9,
+			"minGapSec": 10.6,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.2,
+			"maxPerMin": 0.6,
+			"minGapSec": 12.7
+		},
+		"list": {
+			"weight": 0.3,
+			"maxPerMin": 0.6,
+			"minGapSec": 13.8
+		},
+		"chapter": {
+			"weight": 0
+		},
+		"go_to": {
+			"weight": 0.6,
+			"maxPerMin": 3.7,
+			"minGapSec": 3.0
+		},
+		"framed_screen": {
+			"weight": 0.2,
+			"maxPerMin": 0.6,
+			"minGapSec": 9.3
+		},
+		"outline": {
+			"weight": 0.4,
+			"maxPerMin": 2.1,
+			"minGapSec": 4.3
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0
+		},
+		"evidence_card": {
+			"weight": 0.45,
+			"maxPerMin": 1.3,
+			"minGapSec": 9.2
+		},
+		"counter_roll": {
+			"weight": 0
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0
+		},
+		"toast_card": {
+			"weight": 0.4,
+			"maxPerMin": 1.0,
+			"minGapSec": 9.2
+		},
+		"word_illustration": {
+			"weight": 0.3,
+			"maxPerMin": 2.1,
+			"minGapSec": 3.3
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.7,
+			"maxPerMin": 5,
+			"minGapSec": 8.0,
+			"recipe": {
+				"inFrames": 8,
+				"outFrames": 10,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"highlight": {
+			"weight": 0.55,
+			"maxPerMin": 3,
+			"minGapSec": 12.0,
+			"recipe": {
+				"shape": "underline",
+				"thickness": 5
+			}
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 8,
+			"outFrames": 10,
+			"scale": [
+				1.2,
+				1.6
+			],
+			"holdSec": [
+				1.5,
+				4.0
+			],
+			"tiltDeg": 0,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.15,
+			"frames": 6
+		},
+		"shake": {
+			"allowed": false,
+			"intensity": 0.0
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "karaoke",
+			"case": "sentence",
+			"maxWords": 4,
+			"position": "middle",
+			"highlight": true
+		},
+		"titles": {
+			"component": "Title",
+			"case": "sentence",
+			"enter": "fade",
+			"maxPerMin": 1.5
+		},
+		"labels": {
+			"component": "UILabel",
+			"outline": false
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "cut",
+		"accentPerMin": 0
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.25,
+			"onZoom": "none",
+			"onTitle": "blip",
+			"onCut": "pop",
+			"levelDb": -14
+		},
+		"music": {
+			"mood": "lofi-chill",
+			"energy": 0.35,
+			"duckDb": -22,
+			"presence": "bed"
+		},
+		"loudnessLufs": -14
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0.0,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "playful",
+		"humor": 0.3,
+		"memes": false,
+		"case": "sentence"
+	},
+	"rules": [
+		"Let centered karaoke captions do 80% of the visual pacing.",
+		"Avoid heavy stickers, shakes, or giant titles that clash with native captions.",
+		"Respect top 15% and bottom 25% platform UI dead-zones."
+	]
+}

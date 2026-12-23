@@ -18,6 +18,22 @@ export const STYLE_CATALOGUE: StyleCatalogue = {
 	presets: Object.fromEntries(Object.entries(PRESET_DATA).map(([id, data]) => [id, StyleProfile.parse(data)])),
 	traits: Object.fromEntries(Object.entries(TRAIT_DATA).map(([id, data]) => [id, StyleTrait.parse(data)])),
 };
+/** The families of the catalogue, as a person reads them. The two styles of the house stand first, whatever their family. */
+export const FAMILY_NAMES: Record<StyleProfile['family'], string> = {
+	tech: 'Tech', tutorial: 'Tutorials and courses', calm: 'Calm and explaining', doc: 'Documentary and story', comedy: 'Comedy',
+	gaming: 'Gaming', short: 'Vertical shorts', pro: 'Work and products', review: 'Reviews and rankings', aesthetic: 'Strong looks',
+};
+export const HOUSE_STYLES = ['launch-film', 'chumps-lab'] as const;
+/** What a style is, in a sentence for people. The Chumps Lab profile describes itself in the terms it was measured in. */
+export const aboutStyle = (p: StyleProfile) => ((p.basedOn ?? p.id) === 'chumps-lab' ? 'How this channel has always cut screen recordings: quick zooms into the code, tilted labels, a picture on the word, and a meme now and then.' : p.description);
+export const stylesByFamily = (): { name: string; family: StyleProfile['family'] | 'house'; styles: StyleProfile[] }[] => {
+	const all = Object.values(STYLE_CATALOGUE.presets).filter((p) => !!p), house = (id: string) => (HOUSE_STYLES as readonly string[]).includes(id);
+	return [
+		{ name: 'Start here', family: 'house' as const, styles: HOUSE_STYLES.flatMap((id) => STYLE_CATALOGUE.presets[id] ?? []) },
+		...Object.entries(FAMILY_NAMES).map(([family, name]) => ({ name, family: family as StyleProfile['family'], styles: all.filter((p) => p.family === family && !house(p.id)) })),
+	].filter((f) => f.styles.length);
+};
+
 export const DEFAULT_STYLE_ID = 'chumps-lab';
 export const DEFAULT_STYLE = StyleProfile.parse(STYLE_CATALOGUE.presets[DEFAULT_STYLE_ID]);
 /** The style of a project. One that has not chosen a style yet follows its look: new projects start in the launch film's. */
@@ -27,6 +43,9 @@ export const projectStyleProfile = (project: { style?: StoredStyle; activeSequen
 	return (look === 'launch' ? STYLE_CATALOGUE.presets['launch-film'] : undefined) ?? DEFAULT_STYLE;
 };
 export const StyleChange = StoredStyle.omit({ profile: true }).extend({ reasons: StoredStyle.shape.reasons.optional() });
+
+/** Is this part of a style something the creator asked for, by a trait or a knob, and not just what its preset has? */
+export const askedFor = <T>(style: StyleProfile, part: (p: StyleProfile) => T): boolean => { const own = STYLE_CATALOGUE.presets[style.basedOn ?? style.id]; return !!own && JSON.stringify(part(own)) !== JSON.stringify(part(style)); };
 
 function blend(value: unknown, other: unknown, weight: number, path = ''): unknown {
 	if (typeof value === 'number' && typeof other === 'number') {

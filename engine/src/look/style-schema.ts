@@ -39,7 +39,13 @@ export const StyleFit = z.strictObject({
 export const LookTokens = z.strictObject({
 	name: id, background: line, text: line, textStroke: unit, strokeColor: line, accent: line, accent2: line,
 	fontDisplay: line, fontBody: line, titleSize: unit, labelSize: unit, cardRadius: unit, shadow: line,
-	flat: z.boolean().optional(), tracking: z.number().min(-0.2).max(0.5).optional(),
+	flat: z.boolean().optional(), displayWeight: z.int().min(300).max(900).optional(), tracking: z.number().min(-0.2).max(0.5).optional(),
+	/** How film scenes look (engine/src/film): ink and paper, the colours chapters take in turn, what most scenes stand on, and the type. Left out: the launch film's. */
+	film: z.strictObject({
+		ink: line, paper: line, colors: z.array(line).min(3).max(7), ground: z.enum(['colour', 'ink', 'paper']).default('colour'),
+		font: line.optional(), weight: z.int().min(300).max(900).optional(), tracking: z.number().min(-0.1).max(0.1).optional(), leading: z.number().min(0.9).max(1.6).optional(),
+		upper: z.boolean().optional(), radius: z.number().min(0).max(2).optional(),
+	}).optional(),
 });
 
 // Recipe keys are scoped to devices; adding a supported parameter starts here.
@@ -54,8 +60,8 @@ export const deviceRecipes = {
 	kinetic_caption: styleRecipe({ uppercase, variant: id }),
 	captions: styleRecipe({}),
 	// The launch film's scenes and cuts (app/shared/scenes.ts, cuts.ts).
-	statement: styleRecipe({}), number: styleRecipe({}), list: styleRecipe({}), chapter: styleRecipe({}),
-	framed_screen: styleRecipe({}), go_to: styleRecipe({}), outline: styleRecipe({}), cut: styleRecipe({}),
+	statement: styleRecipe({ /** how the opening line leaves: the frame is cut in two, or it simply ends */ effect: z.enum(['slice', 'none']) }), number: styleRecipe({}), list: styleRecipe({}), chapter: styleRecipe({}),
+	framed_screen: styleRecipe({}), go_to: styleRecipe({}), outline: styleRecipe({}), cut: styleRecipe({ /** the cuts that count, in turn (seq/defs.ts) */ kinds: z.array(transition).max(4) }),
 	title: styleRecipe({ blurAmount: z.number().min(0).max(100), component: id, inFrames: frames }),
 	section_header: styleRecipe({ color }),
 	zoom_hold: styleRecipe({ inFrames: enterFrames, outFrames: frames, tiltDeg, scale: scaleRange }),

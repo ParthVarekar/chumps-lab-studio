@@ -37,6 +37,13 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 | `app/test/ops.test.ts` | v1 command layer (`npm test` in `app/`). |
 | `app/test/studio-open.mts <dir> [--remigrate]` | Opens (and if needed migrates) a project and prints a summary. |
 
+| `app/test/styles.test.mts` | All styles and switches: complete, readable, in fonts that are there, really different, with a preview. |
+| `app/test/style-director.test.mts` | What the style director reads, asks, changes and never does. `style-bench.mts` and `style-requests.mts [model]` measure how often it is right. |
+| `app/test/style-probe.test.mts`, `sidecar/tests/test_style_probe.py` | A style from a reference video, on clips whose cuts, zooms, captions and sound are known. |
+| `app/test/captions.test.mts` | Where captions and subtitles are cut. |
+| `app/scripts/trait-effects.mts` | Every switch of a style changes a real edit (needs `projects/_qa-auto2`). |
+| `app/test/style-ui.mts` | The Style panel with mouse and keyboard (needs the server). |
+
 ### Rendering and effects
 
 | File | What it checks |

@@ -1,0 +1,35 @@
+{
+	"name": "bright-primary",
+	"background": "#1C2146",
+	"text": "#FFFFFF",
+	"textStroke": 0,
+	"strokeColor": "#1C2146",
+	"accent": "#FFD541",
+	"accent2": "#5BCBFF",
+	"fontDisplay": "Trebuchet MS, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0306,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.028,
+	"film": {
+		"ink": "#1C2146",
+		"paper": "#FFFFFF",
+		"colors": [
+			"#FFD541",
+			"#5BCBFF",
+			"#FF8C7E",
+			"#7FE08C",
+			"#FFA5DC"
+		],
+		"ground": "colour",
+		"font": "Trebuchet MS, Inter",
+		"weight": 700,
+		"tracking": -0.028,
+		"leading": 1.05,
+		"radius": 1.7
+	},
+	"displayWeight": 700
+}

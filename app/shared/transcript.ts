@@ -46,13 +46,18 @@ export function anchorWords(words: readonly TWord[], seq: Sequence, items: reado
 	});
 }
 
+/** The speech model writes a character it does not know as "<unk>": "C<unk>" is C++; anywhere else it is left out. */
+export const spelled = <T extends { text: string }>(w: T): T => (w.text.includes('<unk>') ? { ...w, text: w.text.replace(/\bC(<unk>)+/g, 'C++').replace(/<unk>/g, '') } : w);
+
 /** The words at their current timeline positions, in order. `index` stays the word's place in the transcript. */
 export function placeWords(words: readonly TWord[], seq: Sequence, items: readonly Item[]): PlacedWord[] {
 	const byId = new Map(items.map((i) => [i.id, i]));
 	const audio = seq.audioTracks.flatMap((t) => t.clips.filter((c) => c.enabled && c.itemId).map((clip) => ({ clip, item: byId.get(clip.itemId!) })));
 	// Projects made before words were tied to media: their transcript is in the time of the narration file.
 	const legacy = allTracks(seq).filter((t) => t.kind === 'audio').flatMap((t) => t.clips).filter((c) => c.enabled && /^narration\./.test(base(byId.get(c.itemId ?? '')?.path)));
-	return words.flatMap((word, index): PlacedWord[] => {
+	return words.flatMap((said, index): PlacedWord[] => {
+		const word = spelled(said);
+		if (!word.text.trim()) return [];
 		const clips = word.media && word.src ? audio.filter(({ item }) => item?.path === word.media).map(({ clip }) => clip) : legacy;
 		if (!word.media && !legacy.length) return [{ ...word, index }];
 		const [from, to] = word.src ?? [word.start, word.end];

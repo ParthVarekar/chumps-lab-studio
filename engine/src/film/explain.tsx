@@ -2,7 +2,7 @@
 import React from 'react';
 import { z } from 'zod';
 import type { ComponentProps } from '../components/types';
-import { Abs, at, Board, clamp, EASE, fillText, FONT, ground, INK, isNarrow, layoutText, lerp, Line, MONO, PAPER, safeOf, useBoard, wordWidth, Words, type GroundName } from './kit';
+import { Abs, at, Board, BODY, BOLD, CASE, clamp, EASE, fillText, FONT, ground, INK, isNarrow, layoutText, lerp, Line, MONO, PAPER, rd, safeOf, tk, typeWidth, useBoard, useFilm, Words, type FilmType, type GroundName } from './kit';
 import { fitBox, Slab, type R } from './stage';
 import { Accent, Ground } from './statement';
 import { MediaSpec } from './window';
@@ -47,7 +47,7 @@ export const Listen: React.FC<ComponentProps<z.infer<typeof ListenProps>>> = ({ 
 					<Slab r={slab} m={p.media} t={t} g={g} radius={18}>
 						{p.reads.map((r, i) => {
 							const on = scan > r.box.y + r.box.h * 0.5 ? at(t, p.readAt + (r.box.y + r.box.h * 0.5) * (p.matchAt - p.readAt - 0.25), 0.3) : 0, hitOne = i === p.match.read;
-							return on > 0 ? <div key={i} style={{ position: 'absolute', left: `${r.box.x * 100}%`, top: `${r.box.y * 100}%`, width: `${r.box.w * 100}%`, height: `${r.box.h * 100}%`, borderRadius: 5, boxShadow: `0 0 0 ${lerp(6, 2, on)}px ${hitOne && m > 0 ? '#FFB224' : `rgba(246,246,242,${0.62 * on * (1 - (hitOne ? 0 : m) * 0.7)})`}`, background: hitOne ? `rgba(255,178,36,${0.22 * m})` : undefined }} /> : null;
+							return on > 0 ? <div key={i} style={{ position: 'absolute', left: `${r.box.x * 100}%`, top: `${r.box.y * 100}%`, width: `${r.box.w * 100}%`, height: `${r.box.h * 100}%`, borderRadius: rd(5), boxShadow: `0 0 0 ${lerp(6, 2, on)}px ${hitOne && m > 0 ? '#FFB224' : `rgba(246,246,242,${0.62 * on * (1 - (hitOne ? 0 : m) * 0.7)})`}`, background: hitOne ? `rgba(255,178,36,${0.22 * m})` : undefined }} /> : null;
 						})}
 						{scan > 0 && scan < 1 ? <div style={{ position: 'absolute', left: 0, right: 0, top: `${scan * 100}%`, height: 3, background: '#FFB224', boxShadow: '0 -26px 40px 10px rgba(255,178,36,0.16)' }} /> : null}
 					</Slab>
@@ -60,8 +60,8 @@ export const Listen: React.FC<ComponentProps<z.infer<typeof ListenProps>>> = ({ 
 				</svg>
 			</div>
 			<div style={{ position: 'absolute', left: 0, right: 0, top: waveY + lerp(250, 66, dock), display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: lerp(24, 13, dock), whiteSpace: 'nowrap', opacity: 1 - zp * 3 }}>
-				{m <= 0 ? recent.map((w, i) => <span key={`${w.text}${w.start}`} style={{ fontFamily: FONT, fontWeight: 700, fontSize: lerp(narrow ? 90 : 104, narrow ? 54 : 44, dock), lineHeight: 1.1, letterSpacing: '-0.045em', color: g.fg, opacity: (0.28 + 0.72 * ((i + 1) / recent.length) ** 1.5) * at(t, w.start - 0.04, 0.16, 'linear'), transform: `translateY(${(1 - at(t, w.start - 0.04, 0.35)) * 16}px)` }}>{w.text}</span>)
-					: <span style={{ background: INK, color: g.bg, fontFamily: FONT, fontWeight: 700, fontSize: 44, letterSpacing: '-0.03em', padding: '12px 24px 14px', borderRadius: 12, transform: `scale(${lerp(0.94, 1, m)})` }}>“{p.heard}”</span>}
+				{m <= 0 ? recent.map((w, i) => <span key={`${w.text}${w.start}`} style={{ fontFamily: FONT, fontWeight: BOLD, textTransform: CASE, fontSize: lerp(narrow ? 90 : 104, narrow ? 54 : 44, dock), lineHeight: 1.1, letterSpacing: tk(-0.045), color: g.fg, opacity: (0.28 + 0.72 * ((i + 1) / recent.length) ** 1.5) * at(t, w.start - 0.04, 0.16, 'linear'), transform: `translateY(${(1 - at(t, w.start - 0.04, 0.35)) * 16}px)` }}>{w.text}</span>)
+					: <span style={{ background: INK, color: g.bg, fontFamily: FONT, fontWeight: BOLD, textTransform: CASE, fontSize: 44, letterSpacing: tk(-0.03), padding: '12px 24px 14px', borderRadius: rd(12), transform: `scale(${lerp(0.94, 1, m)})` }}>“{p.heard}”</span>}
 			</div>
 			{m > 0 && zp < 0.15 ? (
 				<svg width={b.W} height={b.H} style={{ position: 'absolute', inset: 0, opacity: 1 - zp * 7 }}>
@@ -93,8 +93,8 @@ export const Ask: React.FC<ComponentProps<z.infer<typeof AskProps>>> = ({ props:
 	const g = ground(p.ground as GroundName, p.accent);
 	const send = p.sendAt ?? p.typeAt + p.prompt.length / p.cps + 0.25, typed = p.prompt.slice(0, Math.floor(clamp((t - p.typeAt) * p.cps, 0, p.prompt.length)));
 	const up = EASE.inOut(clamp((t - send) / 0.6)), out = p.out === undefined ? 0 : at(t, p.out, 0.3, 'exit');
-	const b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), fs = narrow ? 54 : 62;
-	const W = narrow ? safe.w : 1500, x = (b.W - W) / 2, rows = layoutText(p.prompt, { size: fs, maxWidth: W - 200, maxLines: narrow ? 6 : 3, weight: 600, tracking: -0.035, family: 'Inter' }).lines.length;
+	const b = useBoard(), film = useFilm(), narrow = isNarrow(b), safe = safeOf(b), fs = narrow ? 54 : 62;
+	const W = narrow ? safe.w : 1500, x = (b.W - W) / 2, rows = layoutText(p.prompt, { size: fs, maxWidth: W - 200, maxLines: narrow ? 6 : 3, weight: 600, tracking: -0.035, family: film.body }).lines.length;
 	// Answers start under the bar, however many lines the request takes; the whole stack is centred.
 	const barH = 82 + Math.max(84, rows * (narrow ? fs * 1.18 : 73.2)), n = p.actions.length, rowH = Math.min(166, ((narrow ? safe.h : b.H - 190) - barH) / Math.max(1, n)), stack = barH + 26 + n * rowH - 24;
 	const barTop = narrow ? safe.y + (n ? Math.max(0, (safe.h - stack) / 2) : 0) : n ? Math.max(76, (b.H - stack) / 2 - 10) : 104, barY = lerp(b.H / 2 + (p.text ? 20 : -88), barTop, up);
@@ -103,30 +103,30 @@ export const Ask: React.FC<ComponentProps<z.infer<typeof AskProps>>> = ({ props:
 	return (
 		<Board bg={g.bg}>
 			{p.text ? <Abs x={x} y={narrow ? b.H / 2 - 40 : 250} style={{ opacity: 1 - up, transform: narrow ? 'translateY(-100%)' : undefined }}><Words text={p.text} t={t} cues={p.cues} size={narrow ? 112 : 96} maxWidth={W} maxLines={narrow ? 5 : 2} color={g.fg} emph={emphFor(g)} /></Abs> : null}
-			<div style={{ position: 'absolute', left: x, top: barY, width: W, borderRadius: 26, background: INK, boxShadow: g.shadow, padding: '40px 44px 42px', boxSizing: 'border-box', transform: `translateY(${(1 - at(t, 0, 0.6)) * 90 - out * 500}px)`, opacity: at(t, 0, 0.2, 'linear'), display: 'flex', alignItems: 'center', gap: 22 }}>
-				<div style={{ flex: 1, fontFamily: FONT, fontWeight: 600, fontSize: fs, letterSpacing: '-0.035em', color: PAPER, lineHeight: 1.18, minHeight: 74 }}>{typed}<span style={{ display: 'inline-block', width: 5, height: fs, marginLeft: 4, marginBottom: -8, background: caret ? ground('ink', p.accent).accent : 'transparent' }} /></div>
-				<div style={{ width: 84, height: 84, borderRadius: 22, background: ground('ink', p.accent).accent, display: 'grid', placeItems: 'center', flex: 'none', transform: `scale(${t > send - 0.05 && t < send + 0.15 ? 0.9 : 1})` }}><svg width={42} height={42} viewBox="0 0 30 30"><path d="M15 25 V6 M7 13 L15 5 L23 13" fill="none" stroke={INK} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" /></svg></div>
+			<div style={{ position: 'absolute', left: x, top: barY, width: W, borderRadius: rd(26), background: INK, boxShadow: g.shadow, padding: '40px 44px 42px', boxSizing: 'border-box', transform: `translateY(${(1 - at(t, 0, 0.6)) * 90 - out * 500}px)`, opacity: at(t, 0, 0.2, 'linear'), display: 'flex', alignItems: 'center', gap: 22 }}>
+				<div style={{ flex: 1, fontFamily: BODY, fontWeight: 600, fontSize: fs, letterSpacing: '-0.035em', color: PAPER, lineHeight: 1.18, minHeight: 74 }}>{typed}<span style={{ display: 'inline-block', width: 5, height: fs, marginLeft: 4, marginBottom: -8, background: caret ? ground('ink', p.accent).accent : 'transparent' }} /></div>
+				<div style={{ width: 84, height: 84, borderRadius: rd(22), background: ground('ink', p.accent).accent, display: 'grid', placeItems: 'center', flex: 'none', transform: `scale(${t > send - 0.05 && t < send + 0.15 ? 0.9 : 1})` }}><svg width={42} height={42} viewBox="0 0 30 30"><path d="M15 25 V6 M7 13 L15 5 L23 13" fill="none" stroke={INK} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" /></svg></div>
 			</div>
 			{p.advice.length && t > adv ? (
 				<div style={{ position: 'absolute', left: x, top: narrow ? barTop + barH + 24 : 290, width: W, bottom: narrow ? b.H - safe.y - safe.h : 0, overflow: 'hidden', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 60px, #000 80%, transparent)', maskImage: 'linear-gradient(to bottom, transparent 0, #000 60px, #000 80%, transparent)' }}>
-					<div style={{ transform: `translateY(${70 - roll - out * 300}px)`, fontFamily: FONT, fontWeight: 600, fontSize: 48, lineHeight: 1.42, letterSpacing: '-0.025em', color: g.soft }}>
+					<div style={{ transform: `translateY(${70 - roll - out * 300}px)`, fontFamily: BODY, fontWeight: 600, fontSize: 48, lineHeight: 1.42, letterSpacing: '-0.025em', color: g.soft }}>
 						{p.advice.map((l, i) => { const s = adv + i * 0.17; return t > s ? <div key={i} style={{ opacity: at(t, s, 0.25, 'linear'), marginBottom: 16 }}>{l}</div> : null; })}
 					</div>
 				</div>
 			) : null}
-			{p.actions.length ? <Actions list={p.actions} t={t} g={g} accent={ground('ink', p.accent).accent} x={x} y={barTop + barH + 26} row={rowH} w={W} out={out} narrow={narrow} /> : null}
+			{p.actions.length ? <Actions list={p.actions} t={t} g={g} accent={ground('ink', p.accent).accent} x={x} y={barTop + barH + 26} row={rowH} w={W} out={out} narrow={narrow} film={film} /> : null}
 		</Board>
 	);
 };
-const Actions: React.FC<{ list: z.infer<typeof Action>[]; t: number; g: ReturnType<typeof ground>; accent: string; x: number; y: number; row: number; w: number; out: number; narrow: boolean }> = ({ list, t, g, accent, x, y, row, w, out, narrow }) => (
+const Actions: React.FC<{ list: z.infer<typeof Action>[]; t: number; g: ReturnType<typeof ground>; accent: string; x: number; y: number; row: number; w: number; out: number; narrow: boolean; film: FilmType }> = ({ list, t, g, accent, x, y, row, w, out, narrow, film }) => (
 	<>
 		{list.map((a, i) => {
 			const p = at(t, a.t, 0.5), done = at(t, a.t + 0.45, 0.35);
 			return t < a.t ? null : (
-				<div key={i} style={{ position: 'absolute', left: x, top: y + i * row, width: w, height: row - 24, borderRadius: 22, background: INK, boxShadow: g.shadow, display: 'flex', alignItems: 'center', gap: 28, padding: '0 34px', boxSizing: 'border-box', clipPath: p < 1 ? `inset(-160px calc(${(1 - p) * 100}% - ${p * 160}px) -200px -160px)` : undefined, transform: `translateX(${(1 - p) * -40 + out * 1400}px)` }}>
-					<div style={{ width: 56, height: 56, borderRadius: 14, background: done > 0 ? accent : '#2A2C31', display: 'grid', placeItems: 'center', flex: 'none' }}><svg width={34} height={34} viewBox="0 0 34 34"><path d="M7 18 l7 7 l14 -16" fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={40} strokeDashoffset={40 * (1 - done)} /></svg></div>
+				<div key={i} style={{ position: 'absolute', left: x, top: y + i * row, width: w, height: row - 24, borderRadius: rd(22), background: INK, boxShadow: g.shadow, display: 'flex', alignItems: 'center', gap: 28, padding: '0 34px', boxSizing: 'border-box', clipPath: p < 1 ? `inset(-160px calc(${(1 - p) * 100}% - ${p * 160}px) -200px -160px)` : undefined, transform: `translateX(${(1 - p) * -40 + out * 1400}px)` }}>
+					<div style={{ width: 56, height: 56, borderRadius: rd(14), background: done > 0 ? accent : '#2A2C31', display: 'grid', placeItems: 'center', flex: 'none' }}><svg width={34} height={34} viewBox="0 0 34 34"><path d="M7 18 l7 7 l14 -16" fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={40} strokeDashoffset={40 * (1 - done)} /></svg></div>
 					<div style={narrow ? { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 } : { display: 'contents' }}>
-						<div style={{ fontFamily: FONT, fontWeight: 700, fontSize: narrow ? Math.min(54, (w - 160) / Math.max(1, wordWidth(a.label, 700, -0.04))) : 58, letterSpacing: '-0.04em', color: PAPER, whiteSpace: narrow ? 'nowrap' : undefined }}>{a.label}</div>
+						<div style={{ fontFamily: FONT, fontWeight: BOLD, textTransform: CASE, fontSize: narrow ? Math.min(54, (w - 160) / Math.max(1, typeWidth(a.label, film, -0.04))) : 58, letterSpacing: tk(-0.04), color: PAPER, whiteSpace: narrow ? 'nowrap' : undefined }}>{a.label}</div>
 						{a.detail ? <div style={{ marginLeft: narrow ? undefined : 'auto', fontFamily: MONO, fontWeight: 500, fontSize: narrow ? 30 : 36, color: '#A9ABB2' }}>{a.detail}</div> : null}
 					</div>
 				</div>
@@ -145,11 +145,11 @@ export const SwitchesProps = z.object({
 	out: z.number().optional(),
 });
 export const Switches: React.FC<ComponentProps<z.infer<typeof SwitchesProps>>> = ({ props: p, elapsed: t }) => {
-	const g = ground(p.ground as GroundName, p.accent), n = p.items.length, hasText = !!p.text, solo = n === 1 && !hasText, b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), sw = solo ? (narrow ? 1.5 : 2.1) : 1;
+	const g = ground(p.ground as GroundName, p.accent), n = p.items.length, hasText = !!p.text, solo = n === 1 && !hasText, film = useFilm(), b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), sw = solo ? (narrow ? 1.5 : 2.1) : 1;
 	// On a narrow board the headline stands above the list and both use the full width.
-	const rowH = solo ? 320 : narrow ? Math.min(190, (safe.h * (hasText ? 0.56 : 0.9)) / n) : Math.min(170, 760 / n), head = narrow && hasText ? fillText(p.text!, { size: 168, maxWidth: safe.w, maxHeight: safe.h - rowH * n - 60 }) : { size: 132, lines: 3 }, headH = narrow && hasText ? head.lines * head.size * 1.02 + 60 : 0;
+	const rowH = solo ? 320 : narrow ? Math.min(190, (safe.h * (hasText ? 0.56 : 0.9)) / n) : Math.min(170, 760 / n), head = narrow && hasText ? fillText(p.text!, { size: 168, maxWidth: safe.w, maxHeight: safe.h - rowH * n - 60 }, film) : { size: 132, lines: 3 }, headH = narrow && hasText ? head.lines * head.size * film.leading + 60 : 0;
 	const top = narrow ? safe.y + (safe.h - headH - rowH * n) / 2 + headH : (b.H - rowH * n) / 2, x = narrow ? safe.x : hasText ? 1010 : solo ? 200 : 420, w = narrow ? safe.w : hasText ? 790 : solo ? 1520 : 1080;
-	const fs = Math.min(solo ? 190 : narrow ? 88 : 78, rowH * (solo ? 0.62 : 0.48), ...p.items.map((it) => (w - 148 * sw - 48) / wordWidth(it.label)));
+	const fs = Math.min(solo ? 190 : narrow ? 88 : 78, rowH * (solo ? 0.62 : 0.48), ...p.items.map((it) => (w - 148 * sw - 48) / typeWidth(it.label, film)));
 	// While the headline is still to come, the list has the frame to itself; it steps aside as the first word lands.
 	const cue = p.cues[0] ?? 0, wait = hasText && cue > 1 ? 1 - EASE.inOut(clamp((t - cue + 0.45) / 0.65)) : 0, mid = (b.W - w) / 2 - x;
 	return (
@@ -160,8 +160,8 @@ export const Switches: React.FC<ComponentProps<z.infer<typeof SwitchesProps>>> =
 				const a = at(t, 0.02 + i * 0.06, 0.45), k = at(t, it.t, 0.32, 'inOut'), on = it.to === 'on' ? k : 1 - k, q = p.out === undefined ? 0 : at(t, p.out + i * 0.03, 0.26, 'exit');
 				return (
 					<div key={i} style={{ position: 'absolute', left: x, top: top + i * rowH, width: w, height: rowH, display: 'flex', alignItems: 'center', borderBottom: i < n - 1 ? `3px solid ${g.line}` : undefined, transform: `translateY(${(1 - a) * 40}px)`, opacity: a * (1 - q) }}>
-						<span style={{ position: 'relative', fontFamily: FONT, fontWeight: 700, fontSize: fs, letterSpacing: '-0.045em', color: g.fg, opacity: it.to === 'off' ? lerp(1, 0.55, k) : lerp(0.55, 1, k), whiteSpace: 'nowrap' }}>{it.label}{it.to === 'off' ? <span style={{ position: 'absolute', left: -6, right: -6, top: '54%', height: 7, background: g.fg, transformOrigin: '0 50%', transform: `scaleX(${at(t, it.t + 0.05, 0.4)})` }} /> : null}</span>
-						<div style={{ marginLeft: 'auto', position: 'relative', width: 148, height: 82, transform: solo ? `scale(${sw})` : undefined, transformOrigin: '100% 50%', borderRadius: 41, background: g.dark ? (on > 0.5 ? g.accent : '#34363C') : `color-mix(in oklab, ${INK} ${lerp(24, 100, on)}%, ${g.bg})` }}><div style={{ position: 'absolute', top: 9, left: lerp(9, 75, on), width: 64, height: 64, borderRadius: 32, background: PAPER, boxShadow: '0 4px 12px rgba(0,0,0,.28)' }} /></div>
+						<span style={{ position: 'relative', fontFamily: FONT, fontWeight: BOLD, textTransform: CASE, fontSize: fs, letterSpacing: tk(-0.045), color: g.fg, opacity: it.to === 'off' ? lerp(1, 0.55, k) : lerp(0.55, 1, k), whiteSpace: 'nowrap' }}>{it.label}{it.to === 'off' ? <span style={{ position: 'absolute', left: -6, right: -6, top: '54%', height: 7, background: g.fg, transformOrigin: '0 50%', transform: `scaleX(${at(t, it.t + 0.05, 0.4)})` }} /> : null}</span>
+						<div style={{ marginLeft: 'auto', position: 'relative', width: 148, height: 82, transform: solo ? `scale(${sw})` : undefined, transformOrigin: '100% 50%', borderRadius: rd(41), background: g.dark ? (on > 0.5 ? g.accent : '#34363C') : `color-mix(in oklab, ${INK} ${lerp(24, 100, on)}%, ${g.bg})` }}><div style={{ position: 'absolute', top: 9, left: lerp(9, 75, on), width: 64, height: 64, borderRadius: rd(32), background: PAPER, boxShadow: '0 4px 12px rgba(0,0,0,.28)' }} /></div>
 					</div>
 				);
 			})}</div>
@@ -193,23 +193,23 @@ export const Transcript: React.FC<ComponentProps<z.infer<typeof TranscriptProps>
 	const cutWords = words.filter((w) => w.k === 1).length;
 	let ci = 0;
 	const clip = (from: number, to: number, shift: number, key: string, fade = 0) => (
-		<div key={key} style={{ position: 'absolute', left: tl(from) - shift, top: TY, width: (to - from) * TW - 4, height: TH, borderRadius: 14, background: INK, overflow: 'hidden', opacity: 1 - fade, transform: fade ? `translateY(${fade * 70}px)` : undefined }}>
+		<div key={key} style={{ position: 'absolute', left: tl(from) - shift, top: TY, width: (to - from) * TW - 4, height: TH, borderRadius: rd(14), background: INK, overflow: 'hidden', opacity: 1 - fade, transform: fade ? `translateY(${fade * 70}px)` : undefined }}>
 			<svg width={(to - from) * TW} height={TH}>{Array.from({ length: Math.ceil((to - from) * n) }, (_, i) => { const u = from + i / n, lv = p.levels.length ? p.levels[Math.floor(u * (p.levels.length - 1))] : 0.2 + 0.6 * Math.abs(Math.sin(u * 47) * Math.sin(u * 13 + 1)); const h = 6 + lv * (TH - 46); return <rect key={i} x={(i / n) * TW + 2} y={(TH - h) / 2} width={4.6} height={h} rx={2.3} fill={key === 'c' ? '#FF6A4A' : g.bg} />; })}</svg>
 		</div>
 	);
 	const ph = tl(a) + (key(t, p.cutAt + 0.8) ? (t - p.cutAt - 0.8) * 60 : 0);
 	return (
 		<Board bg={g.bg}>
-			<div style={{ position: 'absolute', left: TX, top: narrow ? safe.y + 30 : 130, width: TW, fontFamily: FONT, fontWeight: 700, fontSize: narrow && board.H < 1300 ? 62 : 82, lineHeight: 1.24, letterSpacing: '-0.04em', color: g.fg }}>
+			<div style={{ position: 'absolute', left: TX, top: narrow ? safe.y + 30 : 130, width: TW, fontFamily: FONT, fontWeight: BOLD, textTransform: CASE, fontSize: narrow && board.H < 1300 ? 62 : 82, lineHeight: 1.24, letterSpacing: tk(-0.04), color: g.fg }}>
 				{words.map((w, i) => {
 					const s = at(t, 0.05 + i * 0.022, 0.3), cutW = w.k === 1, ii = cutW ? ci++ : 0, on = cutW ? clamp(sel * cutWords - ii) : 0;
-					return <span key={i} style={{ display: 'inline-block', opacity: s * (cutW ? 1 - gone : 1), overflow: 'hidden', verticalAlign: 'top', maxWidth: cutW ? `${lerp(12, 0, close)}em` : undefined, background: on > 0 ? INK : undefined, color: on > 0 ? g.bg : undefined, padding: '0 0.13em', margin: '0 -0.02em', borderRadius: 4 }}>{w.w}</span>;
+					return <span key={i} style={{ display: 'inline-block', opacity: s * (cutW ? 1 - gone : 1), overflow: 'hidden', verticalAlign: 'top', maxWidth: cutW ? `${lerp(12, 0, close)}em` : undefined, background: on > 0 ? INK : undefined, color: on > 0 ? g.bg : undefined, padding: '0 0.13em', margin: '0 -0.02em', borderRadius: rd(4) }}>{w.w}</span>;
 				})}
 			</div>
 			{clip(0, a, 0, 'a')}
 			{gone < 1 ? clip(a, b, 0, 'c', gone) : null}
 			{clip(b, 1, close * (b - a) * TW, 'b')}
-			{sel > 0 && gone < 1 ? <div style={{ position: 'absolute', left: tl(a) - 6, top: TY - 8, width: ((b - a) * TW + 6) * sel, height: TH + 16, borderRadius: 18, boxShadow: `inset 0 0 0 6px ${PAPER}`, opacity: 1 - gone }} /> : null}
+			{sel > 0 && gone < 1 ? <div style={{ position: 'absolute', left: tl(a) - 6, top: TY - 8, width: ((b - a) * TW + 6) * sel, height: TH + 16, borderRadius: rd(18), boxShadow: `inset 0 0 0 6px ${PAPER}`, opacity: 1 - gone }} /> : null}
 			<div style={{ position: 'absolute', left: ph - 2, top: TY - 44, width: 4, height: TH + 88, background: PAPER }} /><div style={{ position: 'absolute', left: ph - 15, top: TY - 62, width: 30, height: 24, background: PAPER, clipPath: 'polygon(0 0,100% 0,100% 45%,50% 100%,0 45%)' }} />
 		</Board>
 	);
@@ -239,8 +239,8 @@ export const Shell: React.FC<ComponentProps<z.infer<typeof ShellProps>>> = ({ pr
 	const done = (l: { t: number; cmd: string; done?: number }) => l.done ?? l.t + l.cmd.length / p.cps + 0.12, state = [...p.lines].reverse().find((l) => l.media && t >= done(l));
 	return (
 		<Board bg={g.bg}>
-			<div style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: 20, background: g.dark ? '#1A1C20' : INK, boxShadow: g.shadow, transform: `translateY(${(1 - at(t, 0, 0.7)) * 120}px)`, opacity: at(t, 0, 0.2, 'linear'), overflow: 'hidden' }}>
-				<div style={{ height: 64, display: 'flex', alignItems: 'center', gap: 10, padding: '0 22px', borderBottom: '1px solid rgba(255,255,255,.08)' }}>{[0, 1, 2].map((i) => <i key={i} style={{ width: 13, height: 13, borderRadius: 7, background: '#3A3D44' }} />)}<span style={{ marginLeft: 12, fontFamily: FONT, fontWeight: 600, fontSize: 26, color: '#A0A3AB', letterSpacing: '-0.01em' }}>{p.title}</span></div>
+			<div style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: rd(20), background: g.dark ? '#1A1C20' : INK, boxShadow: g.shadow, transform: `translateY(${(1 - at(t, 0, 0.7)) * 120}px)`, opacity: at(t, 0, 0.2, 'linear'), overflow: 'hidden' }}>
+				<div style={{ height: 64, display: 'flex', alignItems: 'center', gap: 10, padding: '0 22px', borderBottom: '1px solid rgba(255,255,255,.08)' }}>{[0, 1, 2].map((i) => <i key={i} style={{ width: 13, height: 13, borderRadius: rd(7), background: '#3A3D44' }} />)}<span style={{ marginLeft: 12, fontFamily: BODY, fontWeight: 600, fontSize: 26, color: '#A0A3AB', letterSpacing: '-0.01em' }}>{p.title}</span></div>
 				<div style={{ padding: '34px 42px', fontFamily: MONO, fontWeight: 500, fontSize: fs, lineHeight: `${lh}px`, letterSpacing: '-0.03em', color: PAPER }}>
 					{p.lines.map((l, i) => {
 						if (t < l.t) return null;

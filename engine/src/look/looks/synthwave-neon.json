@@ -1,0 +1,34 @@
+{
+	"name": "synthwave-neon",
+	"background": "#150A30",
+	"text": "#FBEFFF",
+	"textStroke": 0,
+	"strokeColor": "#150A30",
+	"accent": "#FF74DA",
+	"accent2": "#55E5FF",
+	"fontDisplay": "Bahnschrift, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0126,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": 0.012,
+	"film": {
+		"ink": "#150A30",
+		"paper": "#FBEFFF",
+		"colors": [
+			"#FF74DA",
+			"#55E5FF",
+			"#FFB95E",
+			"#BFA0FF",
+			"#7DFFC4"
+		],
+		"ground": "ink",
+		"font": "Bahnschrift, Inter",
+		"weight": 700,
+		"tracking": 0.012,
+		"radius": 0.7
+	},
+	"displayWeight": 700
+}

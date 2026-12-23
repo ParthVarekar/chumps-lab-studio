@@ -1,0 +1,34 @@
+{
+	"name": "slate-blueprint",
+	"background": "#0D1625",
+	"text": "#E6EFFA",
+	"textStroke": 0,
+	"strokeColor": "#0D1625",
+	"accent": "#62D2FF",
+	"accent2": "#FFC95E",
+	"fontDisplay": "Bahnschrift, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0063,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.012,
+	"film": {
+		"ink": "#0D1625",
+		"paper": "#E6EFFA",
+		"colors": [
+			"#62D2FF",
+			"#FFC95E",
+			"#7BE3B6",
+			"#ADA8FF",
+			"#FF9E86"
+		],
+		"ground": "ink",
+		"font": "Bahnschrift, Inter",
+		"weight": 700,
+		"tracking": -0.012,
+		"radius": 0.35
+	},
+	"displayWeight": 700
+}

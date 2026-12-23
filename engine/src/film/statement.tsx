@@ -2,7 +2,7 @@
 import React from 'react';
 import { z } from 'zod';
 import type { ComponentProps } from '../components/types';
-import { Abs, at, Board, CLIP_COLORS, clamp, EASE, fillText, ground, GROUNDS, isNarrow, layoutText, lerp, Line, safeOf, useBoard, wordWidth, Words, type BoardSize, type ClipColor, type GroundName } from './kit';
+import { Abs, at, Board, CLIP_COLORS, clamp, EASE, fillText, ground, GROUNDS, INK, isNarrow, layoutText, lerp, Line, lineOf, safeOf, settled, typeWidth, useBoard, useFilm, Words, type BoardSize, type ClipColor, type FilmType, type GroundName } from './kit';
 import { Tile, TILE_KINDS } from './tiles';
 
 export const Ground = z.enum(GROUNDS);
@@ -30,33 +30,30 @@ export const StatementProps = z.object({
 });
 type P = z.infer<typeof StatementProps>;
 
-/** Centre of a lowercase o below the top of its line box, in em (Inter: line 1.02, ascent and x-height). */
-const THROUGH_Y = 0.602;
-
 /** Where the type and the drawings go: beside each other on a wide board; on a narrow one the type fills the width, over as many lines as it needs, and the drawings stand below it. */
-const layOut = (p: P, b: BoardSize) => {
+const layOut = (p: P, b: BoardSize, film: FilmType) => {
 	const tiles = p.tiles.length, cols = tiles > 4 ? 3 : 2, rows = Math.ceil(tiles / cols), gap = 22, subH = p.sub ? 84 : 0;
 	if (!isNarrow(b)) {
 		const size = tiles > 4 ? 262 : 300, gridW = cols * size + (cols - 1) * gap, gridH = rows * size + (rows - 1) * gap;
-		const width = tiles ? Math.min(p.width, b.W - 108 - gridW - 128 - 56) : p.width, lay = layoutText(p.text, { size: p.size, maxWidth: width, maxLines: p.lines, weight: 700, tracking: -0.045, family: 'Inter' });
-		const h = lay.lines.length * lay.size * 1.02 + subH;
+		const width = tiles ? Math.min(p.width, b.W - 108 - gridW - 128 - 56) : p.width, lay = layoutText(p.text, { size: p.size, maxWidth: width, maxLines: p.lines, ...film });
+		const h = lay.lines.length * lay.size * film.leading + subH;
 		return { width, type: p.size, lines: p.lines, lay, x: p.align === 'center' && !tiles ? (b.W - width) / 2 : 128, y: p.place === 'top' ? 128 : p.place === 'bottom' ? b.H - 128 - h : (b.H - h) / 2 - 6, grid: { size, x: b.W - 108 - gridW, y: (b.H - gridH) / 2 }, cols, gap };
 	}
-	const s = safeOf(b), width = Math.min(p.width, s.w), room = tiles ? s.h * 0.46 : s.h, fit = fillText(p.text, { size: tiles ? Math.max(p.size, 190) : p.size, maxWidth: width, maxHeight: room - subH });
-	const lay = layoutText(p.text, { size: fit.size, maxWidth: width, maxLines: fit.lines, weight: 700, tracking: -0.045, family: 'Inter' }), h = lay.lines.length * lay.size * 1.02 + subH;
+	const s = safeOf(b), width = Math.min(p.width, s.w), room = tiles ? s.h * 0.46 : s.h, fit = fillText(p.text, { size: tiles ? Math.max(p.size, 190) : p.size, maxWidth: width, maxHeight: room - subH }, film);
+	const lay = layoutText(settled(p.text, fit.size, width, film), { size: fit.size, maxWidth: width, maxLines: fit.lines, ...film }), h = lay.lines.length * lay.size * film.leading + subH;
 	const size = tiles ? Math.min((s.w - (cols - 1) * gap) / cols, (s.h - h - 64 - (rows - 1) * gap) / rows) : 0, all = h + (tiles ? 64 + rows * size + (rows - 1) * gap : 0);
 	const y = p.place === 'top' ? s.y : p.place === 'bottom' ? s.y + s.h - all : s.y + (s.h - all) / 2;
 	return { width, type: fit.size, lines: fit.lines, lay, x: (b.W - width) / 2, y, grid: { size, x: s.x, y: y + h + 64 }, cols, gap };
 };
 
 const Face: React.FC<{ p: P; t: number; clear?: boolean }> = ({ p, t, clear }) => {
-	const b = useBoard(), g = p.over ? { ...ground('ink', p.accent), bg: 'transparent' } : ground(p.ground as GroundName, p.accent);
-	const tiles = p.tiles.length, { width, type, lines, x, y, grid, cols, gap } = layOut(p, b);
+	const b = useBoard(), film = useFilm(), g = p.over ? { ...ground('ink', p.accent), bg: 'transparent' } : ground(p.ground as GroundName, p.accent);
+	const tiles = p.tiles.length, { width, type, lines, x, y, grid, cols, gap } = layOut(p, b, film);
 	return (
 		<div style={{ position: 'absolute', inset: 0, background: clear ? undefined : g.bg }}>
 			{p.tiles.map((k, i) => <Tile key={i} kind={k} t={t} start={0.12 + i * 0.09} x={grid.x + (i % cols) * (grid.size + gap)} y={grid.y + Math.floor(i / cols) * (grid.size + gap)} size={grid.size} color={g.bg} well={g.well} ink={g.dark ? g.accent : undefined} />)}
 			<Abs x={x} y={y}>
-				<Words text={p.text} t={t} cues={p.cues} start={0.05} size={type} maxWidth={width} maxLines={lines} color={g.fg} align={tiles ? 'left' : p.align} out={p.out} emph={g.dark ? { mode: 'color', color: g.accent } : p.ground === 'paper' ? { mode: 'block', color: g.accent, on: '#121316' } : { mode: 'block', color: g.fg, on: g.bg }} />
+				<Words text={p.text} t={t} cues={p.cues} start={0.05} size={type} maxWidth={width} maxLines={lines} color={g.fg} align={tiles ? 'left' : p.align} out={p.out} emph={g.dark ? { mode: 'color', color: g.accent } : p.ground === 'paper' ? { mode: 'block', color: g.accent, on: INK } : { mode: 'block', color: g.fg, on: g.bg }} />
 				{p.sub ? <Line t={t} start={p.subAt ?? 0.5} out={p.out} size={42} weight={600} color={g.soft} style={{ marginTop: 34, width, textAlign: tiles ? 'left' : p.align }}>{p.sub}</Line> : null}
 			</Abs>
 		</div>
@@ -64,7 +61,7 @@ const Face: React.FC<{ p: P; t: number; clear?: boolean }> = ({ p, t, clear }) =
 };
 
 export const Statement: React.FC<ComponentProps<P>> = ({ props: p, elapsed: t }) => {
-	const next = p.to ? ground(p.to as GroundName, p.accent).bg : 'transparent', b = useBoard(), narrow = isNarrow(b);
+	const next = p.to ? ground(p.to as GroundName, p.accent).bg : 'transparent', b = useBoard(), narrow = isNarrow(b), film = useFilm();
 	if (p.effect === 'slice' && t >= p.effectAt) {
 		// The razor: a line crosses the frame, the halves slip along the cut, then part.
 		const e = t - p.effectAt, line = EASE.out(clamp(e / 0.14)), slip = EASE.out(clamp((e - 0.1) / 0.22)), part = EASE.inOut(clamp((e - 0.26) / 0.5));
@@ -79,16 +76,16 @@ export const Statement: React.FC<ComponentProps<P>> = ({ props: p, elapsed: t })
 	}
 	if (p.effect === 'through') {
 		// Fly into the counter of the last "o": the next ground is already inside it.
-		const { lay, width, x, y: top } = layOut({ ...p, tiles: [] }, b);
-		const S = lay.size, space = 0.26 - 0.045;
+		const { lay, width, x, y: top } = layOut({ ...p, tiles: [] }, b, film);
+		const S = lay.size, space = 0.26 + film.tracking, sits = lineOf(film);
 		let hit: [number, number, number] | null = null;
 		lay.lines.forEach((l, a) => l.forEach((k, b) => { const c = k.text.toLowerCase().lastIndexOf('o'); if (c >= 0) hit = [a, b, c]; }));
 		if (hit) {
 			const [li, wi, ci] = hit as [number, number, number], line = lay.lines[li], word = line[wi].text;
-			const lineW = line.reduce((a, k, j) => a + (j ? space : 0) + wordWidth(k.text), 0) * S;
-			const before = line.slice(0, wi).reduce((a, k) => a + wordWidth(k.text) + space, 0) + (ci ? wordWidth(word.slice(0, ci)) : 0);
-			const ox = (p.align === 'center' ? x + (width - lineW) / 2 : x) + (before + (wordWidth('o') + 0.045) / 2) * S;
-			const oy = top + (li * 1.02 + THROUGH_Y) * S;
+			const lineW = line.reduce((a, k, j) => a + (j ? space : 0) + typeWidth(k.text, film), 0) * S;
+			const before = line.slice(0, wi).reduce((a, k) => a + typeWidth(k.text, film) + space, 0) + (ci ? typeWidth(word.slice(0, ci), film) : 0);
+			const ox = (p.align === 'center' ? x + (width - lineW) / 2 : x) + (before + (typeWidth('o', film) - film.tracking) / 2) * S;
+			const oy = top + (li * film.leading + (film.upper ? sits.base - sits.cap / 2 : sits.round)) * S;
 			const q = clamp((t - p.effectAt) / 0.62), z = Math.exp(Math.log(46) * EASE.exit(q)), c = EASE.inOut(clamp(q * 1.25));
 			if (q >= 1) return <Board bg={next} />;
 			const flight = `translate(${(b.W / 2 - ox) * c}px, ${(b.H / 2 - oy) * c}px) scale(${z})`;

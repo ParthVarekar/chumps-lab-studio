@@ -6,7 +6,7 @@ import React from 'react';
 import { useVideoConfig } from 'remotion';
 import { z } from 'zod';
 import { useStudio } from '../context';
-import { at, INK, layoutText, PAPER, Words } from '../film/kit';
+import { at, INK, layoutText, PAPER, useFilm, Words } from '../film/kit';
 import { inkOn } from '../look/flat';
 import type { ComponentProps } from './types';
 
@@ -26,14 +26,14 @@ const ATTRS = new Set(['d', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', '
 const safe = (a: Record<string, string | number>) => Object.fromEntries(Object.entries(a).filter(([k]) => ATTRS.has(k)));
 
 export const IdeaPicture: React.FC<ComponentProps<z.infer<typeof IdeaPictureProps>>> = ({ props, layer, elapsed: t }) => {
-	const { look } = useStudio(), { width: W, height: H } = useVideoConfig();
+	const { look } = useStudio(), film = useFilm(), { width: W, height: H } = useVideoConfig();
 	const w = (layer.box.w / 100) * W, h = (layer.box.h / 100) * H, words = props.caption?.trim() ?? '';
 	const side = Math.min(w, words ? h * 0.8 : h), bare = props.card === 'none', ground = props.card === 'dark' ? INK : PAPER;
 	const color = props.color === 'accent' ? look.accent : props.color === 'accent2' ? look.accent2 : props.color === 'text' ? look.text : props.color;
 	const ink = bare ? look.text : inkOn(ground), shapes = props.nodes.filter(([tag]) => TAGS.has(tag));
 	// Lines follow each other closely, all of them done within half a second.
 	const gap = Math.min(0.06, 0.24 / Math.max(1, shapes.length)), line = (i: number) => (props.draw ? at(t, 0.06 + i * gap, 0.4, 'inOut') : 1), tint = props.draw ? at(t, 0.26, 0.36) : 1;
-	const size = words ? layoutText(words, { size: h * 0.15, maxWidth: w * 1.3, maxLines: 1, weight: 700, tracking: -0.035, family: 'Inter' }).size : 0;
+	const size = words ? layoutText(words, { size: h * 0.15, maxWidth: w * 1.3, maxLines: 1, ...film, tracking: film.tracking + 0.01 }).size : 0;
 	return (
 		<div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: h * 0.045 }}>
 			<div style={{ width: side, height: side, flex: 'none', boxSizing: 'border-box', padding: bare ? 0 : side * 0.19, borderRadius: side * 0.17, background: bare ? undefined : ground, boxShadow: bare ? undefined : look.shadow, filter: bare ? 'drop-shadow(0 0.4vh 1.4vh rgba(8,9,11,0.55))' : undefined }}>

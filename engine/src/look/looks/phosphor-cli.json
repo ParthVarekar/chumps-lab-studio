@@ -1,0 +1,35 @@
+{
+	"name": "phosphor-cli",
+	"background": "#060B08",
+	"text": "#D9FFE5",
+	"textStroke": 0,
+	"strokeColor": "#060B08",
+	"accent": "#4DFF97",
+	"accent2": "#FFDA6A",
+	"fontDisplay": "JetBrains Mono",
+	"fontBody": "JetBrains Mono",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0022,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.065,
+	"film": {
+		"ink": "#060B08",
+		"paper": "#D9FFE5",
+		"colors": [
+			"#4DFF97",
+			"#FFDA6A",
+			"#6CE5FF",
+			"#C5FF6B",
+			"#FF9D7A"
+		],
+		"ground": "ink",
+		"font": "JetBrains Mono",
+		"weight": 800,
+		"tracking": -0.065,
+		"leading": 1.1,
+		"radius": 0.12
+	},
+	"displayWeight": 800
+}

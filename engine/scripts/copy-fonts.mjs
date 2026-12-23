@@ -14,6 +14,7 @@ const files = [
 	['@fontsource/inter', 'inter-latin-700-normal.woff2'],
 	['@fontsource/inter', 'inter-latin-800-normal.woff2'],
 	['@fontsource/jetbrains-mono', 'jetbrains-mono-latin-500-normal.woff2'],
+	['@fontsource/jetbrains-mono', 'jetbrains-mono-latin-800-normal.woff2'],
 ];
 for (const [pkg, file] of files) {
 	const src = join(dirname(require.resolve(`${pkg}/package.json`)), 'files', file);

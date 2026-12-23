@@ -577,3 +577,22 @@ project on 23 Dec 2026.
 - A menu could need two clicks after something was chosen in it; fixed.
 - Checked: `reframe` (new), all suites named in `release-check`, `effects-render` in two halves, `test/jobs-ui.mts` with a real mouse
   (vertical version, music, one undo each). Not checked: talking heads, a real phone.
+
+## 43. Forty styles, and a director that picks one (`T-0017`, `T-0023`, `T-0022`, `T-0018`, `T-0019`, 23 Dec 2026, Claude)
+
+- **40 styles in ten families and 52 switches**, all data (`shared/styles`, `engine/src/look/looks`). The film scenes take their
+  colours, type and corners from the look (`filmVars`, `useFilm` in `film/kit.tsx`), so one scene draws in 36 looks. The launch
+  film itself renders as before.
+- **Auto Edit follows the style**: pace, which graphics, camera, captions, music, cuts, colour. New text graphics on words (stamps,
+  typed lines, labels, counted numbers, quotes from the screen, stickers). `scripts/trait-effects.mts` showed that some switches did
+  nothing; now every one changes an edit.
+- **The director** (`shared/style-match.ts`, `server/style-director.ts`): rules read wishes, restrictions and contradictions, a model
+  chooses if one is running, code enforces what was ruled out. In the panel, the assistant and `cls style`. Measured:
+  `docs/ai/results.md`.
+- **Style panel** (say it, browse, adjust) and *Match a video…*: a reference video is measured (`style_probe.py`) and thrown away.
+- **Captions break where the sentence allows it** (`components/caption-lines.ts`), in even lines; new captions only. "Create
+  captions" uses the same rules and no longer runs over the end of a sentence.
+- **A sequence inside another one** keeps its own look and its own frame; it used to be drawn in the parent's.
+- "C++" is spelled right in captions (the speech model writes `C<unk>`).
+- Checked: 27 suites, `test/style-ui.mts` with mouse and keyboard, style sheets of all 40 looked at. Not checked: how the music
+  of the styles sounds to a person; the styles on talking heads and gameplay.

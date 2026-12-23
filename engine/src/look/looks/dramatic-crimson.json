@@ -1,0 +1,35 @@
+{
+	"name": "dramatic-crimson",
+	"background": "#160A0D",
+	"text": "#F1E6D8",
+	"textStroke": 0,
+	"strokeColor": "#160A0D",
+	"accent": "#FF6F70",
+	"accent2": "#E9BC63",
+	"fontDisplay": "Georgia, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0036,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.02,
+	"film": {
+		"ink": "#160A0D",
+		"paper": "#F1E6D8",
+		"colors": [
+			"#FF6F70",
+			"#E9BC63",
+			"#F1E6D8",
+			"#C98BA0",
+			"#8FB0C9"
+		],
+		"ground": "ink",
+		"font": "Georgia, Inter",
+		"weight": 700,
+		"tracking": -0.02,
+		"leading": 1.06,
+		"radius": 0.2
+	},
+	"displayWeight": 700
+}

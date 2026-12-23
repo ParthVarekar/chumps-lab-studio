@@ -1,0 +1,315 @@
+{
+	"id": "tutorial-minimal",
+	"name": "Clean tutorial",
+	"version": 1,
+	"family": "tutorial",
+	"description": "Nothing in the way of the software: soft camera moves, one outline at a time, numbered steps, plain subtitles.",
+	"fit": {
+		"topics": [
+			"software-howto",
+			"ui-walkthrough",
+			"productivity",
+			"setup-guide"
+		],
+		"audiences": [
+			"beginners",
+			"professionals",
+			"learners"
+		],
+		"moods": [
+			"clear",
+			"helpful",
+			"calm",
+			"precise"
+		],
+		"platforms": [
+			"youtube",
+			"course"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.38,
+		"humor": 0.05,
+		"lengthSec": [
+			180,
+			900
+		],
+		"keywords": [
+			"minimal tutorial",
+			"how to",
+			"clean",
+			"no memes",
+			"software guide"
+		],
+		"references": [
+			"Kevin Stratvert",
+			"Raycast (docs)",
+			"Linear (walkthroughs)"
+		],
+		"avoidWhen": [
+			"entertainment comedy",
+			"high-retention viral Shorts"
+		]
+	},
+	"footage": [
+		"screen"
+	],
+	"look": "clean-light-ui",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				9,
+				12
+			],
+			"body": [
+				6,
+				9
+			],
+			"demo": [
+				5,
+				7
+			],
+			"outro": [
+				6,
+				9
+			]
+		},
+		"minGapSec": 2.5,
+		"maxHoldSec": 8.0,
+		"leadSec": 0.25,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.65
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.3,
+			"maxPerMin": 0.8,
+			"minGapSec": 12.0,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.3,
+			"maxPerMin": 0.6,
+			"minGapSec": 13.7
+		},
+		"list": {
+			"weight": 0.75,
+			"maxPerMin": 1.2,
+			"minGapSec": 14.5
+		},
+		"chapter": {
+			"weight": 0.6,
+			"maxPerMin": 0.9,
+			"minGapSec": 27.0
+		},
+		"go_to": {
+			"weight": 0.95,
+			"maxPerMin": 5.2,
+			"minGapSec": 3.1
+		},
+		"framed_screen": {
+			"weight": 0.75,
+			"maxPerMin": 2.1,
+			"minGapSec": 9.9
+		},
+		"outline": {
+			"weight": 0.95,
+			"maxPerMin": 4.3,
+			"minGapSec": 4.9
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0
+		},
+		"evidence_card": {
+			"weight": 0
+		},
+		"counter_roll": {
+			"weight": 0
+		},
+		"step_badge": {
+			"weight": 0.7,
+			"maxPerMin": 2.9,
+			"minGapSec": 5.2
+		},
+		"strike_replace": {
+			"weight": 0
+		},
+		"toast_card": {
+			"weight": 0.55,
+			"maxPerMin": 1.2,
+			"minGapSec": 10.1
+		},
+		"word_illustration": {
+			"weight": 0
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.8,
+			"maxPerMin": 4,
+			"minGapSec": 8.0,
+			"recipe": {
+				"inFrames": 16,
+				"outFrames": 18,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 0.8,
+			"minGapSec": 10.3,
+			"recipe": {
+				"kinds": [
+					"cross_dissolve"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"cursor_glide": {
+			"weight": 0.9,
+			"maxPerMin": 5,
+			"minGapSec": 6.0,
+			"recipe": {
+				"clickAt": 0.55,
+				"halo": true
+			}
+		},
+		"highlight": {
+			"weight": 0.85,
+			"maxPerMin": 5,
+			"minGapSec": 6.0,
+			"recipe": {
+				"shape": "box",
+				"thickness": 4
+			}
+		},
+		"spotlight": {
+			"weight": 0.75,
+			"maxPerMin": 3,
+			"minGapSec": 12.0,
+			"recipe": {
+				"dim": 0.55,
+				"ring": true
+			}
+		},
+		"ui_label": {
+			"weight": 0.7,
+			"maxPerMin": 4,
+			"minGapSec": 8.0,
+			"recipe": {
+				"outline": false
+			}
+		},
+		"blur_region": {
+			"weight": 0.45,
+			"maxPerMin": 2,
+			"minGapSec": 15.0
+		},
+		"mood": {
+			"weight": 0.0,
+			"maxPerMin": 0,
+			"minGapSec": 999
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 16,
+			"outFrames": 18,
+			"scale": [
+				1.35,
+				2.0
+			],
+			"holdSec": [
+				2.5,
+				6.5
+			],
+			"tiltDeg": 0,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.15,
+			"frames": 14
+		},
+		"shake": {
+			"allowed": false,
+			"intensity": 0.0
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "line",
+			"case": "sentence",
+			"maxWords": 7,
+			"position": "bottom",
+			"highlight": false
+		},
+		"titles": {
+			"component": "Header",
+			"case": "sentence",
+			"enter": "fade",
+			"maxPerMin": 1.5
+		},
+		"labels": {
+			"component": "UILabel",
+			"outline": false
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "cross_dissolve",
+		"accentPerMin": 0.8
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.2,
+			"onZoom": "none",
+			"onTitle": "blip",
+			"onCut": "mouse_click",
+			"levelDb": -15
+		},
+		"music": {
+			"mood": "soft-ambient",
+			"energy": 0.18,
+			"duckDb": -28,
+			"presence": "sections"
+		},
+		"loudnessLufs": -15
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0.0,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "neutral",
+		"humor": 0.05,
+		"memes": false,
+		"case": "sentence"
+	},
+	"rules": [
+		"Zero memes, zero shakes, zero tilted labels.",
+		"Guide eyes with smooth 16f zooms + Spotlight or CursorGlide.",
+		"Keep SFX limited to quiet mouse_click and blip notifications (-15 dB).",
+		"Hold zoomed UI panels for at least 2.5 s so learners can locate controls."
+	]
+}

@@ -1,0 +1,33 @@
+{
+	"name": "noir-orange",
+	"background": "#0A0A0B",
+	"text": "#F4F1EA",
+	"textStroke": 0,
+	"strokeColor": "#0A0A0B",
+	"accent": "#FF7E38",
+	"accent2": "#FF7C6E",
+	"fontDisplay": "Archivo Black",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0081,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.03,
+	"film": {
+		"ink": "#0A0A0B",
+		"paper": "#F4F1EA",
+		"colors": [
+			"#FF7E38",
+			"#F4F1EA",
+			"#FFC94A",
+			"#FF7C6E",
+			"#8FD0E8"
+		],
+		"ground": "ink",
+		"font": "Archivo Black",
+		"weight": 400,
+		"tracking": -0.03,
+		"radius": 0.45
+	}
+}

@@ -6,7 +6,7 @@
  */
 import React, { useMemo } from 'react';
 import { Easing } from 'remotion';
-import { at, EASE, INK, layoutText, PAPER, Words } from '../film/kit';
+import { at, BOLD, EASE, FILM_TYPE, INK, layoutText, PAPER, useFilm, Words } from '../film/kit';
 import type { Look } from './looks';
 
 /** The end of a move: a look with springs swings past its place by `back`, a flat one lands. */
@@ -48,14 +48,15 @@ export interface FlatTypeProps {
 }
 
 /** Big type that rises word by word, as large as its box allows on one or more lines. */
-export const FlatType: React.FC<FlatTypeProps> = ({ text, t, length, w, h, color, accent, align = 'center', maxLines = 2, weight = 700, tracking = -0.045, rises = true }) => {
+export const FlatType: React.FC<FlatTypeProps> = ({ text, t, length, w, h, color, accent, align = 'center', maxLines = 2, weight: heavy = 700, tracking: tight = -0.045, rises = true }) => {
+	const film = useFilm(), weight = film === FILM_TYPE ? heavy : film.weight, tracking = tight + film.tracking - FILM_TYPE.tracking;
 	// One line unless a second one makes the type clearly larger.
 	const fit = useMemo(() => Array.from({ length: maxLines }, (_, i) => i + 1)
-		.map((lines) => ({ lines, size: layoutText(text, { size: (h * 0.94) / (lines * 1.04), maxWidth: w * 0.98, maxLines: lines, weight, tracking, family: 'Inter' }).size }))
-		.reduce((a, b) => (b.size > a.size * 1.15 ? b : a)), [text, w, h, maxLines, weight, tracking]);
+		.map((lines) => ({ lines, size: layoutText(text, { ...film, size: (h * 0.94) / (lines * Math.max(1.04, film.leading)), maxWidth: w * 0.98, maxLines: lines, weight, tracking }).size }))
+		.reduce((a, b) => (b.size > a.size * 1.15 ? b : a)), [text, w, h, maxLines, weight, tracking, film]);
 	return (
 		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', filter: lift(fit.size) }}>
-			<Words text={text} t={rises ? t : 1e3} size={fit.size} maxLines={fit.lines} maxWidth={w * 0.98} color={color} align={align} weight={weight} tracking={tracking} leading={1.04}
+			<Words text={text} t={rises ? t : 1e3} size={fit.size} maxLines={fit.lines} maxWidth={w * 0.98} color={color} align={align} weight={heavy} tracking={tight} leading={1.04}
 				emph={{ mode: 'color', color: accent }} out={rises && length !== undefined && length > 0.9 ? length - 0.36 : undefined} />
 		</div>
 	);
@@ -63,7 +64,7 @@ export const FlatType: React.FC<FlatTypeProps> = ({ text, t, length, w, h, color
 
 /** A solid plate with a line of type on it: it opens from one side and the type rises inside it. */
 export const Plate: React.FC<{ text: string; t: number; start?: number; out?: number; size: number; bg: string; color?: string; weight?: number; tracking?: number; family?: string; radius?: number; from?: 'left' | 'right'; style?: React.CSSProperties }> =
-	({ text, t, start = 0, out, size, bg, color, weight = 700, tracking = -0.03, family = 'Inter', radius = 0.16, from = 'left', style }) => {
+	({ text, t, start = 0, out, size, bg, color, weight = BOLD, tracking = -0.03, family = 'var(--film-font, Inter)', radius = 0.16, from = 'left', style }) => {
 		const open = at(t, start, 0.45), rise = at(t, start + 0.09, 0.5), shut = out === undefined ? 0 : at(t, out, 0.26, 'exit'), side = 100 * (1 - open * (1 - shut));
 		return (
 			<div style={{ display: 'inline-block', background: bg, color: color ?? inkOn(bg), fontFamily: family, fontWeight: weight, fontSize: size, lineHeight: 1.1, letterSpacing: `${tracking}em`, whiteSpace: 'pre', overflow: 'hidden', padding: `${0.2 * size}px ${0.42 * size}px ${0.24 * size}px`, borderRadius: radius * size, clipPath: from === 'left' ? `inset(0 ${side}% 0 0 round ${radius * size}px)` : `inset(0 0 0 ${side}% round ${radius * size}px)`, ...style }}>

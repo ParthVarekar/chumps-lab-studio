@@ -1,0 +1,35 @@
+{
+	"name": "noir-investigation",
+	"background": "#0C0E12",
+	"text": "#E9E6DD",
+	"textStroke": 0,
+	"strokeColor": "#0C0E12",
+	"accent": "#E9D36F",
+	"accent2": "#EC7660",
+	"fontDisplay": "Courier New, JetBrains Mono",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0018,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.045,
+	"film": {
+		"ink": "#0C0E12",
+		"paper": "#E9E6DD",
+		"colors": [
+			"#E9D36F",
+			"#EC7660",
+			"#9DB4CC",
+			"#C9C6BC",
+			"#7FC4B3"
+		],
+		"ground": "ink",
+		"font": "Courier New, JetBrains Mono",
+		"weight": 700,
+		"tracking": -0.045,
+		"leading": 1.08,
+		"radius": 0.1
+	},
+	"displayWeight": 700
+}

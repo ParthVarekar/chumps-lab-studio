@@ -1,0 +1,34 @@
+{
+	"name": "strategy-olive",
+	"background": "#12150E",
+	"text": "#F2F3E7",
+	"textStroke": 0,
+	"strokeColor": "#12150E",
+	"accent": "#CBE672",
+	"accent2": "#FFB655",
+	"fontDisplay": "Franklin Condensed, Bahnschrift, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0036,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.004,
+	"film": {
+		"ink": "#12150E",
+		"paper": "#F2F3E7",
+		"colors": [
+			"#CBE672",
+			"#FFB655",
+			"#94CBEA",
+			"#FF8F82",
+			"#E2D9A8"
+		],
+		"ground": "ink",
+		"font": "Franklin Condensed, Bahnschrift, Inter",
+		"weight": 400,
+		"tracking": -0.004,
+		"upper": true,
+		"radius": 0.2
+	}
+}

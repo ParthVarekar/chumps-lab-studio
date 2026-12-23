@@ -19,7 +19,7 @@ import { at, EASE, Odometer, Words, wordWidth } from '../film/kit';
 import { Cursor } from '../film/stage';
 import { inkOn, landing, Plate } from '../look/flat';
 import { FlatClick } from './Effects';
-import type { Look } from '../look/looks';
+import { displayWeight, type Look } from '../look/looks';
 import type { ComponentProps } from './types';
 
 const tone = (look: Look, c: string): string =>
@@ -66,12 +66,12 @@ export const CounterRoll: React.FC<ComponentProps<z.infer<typeof CounterRollProp
 		minimumFractionDigits: props.decimals,
 		maximumFractionDigits: props.decimals,
 	})}${props.suffix}`;
-	const fitted = fitText({ text: maxStr, withinWidth: boxW * 0.86, fontFamily: look.fontDisplay, fontWeight: '400' });
+	const fitted = fitText({ text: maxStr, withinWidth: boxW * 0.86, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) });
 	const numSize = Math.min(fitted.fontSize, boxH * (props.label ? 0.48 : 0.68));
 	const col = tone(look, props.color);
 	const tCol = tone(look, props.textColor);
 	if (look.flat) {
-		const size = Math.min(fitText({ text: maxStr, withinWidth: boxW * 0.84, fontFamily: look.fontDisplay, fontWeight: '400' }).fontSize, boxH * (props.label ? 0.56 : 0.74)), open = at(elapsed, 0, 0.45);
+		const size = Math.min(fitText({ text: maxStr, withinWidth: boxW * 0.84, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) }).fontSize, boxH * (props.label ? 0.56 : 0.74)), open = at(elapsed, 0, 0.45);
 		return (
 			<div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: boxH * 0.05, background: props.card ? look.background : undefined, clipPath: props.card ? `inset(${(1 - open) * 50}% 0 round ${look.cardRadius * S}px)` : undefined }}>
 				<Odometer value={maxStr} t={elapsed} dur={props.rollDuration} size={size} color={col} />
@@ -100,7 +100,7 @@ export const CounterRoll: React.FC<ComponentProps<z.infer<typeof CounterRollProp
 		>
 			<span
 				style={{
-					fontFamily: look.fontDisplay,
+					fontFamily: look.fontDisplay, fontWeight: displayWeight(look),
 					fontSize: numSize,
 					lineHeight: 0.95,
 					color: col,
@@ -379,8 +379,8 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 		// Two solid blocks and a line between them; the arrow draws, then what it points at opens.
 		const size = Math.min(boxH * 0.26, boxW * 0.056), to = /^#ff6a13$/i.test(props.toColor) ? look.accent : c2, draw = at(elapsed, 0.35, 0.45, 'inOut'), sw = Math.max(3, 0.0052 * S);
 		const node = (label: string, bg: string, start: number) => {
-			const p = at(elapsed, start, 0.5), fit = Math.min(size, fitText({ text: label, withinWidth: boxW * 0.24, fontFamily: look.fontDisplay, fontWeight: '400' }).fontSize);
-			return <div style={{ width: '30%', height: '56%', flexShrink: 0, background: bg, color: inkOn(bg), clipPath: `inset(0 ${(1 - p) * 100}% 0 0 round ${look.cardRadius * S}px)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: fit, letterSpacing: '-0.035em', whiteSpace: 'nowrap' }}>{label}</div>;
+			const p = at(elapsed, start, 0.5), fit = Math.min(size, fitText({ text: label, withinWidth: boxW * 0.24, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) }).fontSize);
+			return <div style={{ width: '30%', height: '56%', flexShrink: 0, background: bg, color: inkOn(bg), clipPath: `inset(0 ${(1 - p) * 100}% 0 0 round ${look.cardRadius * S}px)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: fit, letterSpacing: '-0.035em', whiteSpace: 'nowrap' }}>{label}</div>;
 		};
 		return (
 			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `0 ${boxW * 0.035}px`, boxSizing: 'border-box', background: look.background, borderRadius: look.cardRadius * S, boxShadow: elapsed > 0.45 ? look.shadow : undefined, clipPath: elapsed > 0.45 ? undefined : `inset(${(1 - at(elapsed, 0, 0.42)) * 50}% 0 round ${look.cardRadius * S}px)` }}>
@@ -427,7 +427,7 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 					boxShadow: look.shadow,
 				}}
 			>
-				<span style={{ fontFamily: look.fontDisplay, fontSize: fz, color: '#ffffff', textAlign: 'center', padding: '0 8px' }}>{props.fromLabel}</span>
+				<span style={{ fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: fz, color: '#ffffff', textAlign: 'center', padding: '0 8px' }}>{props.fromLabel}</span>
 			</div>
 
 			<div style={{ width: '38%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.008 * S }}>
@@ -456,7 +456,7 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 					boxShadow: look.shadow,
 				}}
 			>
-				<span style={{ fontFamily: look.fontDisplay, fontSize: fz, color: '#ffffff', textAlign: 'center', padding: '0 8px' }}>{props.toLabel}</span>
+				<span style={{ fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: fz, color: '#ffffff', textAlign: 'center', padding: '0 8px' }}>{props.toLabel}</span>
 			</div>
 		</div>
 	);
@@ -713,7 +713,7 @@ export const ChapterCard: React.FC<ComponentProps<z.infer<typeof ChapterCardProp
 		const paper = /^#0c0f16$/i.test(props.background) ? col : bg, ink = inkOn(paper), open = at(elapsed, 0, 0.5, 'inOut'), out = length > 1.2 ? length - 0.42 : undefined, shut = out === undefined ? 0 : at(elapsed, out, 0.42, 'inOut');
 		return (
 			<div style={{ width: '100%', height: '100%', overflow: 'hidden', background: paper, color: ink, clipPath: `inset(0 ${(1 - open) * 100}% 0 ${shut * 100}%)` }}>
-				{props.number ? <div style={{ position: 'absolute', right: '3.4%', top: narrow ? (tall ? '7%' : '1%') : '50%', height: big * 1.04, marginTop: narrow ? 0 : -big * 0.52, overflow: 'hidden' }}><div style={{ fontFamily: look.fontDisplay, fontSize: big, lineHeight: `${big * 1.04}px`, letterSpacing: '-0.06em', color: `color-mix(in oklab, ${paper} 84%, ${ink})`, transform: `translateY(${(1 - at(elapsed, 0.2, 0.7)) * 104}%)` }}>{props.number}</div></div> : null}
+				{props.number ? <div style={{ position: 'absolute', right: '3.4%', top: narrow ? (tall ? '7%' : '1%') : '50%', height: big * 1.04, marginTop: narrow ? 0 : -big * 0.52, overflow: 'hidden' }}><div style={{ fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: big, lineHeight: `${big * 1.04}px`, letterSpacing: '-0.06em', color: `color-mix(in oklab, ${paper} 84%, ${ink})`, transform: `translateY(${(1 - at(elapsed, 0.2, 0.7)) * 104}%)` }}>{props.number}</div></div> : null}
 				<div style={{ position: 'absolute', left: '6.6%', bottom: tall ? '21%' : narrow ? '8%' : '11%', width: narrow ? '86%' : '70%' }}>
 					<Words text={props.title} t={elapsed} start={0.3} out={out === undefined ? undefined : out - 0.12} size={0.17 * S} maxWidth={wide * W} maxLines={tall ? 4 : 3} color={ink} emph={{ mode: 'color', color: ink }} />
 					{props.subtitle ? <div style={{ marginTop: 0.024 * S, fontFamily: look.fontBody, fontWeight: 600, fontSize: 0.036 * S, letterSpacing: '-0.02em', color: ink, opacity: 0.8 * at(elapsed, 0.55, 0.4) }}>{props.subtitle}</div> : null}
@@ -741,7 +741,7 @@ export const ChapterCard: React.FC<ComponentProps<z.infer<typeof ChapterCardProp
 			<div style={{ fontFamily: look.fontBody, fontWeight: 900, fontSize: 0.036 * S, letterSpacing: '0.2em', color: col, transform: `translateY(${(1 - k) * 0.02 * S}px)` }}>
 				CHAPTER {props.number}
 			</div>
-			<div style={{ fontFamily: look.fontDisplay, fontSize: 0.085 * S, lineHeight: 1.04, color: '#ffffff', textAlign: 'center', transform: `scale(${0.92 + 0.08 * k})` }}>
+			<div style={{ fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: 0.085 * S, lineHeight: 1.04, color: '#ffffff', textAlign: 'center', transform: `scale(${0.92 + 0.08 * k})` }}>
 				{props.title}
 			</div>
 			<div style={{ width: `${22 * barW}%`, height: Math.max(4, 0.005 * S), background: col, borderRadius: 99 }} />

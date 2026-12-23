@@ -1,0 +1,35 @@
+{
+	"name": "cinema-amber",
+	"background": "#14110C",
+	"text": "#F4ECDC",
+	"textStroke": 0,
+	"strokeColor": "#14110C",
+	"accent": "#F2AE45",
+	"accent2": "#7CC0B8",
+	"fontDisplay": "Sitka Banner, Georgia, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0063,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.012,
+	"film": {
+		"ink": "#14110C",
+		"paper": "#F4ECDC",
+		"colors": [
+			"#F2AE45",
+			"#7CC0B8",
+			"#E2BE8C",
+			"#E98A5C",
+			"#A9B7D8"
+		],
+		"ground": "ink",
+		"font": "Sitka Banner, Georgia, Inter",
+		"weight": 600,
+		"tracking": -0.012,
+		"leading": 1.08,
+		"radius": 0.35
+	},
+	"displayWeight": 600
+}

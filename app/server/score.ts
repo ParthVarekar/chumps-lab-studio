@@ -31,6 +31,12 @@ const PALETTE: Record<Energy, { open: Mood; body: Mood[]; dense: Mood }> = {
 	normal: { open: 'open', body: ['light', 'drive'], dense: 'drive' },
 	driving: { open: 'light', body: ['drive', 'rapid'], dense: 'rapid' },
 };
+/** The same three energies for styles whose music has another character than the launch film's. */
+const SOFT: typeof PALETTE = { calm: { open: 'warm', body: ['warm', 'light'], dense: 'light' }, normal: { open: 'warm', body: ['warm', 'light'], dense: 'light' }, driving: { open: 'warm', body: ['light', 'drive'], dense: 'drive' } };
+const DARK: typeof PALETTE = { calm: { open: 'tense', body: ['tense', 'warm'], dense: 'light' }, normal: { open: 'tense', body: ['tense', 'light'], dense: 'drive' }, driving: { open: 'tense', body: ['drive', 'tense'], dense: 'rapid' } };
+const ELECTRIC: typeof PALETTE = { calm: { open: 'light', body: ['light', 'reveal'], dense: 'drive' }, normal: { open: 'light', body: ['drive', 'light'], dense: 'rapid' }, driving: { open: 'drive', body: ['rapid', 'drive'], dense: 'rapid' } };
+/** What a style calls its music → how it is written. */
+export const paletteFor = (mood?: string): typeof PALETTE => (!mood ? PALETTE : /dark|tension|tense|dramatic|industrial/.test(mood) ? DARK : /lofi|piano|acoustic|soft|chill|ambient|warm|cinematic|minimal/.test(mood) && !/synth/.test(mood) ? SOFT : /synth|electronic|trap|sports|rock|hype|beat$/.test(mood) ? ELECTRIC : PALETTE);
 const BEAT = 0.5, onBeat = (t: number) => Math.round(t / BEAT) * BEAT, end = (c: Clip) => c.start + c.duration, r3 = (n: number) => Math.round(n * 1000) / 1000;
 /** How far down the music sits, and how much further while somebody speaks. In a tutorial it stays behind the voice, also in its pauses. */
 const LEVELS: Record<Energy, { level: number; duck: number }> = { calm: { level: -16, duck: -8 }, normal: { level: -14, duck: -9 }, driving: { level: -12, duck: -10 } };
@@ -38,8 +44,8 @@ const LEVELS: Record<Energy, { level: number; duck: number }> = { calm: { level:
 /** Where the picture ends: music and leftover sounds don't make a video longer. */
 export const pictureEnd = (seq: Sequence) => Math.max(0, ...seq.videoTracks.filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled).map(end)));
 /** Where the music changes: at chapters, else at markers, else every half minute or so at the end of a sentence. */
-export function sectionsFor(seq: Sequence, words: readonly SaidWord[], energy: Energy, changes: readonly number[] = []): Section[] {
-	const length = pictureEnd(seq), pal = PALETTE[energy];
+export function sectionsFor(seq: Sequence, words: readonly SaidWord[], energy: Energy, changes: readonly number[] = [], mood?: string): Section[] {
+	const length = pictureEnd(seq), pal = paletteFor(mood)[energy];
 	if (length < 3) return [];
 	const closing = length > 24 ? onBeat(Math.max(length - 9, length * 0.86)) : length;
 	const chapters = seq.videoTracks.flatMap((t) => t.clips).filter((c) => sourceOf(c)?.scene.type === 'chapter').map((c) => c.start).sort((a, b) => a - b);
@@ -70,8 +76,8 @@ export function speechSpans(words: readonly SaidWord[]): [number, number][] {
 const earlier = (seq: Sequence): Clip[] => seq.audioTracks.filter((t) => !t.locked).flatMap((t) => t.clips).filter((c) => c.meta.reason === SCORE_REASON && !c.meta.locked);
 
 /** The ops that put the music file on the timeline, in place of what an earlier run made. */
-export function scoreOps(p: Project, seq: Sequence, file: { rel: string; seconds: number }, words: readonly SaidWord[], energy: Energy = 'normal'): SeqOp[] {
-	const { level, duck } = LEVELS[energy], length = pictureEnd(seq), old = earlier(seq), ops: SeqOp[] = [], now = () => applySeqOps(p, ops, 'ai').project;
+export function scoreOps(p: Project, seq: Sequence, file: { rel: string; seconds: number }, words: readonly SaidWord[], energy: Energy = 'normal', /** a style that wants more or less of it, in dB */ offset = 0): SeqOp[] {
+	const { duck } = LEVELS[energy], level = LEVELS[energy].level + offset, length = pictureEnd(seq), old = earlier(seq), ops: SeqOp[] = [], now = () => applySeqOps(p, ops, 'ai').project;
 	if (old.length) ops.push({ op: 'delete', ids: old.map((c) => c.id), ripple: false, alone: true } as SeqOp);
 	let item = p.items.find((i) => i.path?.replace(/\\/g, '/') === file.rel)?.id;
 	if (!item) { let n = p.items.length + 1; while (p.items.some((i) => i.id === `i${n}`)) n++; item = `i${n}`; ops.push({ op: 'add_item', item: { id: item, name: 'Music for this video', kind: 'audio', path: file.rel, duration: file.seconds, hasAudio: true, hasVideo: false, binId: null } } as unknown as SeqOp); ops.push(...binOps(now(), 'Music', [file.rel])); }

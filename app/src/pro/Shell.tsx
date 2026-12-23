@@ -2,12 +2,13 @@
  * The application window: menu bar, header (Home, Edit | Color, workspaces, Quick Export), the docked panels (dockview)
  * arranged in Premiere's workspaces, and the status bar. Without a project it shows the Home screen.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DockviewReact, type DockviewApi, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import './pro.css';
 import './panels.css';
 import { api } from '../api';
+import { projectStyleProfile } from '../../shared/style';
 import { COMMANDS, extraKeys, PANELS, useKeyboard, workspaceKeys, type Command } from './commands';
 import { Dialogs } from './Dialogs';
 import { ExportMode, exportBody, PRESETS } from './ExportMode';
@@ -22,6 +23,7 @@ import { ProgramMonitor, SourceMonitor } from './panels/Monitors';
 import { PacingPanel } from './panels/PacingPanel';
 import { ProjectPanel } from './panels/ProjectPanel';
 import { ColorClipGrid, ScopesPanel } from './panels/Scopes';
+import { StylePanel, styleColour as colourOfStyle } from './panels/StylePanel';
 import { TextPanel } from './panels/TextPanel';
 import { TimelinePanel } from './panels/Timeline';
 import { savePref, useEd, useProject, useSeq, type PanelId } from './store';
@@ -35,7 +37,7 @@ type ShellPanelId = PanelId | 'inspector';
 const PANEL_COMPONENTS: Record<ShellPanelId, React.FC> = {
 	project: ProjectPanel, source: SourceMonitor, program: ProgramMonitor, timeline: TimelinePanel, tools: ToolsPanel, effects: EffectsPanel,
 	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, inspector: InspectorPanel, meters: AudioMeters,
-	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser, pacing: PacingPanel,
+	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser, pacing: PacingPanel, style: StylePanel,
 };
 const TITLE: Record<string, string> = Object.fromEntries(PANELS.map((p) => [p.id, p.title]));
 TITLE.media = 'Media Browser';
@@ -67,7 +69,7 @@ export const WORKSPACES: { name: string; key?: string; build: (dv: DockviewApi, 
 		add(dv, 'text', { referencePanel: 'source', direction: 'within' }, undefined, true);
 		add(dv, 'program', { referencePanel: 'source', direction: 'right' });
 		add(dv, 'project', { direction: 'below' }, { h: H * 0.48 });
-		for (const p of ['effects', 'pacing', 'info', 'markers', 'history', 'graphics'] as PanelId[]) add(dv, p, { referencePanel: 'project', direction: 'within' }, undefined, true);
+		for (const p of ['effects', 'style', 'pacing', 'info', 'markers', 'history', 'graphics'] as PanelId[]) add(dv, p, { referencePanel: 'project', direction: 'within' }, undefined, true);
 		dv.getPanel('project')?.api.setActive();
 		add(dv, 'tools', { referencePanel: 'project', direction: 'right' }, { w: 40 });
 		add(dv, 'timeline', { referencePanel: 'tools', direction: 'right' }, { w: W * 0.62 });
@@ -271,6 +273,7 @@ const Header: React.FC = () => {
 	const ws = useEd((s) => s.workspace);
 	const mode = useEd((s) => s.mode);
 	const [quick, setQuick] = useState(false);
+	const style = useMemo(() => (project ? projectStyleProfile(project) : null), [project]), styleColour = style ? colourOfStyle(style) : undefined;
 	const inspector = useInspectorSummary(dir, seq);
 	return (
 		<div className="header">
@@ -284,6 +287,7 @@ const Header: React.FC = () => {
 				{WORKSPACES.filter((w) => w.name !== 'Color').map((w) => <span key={w.name} className={`hd-wtab${ws === w.name ? ' on' : ''}`} onClick={() => switchWorkspace(w.name)} title={w.key}>{w.name}</span>)}
 				<span className="hd-wtab more" onClick={(e) => openMenu(e, menuItems('Window')[0].sub!)}>»</span>
 			</div>
+			<button className="hd-btn hd-style" data-testid="header-style-btn" title="The style of this video: how it looks, moves and sounds" disabled={!project} onClick={() => showPanel('style')}><i style={{ background: styleColour }} />{style?.name ?? 'Style'}</button>
 			<button className="hd-btn" data-testid="header-auto-btn" title="Turn the recording on the timeline into an edited video" disabled={!project} onClick={() => useEd.setState({ dialog: 'auto-edit' })}><Icon name="sparkle" /> Auto Edit</button>
 			<button className="hd-btn" data-testid="header-inspector-btn" title="Pre-Export Inspector (review secrets & PII)" disabled={!project} onClick={() => showPanel('inspector')}>
 				Inspect{inspector.unreviewedLikelySecret > 0 ? <span className="hd-warn-badge">{inspector.unreviewedLikelySecret}</span> : null}

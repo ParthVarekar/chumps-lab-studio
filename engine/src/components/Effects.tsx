@@ -5,14 +5,15 @@
  * Each animates itself from `elapsed`, so give them the 'cut' entrance.
  */
 import React, { useMemo } from 'react';
-import { fitText } from '@remotion/layout-utils';
+import { fitText, measureText } from '@remotion/layout-utils';
+import { captionGroups, evenWidth } from './caption-lines';
 import { AbsoluteFill, Easing, interpolate, random, useVideoConfig } from 'remotion';
 import { z } from 'zod';
 import { useCameraScale, useStudio } from '../context';
 import { at } from '../film/kit';
 import { Cursor } from '../film/stage';
 import { inkOn, lift, Plate } from '../look/flat';
-import type { Look } from '../look/looks';
+import { displayWeight, type Look } from '../look/looks';
 import type { ComponentProps } from './types';
 
 const tone = (look: Look, c: string): string => ({ text: look.text, accent: look.accent, accent2: look.accent2, ink: look.strokeColor, white: '#ffffff', black: '#000000' } as Record<string, string>)[c] ?? c;
@@ -173,10 +174,10 @@ export const StepBadge: React.FC<ComponentProps<z.infer<typeof StepBadgeProps>>>
 	const { look } = useStudio();
 	const { width: W, height: H } = useVideoConfig();
 	const size = Math.min((layer.box.w / 100) * W, (layer.box.h / 100) * H), bg = tone(look, props.color);
-	if (look.flat) return <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div style={{ width: size, height: size, borderRadius: '50%', background: bg, color: inkOn(bg), display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: size * 0.56, letterSpacing: '-0.04em', fontVariantNumeric: 'tabular-nums' }}>{props.n}</div></div>;
+	if (look.flat) return <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div style={{ width: size, height: size, borderRadius: '50%', background: bg, color: inkOn(bg), display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: size * 0.56, letterSpacing: '-0.04em', fontVariantNumeric: 'tabular-nums' }}>{props.n}</div></div>;
 	return (
 		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-			<div style={{ width: size, height: size, borderRadius: '50%', background: tone(look, props.color), border: `${size * 0.07}px solid ${look.strokeColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: size * 0.56, color: look.strokeColor, lineHeight: 1, boxShadow: look.shadow }}>{props.n}</div>
+			<div style={{ width: size, height: size, borderRadius: '50%', background: tone(look, props.color), border: `${size * 0.07}px solid ${look.strokeColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: size * 0.56, color: look.strokeColor, lineHeight: 1, boxShadow: look.shadow }}>{props.n}</div>
 		</div>
 	);
 };
@@ -200,7 +201,7 @@ export const LowerThird: React.FC<ComponentProps<z.infer<typeof LowerThirdProps>
 		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', transform: `translateX(${(1 - k) * -40}%)`, opacity: k }}>
 			<div style={{ width: bar * 0.12, alignSelf: 'stretch', background: tone(look, props.color), borderRadius: 4, marginRight: bar * 0.14 }} />
 			<div style={{ display: 'flex', flexDirection: 'column', gap: bar * 0.05, textShadow: `0 0 ${bar * 0.05}px #000` }}>
-				<span style={{ fontFamily: look.fontDisplay, fontSize: bar * 0.4, color: look.text, lineHeight: 1.05, WebkitTextStroke: `${bar * 0.04}px ${look.strokeColor}`, paintOrder: 'stroke' }}>{props.title}</span>
+				<span style={{ fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: bar * 0.4, color: look.text, lineHeight: 1.05, WebkitTextStroke: `${bar * 0.04}px ${look.strokeColor}`, paintOrder: 'stroke' }}>{props.title}</span>
 				{props.subtitle ? <span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: bar * 0.25, color: look.accent, WebkitTextStroke: `${bar * 0.03}px ${look.strokeColor}`, paintOrder: 'stroke' }}>{props.subtitle}</span> : null}
 			</div>
 		</div>
@@ -338,26 +339,13 @@ export const CaptionsProps = z.object({
 	size: z.number().min(0.03).max(0.32).default(0.07).describe('text height as a fraction of the frame'),
 	uppercase: z.boolean().default(true),
 	maxWords: z.number().int().min(1).max(10).default(4),
+	breaks: z.enum(['count', 'sense']).default('count').describe('where a caption is cut. sense: where the sentence allows it, never after "the", and in even lines; count: after maxWords words'),
 });
 type CW = z.infer<typeof Word>;
-const chunks = (words: CW[], maxWords: number): CW[][] => {
-	const out: CW[][] = [];
-	let cur: CW[] = [];
-	words.forEach((w, i) => {
-		cur.push(w);
-		const next = words[i + 1];
-		if (cur.length >= maxWords || /[.!?]$/.test(w.text) || (next && next.start - w.end > 0.6) || (/[,;:]$/.test(w.text) && cur.length >= 2)) {
-			out.push(cur);
-			cur = [];
-		}
-	});
-	if (cur.length) out.push(cur);
-	return out;
-};
 export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> = ({ props, layer, time }) => {
 	const { look } = useStudio();
 	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
-	const groups = useMemo(() => chunks(props.words, props.style === 'pop' ? props.maxWords : Math.max(props.maxWords, 6)), [props.words, props.maxWords, props.style]);
+	const groups = useMemo(() => captionGroups(props.words, props.style === 'pop' ? props.maxWords : Math.max(props.maxWords, 6), props.breaks), [props.words, props.maxWords, props.style, props.breaks]);
 	const group = groups.find((g, gi) => {
 		const nextStart = gi + 1 < groups.length ? groups[gi + 1][0].start - 0.05 : Infinity;
 		const end = Math.min(g[g.length - 1].end + 0.25, nextStart);
@@ -365,8 +353,10 @@ export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> =
 	});
 	// Type goes by the short side of a narrow frame, a little larger in vertical video (big words over two lines are normal there), and the longest word always fits.
 	const want = W / H > 1.6 ? props.size * Math.min(H, W * (9 / 16)) : props.size * S * (H > W * 1.2 ? 1.25 : 1), face = props.style === 'pop' ? look.fontDisplay : look.fontBody, room = (layer.box.w / 100) * W * 0.95;
-	const px = useMemo(() => Math.min(want, ...props.words.map((w) => (props.uppercase ? w.text.toUpperCase() : w.text)).sort((a, b) => b.length - a.length).slice(0, 5).filter(Boolean).map((text) => fitText({ text, withinWidth: room, fontFamily: face, fontWeight: props.style === 'pop' ? '400' : '800' }).fontSize)), [want, room, face, props.words, props.uppercase, props.style]);
+	const px = useMemo(() => Math.min(want, ...props.words.map((w) => (props.uppercase ? w.text.toUpperCase() : w.text)).sort((a, b) => b.length - a.length).slice(0, 5).filter(Boolean).map((text) => fitText({ text, withinWidth: room, fontFamily: face, fontWeight: props.style === 'pop' ? displayWeight(look) : '800' }).fontSize)), [want, room, face, props.words, props.uppercase, props.style]);
 	if (!group) return null;
+	/** Two lines of about the same length instead of one full line and a word below it. */
+	const even = (weight: string | number, tracking: number, gap: number, pad: number, plate = 0): string | number => (props.breaks === 'sense' ? evenWidth(group.map((w) => measureText({ text: props.uppercase ? w.text.toUpperCase() : w.text, fontFamily: face, fontSize: px, fontWeight: String(weight), letterSpacing: `${tracking}em` }).width + pad), gap, (layer.box.w / 100) * W - plate) + plate : '100%');
 	const hl = tone(look, props.color);
 	const family = face;
 	const cur = group.findIndex((w, i) => time >= w.start && (i === group.length - 1 || time < group[i + 1].start));
@@ -376,7 +366,7 @@ export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> =
 		const pop = props.style === 'pop', plate = !pop, word = (w: CW) => (props.uppercase ? w.text.toUpperCase() : w.text);
 		return (
 			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: justify, justifyContent: 'center', padding: `${S * 0.02}px 0` }}>
-				<div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${px * 0.08}px ${px * (pop ? 0.06 : 0.24)}px`, maxWidth: '100%', fontFamily: pop ? look.fontDisplay : look.fontBody, fontWeight: pop ? 400 : 700, fontSize: px, lineHeight: 1.12, letterSpacing: `${pop ? look.tracking ?? -0.04 : -0.02}em`, color: look.text, ...(plate ? { background: look.background, borderRadius: px * 0.2, padding: `${px * 0.2}px ${px * 0.42}px ${px * 0.24}px` } : { filter: lift(px) }) }}>
+				<div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${px * 0.08}px ${px * (pop ? 0.06 : 0.24)}px`, boxSizing: 'border-box', maxWidth: even(pop ? displayWeight(look) : 700, pop ? look.tracking ?? -0.04 : -0.02, px * (pop ? 0.06 : 0.24), pop ? px * 0.24 : 0, plate ? px * 0.84 : 0), fontFamily: pop ? look.fontDisplay : look.fontBody, fontWeight: pop ? displayWeight(look) : 700, fontSize: px, lineHeight: 1.12, letterSpacing: `${pop ? look.tracking ?? -0.04 : -0.02}em`, color: look.text, ...(plate ? { background: look.background, borderRadius: px * 0.2, padding: `${px * 0.2}px ${px * 0.42}px ${px * 0.24}px` } : { filter: lift(px) }) }}>
 					{group.map((w, i) => {
 						if (group.length === 1 && pop) return <span key={i} style={{ display: 'inline-block', overflow: 'hidden', padding: `0 ${px * 0.08}px ${px * 0.1}px` }}><span style={{ display: 'inline-block', transform: `translateY(${(1 - at(time, w.start - 0.05, 0.28)) * 105}%)` }}>{word(w)}</span></span>;
 						const on = i === cur && time < group[i].end + 0.3, lit = props.style === 'karaoke' ? i <= cur : false;
@@ -388,7 +378,7 @@ export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> =
 	}
 	return (
 		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: justify, justifyContent: 'center', padding: `${S * 0.02}px 0` }}>
-			<div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${px * 0.1}px ${px * 0.28}px`, maxWidth: '100%' }}>
+			<div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${px * 0.1}px ${px * 0.28}px`, maxWidth: even(props.style === 'pop' ? displayWeight(look) : 800, 0, px * 0.28, 0) }}>
 				{group.map((w, i) => {
 					const active = i === cur;
 					const spoken = props.style === 'karaoke' ? i <= cur : active;
@@ -396,7 +386,7 @@ export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> =
 					const activeScale = props.style === 'pop' && active ? 1.12 : 1;
 					const t = props.uppercase ? w.text.toUpperCase() : w.text;
 					return (
-						<span key={i} style={{ fontFamily: family, fontWeight: props.style === 'pop' ? 400 : 800, fontSize: px, color: spoken ? hl : look.text, WebkitTextStroke: `${px * look.textStroke * 0.9}px ${look.strokeColor}`, paintOrder: 'stroke', transform: `scale(${pop * activeScale})`, lineHeight: 1.1, textShadow: `0 ${px * 0.06}px ${px * 0.18}px rgba(0,0,0,0.5)` }}>{t}</span>
+						<span key={i} style={{ fontFamily: family, fontWeight: props.style === 'pop' ? displayWeight(look) : 800, fontSize: px, color: spoken ? hl : look.text, WebkitTextStroke: `${px * look.textStroke * 0.9}px ${look.strokeColor}`, paintOrder: 'stroke', transform: `scale(${pop * activeScale})`, lineHeight: 1.1, textShadow: `0 ${px * 0.06}px ${px * 0.18}px rgba(0,0,0,0.5)` }}>{t}</span>
 					);
 				})}
 			</div>

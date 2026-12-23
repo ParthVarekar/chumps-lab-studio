@@ -1,0 +1,35 @@
+{
+	"name": "broadcast-warm",
+	"background": "#1E1812",
+	"text": "#FFF3DF",
+	"textStroke": 0,
+	"strokeColor": "#1E1812",
+	"accent": "#FFAB57",
+	"accent2": "#7DD6C6",
+	"fontDisplay": "Candara, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0108,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.018,
+	"film": {
+		"ink": "#1E1812",
+		"paper": "#FFF3DF",
+		"colors": [
+			"#FFAB57",
+			"#7DD6C6",
+			"#FF9077",
+			"#FFD98A",
+			"#B8C4FF"
+		],
+		"ground": "colour",
+		"font": "Candara, Inter",
+		"weight": 700,
+		"tracking": -0.018,
+		"leading": 1.04,
+		"radius": 0.6
+	},
+	"displayWeight": 700
+}

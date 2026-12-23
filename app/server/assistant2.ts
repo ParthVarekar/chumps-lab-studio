@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { chatJson, cloudRetryAvailable, grammarSchema, lastProvider, localModelDownMessage, modelProfile, qwenAvailable, startLocalModelInBackground, unfence, usesQwen, warmLocal, withAssistantBudget, type ChatMessage, type ContentPart } from './llm';
 import { assistantTimedOut, runIntentAssistant, type AssistantRequest, type AssistantResult } from './intent-assistant';
 import { pickTrack } from '../src/pro/quick';
+import { styleRequest } from './style-director';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -123,6 +124,9 @@ export async function assistant2(a: AssistantRequest): Promise<AssistantResult &
 		};
 	};
 	return withAssistantBudget(async () => {
+		// "Make it calmer", "it's for Shorts": that is the style of the video, and works without a model.
+		const styled = await styleRequest(a);
+		if (styled) return styled;
 		if (local && !(await qwenAvailable())) return unavailable();
 		// A local request remains local through planning, repair and vision. Cloud retry is a separate user action.
 		const request: AssistantRequest = local ? { ...a, route: 'local' } : a;

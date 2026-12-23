@@ -1,4 +1,5 @@
 /** What the server knows about a project's footage: transcript with timestamps, on-screen text (OCR), scroll/cut times. */
+import { spelled } from '../shared/transcript';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -40,7 +41,7 @@ export function loadContext(dir: string): Ctx {
 	const hit = cache.get(dir), stamp = stampOf(dir);
 	if (hit?.stamp === stamp) return hit.ctx;
 	const words: Word[] = (readJson(path.join(dir, 'words.json'))?.words ?? [])
-		.map((w: Word) => ({ ...w, text: String(w.text).replace('<unk>', '') }))
+		.map((w: Word) => spelled({ ...w, text: String(w.text) }))
 		.filter((w: Word) => w.text.trim());
 	const ocr = readJson(path.join(dir, 'ocr.json'));
 	const ctx: Ctx = {

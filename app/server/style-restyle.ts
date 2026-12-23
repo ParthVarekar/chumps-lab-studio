@@ -60,7 +60,7 @@ export async function restyleProject(dir: string, original: Project, options: Re
 			project = mode === 'none' ? withoutClips(project, ids) : structuredClone(project);
 			for (const { clip } of clipEntries(project)) if (ids.has(clip.id) && clip.component) {
 				clip.component.look = style.look;
-				Object.assign(clip.component.props, { style: mode, position: config.position, uppercase: config.case === 'upper', maxWords: Math.min(10, config.maxWords), color: config.highlight ? 'accent' : 'text' });
+				Object.assign(clip.component.props, { style: mode, breaks: 'sense', position: config.position, uppercase: config.case === 'upper', maxWords: Math.min(10, config.maxWords), color: config.highlight ? 'accent' : 'text' });
 			}
 			for (const id of ids) changed.add(id);
 			(mode === 'none' ? removed : redrawn).push(group);

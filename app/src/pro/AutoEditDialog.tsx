@@ -3,8 +3,9 @@
  * changes before it is finished, and one undo takes all of it back.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { projectStyleProfile, STYLE_CATALOGUE } from '../../shared/style';
+import { aboutStyle, projectStyleProfile, STYLE_CATALOGUE, stylesByFamily } from '../../shared/style';
 import { ENERGIES } from './MusicBox';
+import { previewOf } from './previews';
 import { savePref, useEd, useSeq } from './store';
 import { Modal } from './ui';
 
@@ -17,8 +18,9 @@ const post = async <T,>(path: string, body: unknown): Promise<T> => {
 };
 const PACES = [['calm', 'Calm', 'Demos and live typing: the screen carries it'], ['normal', 'Normal', 'Explaining something'], ['dense', 'Dense', 'Short, fast videos and openings']] as const;
 const CAPTIONS = [['none', 'No captions'], ['line', 'Lines at the bottom'], ['pop', 'A few words at a time'], ['karaoke', 'Words light up as they are said']] as const;
+const captionName = (id: string) => (CAPTIONS.find(([k]) => k === id)?.[1] ?? id).toLowerCase();
 /** What a device is called for a person. */
-const NAMES: Record<string, string> = { statement: 'Big words', word_illustration: 'Picture on a word', go_to: 'Camera in a frame', zoom_hold: 'Camera', list: 'List', number: 'Big number', chapter: 'Chapter', highlight: 'Outline', recap: 'Recap' };
+const NAMES: Record<string, string> = { statement: 'Big words', word_illustration: 'Picture on a word', go_to: 'Camera in a frame', zoom_hold: 'Camera', list: 'List', number: 'Big number', chapter: 'Chapter', highlight: 'Outline', recap: 'Recap', stamp: 'Stamp', kinetic_caption: 'Big word', typewriter_title: 'Typed line', tilted_label: 'Label', lower_third: 'Name below', step_badge: 'Step', counter_roll: 'Number', strike_replace: 'Crossed out', toast_card: 'Notice', evidence_card: 'Quote', meme: 'Sticker' };
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const pref = (k: string, d: string) => { try { return localStorage.getItem(`cls.auto.${k}`) ?? d; } catch { return d; } };
 let running: string | null = null, finished: Job | null = null;
@@ -26,9 +28,10 @@ let running: string | null = null, finished: Job | null = null;
 export const AutoEditDialog: React.FC = () => {
 	const dir = useEd((s) => s.dir), project = useEd((s) => s.project), seq = useSeq(), close = () => useEd.setState({ dialog: null });
 	const recording = !!seq?.videoTracks.some((t) => t.clips.some((c) => project?.items.find((i) => i.id === c.itemId)?.kind === 'video'));
-	const own = project ? projectStyleProfile(project) : null, presets = useMemo(() => Object.values(STYLE_CATALOGUE.presets).filter((p) => !!p), []);
+	const own = project ? projectStyleProfile(project) : null, families = useMemo(() => stylesByFamily(), []);
 	const [style, setStyle] = useState(() => (project?.style ? 'current' : seq?.look === 'launch' || !seq ? 'launch-film' : pref('style', 'launch-film')));
-	const [pace, setPace] = useState(() => pref('pace', 'normal')), [captions, setCaptions] = useState(() => pref('captions', 'none')), [music, setMusic] = useState(() => pref('music', 'none'));
+	const [pace, setPace] = useState(() => pref('pace', 'normal')), [captions, setCaptions] = useState(() => pref('captions', 'style')), [music, setMusic] = useState(() => pref('music', 'style'));
+	const chosen = style === 'current' ? own : STYLE_CATALOGUE.presets[style] ?? null, film = chosen ? previewOf(`style-${chosen.basedOn ?? chosen.id}`) ?? previewOf(`style-${chosen.id}`) : null;
 	const [tidy, setTidy] = useState(() => ({ pauses: pref('pauses', '1') === '1', retakes: pref('retakes', '1') === '1', faster: pref('faster', '1') === '1' })), [model, setModel] = useState(() => pref('model', 'auto') === 'auto');
 	const [job, setJob] = useState<Job | null>(() => (finished?.dir === dir ? finished : null)), [error, setError] = useState<string | null>(null), logRef = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -87,14 +90,15 @@ export const AutoEditDialog: React.FC = () => {
 							<span className="dlg-lbl">Style</span>
 							<select value={style} data-testid="auto-style" onChange={(e) => setStyle(e.target.value)}>
 								{project?.style && own ? <option value="current">{own.name} (this project)</option> : null}
-								{presets.filter((p) => !(project?.style && own && p!.id === project.style.inputs.preset)).map((p) => <option key={p!.id} value={p!.id}>{p!.name}</option>)}
+								{families.map((f) => <optgroup key={f.family} label={f.name}>{f.styles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>)}
 							</select>
+							{chosen ? <><span /><div className="ae-style" data-testid="auto-style-about">{film ? <img src={film.moving} alt="" /> : null}<div><b>{chosen.name}</b><p className="dim">{aboutStyle(STYLE_CATALOGUE.presets[chosen.basedOn ?? chosen.id] ?? chosen)}</p></div></div></> : null}
 							<span className="dlg-lbl">Pace</span>
 							<div className="pc-seg" role="radiogroup" aria-label="Pace" style={{ justifySelf: 'start' }}>{PACES.map(([id, name, hint]) => <button key={id} type="button" role="radio" aria-checked={pace === id} className={pace === id ? 'on' : ''} title={hint} onClick={() => setPace(id)}>{name}</button>)}</div>
 							<span className="dlg-lbl">Captions</span>
-							<select value={captions} onChange={(e) => setCaptions(e.target.value)}>{CAPTIONS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+							<select value={captions} data-testid="auto-captions" onChange={(e) => setCaptions(e.target.value)}><option value="style">As in the style{chosen ? `: ${captionName(chosen.text.captions.mode)}` : ''}</option>{CAPTIONS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
 							<span className="dlg-lbl">Music</span>
-							<select value={music} data-testid="auto-music" onChange={(e) => setMusic(e.target.value)}><option value="none">No music</option>{ENERGIES.map(([id, name, hint]) => <option key={id} value={id}>{name}: {hint.toLowerCase()}</option>)}</select>
+							<select value={music} data-testid="auto-music" onChange={(e) => setMusic(e.target.value)}><option value="style">As in the style{chosen ? `: ${chosen.sound.music.presence === 'none' ? 'no music' : chosen.sound.music.mood.replaceAll('-', ' ')}` : ''}</option><option value="none">No music</option>{ENERGIES.map(([id, name, hint]) => <option key={id} value={id}>{name}: {hint.toLowerCase()}</option>)}</select>
 						</div>
 						<div className="ae-checks">
 							{check('pauses', 'Take out pauses while the screen stands still')}

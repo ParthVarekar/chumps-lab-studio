@@ -9,6 +9,8 @@ import { makeIntentContext, regions } from '../server/intent-context';
 import { exportPreset } from '../shared/export-presets';
 import { IntentPlan, intentDescriptions, intentSchemas, type IntentName } from '../shared/intents';
 import { SeqOp, seqDuration } from '../shared/seqops';
+import { aboutStyle, STYLE_CATALOGUE, stylesByFamily } from '../shared/style';
+import { describeStyle, factsOf, inputsNow, refineStyle, styleOps } from '../server/style-director';
 import { connectStudio, projectDirectory, setCurrentProject, type Snapshot, type StudioClient } from './client';
 
 const examples = {
@@ -32,6 +34,10 @@ const examples = {
 	export: 'cls export --preset yt1080 --range 14-16 --encoder auto --out demo.mp4',
 	ai: 'cls ai "Place a title saying Loops at 15 seconds" --model local',
 	'auto-edit': 'cls auto-edit --style launch-film --pace normal --captions line',
+	'style list': 'cls style list',
+	'style set': 'cls style set doc-documentary --traits humor-no-memes,sound-music-subtle',
+	'style describe': 'cls style describe "It is for Shorts, make it fun, no memes" --yes',
+	'style refine': 'cls style refine "calmer, fewer zooms" --yes',
 	reframe: 'cls reframe --shape tall',
 	music: 'cls music --energy calm',
 	film: 'cls film "A trailer for my note app, for students" --facts facts.txt --name "Notely" --seconds 90',
@@ -45,7 +51,7 @@ const flags: Record<Command, readonly string[]> = {
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
 	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
-	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], reframe: ['shape'], music: ['energy'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
+	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], 'style list': [], 'style set': ['traits', 'dry-run'], 'style describe': ['model', 'yes'], 'style refine': ['model', 'yes'], reframe: ['shape'], music: ['energy'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
 const toggles = new Set(['plan-only', 'keep-pauses', 'keep-retakes', 'keep-speed', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
 
@@ -339,9 +345,31 @@ export async function main(input: string[]) {
 		case 'auto-edit': {
 			const model = z.enum(['local', 'cloud', 'off', 'auto']).default('auto').parse(args.get('model'));
 			result = await client.autoEdit(dir, {
-				style: args.get('style') ?? 'current', pace: args.get('pace') ?? 'normal', captions: args.get('captions') ?? 'none', music: args.get('music') ?? 'none', pauses: !args.yes('keep-pauses'), retakes: !args.yes('keep-retakes'), faster: !args.yes('keep-speed'),
+				style: args.get('style') ?? 'current', pace: args.get('pace') ?? 'normal', captions: args.get('captions') ?? 'style', music: args.get('music') ?? 'style', pauses: !args.yes('keep-pauses'), retakes: !args.yes('keep-retakes'), faster: !args.yes('keep-speed'),
 				model: model === 'off' ? 'off' : 'auto', ...(model === 'local' || model === 'cloud' ? { route: model } : {}), dryRun: args.yes('dry-run'),
 			});
+			break;
+		}
+		case 'style list': {
+			const now = inputsNow(project);
+			result = { current: now, name: STYLE_CATALOGUE.presets[now.preset]!.name, families: stylesByFamily().map((f) => ({ family: f.name, styles: f.styles.map((s) => ({ id: s.id, name: s.name, about: aboutStyle(s) })) })), traits: Object.values(STYLE_CATALOGUE.traits).map((t) => ({ id: t!.id, about: t!.description })) };
+			break;
+		}
+		case 'style set': {
+			const preset = operands[0], traits = (args.get('traits') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+			if (!preset || !STYLE_CATALOGUE.presets[preset]) throw new Error(`Give the id of a style; cls style list shows them.${preset ? ` There is no "${preset}".` : ''}`);
+			const ops = styleOps(project, { preset, traits, knobs: [] });
+			result = { style: preset, traits, ...(await client.ops(dir, snapshot, ops, { dryRun: args.yes('dry-run'), note: `Style · ${STYLE_CATALOGUE.presets[preset]!.name}` })) };
+			break;
+		}
+		case 'style describe': case 'style refine': {
+			const text = operands.join(' ').trim();
+			if (!text) throw new Error(command === 'style describe' ? 'Say in quotes what the video is for and how it should feel.' : 'Say in quotes what should change.');
+			const route = z.enum(['local', 'cloud', 'off']).default('local').parse(args.get('model')), options = { route: route === 'off' ? undefined : route, model: route === 'off' ? 'off' as const : 'auto' as const }, facts = factsOf(project, loadContext(dir).words);
+			const found = command === 'style describe' ? await describeStyle({ messages: [text], project: facts, current: project.style?.inputs.preset }, options) : await refineStyle(inputsNow(project), text, { project: facts }, options);
+			if (!found) throw new Error('It is not clear what should change. Try "calmer", "fewer zooms", "no memes", "like a documentary instead", or set traits with cls style set.');
+			const apply = args.yes('yes') && !('ask' in found && found.ask), commit = apply ? await client.ops(dir, snapshot, styleOps(project, found.inputs, { reasons: [found.why.slice(0, 240)] }), { dryRun: false, note: `Style · ${found.name}` }) : undefined;
+			result = { ...found, applied: commit?.applied ?? 0, ...(commit ? { rev: commit.rev } : {}) };
 			break;
 		}
 		case 'reframe': result = await client.job('reframe', dir, { shape: z.enum(['tall', 'portrait', 'square']).default('tall').parse(args.get('shape')) }); break;

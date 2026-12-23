@@ -232,3 +232,39 @@ The native `prototype.py --edit-only --no-vl` ran on three 60.00-second QA copie
 The calm run shortened one ramp to fit the available OCR window. Repair added two checked visuals for Chumps Lab and one for high-retention. The tested footage offered few safe placements for the densest bands. The three outputs differed in pacing, camera timing and captions. Their checked visuals still concentrated on highlights and zooms. Music presence and section transitions were stored as plan choices. These QA copies supplied no music bed and contained one continuous source clip.
 
 The archived `_qa-plan` input compiled into byte-identical EDD JSON for the original 39-visual plan and the two cumulative top-ups of 48 and 64 proposals. The prompt and all three original pacing rates matched the packaged Chumps Lab baseline. The restyle regression preserved the manual clip, the locked AI clip and the user-edited template, then restored the entire prior project in one undo.
+
+## The style director
+
+Which style does it propose for what somebody says? 23 December 2026, local Qwen4-35B-A3B, reasoning off, grammar.
+
+| Set of requests | Who chooses | The very style | Among the three offered | Right family | Asked needlessly |
+|---|---|---:|---:|---:|---:|
+| 84 benchmark conversations ([list](../style/selection-benchmark.md)), 66 of them clear | rules only | 98 % *(an accepted one)* | 100 % | | 0 % |
+| 76 unseen requests of people who are not YouTubers | rules only | 57 % | 79 % | 71 % | 0 % |
+| the same | rules narrow it to 6, the model chooses | 80 % | 87 % | 88 % | 0 % |
+| the same | **the model chooses from all 40** (what the editor does) | **83 %** | **91 %** | 87 % | 0 % |
+
+- **The first row flatters.** The rules were tuned on those conversations. The unseen requests were written by the model from each
+  style's name and description, without the words the rules look for (`app/scripts/style-requests.mts`), and no rule was changed
+  after looking at them. "The very style" is strict: a neighbouring style that would also do counts as wrong.
+- All 18 vague or contradictory conversations get a question. Every proposal is a valid style.
+- Restrictions ("no memes", "captions off", "no flashes") are applied by code. In the benchmark all of them hold.
+- 1.7 s per request at the median once the list of styles is in the server's cache, a few milliseconds without a model. If the
+  model is busy for more than 12 s, the rules decide.
+- `app/test/style-bench.mts` and `style-requests.mts` repeat the measurement; add `model` to let the model choose.
+
+### A style from a reference video
+
+`sidecar/src/cls_sidecar/style_probe.py` against the numbers taken by hand in [the effects study](../effects/research.md)
+(changes a minute by FFmpeg scene score / hard cuts a minute):
+
+| Video | By hand, all of it | Probe, a part of it | Nearest style |
+|---|---:|---:|---|
+| Fireship, 6:25 | 30.5 / 13.1 | 27.8 / 15.3 | Fast tech explainer |
+| colsto, 29:12 | 14.8 / 7.7 | 10.9 / 8.0 | Product review, then Investigation |
+| bog, 20:32 | 3.2 / 2.0 | 5.0 / 3.8 | Quiet live coding, then Documentary |
+| Chumps Lab, C++ | 64.3 / 13.0 | 58.6 / 21.3 | Chumps Lab |
+
+The study counted cuts at the video's own size, the probe at 320 pixels, which explains part of the difference. What cannot be
+measured: humour, what is shown, and why. Saying what your own video is about ("my chess video") decides between styles that are
+equally near.

@@ -23,10 +23,16 @@ export interface Look {
 	shadow: string;
 	/** Flat graphics (see flat.tsx): solid shapes and masked type, no outlines, glow or springs. */
 	flat?: boolean;
+	/** Weight of display type (400: the display font has one weight and that is it). */
+	displayWeight?: number;
 	/** Letter spacing of display type, in em. */
 	tracking?: number;
+	/** How film scenes look: colours, type, corners. Left out: the launch film's. */
+	film?: { ink: string; paper: string; colors: string[]; ground: 'colour' | 'ink' | 'paper'; font?: string; weight?: number; tracking?: number; leading?: number; upper?: boolean; radius?: number };
 }
 
-export const LOOKS: Record<string, Look> = LOOK_DATA;
+export const LOOKS: Record<string, Look> = LOOK_DATA as unknown as Record<string, Look>;
 
 export const getLook = (name: string): Look => Object.hasOwn(LOOKS, name) ? LOOKS[name] : LOOKS['footage-first'];
+/** The weight display type is drawn and measured in. */
+export const displayWeight = (look: Look) => String(look.displayWeight ?? 400) as '400';

@@ -1,0 +1,292 @@
+{
+	"id": "review-tier-list",
+	"name": "Tier list",
+	"version": 1,
+	"family": "review",
+	"description": "Ranking things and having opinions: every name slanted across the picture, every verdict stamped.",
+	"fit": {
+		"topics": [
+			"tier-list",
+			"top-10",
+			"ranking-tools",
+			"best-and-worst",
+			"retrospective-rank"
+		],
+		"audiences": [
+			"enthusiasts",
+			"developers",
+			"gamers",
+			"youtube-general"
+		],
+		"moods": [
+			"opinionated",
+			"playful",
+			"fast",
+			"conversational"
+		],
+		"platforms": [
+			"youtube"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.74,
+		"humor": 0.62,
+		"lengthSec": [
+			360,
+			1500
+		],
+		"keywords": [
+			"tier list",
+			"ranking",
+			"s tier",
+			"top 10",
+			"best to worst"
+		],
+		"references": [
+			"TierMaker",
+			"Fireship (rankings)"
+		],
+		"avoidWhen": [
+			"serious archival documentary",
+			"calm study guide"
+		]
+	},
+	"footage": [
+		"screen",
+		"mixed"
+	],
+	"look": "meme-pop",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				24,
+				32
+			],
+			"body": [
+				18,
+				26
+			],
+			"demo": [
+				14,
+				20
+			],
+			"outro": [
+				18,
+				24
+			]
+		},
+		"minGapSec": 0.9,
+		"maxHoldSec": 4.2,
+		"leadSec": 0.4,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.3
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.5,
+			"maxPerMin": 2.0,
+			"minGapSec": 9.1,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.6,
+			"maxPerMin": 1.5,
+			"minGapSec": 11.6
+		},
+		"list": {
+			"weight": 0.8,
+			"maxPerMin": 1.7,
+			"minGapSec": 13.0
+		},
+		"chapter": {
+			"weight": 0
+		},
+		"go_to": {
+			"weight": 0.4,
+			"maxPerMin": 2.8,
+			"minGapSec": 2.8
+		},
+		"framed_screen": {
+			"weight": 0.3,
+			"maxPerMin": 1.0,
+			"minGapSec": 8.8
+		},
+		"outline": {
+			"weight": 0.4,
+			"maxPerMin": 2.4,
+			"minGapSec": 3.8
+		},
+		"kinetic_caption": {
+			"weight": 0.6,
+			"maxPerMin": 4.3,
+			"minGapSec": 3.6
+		},
+		"stamp": {
+			"weight": 0.95,
+			"maxPerMin": 3.4,
+			"minGapSec": 8.8,
+			"recipe": {
+				"angle": -14,
+				"slamFrames": 5
+			}
+		},
+		"tilted_label": {
+			"weight": 0.85,
+			"maxPerMin": 2.7,
+			"minGapSec": 8.6,
+			"recipe": {
+				"angle": -22
+			}
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0
+		},
+		"evidence_card": {
+			"weight": 0
+		},
+		"counter_roll": {
+			"weight": 0
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0.5,
+			"maxPerMin": 1.1,
+			"minGapSec": 10.3
+		},
+		"toast_card": {
+			"weight": 0.4,
+			"maxPerMin": 1.2,
+			"minGapSec": 8.3
+		},
+		"word_illustration": {
+			"weight": 0.9,
+			"maxPerMin": 7.4,
+			"minGapSec": 2.8
+		},
+		"meme": {
+			"weight": 0.4,
+			"maxPerMin": 1.7,
+			"minGapSec": 10.9
+		},
+		"zoom_hold": {
+			"weight": 0.65,
+			"maxPerMin": 5,
+			"minGapSec": 7.0,
+			"recipe": {
+				"inFrames": 6,
+				"outFrames": 9,
+				"tiltDeg": -8
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 2.0,
+			"minGapSec": 7.8,
+			"recipe": {
+				"kinds": [
+					"push",
+					"clock_wipe",
+					"whip"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"mood": {
+			"weight": 0.35,
+			"maxPerMin": 1,
+			"minGapSec": 45.0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 6,
+			"outFrames": 9,
+			"scale": [
+				1.45,
+				2.1
+			],
+			"holdSec": [
+				1.0,
+				3.0
+			],
+			"tiltDeg": -8,
+			"motionBlur": true
+		},
+		"punchIn": {
+			"scale": 1.22,
+			"frames": 5
+		},
+		"shake": {
+			"allowed": true,
+			"intensity": 0.45
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "none",
+			"case": "upper",
+			"maxWords": 4,
+			"position": "bottom",
+			"highlight": true
+		},
+		"titles": {
+			"component": "TiltedLabel",
+			"case": "upper",
+			"enter": "pop",
+			"maxPerMin": 3
+		},
+		"labels": {
+			"component": "Stamp",
+			"outline": true
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "push",
+		"accentPerMin": 2.0
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.72,
+			"onZoom": "whoosh_short",
+			"onTitle": "stamp_hit",
+			"onCut": "pop",
+			"levelDb": -10
+		},
+		"music": {
+			"mood": "quirky-upbeat",
+			"energy": 0.55,
+			"duckDb": -23,
+			"presence": "bed"
+		},
+		"loudnessLufs": -14
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0.05,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "playful",
+		"humor": 0.62,
+		"memes": true,
+		"case": "upper"
+	},
+	"rules": [
+		"Introduce each ranked entry with its logo/image + TiltedLabel.",
+		"Lock every tier placement with a colored Stamp (S/A/B/C/F) + stamp_hit.",
+		"Keep transitions brisk with directional Push cuts between tiers."
+	]
+}

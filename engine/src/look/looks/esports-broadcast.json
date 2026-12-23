@@ -1,0 +1,35 @@
+{
+	"name": "esports-broadcast",
+	"background": "#08111E",
+	"text": "#F0F6FF",
+	"textStroke": 0,
+	"strokeColor": "#08111E",
+	"accent": "#35E8CC",
+	"accent2": "#FF9A3D",
+	"fontDisplay": "Bahnschrift, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0018,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": 0.0,
+	"film": {
+		"ink": "#08111E",
+		"paper": "#F0F6FF",
+		"colors": [
+			"#35E8CC",
+			"#FF9A3D",
+			"#F0F6FF",
+			"#8FB6FF",
+			"#FF7F93"
+		],
+		"ground": "colour",
+		"font": "Bahnschrift, Inter",
+		"weight": 700,
+		"tracking": 0.0,
+		"upper": true,
+		"radius": 0.1
+	},
+	"displayWeight": 700
+}

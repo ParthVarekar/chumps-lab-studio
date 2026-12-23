@@ -1,0 +1,35 @@
+{
+	"name": "brutalist-acid",
+	"background": "#0A0A0A",
+	"text": "#FFFFFF",
+	"textStroke": 0,
+	"strokeColor": "#0A0A0A",
+	"accent": "#E5FF2E",
+	"accent2": "#FF6E4A",
+	"fontDisplay": "Impact, Archivo Black",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.005,
+	"film": {
+		"ink": "#0A0A0A",
+		"paper": "#FFFFFF",
+		"colors": [
+			"#E5FF2E",
+			"#FFFFFF",
+			"#FF6E4A",
+			"#7CF0FF",
+			"#FF8FD6"
+		],
+		"ground": "colour",
+		"font": "Impact, Archivo Black",
+		"weight": 400,
+		"tracking": -0.005,
+		"leading": 1.04,
+		"upper": true,
+		"radius": 0.0
+	}
+}

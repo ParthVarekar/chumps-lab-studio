@@ -92,6 +92,9 @@ export async function withAssistantBudget<T>(work: () => Promise<T>, onTimeout: 
 	finally { clearTimeout(timer); }
 }
 
+/** Model calls made in `work` are given up after `ms`, the local model and the cloud together. For small questions where waiting is worse than doing without. */
+export const inTime = <T>(ms: number, work: () => Promise<T>): Promise<T> => { const limit = AbortSignal.timeout(ms), outer = assistantSignal(); return assistantBudget.run(outer ? AbortSignal.any([outer, limit]) : limit, work); };
+
 function modelSignal(timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs);
 	const current = assistantSignal();

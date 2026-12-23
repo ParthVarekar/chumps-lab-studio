@@ -1,0 +1,299 @@
+{
+	"id": "aesthetic-retro-vhs",
+	"name": "Retro tape",
+	"version": 1,
+	"family": "aesthetic",
+	"description": "An old tape: typed capitals, faded colour, a lot of grain, wipes in bands.",
+	"fit": {
+		"topics": [
+			"retro-computing",
+			"90s-gaming",
+			"synth-music",
+			"analog-horror",
+			"nostalgia"
+		],
+		"audiences": [
+			"retro-enthusiasts",
+			"design-nerds",
+			"gamers"
+		],
+		"moods": [
+			"nostalgic",
+			"gritty",
+			"analog",
+			"eerie"
+		],
+		"platforms": [
+			"youtube",
+			"shorts"
+		],
+		"aspects": [
+			"16:9",
+			"9:16"
+		],
+		"energy": 0.52,
+		"humor": 0.25,
+		"lengthSec": [
+			120,
+			1200
+		],
+		"keywords": [
+			"vhs",
+			"retro",
+			"crt",
+			"glitch",
+			"90s",
+			"analog",
+			"tape"
+		],
+		"references": [
+			"RetroAhoy",
+			"8-Bit Guy",
+			"LGR"
+		],
+		"avoidWhen": [
+			"clean SaaS product demo",
+			"modern minimal B2B"
+		]
+	},
+	"footage": [
+		"screen",
+		"gameplay",
+		"broll",
+		"mixed"
+	],
+	"look": "retro-crt",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				16,
+				22
+			],
+			"body": [
+				12,
+				18
+			],
+			"demo": [
+				10,
+				14
+			],
+			"outro": [
+				12,
+				18
+			]
+		},
+		"minGapSec": 1.6,
+		"maxHoldSec": 6.0,
+		"leadSec": 0.25,
+		"deadAir": {
+			"trim": false,
+			"maxPauseSec": 0.9
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.4,
+			"maxPerMin": 1.3,
+			"minGapSec": 10.8,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.3,
+			"maxPerMin": 0.6,
+			"minGapSec": 12.9
+		},
+		"list": {
+			"weight": 0.5,
+			"maxPerMin": 0.9,
+			"minGapSec": 13.9
+		},
+		"chapter": {
+			"weight": 0.75,
+			"maxPerMin": 1.1,
+			"minGapSec": 25.8
+		},
+		"go_to": {
+			"weight": 0.4,
+			"maxPerMin": 2.4,
+			"minGapSec": 3.0
+		},
+		"framed_screen": {
+			"weight": 0.3,
+			"maxPerMin": 0.9,
+			"minGapSec": 9.4
+		},
+		"outline": {
+			"weight": 0.4,
+			"maxPerMin": 2.0,
+			"minGapSec": 4.4
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0.55,
+			"maxPerMin": 1.6,
+			"minGapSec": 10.4
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0.95,
+			"maxPerMin": 2.9,
+			"minGapSec": 9.4,
+			"recipe": {
+				"mono": false
+			}
+		},
+		"lower_third": {
+			"weight": 0
+		},
+		"evidence_card": {
+			"weight": 0.6,
+			"maxPerMin": 1.7,
+			"minGapSec": 9.4
+		},
+		"counter_roll": {
+			"weight": 0.4,
+			"maxPerMin": 0.9,
+			"minGapSec": 10.4
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0
+		},
+		"toast_card": {
+			"weight": 0
+		},
+		"word_illustration": {
+			"weight": 0.2,
+			"maxPerMin": 1.3,
+			"minGapSec": 3.4
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.65,
+			"maxPerMin": 4,
+			"minGapSec": 10.0,
+			"recipe": {
+				"inFrames": 12,
+				"outFrames": 14,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 2.0,
+			"minGapSec": 9.4,
+			"recipe": {
+				"kinds": [
+					"band_wipe",
+					"wipe"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 0
+		},
+		"chapter_card": {
+			"weight": 0.75,
+			"maxPerMin": 1.5,
+			"minGapSec": 40.0
+		},
+		"terminal": {
+			"weight": 0.65,
+			"maxPerMin": 2,
+			"minGapSec": 20.0,
+			"recipe": {
+				"charsPerSecond": 18
+			}
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 12,
+			"outFrames": 14,
+			"scale": [
+				1.3,
+				1.8
+			],
+			"holdSec": [
+				2.0,
+				5.5
+			],
+			"tiltDeg": 0,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.15,
+			"frames": 10
+		},
+		"shake": {
+			"allowed": true,
+			"intensity": 0.25
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "line",
+			"case": "upper",
+			"maxWords": 5,
+			"position": "bottom",
+			"highlight": false
+		},
+		"titles": {
+			"component": "TypewriterTitle",
+			"case": "upper",
+			"enter": "cut",
+			"maxPerMin": 2
+		},
+		"labels": {
+			"component": "UILabel",
+			"outline": true
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "glitch",
+		"accentPerMin": 2.0
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.55,
+			"onZoom": "whoosh_out",
+			"onTitle": "glitch_stutter",
+			"onCut": "glitch_stutter",
+			"levelDb": -11
+		},
+		"music": {
+			"mood": "synthwave-ambient",
+			"energy": 0.45,
+			"duckDb": -23,
+			"presence": "bed"
+		},
+		"loudnessLufs": -14
+	},
+	"color": {
+		"mood": "warm-film",
+		"vignette": 0.5,
+		"grain": 0.45
+	},
+	"copy": {
+		"tone": "serious",
+		"humor": 0.25,
+		"memes": false,
+		"case": "upper"
+	},
+	"rules": [
+		"Apply heavy analog grain (0.45) and deep edge vignette (0.50).",
+		"Use monospace TypewriterTitle and Glitch + glitch_stutter at scene breaks.",
+		"Avoid glossy modern SaaS ToastCards."
+	]
+}

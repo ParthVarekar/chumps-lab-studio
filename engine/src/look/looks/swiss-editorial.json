@@ -1,0 +1,35 @@
+{
+	"name": "swiss-editorial",
+	"background": "#111111",
+	"text": "#F3F1EA",
+	"textStroke": 0,
+	"strokeColor": "#111111",
+	"accent": "#FF7253",
+	"accent2": "#111111",
+	"fontDisplay": "Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.055,
+	"film": {
+		"ink": "#111111",
+		"paper": "#F3F1EA",
+		"colors": [
+			"#FF7253",
+			"#D9D6CC",
+			"#A9C4D8",
+			"#E6C878",
+			"#B9CDA9"
+		],
+		"ground": "paper",
+		"font": "Inter",
+		"weight": 600,
+		"tracking": -0.055,
+		"leading": 1.0,
+		"radius": 0.0
+	},
+	"displayWeight": 600
+}

@@ -1,0 +1,35 @@
+{
+	"name": "pastel-cozy",
+	"background": "#3A3240",
+	"text": "#F8F0EA",
+	"textStroke": 0,
+	"strokeColor": "#3A3240",
+	"accent": "#F6BECA",
+	"accent2": "#BFDDCB",
+	"fontDisplay": "Candara, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0324,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.02,
+	"film": {
+		"ink": "#3A3240",
+		"paper": "#F8F0EA",
+		"colors": [
+			"#F6BECA",
+			"#BFDDCB",
+			"#CDC5EF",
+			"#F9DDA8",
+			"#B0D4E8"
+		],
+		"ground": "paper",
+		"font": "Candara, Inter",
+		"weight": 700,
+		"tracking": -0.02,
+		"leading": 1.06,
+		"radius": 1.8
+	},
+	"displayWeight": 700
+}

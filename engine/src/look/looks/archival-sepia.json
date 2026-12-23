@@ -1,0 +1,35 @@
+{
+	"name": "archival-sepia",
+	"background": "#2C2217",
+	"text": "#EBE0C9",
+	"textStroke": 0,
+	"strokeColor": "#2C2217",
+	"accent": "#D8A25F",
+	"accent2": "#A4B48C",
+	"fontDisplay": "Palatino Linotype, Georgia, Inter",
+	"fontBody": "Palatino Linotype, Georgia, Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0027,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.015,
+	"film": {
+		"ink": "#2C2217",
+		"paper": "#EBE0C9",
+		"colors": [
+			"#CF9A5B",
+			"#A4B48C",
+			"#93AEC1",
+			"#D8B65E",
+			"#D79A85"
+		],
+		"ground": "paper",
+		"font": "Palatino Linotype, Georgia, Inter",
+		"weight": 700,
+		"tracking": -0.015,
+		"leading": 1.08,
+		"radius": 0.15
+	},
+	"displayWeight": 700
+}

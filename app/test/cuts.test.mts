@@ -1,5 +1,6 @@
 // One-click cuts, looks and the pictures on the tiles: the rules behind the Effects panel.
 //   node ../node_modules/tsx/dist/cli.mjs test/cuts.test.mts      (from app/)
+import { STYLE_CATALOGUE } from '../shared/style';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { REGISTRY } from '@cls/engine/src/components/registry';
@@ -61,7 +62,7 @@ for (const t of CUT_TILES) assert.equal(TRANSITION_BY_TYPE[t.type]?.kind, 'video
 // ---- looks
 for (const [id, look] of Object.entries(LOOKS)) { LookTokens.parse(look); assert.equal(look.name, id); }
 assert.ok(getLook('launch').flat && !getLook('footage-first').flat && !getLook('terminal-noir').flat);
-assert.deepEqual(['#FFB224', '#fff', '#121316', '#0A84FF', 'rgb(255, 106, 74)', '#5b21b6'].map(inkOn), ['#121316', '#121316', '#F6F6F2', '#121316', '#121316', '#F6F6F2'], 'type stays readable on any colour');
+assert.deepEqual(['#FFB224', '#fff', '#121316', '#0A84FF', 'rgb(255, 106, 74)', '#5b21b6'].map((c) => /#\w{6}/.exec(inkOn(c))![0]), ['#121316', '#121316', '#F6F6F2', '#121316', '#121316', '#F6F6F2'], 'type stays readable on any colour');
 const title = ADD_TILES.find((t) => t.id === 'title')!;
 p = run(p, [{ op: 'set_sequence', look: 'launch' }]); p = run(p, Q.tileOps(p, seq(), title, { time: 1, point: { x: 50, y: 50 } }));
 const made = () => seq().videoTracks.flatMap((t) => t.clips).filter((c) => c.component?.component === 'Title');
@@ -80,8 +81,9 @@ assert.deepEqual(binOps(p, 'Scene sounds', ['media/fx.wav']), []);
 // ---- every tile has its little film
 const dir = new URL('../src/pro/previews/', import.meta.url), tiles = [...SCENE_TILES, ...CUT_TILES, ...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES, ...Q.ZOOM_TILES].map((t) => t.id).concat(COMBOS.map((c) => c.id).filter((id) => id !== 'meme-punchline'), Q.MOODS.map((m) => `mood-${m}`), CAPTION_STYLES.map((c) => `cap-${c.id}`));
 assert.deepEqual(tiles.filter((id) => !existsSync(new URL(`${id}.webp`, dir)) || !existsSync(new URL(`${id}.still.webp`, dir))), [], 'missing films: run scripts/tile-previews.mts or scene-previews.mts');
-assert.deepEqual(readdirSync(dir).filter((f) => !tiles.includes(f.replace(/(\.still)?\.webp$/, ''))), [], 'films of tiles that are gone');
-assert.ok(readdirSync(dir).reduce((a, f) => a + statSync(new URL(f, dir)).size, 0) < 7e6, 'the films stay small');
+assert.deepEqual(readdirSync(dir).filter((f) => !tiles.includes(f.replace(/(\.still)?\.webp$/, '')) && !STYLE_CATALOGUE.presets[/^style-(.+?)(\.still)?\.webp$/.exec(f)?.[1] ?? '']), [], 'films of tiles that are gone');
+const heavy = (styles: boolean) => readdirSync(dir).filter((f) => f.startsWith('style-') === styles).reduce((a, f) => a + statSync(new URL(f, dir)).size, 0);
+assert.ok(heavy(false) < 5e6 && heavy(true) < 6e6, 'the films stay small');
 assert.ok(readFileSync(new URL('../../engine/src/look/index.gen.ts', import.meta.url), 'utf8').includes('launch.json'));
 assert.ok(REGISTRY.Title);
 console.log(`Cuts, looks and tile films: all checks passed (${tiles.length} tiles)`);

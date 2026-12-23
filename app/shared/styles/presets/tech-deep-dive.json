@@ -1,0 +1,330 @@
+{
+	"id": "tech-deep-dive",
+	"name": "Engineering deep dive",
+	"version": 1,
+	"family": "tech",
+	"description": "Long explanations that need calm. The camera stays on code and diagrams, chapters keep the order, no jokes.",
+	"fit": {
+		"topics": [
+			"system-design",
+			"compilers",
+			"databases",
+			"kernel",
+			"distributed-systems",
+			"benchmarks"
+		],
+		"audiences": [
+			"senior-engineers",
+			"architects",
+			"students"
+		],
+		"moods": [
+			"focused",
+			"authoritative",
+			"methodical"
+		],
+		"platforms": [
+			"youtube"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.42,
+		"humor": 0.12,
+		"lengthSec": [
+			900,
+			3600
+		],
+		"keywords": [
+			"deep dive",
+			"architecture",
+			"system design",
+			"internals",
+			"engineering"
+		],
+		"references": [
+			"ByteByteGo",
+			"ArjanCodes",
+			"Core Dumped",
+			"Ben Eater",
+			"Computerphile"
+		],
+		"avoidWhen": [
+			"short-form vertical",
+			"hype launch trailer",
+			"meme compilation"
+		]
+	},
+	"footage": [
+		"screen",
+		"mixed"
+	],
+	"look": "slate-blueprint",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				12,
+				18
+			],
+			"body": [
+				9,
+				14
+			],
+			"demo": [
+				5,
+				8
+			],
+			"outro": [
+				7,
+				10
+			]
+		},
+		"minGapSec": 2.8,
+		"maxHoldSec": 10.0,
+		"leadSec": 0.3,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.8
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.45,
+			"maxPerMin": 1.3,
+			"minGapSec": 11.6,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.6,
+			"maxPerMin": 1.1,
+			"minGapSec": 13.5
+		},
+		"list": {
+			"weight": 0.8,
+			"maxPerMin": 1.3,
+			"minGapSec": 14.3
+		},
+		"chapter": {
+			"weight": 0.95,
+			"maxPerMin": 1.4,
+			"minGapSec": 26.6
+		},
+		"go_to": {
+			"weight": 0.95,
+			"maxPerMin": 5.4,
+			"minGapSec": 3.1
+		},
+		"framed_screen": {
+			"weight": 0.6,
+			"maxPerMin": 1.7,
+			"minGapSec": 9.7
+		},
+		"outline": {
+			"weight": 0.85,
+			"maxPerMin": 4.0,
+			"minGapSec": 4.7
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0.4,
+			"maxPerMin": 0.9,
+			"minGapSec": 12.3
+		},
+		"evidence_card": {
+			"weight": 0.65,
+			"maxPerMin": 1.7,
+			"minGapSec": 9.9
+		},
+		"counter_roll": {
+			"weight": 0
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0
+		},
+		"toast_card": {
+			"weight": 0
+		},
+		"word_illustration": {
+			"weight": 0.25,
+			"maxPerMin": 1.5,
+			"minGapSec": 3.7
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.8,
+			"maxPerMin": 4,
+			"minGapSec": 8.0,
+			"recipe": {
+				"inFrames": 14,
+				"outFrames": 16,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 0.8,
+			"minGapSec": 10.1,
+			"recipe": {
+				"kinds": [
+					"cross_dissolve",
+					"push"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"diagram_flow": {
+			"weight": 0.9,
+			"maxPerMin": 4,
+			"minGapSec": 10.0
+		},
+		"code_block": {
+			"weight": 0.85,
+			"maxPerMin": 4,
+			"minGapSec": 12.0,
+			"recipe": {
+				"reveal": "lines"
+			}
+		},
+		"chapter_card": {
+			"weight": 0.75,
+			"maxPerMin": 1,
+			"minGapSec": 60.0
+		},
+		"highlight": {
+			"weight": 0.75,
+			"maxPerMin": 5,
+			"minGapSec": 7.0,
+			"recipe": {
+				"shape": "box",
+				"thickness": 4
+			}
+		},
+		"spotlight": {
+			"weight": 0.65,
+			"maxPerMin": 3,
+			"minGapSec": 14.0,
+			"recipe": {
+				"dim": 0.55
+			}
+		},
+		"stat_chart": {
+			"weight": 0.6,
+			"maxPerMin": 2,
+			"minGapSec": 20.0
+		},
+		"terminal": {
+			"weight": 0.55,
+			"maxPerMin": 2,
+			"minGapSec": 18.0,
+			"recipe": {
+				"charsPerSecond": 20
+			}
+		},
+		"neural_net": {
+			"weight": 0.4,
+			"maxPerMin": 2,
+			"minGapSec": 30.0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 14,
+			"outFrames": 16,
+			"scale": [
+				1.3,
+				1.9
+			],
+			"holdSec": [
+				3.5,
+				8.0
+			],
+			"tiltDeg": 0,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.15,
+			"frames": 12
+		},
+		"shake": {
+			"allowed": false,
+			"intensity": 0.0
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "line",
+			"case": "sentence",
+			"maxWords": 8,
+			"position": "bottom",
+			"highlight": false
+		},
+		"titles": {
+			"component": "ChapterCard",
+			"case": "title",
+			"enter": "fade",
+			"maxPerMin": 1
+		},
+		"labels": {
+			"component": "UILabel",
+			"outline": false
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "cross_dissolve",
+		"accentPerMin": 0.8
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.25,
+			"onZoom": "whoosh_out",
+			"onTitle": "chime",
+			"onCut": "knock",
+			"levelDb": -15
+		},
+		"music": {
+			"mood": "ambient-tech",
+			"energy": 0.2,
+			"duckDb": -28,
+			"presence": "sections"
+		},
+		"loudnessLufs": -15
+	},
+	"color": {
+		"mood": "cool-teal",
+		"vignette": 0.1,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "serious",
+		"humor": 0.1,
+		"memes": false,
+		"case": "title"
+	},
+	"rules": [
+		"Hold code blocks and diagrams long enough (4-10 s) for viewers to read.",
+		"Open major topics with numbered ChapterCards and gentle dissolves.",
+		"Never use memes, screen shakes, or 3D tilt zooms.",
+		"Keep SFX sparse and soft (-15 dB); avoid whoosh spam on every pan."
+	]
+}

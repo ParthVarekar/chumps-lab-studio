@@ -8,10 +8,15 @@
  *
  * Colour has one job: it says which chapter you are in. A chapter owns one clip colour (like a clip label on a
  * timeline), the type is ink on that colour, and the product's own dark UI supplies the contrast.
+ *
+ * Colours, type and corners belong to the look (Look.film). They are CSS variables whose fallback is the launch film's, so a
+ * scene names "mango" or INK and every look fills in its own. Type that is measured asks `useFilm()`.
  */
 import { measureText } from '@remotion/layout-utils';
 import React, { createContext, useContext, useMemo } from 'react';
 import { Easing, useVideoConfig } from 'remotion';
+import { useStudio } from '../context';
+import type { Look } from '../look/looks';
 
 export interface BoardSize { W: number; H: number }
 export const WIDE: BoardSize = { W: 1920, H: 1080 };
@@ -43,20 +48,61 @@ export type EaseName = keyof typeof EASE;
 export const at = (t: number, start: number, dur: number, ease: EaseName = 'out') => EASE[ease](clamp((t - start) / Math.max(1e-3, dur)));
 
 // ------------------------------------------------------------------ colour
-export const INK = '#121316';
-export const PAPER = '#F6F6F2';
+export const INK = 'var(--film-ink, #121316)';
+export const PAPER = 'var(--film-paper, #F6F6F2)';
 export const CLIP_COLORS = {
-	mango: '#FFB224',
-	iris: '#9A8DFF',
-	rose: '#FF8AB5',
-	ember: '#FF6A4A',
-	mint: '#3BD9A8',
-	sky: '#56B4FF',
-	lime: '#C9F24F',
+	mango: 'var(--film-mango, #FFB224)',
+	iris: 'var(--film-iris, #9A8DFF)',
+	rose: 'var(--film-rose, #FF8AB5)',
+	ember: 'var(--film-ember, #FF6A4A)',
+	mint: 'var(--film-mint, #3BD9A8)',
+	sky: 'var(--film-sky, #56B4FF)',
+	lime: 'var(--film-lime, #C9F24F)',
 } as const;
 export type ClipColor = keyof typeof CLIP_COLORS;
 export const GROUNDS = ['ink', 'paper', ...(Object.keys(CLIP_COLORS) as ClipColor[])] as const;
 export type GroundName = (typeof GROUNDS)[number];
+
+/** How the type of film scenes is set in this look. */
+export interface FilmType { family: string; weight: number; tracking: number; leading: number; upper: boolean; /** small type */ body: string }
+export const FILM_TYPE: FilmType = { family: 'Inter', weight: 700, tracking: -0.045, leading: 1.02, upper: false, body: 'Inter' };
+export const filmType = (look?: Look): FilmType => { const f = look?.film; return f ? { family: f.font ?? 'Inter', weight: f.weight ?? 700, tracking: f.tracking ?? FILM_TYPE.tracking, leading: f.leading ?? FILM_TYPE.leading, upper: !!f.upper, body: look.fontBody } : FILM_TYPE; };
+export const useFilm = (): FilmType => { const { look } = useStudio(); return useMemo(() => filmType(look), [look]); };
+const rgbOf = (hex: string) => { const h = hex.replace('#', ''); return [0, 2, 4].map((i) => parseInt((h.length === 3 ? [...h].map((c) => c + c).join('') : h).slice(i, i + 2), 16)); };
+const mixed = (a: string, b: string, share: number) => { const x = rgbOf(a), y = rgbOf(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * share)).join(',')})`; };
+/** The CSS variables of a look, for the element everything is drawn in. */
+export const filmVars = (look?: Look): React.CSSProperties => {
+	const f = look?.film, type = filmType(look);
+	if (!f) return {};
+	return {
+		'--film-ink': f.ink, '--film-paper': f.paper, '--film-soft-ink': mixed(f.paper, f.ink, 0.34), '--film-well-ink': mixed(f.ink, f.paper, 0.07), '--film-soft-paper': mixed(f.ink, f.paper, 0.3), '--film-well-paper': mixed(f.paper, f.ink, 0.07),
+		...Object.fromEntries(Object.keys(CLIP_COLORS).map((name, i) => [`--film-${name}`, f.colors[i % f.colors.length]])),
+		'--film-font': type.family.includes(',') ? type.family : `'${type.family}'`, '--film-body': `'${look!.fontBody}'`, '--film-weight': type.weight, '--film-track': `${(type.tracking - FILM_TYPE.tracking).toFixed(4)}em`, '--film-round': f.radius ?? 1, '--film-case': type.upper ? 'uppercase' : 'none', fontSynthesis: 'none', fontVariantNumeric: 'lining-nums',
+	} as React.CSSProperties;
+};
+/** A corner of `px`, as round as the look wants it. */
+export const rd = (px: number) => `calc(${px}px * var(--film-round, 1))`;
+/** Letter spacing in em, plus what the look's type needs. */
+export const tk = (em: number) => `calc(${em}em + var(--film-track, 0em))`;
+export const BOLD = 'var(--film-weight, 700)' as unknown as number;
+/** Capitals, where the look sets its display type that way. */
+export const CASE = 'var(--film-case, none)' as 'none';
+const metrics = new Map<string, { base: number; cap: number; round: number }>();
+/** Where the letters of a font sit in a line of height `leading`, in em from its top: the baseline, the height of capitals, the middle of an o. */
+export const lineOf = (type: FilmType) => {
+	const key = `${type.family}|${type.weight}|${type.leading}`;
+	let m = metrics.get(key);
+	if (!m) {
+		if (type.family === 'Inter' && type.leading === 1.02) m = { base: 0.874, cap: 0.727, round: 0.602 };
+		else {
+			const c = document.createElement('canvas').getContext('2d')!; c.font = `${type.weight} 200px ${type.family.includes(',') ? type.family : `'${type.family}'`}, sans-serif`;
+			const H = c.measureText('H'), o = c.measureText('o'), a = H.fontBoundingBoxAscent / 200, d = H.fontBoundingBoxDescent / 200, base = (type.leading - a - d) / 2 + a;
+			m = { base, cap: H.actualBoundingBoxAscent / 200, round: base - (o.actualBoundingBoxAscent - o.actualBoundingBoxDescent) / 400 };
+		}
+		metrics.set(key, m);
+	}
+	return m;
+};
 
 export interface GroundTokens {
 	bg: string;
@@ -77,14 +123,16 @@ export interface GroundTokens {
 
 /** Tokens for a ground. `accent` names the chapter colour used on neutral grounds and on dark UI. */
 export const ground = (name: GroundName, accent: ClipColor = 'mango'): GroundTokens => {
-	if (name === 'ink') return { bg: INK, fg: PAPER, soft: '#A9ABB2', line: 'rgba(246,246,242,0.16)', well: '#1E2024', accent: CLIP_COLORS[accent], onAccent: INK, shadow: '0 60px 120px rgba(0,0,0,0.55), 0 12px 32px rgba(0,0,0,0.45)', dark: true };
-	if (name === 'paper') return { bg: PAPER, fg: INK, soft: '#55575E', line: 'rgba(18,19,22,0.14)', well: '#E9E9E4', accent: CLIP_COLORS[accent], onAccent: INK, shadow: '0 60px 120px rgba(18,19,22,0.26), 0 12px 32px rgba(18,19,22,0.18)', dark: false };
+	if (name === 'ink') return { bg: INK, fg: PAPER, soft: 'var(--film-soft-ink, #A9ABB2)', line: 'rgba(246,246,242,0.16)', well: 'var(--film-well-ink, #1E2024)', accent: CLIP_COLORS[accent], onAccent: INK, shadow: '0 60px 120px rgba(0,0,0,0.55), 0 12px 32px rgba(0,0,0,0.45)', dark: true };
+	if (name === 'paper') return { bg: PAPER, fg: INK, soft: 'var(--film-soft-paper, #55575E)', line: 'rgba(18,19,22,0.14)', well: 'var(--film-well-paper, #E9E9E4)', accent: CLIP_COLORS[accent], onAccent: INK, shadow: '0 60px 120px rgba(18,19,22,0.26), 0 12px 32px rgba(18,19,22,0.18)', dark: false };
 	const c = CLIP_COLORS[name];
 	return { bg: c, fg: INK, soft: `color-mix(in oklab, ${INK} 78%, ${c})`, line: 'rgba(18,19,22,0.2)', well: `color-mix(in oklab, ${c} 86%, ${INK})`, accent: INK, onAccent: c, shadow: `0 60px 120px color-mix(in oklab, ${INK} 46%, transparent), 0 14px 34px color-mix(in oklab, ${INK} 34%, transparent)`, dark: false };
 };
 
 // ------------------------------------------------------------------ the board
-export const FONT = 'Inter, "Segoe UI", sans-serif';
+export const FONT = 'var(--film-font, Inter), "Segoe UI", sans-serif';
+/** Small type: the look's body face. */
+export const BODY = 'var(--film-body, Inter), "Segoe UI", sans-serif';
 export const MONO = '"JetBrains Mono", Consolas, monospace';
 
 /** The board of the sequence being drawn. */
@@ -129,7 +177,8 @@ export const plainText = (text: string) => text.replace(/\*/g, '').replace(/\s+/
 
 const widthCache = new Map<string, number>();
 /** Width of a run of text in em. */
-export const wordWidth = (text: string, weight = 700, tracking = -0.045, family = 'Inter') => {
+export const wordWidth = (text: string, weight = 700, tracking = -0.045, family = 'Inter', upper = false): number => {
+	if (upper) return wordWidth(text.toUpperCase(), weight, tracking, family);
 	const key = `${family}|${weight}|${tracking}|${text}`;
 	let w = widthCache.get(key);
 	if (w === undefined) {
@@ -143,8 +192,11 @@ export const wordWidth = (text: string, weight = 700, tracking = -0.045, family 
  * Lay text out so it always fits: the largest size (≤ `size`) whose lines fit `maxWidth` in `maxLines`, with the
  * lines balanced so no word is left alone. Weak-model copy of any length stays inside its box.
  */
-export const layoutText = (text: string, o: { size: number; maxWidth: number; maxLines: number; weight: number; tracking: number; family: string }): { size: number; lines: Tok[][] } => {
-	const hard = tokens(text);
+/** The width of a word in the look's own type. `tracking`: as it would be in the launch film's. */
+export const typeWidth = (text: string, type: FilmType, tracking = FILM_TYPE.tracking) => wordWidth(text, type.weight, tracking + type.tracking - FILM_TYPE.tracking, type.family, type.upper);
+
+export const layoutText = (text: string, o: { size: number; maxWidth: number; maxLines: number; weight: number; tracking: number; family: string; upper?: boolean }): { size: number; lines: Tok[][] } => {
+	const hard = tokens(o.upper ? text.toUpperCase() : text);
 	const space = 0.26 + o.tracking;
 	const wrap = (toks: Tok[], limit: number) => {
 		const lines: Tok[][] = [];
@@ -172,12 +224,18 @@ export const layoutText = (text: string, o: { size: number; maxWidth: number; ma
 	return { size: 18, lines: hard.flatMap((l) => wrap(l, o.maxWidth / 18)) };
 };
 
+/** On a narrow board a line break made for a wide one stays only while its halves still fit; if they have to wrap again, the words flow freely. */
+export const settled = (text: string, size: number, maxWidth: number, type: Omit<FilmType, 'leading' | 'body'>): string => {
+	if (!text.includes('\n')) return text;
+	const free = text.replace(/\*\s*\n\s*\*/g, ' ').replace(/\s*\n\s*/g, ' ');
+	return layoutText(text, { ...type, size, maxWidth, maxLines: 99 }).lines.length > text.split('\n').filter((l) => l.trim()).length ? free : text;
+};
 /** The largest type (≤ `size`) that fits a box, over as many lines as that takes: for narrow boards, where height is what there is most of. */
-export const fillText = (text: string, o: { size: number; maxWidth: number; maxHeight: number; weight?: number; tracking?: number; family?: string }): { size: number; lines: number } => {
-	const base = { maxWidth: o.maxWidth, weight: o.weight ?? 700, tracking: o.tracking ?? -0.045, family: o.family ?? 'Inter' };
+export const fillText = (text: string, o: { size: number; maxWidth: number; maxHeight: number }, type: FilmType = FILM_TYPE): { size: number; lines: number } => {
+	const base = { maxWidth: o.maxWidth, ...type };
 	for (let size = o.size; ; size *= 0.95) {
-		const lay = layoutText(text, { ...base, size, maxLines: Math.max(1, Math.floor(o.maxHeight / (size * 1.02))) });
-		if (lay.lines.length * lay.size * 1.02 <= o.maxHeight + 1 || size < 34) return { size: lay.size, lines: lay.lines.length };
+		const lay = layoutText(settled(text, size, o.maxWidth, type), { ...base, size, maxLines: Math.max(1, Math.floor(o.maxHeight / (size * type.leading))) });
+		if (lay.lines.length * lay.size * type.leading <= o.maxHeight + 1 || size < 34) return { size: lay.size, lines: lay.lines.length };
 	}
 };
 
@@ -205,10 +263,11 @@ export interface WordsProps {
 }
 
 /** Type that slides out from behind a mask, word by word, on the spoken word. */
-export const Words: React.FC<WordsProps> = ({ text, t, size, color, maxWidth, maxLines = 3, cues, start = 0, stagger = 0.045, out, weight = 700, leading = 1.02, tracking = -0.045, align = 'left', emph, mono, dur = 0.55 }) => {
-	const family = mono ? 'JetBrains Mono' : 'Inter';
-	const lay = useMemo(() => layoutText(text, { size, maxWidth, maxLines, weight, tracking, family }), [text, size, maxWidth, maxLines, weight, tracking, family]);
-	const s = lay.size;
+export const Words: React.FC<WordsProps> = ({ text, t, size, color, maxWidth, maxLines = 3, cues, start = 0, stagger = 0.045, out, weight: heavy, leading: high, tracking: tight, align = 'left', emph, mono, dur = 0.55 }) => {
+	const film = useFilm(), family = mono ? 'JetBrains Mono' : film.family, upper = !mono && film.upper;
+	const weight = film === FILM_TYPE || mono ? heavy ?? 700 : film.weight, leading = Math.max(high ?? 0, film.leading) || 1.02, tracking = (tight ?? FILM_TYPE.tracking) + (mono ? 0 : film.tracking - FILM_TYPE.tracking);
+	const narrow = isNarrow(useBoard()), lay = useMemo(() => layoutText(narrow ? settled(text, size, maxWidth, { weight, tracking, family, upper }) : text, { size, maxWidth, maxLines, weight, tracking, family, upper }), [text, size, maxWidth, maxLines, weight, tracking, family, upper, narrow]);
+	const s = lay.size, plain = family === 'Inter' && film.leading === FILM_TYPE.leading, sits = plain || !emph ? { base: 0.874, cap: 0.727 } : lineOf({ ...film, family, weight, leading });
 	let prev = start - stagger;
 	const when = new Map<number, number>();
 	for (const k of lay.lines.flat()) { const c = cues?.[k.i]; prev = c !== undefined && Number.isFinite(c) ? c : prev + stagger; when.set(k.i, prev); }
@@ -225,7 +284,7 @@ export const Words: React.FC<WordsProps> = ({ text, t, size, color, maxWidth, ma
 						const joinL = block && j > 0 && line[j - 1].emph, joinR = block && j < line.length - 1 && line[j + 1].emph;
 						return (
 							<span key={k.i} style={{ display: 'inline-block', position: 'relative', overflow: 'hidden', verticalAlign: 'top', height: s * (leading + 0.2), marginTop: -s * 0.1, padding: `${s * 0.1}px ${s * (joinR ? 0 : 0.055)}px 0 ${joinL ? s * (0.26 + tracking) + 1 : s * 0.055}px`, marginLeft: joinL ? -1 : j ? s * (0.26 + tracking) - s * 0.055 - (block && !joinL ? -s * 0.02 : 0) : -s * 0.055, marginRight: -s * (joinR ? 0 : 0.055), boxSizing: 'border-box' }}>
-								{block ? <span style={{ position: 'absolute', left: 0, right: 0, top: s * 0.16, height: s * (deep ? 1.04 : 0.92), background: emph!.color, borderRadius: `${joinL ? 0 : s * 0.08}px ${joinR ? 0 : s * 0.08}px ${joinR ? 0 : s * 0.08}px ${joinL ? 0 : s * 0.08}px`, transformOrigin: '0 50%', transform: `scaleX(${at(t, when.get(k.i)! - 0.06, 0.4)}) translateY(${-q * 120}%)` }} /> : null}
+								{block ? <span style={{ position: 'absolute', left: 0, right: 0, top: s * (plain ? 0.16 : 0.1 + sits.base - sits.cap - 0.087), height: s * (plain ? (deep ? 1.04 : 0.92) : sits.cap + (deep ? 0.313 : 0.193)), background: emph!.color, borderRadius: `${rd(joinL ? 0 : s * 0.08)} ${rd(joinR ? 0 : s * 0.08)} ${rd(joinR ? 0 : s * 0.08)} ${rd(joinL ? 0 : s * 0.08)}`, transformOrigin: '0 50%', transform: `scaleX(${at(t, when.get(k.i)! - 0.06, 0.4)}) translateY(${-q * 120}%)` }} /> : null}
 								<span style={{ display: 'inline-block', position: 'relative', color: k.emph && emph ? (block ? emph.on ?? color : emph.color) : undefined, transform: `translateY(${(1 - p) * 112 - q * 118}%)`, opacity: p <= 0.001 ? 0 : 1 }}>{k.text}</span>
 							</span>
 						);
@@ -239,14 +298,14 @@ export const Words: React.FC<WordsProps> = ({ text, t, size, color, maxWidth, ma
 /** A plain line of small type that rises a little as it fades in (never for hero lines). */
 export const Line: React.FC<{ t: number; start?: number; out?: number; size?: number; color: string; weight?: number; mono?: boolean; children: React.ReactNode; style?: React.CSSProperties }> = ({ t, start = 0, out, size = 34, color, weight = 600, mono, children, style }) => {
 	const p = at(t, start, 0.45), q = out === undefined ? 0 : at(t, out, 0.22, 'exit');
-	return <div style={{ fontFamily: mono ? MONO : FONT, fontWeight: weight, fontSize: size, letterSpacing: mono ? '-0.01em' : '-0.02em', lineHeight: 1.25, color, opacity: p * (1 - q), transform: `translateY(${(1 - p) * 14 - q * 10}px)`, ...style }}>{children}</div>;
+	return <div style={{ fontFamily: mono ? MONO : BODY, fontWeight: weight, fontSize: size, letterSpacing: mono ? '-0.01em' : '-0.02em', lineHeight: 1.25, color, opacity: p * (1 - q), transform: `translateY(${(1 - p) * 14 - q * 10}px)`, ...style }}>{children}</div>;
 };
 
 // ------------------------------------------------------------------ odometer
 const DIGITS = '0123456789';
 /** Rolling digits that land on `value`. Tabular, sharp, no blur. */
-export const Odometer: React.FC<{ value: string; t: number; start?: number; dur?: number; size: number; color: string; weight?: number }> = ({ value, t, start = 0, dur = 1.1, size, color, weight = 700 }) => (
-	<span style={{ display: 'inline-flex', fontFamily: FONT, fontWeight: weight, fontSize: size, lineHeight: 1, letterSpacing: '-0.05em', color, fontVariantNumeric: 'tabular-nums' }}>
+export const Odometer: React.FC<{ value: string; t: number; start?: number; dur?: number; size: number; color: string; weight?: number }> = ({ value, t, start = 0, dur = 1.1, size, color, weight = BOLD }) => (
+	<span style={{ display: 'inline-flex', fontFamily: FONT, fontWeight: weight, fontSize: size, lineHeight: 1, letterSpacing: tk(-0.05), color, fontVariantNumeric: 'tabular-nums lining-nums' }}>
 		{[...value].map((ch, i, a) => {
 			const d = DIGITS.indexOf(ch);
 			if (d < 0) return <span key={i} style={{ opacity: at(t, start, 0.3) }}>{ch}</span>;

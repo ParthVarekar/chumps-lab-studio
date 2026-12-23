@@ -9,7 +9,7 @@ import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Audio, Easing, Freeze, getRemotionEnvironment, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { REGISTRY } from '../components/registry';
 import { SPEAKS_FOR_ITSELF } from '../film/index';
-import { CLIP_COLORS, INK, PAPER } from '../film/kit';
+import { CLIP_COLORS, filmVars, INK, PAPER } from '../film/kit';
 import { getLook } from '../look/looks';
 import { CameraScaleContext, StudioProvider, useAsset, useFontsReady, useStudio } from '../context';
 import type { Layer, Mood } from '../edd/schema';
@@ -821,7 +821,7 @@ const ComponentClip: React.FC<{ clip: Clip; lt: number }> = ({ clip, lt }) => {
 	return (
 		<div style={{ position: 'absolute', left: `${c.box.x}%`, top: `${c.box.y}%`, width: `${c.box.w}%`, height: `${c.box.h}%`, opacity: m.opacity * mo, transform: `translate(${m.tx + mx}px, ${m.ty + my}px) rotate(${(c.box.rotation ?? 0) + m.rotate + mr}deg) scale(${m.scale * ms})`, filter: blur ? `url(#${fid})` : undefined }}>
 			{blur ? <svg width={0} height={0} style={{ position: 'absolute' }}><filter id={fid} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation={`${m.blurX} ${m.blurY}`} /></filter></svg> : null}
-			{c.look ? <StudioProvider look={drawnIn} assetBase={studio.assetBase}>{graphic}</StudioProvider> : graphic}
+			{c.look ? <StudioProvider look={drawnIn} assetBase={studio.assetBase}><div style={{ display: 'contents', ...filmVars(drawnIn) }}>{graphic}</div></StudioProvider> : graphic}
 		</div>
 	);
 };
@@ -927,7 +927,7 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 		else if (item.kind === 'black') content = <Fill style={{ background: '#000' }} />;
 		else if (item.kind === 'sequence' && item.sequenceId && depth < 4) {
 			const nested = project.sequences.find((s) => s.id === item.sequenceId);
-			if (nested) content = <RSequence from={-fr(clip.srcIn - w.pre, fps)} layout="absolute-fill"><VideoStack seq={nested} depth={depth + 1} /></RSequence>;
+			if (nested) content = <Nested seq={nested} from={-fr(clip.srcIn - w.pre, fps)} fit={clip.fit} depth={depth + 1} />;
 		}
 	}
 	const fx: FxCtx = { W, H, lt: ltc, frame, fps, clip, uid: `${depth}-${clip.id}`, seqTime: clip.start + lt };
@@ -1012,6 +1012,19 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 };
 
 // ------------------------------------------------------------------ the stack
+/** A sequence inside another one looks the way it does on its own: in its own look, and in a frame of its own size that is fitted into this one. */
+const Nested: React.FC<{ seq: Sequence; from: number; fit: Clip['fit']; depth: number }> = ({ seq, from, fit, depth }) => {
+	const { width: W, height: H } = useVideoConfig(), { look, assetBase } = useStudio(), own = getLook(seq.look), stack = <VideoStack seq={seq} depth={depth} />;
+	const inside = own === look ? stack : <StudioProvider look={own} assetBase={assetBase}><div style={{ display: 'contents', ...filmVars(own) }}>{stack}</div></StudioProvider>;
+	if (seq.width === W && seq.height === H) return <RSequence from={from} layout="absolute-fill">{inside}</RSequence>;
+	const kx = W / seq.width, ky = H / seq.height, k = fit === 'none' ? 1 : fit === 'fill' ? Math.max(kx, ky) : Math.min(kx, ky), [sx, sy] = fit === 'stretch' ? [kx, ky] : [k, k];
+	return (
+		<div style={{ position: 'absolute', left: (W - seq.width * sx) / 2, top: (H - seq.height * sy) / 2, width: seq.width, height: seq.height, transform: `scale(${sx}, ${sy})`, transformOrigin: '0 0', overflow: 'hidden' }}>
+			<RSequence from={from} layout="absolute-fill" width={seq.width} height={seq.height}>{inside}</RSequence>
+		</div>
+	);
+};
+
 export const VideoStack: React.FC<{ seq: Sequence; depth?: number }> = ({ seq, depth = 0 }) => {
 	const { fps } = useVideoConfig();
 	const { items, project, overlaysOnly } = useSeq();
@@ -1153,7 +1166,7 @@ export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceI
 	return (
 		<Ctx.Provider value={{ project, items, seq, depth: 0, overlaysOnly }}>
 			<StudioProvider look={seq.look} assetBase={assetBase}>
-				<AbsoluteFill style={{ backgroundColor: transparent ? 'transparent' : '#000', overflow: 'hidden' }}>
+				<AbsoluteFill style={{ ...filmVars(getLook(seq.look)), backgroundColor: transparent ? 'transparent' : '#000', overflow: 'hidden' }}>
 					{ready && !captionsOnly ? <VideoStack seq={seq} /> : null}
 					{ready && !hideCaptions && !overlaysOnly ? seq.captionTracks.map((ct) => <CaptionLayer key={ct.id} track={ct} aside={seq.videoTracks.filter((v) => !v.hidden).flatMap((v) => v.clips).filter((c) => c.enabled && c.component && SPEAKS_FOR_ITSELF.has(c.component.component)).map((c) => [c.start, c.start + c.duration])} />) : null}
 					{noAudio || transparent ? null : <AudioTracks seq={seq} muteAll={muteAll} />}

@@ -1,0 +1,292 @@
+{
+	"id": "comedy-deadpan",
+	"name": "Deadpan",
+	"version": 1,
+	"family": "comedy",
+	"description": "The joke is that nothing helps you: sudden zooms without a sound, small typed remarks, silence.",
+	"fit": {
+		"topics": [
+			"dry-humor",
+			"bad-ui-reviews",
+			"code-cringe",
+			"satire",
+			"social-commentary"
+		],
+		"audiences": [
+			"adults",
+			"developers",
+			"dry-comedy-fans"
+		],
+		"moods": [
+			"deadpan",
+			"sarcastic",
+			"dry",
+			"understated"
+		],
+		"platforms": [
+			"youtube"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.32,
+		"humor": 0.82,
+		"lengthSec": [
+			240,
+			1200
+		],
+		"keywords": [
+			"deadpan",
+			"dry humor",
+			"sarcastic",
+			"awkward pause",
+			"commentary"
+		],
+		"references": [
+			"Danny Gonzalez",
+			"Drew Gooden",
+			"Internet Historian"
+		],
+		"avoidWhen": [
+			"hype gaming montage",
+			"high-retention Shorts"
+		]
+	},
+	"footage": [
+		"screen",
+		"talking-head",
+		"mixed"
+	],
+	"look": "clean-dark-minimal",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				10,
+				14
+			],
+			"body": [
+				7,
+				11
+			],
+			"demo": [
+				5,
+				8
+			],
+			"outro": [
+				7,
+				10
+			]
+		},
+		"minGapSec": 2.4,
+		"maxHoldSec": 8.5,
+		"leadSec": 0.1,
+		"deadAir": {
+			"trim": false,
+			"maxPauseSec": 2.2
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.45,
+			"maxPerMin": 1.2,
+			"minGapSec": 12.4,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.2,
+			"maxPerMin": 0.6,
+			"minGapSec": 14.1
+		},
+		"list": {
+			"weight": 0.3,
+			"maxPerMin": 0.6,
+			"minGapSec": 14.7
+		},
+		"chapter": {
+			"weight": 0
+		},
+		"go_to": {
+			"weight": 0.4,
+			"maxPerMin": 2.1,
+			"minGapSec": 3.2
+		},
+		"framed_screen": {
+			"weight": 0
+		},
+		"outline": {
+			"weight": 0.4,
+			"maxPerMin": 1.7,
+			"minGapSec": 5.0
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0.3,
+			"maxPerMin": 0.6,
+			"minGapSec": 11.8,
+			"recipe": {
+				"angle": -6,
+				"slamFrames": 3
+			}
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0.7,
+			"maxPerMin": 1.7,
+			"minGapSec": 10.4
+		},
+		"lower_third": {
+			"weight": 0
+		},
+		"evidence_card": {
+			"weight": 0.5,
+			"maxPerMin": 1.1,
+			"minGapSec": 10.4
+		},
+		"counter_roll": {
+			"weight": 0
+		},
+		"step_badge": {
+			"weight": 0
+		},
+		"strike_replace": {
+			"weight": 0.5,
+			"maxPerMin": 0.7,
+			"minGapSec": 12.4
+		},
+		"toast_card": {
+			"weight": 0.5,
+			"maxPerMin": 1.1,
+			"minGapSec": 10.4
+		},
+		"word_illustration": {
+			"weight": 0
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.85,
+			"maxPerMin": 5,
+			"minGapSec": 8.0,
+			"recipe": {
+				"inFrames": 2,
+				"outFrames": 2,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0
+		},
+		"silence_trim": {
+			"weight": 0
+		},
+		"ui_label": {
+			"weight": 0.75,
+			"maxPerMin": 4,
+			"minGapSec": 10.0,
+			"recipe": {
+				"outline": true
+			}
+		},
+		"highlight": {
+			"weight": 0.6,
+			"maxPerMin": 3,
+			"minGapSec": 12.0,
+			"recipe": {
+				"shape": "box",
+				"thickness": 4
+			}
+		},
+		"mood": {
+			"weight": 0.15,
+			"maxPerMin": 0.5,
+			"minGapSec": 90.0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 2,
+			"outFrames": 2,
+			"scale": [
+				1.35,
+				1.9
+			],
+			"holdSec": [
+				1.8,
+				5.0
+			],
+			"tiltDeg": 0,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.25,
+			"frames": 2
+		},
+		"shake": {
+			"allowed": false,
+			"intensity": 0.0
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "none",
+			"case": "sentence",
+			"maxWords": 6,
+			"position": "bottom",
+			"highlight": false
+		},
+		"titles": {
+			"component": "Title",
+			"case": "sentence",
+			"enter": "cut",
+			"maxPerMin": 1
+		},
+		"labels": {
+			"component": "UILabel",
+			"outline": true
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "cut",
+		"accentPerMin": 0
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.12,
+			"onZoom": "none",
+			"onTitle": "none",
+			"onCut": "none",
+			"levelDb": -16
+		},
+		"music": {
+			"mood": "quirky-minimal",
+			"energy": 0.18,
+			"duckDb": -28,
+			"presence": "sections"
+		},
+		"loudnessLufs": -15
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0.05,
+		"grain": 0.0
+	},
+	"copy": {
+		"tone": "playful",
+		"humor": 0.82,
+		"memes": false,
+		"case": "sentence"
+	},
+	"rules": [
+		"Preserve awkward pauses up to 2.2 s; never auto-trim comedic silence.",
+		"Use abrupt 2-frame punch-ins with ZERO whoosh SFX.",
+		"Let dry lowercase UILabels carry ironic subtext without stickers."
+	]
+}

@@ -1,3 +1,4 @@
+import { displayWeight } from '../look/looks';
 import { fitText } from '@remotion/layout-utils';
 import React from 'react';
 import { useVideoConfig } from 'remotion';
@@ -26,7 +27,7 @@ export const TextBlock: React.FC<ComponentProps<z.infer<typeof TextProps>>> = ({
 
 	const display = props.variant === 'title' || props.variant === 'word';
 	const fontFamily = display ? look.fontDisplay : look.fontBody;
-	const fontWeight = display ? '400' : '800';
+	const fontWeight = display ? displayWeight(look) : '800';
 	const text = props.uppercase ? props.text.toUpperCase() : props.text;
 	const color = { text: look.text, accent: look.accent, accent2: look.accent2 }[props.color] ?? props.color;
 

@@ -1,0 +1,382 @@
+[
+	{
+		"style": "aesthetic-brutalist",
+		"topic": "Why Most Branding Advice Is Garbage",
+		"message": "Short rant-style piece aimed at junior designers who keep getting ripped off. Should feel like I'm yelling at the camera in a garage."
+	},
+	{
+		"style": "aesthetic-brutalist",
+		"topic": "I Tried Streetwear Branding For 30 Days",
+		"message": "Documentary-style breakdown of building a fake streetwear label from scratch. Needs to feel raw, fast, slightly unhinged."
+	},
+	{
+		"style": "aesthetic-editorial",
+		"topic": "Why Every Logo Looks the Same Now",
+		"message": "For a design channel audience. Should feel like flipping through a well-made print zine, calm and unhurried, let the work breathe."
+	},
+	{
+		"style": "aesthetic-editorial",
+		"topic": "The Buildings That Taught Me How to See",
+		"message": "For architecture lovers. Slow dissolves between photos, barely any talking, just let the structures speak for themselves."
+	},
+	{
+		"style": "aesthetic-retro-vhs",
+		"topic": "The Worst Games I Ever Bought At A Car Boot Sale",
+		"message": "Doing a deep dive on five terrible retro games I found at a car boot sale. Should feel like flipping through a dusty magazine, lots of grain and those band wipes between sections."
+	},
+	{
+		"style": "aesthetic-retro-vhs",
+		"topic": "Making Music With Nothing But A Broken Casio Keyboard",
+		"message": "Quick synth experiment video using a busted Casio I got for a fiver. Needs that worn tape look throughout, keep it lo-fi and nostalgic, like someone's old home recording."
+	},
+	{
+		"style": "aesthetic-synthwave",
+		"topic": "I made an AI that writes my code now",
+		"message": "Hey! This one's for the creative coders. Should feel like you're cruising through code at 2am with synth pads in the background."
+	},
+	{
+		"style": "aesthetic-synthwave",
+		"topic": "I built a music generator that runs in the browser",
+		"message": "For music producers who like weird tools. Keep it moody and late-night, like you discovered something secret and want to share it."
+	},
+	{
+		"style": "aesthetic-terminal-hacker",
+		"topic": "I Set Up My Entire Development Environment From Scratch",
+		"message": "Hey! This one walks through building a dev machine from zero. For people starting fresh. Keep it fast, no filler, let the terminal do the talking."
+	},
+	{
+		"style": "aesthetic-terminal-hacker",
+		"topic": "Why I Ditched My Mouse For a Month",
+		"message": "This is about going full keyboard-only for 30 days. For tinkerers and vim people. Should feel like a personal challenge, slightly unhinged energy."
+	},
+	{
+		"style": "calm-educator",
+		"topic": "Why Compound Interest Will Make You Rich",
+		"message": "Hey! This one's for anyone in their twenties who feels behind financially. I want it to feel like a patient mentor walking someone through it slowly."
+	},
+	{
+		"style": "calm-educator",
+		"topic": "How Does a Black Hole Actually Work",
+		"message": "For my science-curious subscribers who love a deep dive. Needs to feel unhurried and thoughtful, like a professor explaining over tea."
+	},
+	{
+		"style": "calm-kid-friendly",
+		"topic": "Why Does Ice Float?",
+		"message": "Hey! Making a quick explainer on why ice floats — kids will love it. Think simple drawings, numbered steps, upbeat little sound effects. Keep it bright and snappy."
+	},
+	{
+		"style": "calm-kid-friendly",
+		"topic": "My First Robot Code",
+		"message": "This one's a beginner coding walkthrough for kids, like a robot does three simple commands. Friendly voice, clear steps, cute little sounds when things happen on screen."
+	},
+	{
+		"style": "calm-study-lofi",
+		"topic": "A quiet morning resetting my planner after a slow Sunday",
+		"message": "Think slow and gentle, like watching someone make coffee. Soft piano throughout, barely any cuts, just vibes and the sound of a pen on paper."
+	},
+	{
+		"style": "calm-study-lofi",
+		"topic": "Late night journaling session with rain sounds",
+		"message": "For people who need calm not content. Basically one long shot of journaling with rain audio layered underneath, no music, almost no movement at all."
+	},
+	{
+		"style": "calm-whiteboard",
+		"topic": "Why Your Brain Hates Compound Interest",
+		"message": "Explainer on compounding for people who think they're bad at math. Hand-drawn feel, sketching it out as we go."
+	},
+	{
+		"style": "calm-whiteboard",
+		"topic": "The 4 Algorithms Running Your Life Right Now",
+		"message": "Video on everyday mental models people use without realizing. Needs that rough sketched-on-paper vibe, not polished."
+	},
+	{
+		"style": "comedy-deadpan",
+		"topic": "I Reviewed My Own Old Code From 3 Years Ago",
+		"message": "It's me reading my old code on screen. The horror is just me staring silently at what I wrote. No music, just zooms on the worst lines."
+	},
+	{
+		"style": "comedy-deadpan",
+		"topic": "Every App Loading Screen Is a Crime",
+		"message": "Going through loading screens from popular apps. The humor is how pointless they are. Deadpan captions pointing out the absurdity, zero reactions."
+	},
+	{
+		"style": "comedy-meme-chaos",
+		"topic": "Every Programming Language Ever Explained In 60 Seconds",
+		"message": "This one's a speedrun through dev stereotypes. Python guy, JS chaos, Rust purist screaming. Needs constant sticker explosions and hard cuts between each language bit."
+	},
+	{
+		"style": "comedy-meme-chaos",
+		"topic": "I Tried Every AI Code Generator So You Don't Have To",
+		"message": "Testing AI tools live but make it unhinged. Each tool gets its own absurd reaction, stamps, zoom-ins on the dumbest outputs. Target audience is devs who already know."
+	},
+	{
+		"style": "comedy-reaction",
+		"topic": "I Read the Worst Reddit Relationships Advice",
+		"message": "Going through a thread of terrible relationship advice. Cards for the worst takes, stickers for my facial expressions, captions on the grossest parts."
+	},
+	{
+		"style": "comedy-reaction",
+		"topic": "Reacting to People Arguing About Video Game Lore",
+		"message": "Screen recording of two people fighting over game lore on a forum. I pop up with stickers for when I'm baffled, cards for their points."
+	},
+	{
+		"style": "comedy-roast",
+		"topic": "Every AI Startup Pitch That Was Literally Fraud",
+		"message": "Hey, compiling clips from 12 AI startup pitches that were straight-up lies. Need receipts quoted and crossed out with big stamps. Brutal energy."
+	},
+	{
+		"style": "comedy-roast",
+		"topic": "Tech Reviewer Roasts His Own Old Videos",
+		"message": "For this one I rewatch my videos from 2018 and roast the wrong claims I made. Same takedown format, but it's against my own past self."
+	},
+	{
+		"style": "doc-documentary",
+		"topic": "Why We Stopped Making Movies That Make You Feel Nothing",
+		"message": "Hey! This one's about how blockbusters lost emotional depth. Think slow zooms on old film stills, voiceover-heavy, melancholy. For cinephiles who miss real drama."
+	},
+	{
+		"style": "doc-documentary",
+		"topic": "The Algorithm Knows What You'll Watch Before You Do",
+		"message": "This one explores how recommendation systems quietly shaped our taste. Moody pacing, dissolve transitions, archival clips. For anyone who feels like their feed is watching them back."
+	},
+	{
+		"style": "doc-history",
+		"topic": "The forgotten engineers who built the internet before we had the word",
+		"message": "Deep dive on pre-web networking pioneers. Should feel like uncovering a hidden chapter, slow and reverent."
+	},
+	{
+		"style": "doc-history",
+		"topic": "Why every tech company keeps reinventing the same mistakes",
+		"message": "Retrospective on failed tech startups from the 90s to now. Tone should be wistful but a little funny."
+	},
+	{
+		"style": "doc-investigative",
+		"topic": "The Man Who Disappeared From The Internet",
+		"message": "A deep dive into someone who just vanished online. Slow burn, lots of typed notes, real screenshots. Should feel like digging through someone's browser history at 2am."
+	},
+	{
+		"style": "doc-investigative",
+		"topic": "How I Tracked A Scammer Using Only Public Records",
+		"message": "First-person walkthrough of tracing a scam operation. Show the actual tools, highlight the clues as they come up. Needs to feel methodical, not dramatic."
+	},
+	{
+		"style": "doc-narrative",
+		"topic": "The $400M Wire That Vanished Overnight",
+		"message": "Hey! This one's about a crypto startup that imploded. Needs to feel like a courtroom drama, tension building, then that gut-punch silence before the final reveal."
+	},
+	{
+		"style": "doc-narrative",
+		"topic": "Why This $2B Company Burned Through Cash Like a Bonfire",
+		"message": "Bro this is a deep dive on a retail empire that collapsed. Pacy at the start, heavy and slow toward the end. Let the numbers tell the horror."
+	},
+	{
+		"style": "gaming-esports",
+		"topic": "Team Liquid vs T1 Grand Final Breakdown",
+		"message": "Hey, need this cut like a proper studio show. Lower thirds for player names, round transitions, the whole analyst desk energy."
+	},
+	{
+		"style": "gaming-esports",
+		"topic": "Why Valorant Agents Are Secretly Broken",
+		"message": "This one's more opinion piece but still needs that broadcast polish. Name strips when I introduce agents, clean wipes between topics."
+	},
+	{
+		"style": "gaming-hype",
+		"topic": "Top 5 Clutch Moments from the Weekend",
+		"message": "compilation of my sickest clutch plays from ranked this weekend. needs to feel unhinged and hyped, like pure adrenaline."
+	},
+	{
+		"style": "gaming-hype",
+		"topic": "I Survived the Final Circle in a Solo Squad",
+		"message": "full vlog of my last game where I made it to the final circle solo. should feel tense and cinematic, like a movie."
+	},
+	{
+		"style": "gaming-strategy",
+		"topic": "The Most Dominant Chess Game Ever Played",
+		"message": "This one's for chess nerds who love a slow burn. Let the board breathe, cut to a stat or a verdict, then give the viewer a beat to sit with it."
+	},
+	{
+		"style": "gaming-strategy",
+		"topic": "How a Speedrunner Broke the Impossible",
+		"message": "Aiming at the speedrun community crowd. Tension carries the whole thing — minimal narration, let the gameplay speak, drop in a figure or two when it lands."
+	},
+	{
+		"style": "pro-conference-recap",
+		"topic": "Our Annual Design Summit — The Highlights You Missed",
+		"message": "This is the recap of last month's design conference. Pull the best speaker moments, name them on screen, keep it warm and upbeat."
+	},
+	{
+		"style": "pro-conference-recap",
+		"topic": "Startup Meetup Night — What We Learned",
+		"message": "Quick recap from our founder meetup last week. Friendly vibe, show the key quotes from each speaker, make people feel like they were there."
+	},
+	{
+		"style": "pro-linkedin-explainer",
+		"topic": "5 AI Workflows Saving Teams 20 Hours a Week",
+		"message": "Hey! Need a punchy explainer on AI automations for ops managers. Myth vs fact format, big counting numbers, totally legible on mute."
+	},
+	{
+		"style": "pro-linkedin-explainer",
+		"topic": "Why Most B2B Founders Misread Their Growth Data",
+		"message": "This one's for early-stage founders drowning in dashboards. Break myths vs reality on growth metrics, animate the figures counting up, works muted."
+	},
+	{
+		"style": "pro-product-demo",
+		"topic": "Why your team keeps losing track of feedback",
+		"message": "Hey, need a demo of our feedback tool. Think relaxed walkthrough, showing how it goes from messy inbox to sorted. Aimed at product managers drowning in Slack threads."
+	},
+	{
+		"style": "pro-product-demo",
+		"topic": "The new dashboard, explained in 90 seconds",
+		"message": "Can you build a quick feature tour for our updated dashboard? Should feel calm and unhurried, like someone actually showing a friend how the app works. No hype energy."
+	},
+	{
+		"style": "pro-saas-launch",
+		"topic": "Introducing our new AI writing assistant",
+		"message": "This one's for our AI tool launch. I want each feature to pop one by one, punchy, confident, like a reveal moment. Think Apple energy but for software."
+	},
+	{
+		"style": "pro-saas-launch",
+		"topic": "Version 4.0 changelog video",
+		"message": "Our quarterly update recap. Keep it fast, big numbers flying in, product screenshots framed. Audience is developers who skim. Make them feel the upgrade."
+	},
+	{
+		"style": "review-benchmark",
+		"topic": "I tested 6 local AI models on my old laptop so you don't have to",
+		"message": "Hey! This one's basically a lab report on running AI models on a potato. I want numbers counting up on screen, results clearly outlined, that clean monospaced look. Viewer is someone who's a"
+	},
+	{
+		"style": "review-benchmark",
+		"topic": "Budget gaming PC build — frame rate test across 10 titles",
+		"message": "So this is my $500 gaming PC build but the video is really about the benchmark results. I want those FPS numbers ticking up, results pulled out clearly, monospaced lab-report feel. Audience"
+	},
+	{
+		"style": "review-product",
+		"topic": "Notion vs Obsidian: Which One Actually Wins for Note-Taking",
+		"message": "Hey! Making a head-to-head on Notion vs Obsidian. Three chapters: where each shines, where each falls flat, then final verdict with a stamp at the end. Keep it snappy."
+	},
+	{
+		"style": "review-product",
+		"topic": "Mac Mini M4: Is It Worth Buying in 2025?",
+		"message": "New one for the channel — Mac Mini M4 review. Break it into good stuff, bad stuff, then the verdict with that stamp animation. Keep energy up, this is for everyday buyers."
+	},
+	{
+		"style": "review-tier-list",
+		"topic": "Ranking Every Fast Food Burger I've Ever Eaten",
+		"message": "Yo, this one's for burger fans. I'll rank each one with my hot takes. Keep it punchy, meme-y, let the verdicts land hard."
+	},
+	{
+		"style": "review-tier-list",
+		"topic": "I Ranked Every Productivity App So You Don't Have To",
+		"message": "This one's for the tool nerds and startup crowd. Walk through my rankings with attitude. Fast cuts, big reactions, make opinions feel real."
+	},
+	{
+		"style": "short-micro-tutorial",
+		"topic": "5 iPhone settings that save you battery instantly",
+		"message": "This one's for people whose phone dies by lunch. Walk through each setting with a close-up on the toggle, keep it snappy."
+	},
+	{
+		"style": "short-micro-tutorial",
+		"topic": "Hidden Google Maps features that actually change your life",
+		"message": "Quick list of underused Maps tricks. Screen-record my phone, zoom into the buttons, number them on screen. Feels like a friend showing you something."
+	},
+	{
+		"style": "short-native-captions",
+		"topic": "How I Actually Got My First 100 Customers",
+		"message": "Casual founder story, like I'm telling a friend over coffee. Keep it real, no corporate energy."
+	},
+	{
+		"style": "short-native-captions",
+		"topic": "Unpopular Opinion: Side Hustles Are Overrated",
+		"message": "Hot take energy, slightly controversial but not in a bad way. Think direct and honest."
+	},
+	{
+		"style": "short-quick-facts",
+		"topic": "Weird Ocean Facts Nobody Talks About",
+		"message": "Hey! Making a vertical listicle about strange ocean facts, like creatures that shouldn't exist. Numbered facts with images, captions popping on. Think it'll hit well with that audience."
+	},
+	{
+		"style": "short-quick-facts",
+		"topic": "Money Facts That Will Annoy You",
+		"message": "New vertical video here, quick facts about money that most people get wrong. Numbered list with visuals, captions lighting up one by one. Fast, punchy, made for phones."
+	},
+	{
+		"style": "short-retention",
+		"topic": "I Tried Every AI Tool So You Don't Have To",
+		"message": "This one's for tech-hungry scrollers. Fast cuts, punchy voiceover, constant movement. Needs to feel like a friend spilling secrets at lightspeed."
+	},
+	{
+		"style": "short-retention",
+		"topic": "The Most Insane Startup Pitch I've Ever Heard",
+		"message": "Vertical, scrappy energy. Think reaction meets storytelling. Each frame should feel like something new is happening. No dead air, no chill."
+	},
+	{
+		"style": "tech-deep-dive",
+		"topic": "Why Postgres Sharding Actually Breaks at Scale",
+		"message": "This one's for backend devs hitting scaling walls. Should feel like a senior engineer quietly walking through a whiteboard session, no fluff."
+	},
+	{
+		"style": "tech-deep-dive",
+		"topic": "How a JIT Compiler Turns Your Code Into Machine Language",
+		"message": "Aimed at CS students who find compilers intimidating. Pacing should feel like a patient professor, just steady explanations and diagrams."
+	},
+	{
+		"style": "tech-fast-explainer",
+		"topic": "Why Your Neural Network Won't Converge (And It's Not Your Code)",
+		"message": "For devs who blame their setup. Dense, almost hostile energy. Cut on every myth busted, no breathing room."
+	},
+	{
+		"style": "tech-fast-explainer",
+		"topic": "Rust Ownership Rules Explained in 90 Seconds",
+		"message": "Target Rust beginners. Tight pacing, every two seconds a new visual. Should feel like getting punched with knowledge."
+	},
+	{
+		"style": "tech-news-recap",
+		"topic": "Every AI update that actually matters this week",
+		"message": "Hey! Weekly roundup of the big AI stories. Fast cuts, keep it punchy, viewers should feel informed not overwhelmed."
+	},
+	{
+		"style": "tech-news-recap",
+		"topic": "The numbers behind Big Tech's wildest quarter",
+		"message": "Focus on earnings and market shifts. I want the figures popping up on screen, that satisfying sense of momentum building."
+	},
+	{
+		"style": "tutorial-live-coding",
+		"topic": "Building a REST API from scratch in real time, no edits, just vibes",
+		"message": "I want a chill build-along where I code a small API endpoint by endpoint. Slow pans over my screen, lo-fi track underneath, no flashy cuts."
+	},
+	{
+		"style": "tutorial-live-coding",
+		"topic": "Debugging a broken React app live, stream of consciousness",
+		"message": "This one's for the devs who love watching someone wrestle with bugs. Long takes on my IDE, ambient music, minimal graphics, just me thinking out loud."
+	},
+	{
+		"style": "tutorial-minimal",
+		"topic": "How to Build a Simple Budget Tracker in Google Sheets",
+		"message": "Short walkthrough for freelancers. I want viewers to feel like they're looking over my shoulder, no distractions, just clean steps building a spreadsheet from scratch."
+	},
+	{
+		"style": "tutorial-minimal",
+		"topic": "Getting Started with Notion in Under 10 Minutes",
+		"message": "For total beginners who feel overwhelmed by Notion. Keep it calm and steady, one feature at a time, so nobody bails out feeling lost."
+	},
+	{
+		"style": "tutorial-quick-tip",
+		"topic": "Stop Using the Mouse in VS Code",
+		"message": "Quick one on Ctrl+D multi-cursor editing. Show the before and after side by side, make the payoff feel instant."
+	},
+	{
+		"style": "tutorial-quick-tip",
+		"topic": "This Chrome Trick Saves Me Hours Every Week",
+		"message": "Covering how to group tabs with Ctrl+Shift+arrow. Audience is overloaded devs, keep it punchy and skip the fluff."
+	},
+	{
+		"style": "tutorial-step-course",
+		"topic": "How to Build Your First App in 7 Days",
+		"message": "Hey, this one's for the beginner series. Seven chapters, one step per day, clean subtitles. No background music, just me talking."
+	},
+	{
+		"style": "tutorial-step-course",
+		"topic": "Everything You Need to Pass the AWS Certification",
+		"message": "This is the full bootcamp breakdown, like 12 numbered sections walking through each exam domain. Keep it dry, subtitles throughout, zero music."
+	}
+]

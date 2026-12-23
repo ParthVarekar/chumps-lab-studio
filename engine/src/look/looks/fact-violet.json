@@ -1,0 +1,33 @@
+{
+	"name": "fact-violet",
+	"background": "#140F28",
+	"text": "#FFFFFF",
+	"textStroke": 0,
+	"strokeColor": "#140F28",
+	"accent": "#AD9DFF",
+	"accent2": "#FFE26C",
+	"fontDisplay": "Segoe UI Black, Archivo Black",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0234,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.03,
+	"film": {
+		"ink": "#140F28",
+		"paper": "#FFFFFF",
+		"colors": [
+			"#AD9DFF",
+			"#FFE26C",
+			"#74E9D5",
+			"#FFA0C6",
+			"#FFB36B"
+		],
+		"ground": "colour",
+		"font": "Segoe UI Black, Archivo Black",
+		"weight": 400,
+		"tracking": -0.03,
+		"radius": 1.3
+	}
+}

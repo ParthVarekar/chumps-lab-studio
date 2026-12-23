@@ -19,6 +19,7 @@ Claude, 9 Dec 2026, for the monetization plan (`docs/business/monetization-triag
 | **MPL-2.0 pieces** (`mediabunny`, its encoders, via Remotion; `certifi`, `tqdm`) | Weak copyleft, at the file level | Fine unmodified; keep their notices | none |
 | **Electron 45** (ships Chromium) | MIT plus Chromium's notices | Ship `LICENSES.chromium.html` with the installer | T-0049 |
 | **Fonts** (Archivo Black, Inter, JetBrains Mono via @fontsource) | OFL-1.1 | Keep the OFL text; don't sell the fonts on their own | none |
+| **Fonts that come with Windows** (Georgia, Bahnschrift, Impact, Segoe UI and others), named by some styles | Microsoft's; part of the user's own Windows. Text in images and videos is allowed, passing the font files on or converting them is not ([Microsoft's font FAQ](https://learn.microsoft.com/en-us/typography/fonts/font-faq), read on 23 Dec 2026) | Never bundle or copy them. Every style names a bundled font after them, which is used where they are missing (checked by `app/test/styles.test.mts`) | none |
 | **Sound effects** (206 files, 9 packs) | All CC0 or our own generated CC0 foley | Nothing; credits are a courtesy | none |
 | **Reaction stickers** (31) | **CC-BY-4.0**, each item credited in `library/memes/CREDITS.md` | Videos using them must carry the credits (description or end card) | none |
 | **Brand logos** (Simple Icons) | The SVG data is CC0, but **the logos are trademarks** | Use them only to name a product being discussed; never imply endorsement, and never in our own ads | none |

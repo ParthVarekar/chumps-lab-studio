@@ -1,0 +1,34 @@
+{
+	"name": "launch-obsidian",
+	"background": "#0B0A11",
+	"text": "#F4F2FA",
+	"textStroke": 0,
+	"strokeColor": "#0B0A11",
+	"accent": "#AE98FF",
+	"accent2": "#74E2FF",
+	"fontDisplay": "Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0216,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.058,
+	"film": {
+		"ink": "#0B0A11",
+		"paper": "#F4F2FA",
+		"colors": [
+			"#AE98FF",
+			"#74E2FF",
+			"#FF9BD3",
+			"#C4FF6B",
+			"#FFB27A"
+		],
+		"ground": "ink",
+		"font": "Inter",
+		"weight": 800,
+		"tracking": -0.058,
+		"radius": 1.2
+	},
+	"displayWeight": 800
+}

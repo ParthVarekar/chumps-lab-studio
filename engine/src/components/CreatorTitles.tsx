@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { useStudio } from '../context';
 import { at } from '../film/kit';
 import { landing, lift, overFootage, Plate } from '../look/flat';
-import type { Look } from '../look/looks';
+import { displayWeight, type Look } from '../look/looks';
 import type { ComponentProps } from './types';
 
 const tone = (look: Look, c: string): string =>
@@ -40,7 +40,7 @@ export const SlideTitle: React.FC<ComponentProps<z.infer<typeof SlideTitleProps>
 	const boxH = (layer.box.h / 100) * H;
 	const text = props.uppercase ? props.text.toUpperCase() : props.text;
 	const color = tone(look, props.color);
-	const fitted = fitText({ text, withinWidth: boxW * 0.94, fontFamily: look.fontDisplay, fontWeight: '400' });
+	const fitted = fitText({ text, withinWidth: boxW * 0.94, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) });
 	const fontSize = Math.min(fitted.fontSize, boxH * 0.8);
 	const stroke = Math.max(look.textStroke, 0.12) * fontSize;
 
@@ -79,7 +79,7 @@ export const SlideTitle: React.FC<ComponentProps<z.infer<typeof SlideTitleProps>
 			) : null}
 			<span
 				style={{
-					fontFamily: look.fontDisplay,
+					fontFamily: look.fontDisplay, fontWeight: displayWeight(look),
 					fontSize,
 					lineHeight: 1,
 					color,
@@ -118,14 +118,14 @@ export const TiltedLabel: React.FC<ComponentProps<z.infer<typeof TiltedLabelProp
 	const outline = tone(look, props.outlineColor);
 	if (look.flat) {
 		// The word on a solid plate. White and black are this component's own defaults: they mean "the look's colours".
-		const bg = props.outlineColor === 'black' ? look.accent : outline, size = Math.min(fitText({ text, withinWidth: boxW * 0.8, fontFamily: look.fontDisplay, fontWeight: '400', letterSpacing: `${look.tracking ?? -0.04}em` }).fontSize, boxH * 0.6);
+		const bg = props.outlineColor === 'black' ? look.accent : outline, size = Math.min(fitText({ text, withinWidth: boxW * 0.8, fontFamily: look.fontDisplay, fontWeight: displayWeight(look), letterSpacing: `${look.tracking ?? -0.04}em` }).fontSize, boxH * 0.6);
 		return (
 			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
 				<div style={{ transform: `rotate(${props.angle}deg)`, filter: lift(size) }}><Plate text={text} t={elapsed} out={length > 1 ? length - 0.3 : undefined} size={size} bg={bg} color={props.color === 'white' ? undefined : color} tracking={look.tracking} radius={0.12} /></div>
 			</div>
 		);
 	}
-	const fitted = fitText({ text, withinWidth: boxW * 0.88, fontFamily: look.fontDisplay, fontWeight: '400' });
+	const fitted = fitText({ text, withinWidth: boxW * 0.88, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) });
 	const fontSize = Math.min(fitted.fontSize, boxH * 0.72);
 	const stroke = fontSize * 0.16;
 
@@ -139,7 +139,7 @@ export const TiltedLabel: React.FC<ComponentProps<z.infer<typeof TiltedLabelProp
 			<span
 				style={{
 					display: 'inline-block',
-					fontFamily: look.fontDisplay,
+					fontFamily: look.fontDisplay, fontWeight: displayWeight(look),
 					fontSize,
 					lineHeight: 1,
 					color,
@@ -250,17 +250,17 @@ export const Stamp: React.FC<ComponentProps<z.infer<typeof StampProps>>> = ({ pr
 	const boxH = (layer.box.h / 100) * H;
 	const text = props.text.toUpperCase();
 	const col = tone(look, props.color);
-	const fitted = fitText({ text, withinWidth: boxW * 0.78, fontFamily: look.fontDisplay, fontWeight: '400' });
+	const fitted = fitText({ text, withinWidth: boxW * 0.78, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) });
 	const fontSize = Math.min(fitted.fontSize, boxH * 0.56);
 
 	const f = elapsed * fps;
 	const sf = Math.max(3, props.slamFrames);
 	if (look.flat) {
 		// One solid frame on ink. The component's own red means "the look's second accent".
-		const c = /^#ff453a$/i.test(props.color) ? look.accent2 : col, size = Math.min(fitText({ text, withinWidth: boxW * 0.8, fontFamily: look.fontDisplay, fontWeight: '400' }).fontSize, boxH * 0.62), p = at(elapsed, 0, Math.max(0.24, (sf * 1.8) / fps));
+		const c = /^#ff453a$/i.test(props.color) ? look.accent2 : col, size = Math.min(fitText({ text, withinWidth: boxW * 0.8, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) }).fontSize, boxH * 0.62), p = at(elapsed, 0, Math.max(0.24, (sf * 1.8) / fps));
 		return (
 			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: clamp01(f / 2) }}>
-				<div style={{ transform: `rotate(${props.angle}deg) scale(${1.5 - 0.5 * p})`, padding: `${0.1 * size}px ${0.26 * size}px ${0.13 * size}px`, borderRadius: 0.14 * size, background: props.bordered ? look.background : undefined, border: props.bordered ? `${0.085 * size}px solid ${c}` : undefined, color: c, fontFamily: look.fontDisplay, fontSize: size, lineHeight: 1, letterSpacing: '-0.02em', whiteSpace: 'pre', filter: lift(size) }}>{text}</div>
+				<div style={{ transform: `rotate(${props.angle}deg) scale(${1.5 - 0.5 * p})`, padding: `${0.1 * size}px ${0.26 * size}px ${0.13 * size}px`, borderRadius: 0.14 * size, background: props.bordered ? look.background : undefined, border: props.bordered ? `${0.085 * size}px solid ${c}` : undefined, color: c, fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: size, lineHeight: 1, letterSpacing: '-0.02em', whiteSpace: 'pre', filter: lift(size) }}>{text}</div>
 			</div>
 		);
 	}
@@ -286,7 +286,7 @@ export const Stamp: React.FC<ComponentProps<z.infer<typeof StampProps>>> = ({ pr
 			>
 				<span
 					style={{
-						fontFamily: look.fontDisplay,
+						fontFamily: look.fontDisplay, fontWeight: displayWeight(look),
 						fontSize,
 						lineHeight: 0.95,
 						color: col,
@@ -330,7 +330,7 @@ export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplace
 	const newCol = tone(look, props.newColor);
 
 	const maxLenText = props.oldText.length >= props.newText.length ? props.oldText : props.newText;
-	const fitted = fitText({ text: maxLenText, withinWidth: boxW * 0.9, fontFamily: look.fontDisplay, fontWeight: '400' });
+	const fitted = fitText({ text: maxLenText, withinWidth: boxW * 0.9, fontFamily: look.fontDisplay, fontWeight: displayWeight(look) });
 	const fontSize = Math.min(fitted.fontSize, boxH * 0.36);
 	const stroke = fontSize * 0.1;
 
@@ -338,10 +338,10 @@ export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplace
 	const strikeP = snap(clamp01((elapsed - props.delay) / 0.22));
 	const newP = landing(look, 1.5)(clamp01((elapsed - (props.delay + 0.18)) / 0.24));
 	if (look.flat) {
-		const size = Math.min(fitText({ text: maxLenText, withinWidth: boxW * 0.94, fontFamily: look.fontDisplay, fontWeight: '400', letterSpacing: `${look.tracking ?? -0.04}em` }).fontSize, boxH * 0.44), gone = at(elapsed, props.delay, 0.36), come = at(elapsed, props.delay + 0.18, 0.55), first = at(elapsed, 0, 0.5);
+		const size = Math.min(fitText({ text: maxLenText, withinWidth: boxW * 0.94, fontFamily: look.fontDisplay, fontWeight: displayWeight(look), letterSpacing: `${look.tracking ?? -0.04}em` }).fontSize, boxH * 0.44), gone = at(elapsed, props.delay, 0.36), come = at(elapsed, props.delay + 0.18, 0.55), first = at(elapsed, 0, 0.5);
 		const line = { overflow: 'hidden', lineHeight: 1.16, whiteSpace: 'pre' } as const;
 		return (
-			<div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: size, letterSpacing: `${look.tracking ?? -0.04}em`, filter: lift(size) }}>
+			<div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontWeight: displayWeight(look), fontSize: size, letterSpacing: `${look.tracking ?? -0.04}em`, filter: lift(size) }}>
 				<div style={{ position: 'relative' }}>
 					<div style={{ ...line, color: `color-mix(in oklab, ${mainCol} ${100 - 45 * gone}%, ${look.background})` }}><span style={{ display: 'inline-block', transform: `translateY(${(1 - first) * 115}%)` }}>{props.oldText}</span></div>
 					<div style={{ position: 'absolute', left: '-3%', top: '54%', height: size * 0.1, marginTop: -size * 0.05, width: `${106 * gone}%`, background: /^#ff453a$/i.test(props.strikeColor) ? look.accent2 : strikeCol, borderRadius: size * 0.03 }} />
@@ -367,7 +367,7 @@ export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplace
 			<div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', opacity: 1 - 0.55 * strikeP, transform: `scale(${0.92 + 0.08 * enterP})` }}>
 				<span
 					style={{
-						fontFamily: look.fontDisplay,
+						fontFamily: look.fontDisplay, fontWeight: displayWeight(look),
 						fontSize,
 						lineHeight: 1.05,
 						color: mainCol,
@@ -402,7 +402,7 @@ export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplace
 			>
 				<span
 					style={{
-						fontFamily: look.fontDisplay,
+						fontFamily: look.fontDisplay, fontWeight: displayWeight(look),
 						fontSize: fontSize * 1.08,
 						lineHeight: 1.05,
 						color: newCol,

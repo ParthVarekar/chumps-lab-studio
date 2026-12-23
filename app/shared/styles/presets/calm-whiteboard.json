@@ -1,0 +1,310 @@
+{
+	"id": "calm-whiteboard",
+	"name": "Whiteboard",
+	"version": 1,
+	"family": "calm",
+	"description": "Ideas as drawings on white paper, in a handwritten face. For concepts more than for software.",
+	"fit": {
+		"topics": [
+			"mental-models",
+			"finance-basics",
+			"algorithms",
+			"biology",
+			"productivity-systems"
+		],
+		"audiences": [
+			"visual-learners",
+			"students",
+			"general-public"
+		],
+		"moods": [
+			"clear",
+			"curious",
+			"didactic"
+		],
+		"platforms": [
+			"youtube",
+			"course"
+		],
+		"aspects": [
+			"16:9"
+		],
+		"energy": 0.36,
+		"humor": 0.15,
+		"lengthSec": [
+			360,
+			1500
+		],
+		"keywords": [
+			"whiteboard",
+			"diagram",
+			"visual explanation",
+			"sketch",
+			"arrows"
+		],
+		"references": [
+			"MinutePhysics",
+			"CGP Grey",
+			"RSA Animate",
+			"PolyMatter (diagram segments)"
+		],
+		"avoidWhen": [
+			"dark hacker terminal",
+			"fast gameplay montage"
+		]
+	},
+	"footage": [
+		"screen",
+		"mixed"
+	],
+	"look": "paper-sketch",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				11,
+				15
+			],
+			"body": [
+				9,
+				13
+			],
+			"demo": [
+				7,
+				10
+			],
+			"outro": [
+				7,
+				11
+			]
+		},
+		"minGapSec": 2.4,
+		"maxHoldSec": 8.5,
+		"leadSec": 0.25,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.75
+		}
+	},
+	"devices": {
+		"statement": {
+			"weight": 0.65,
+			"maxPerMin": 1.8,
+			"minGapSec": 12.1,
+			"recipe": {
+				"effect": "none"
+			}
+		},
+		"number": {
+			"weight": 0.6,
+			"maxPerMin": 1.0,
+			"minGapSec": 13.8
+		},
+		"list": {
+			"weight": 0.9,
+			"maxPerMin": 1.4,
+			"minGapSec": 14.6
+		},
+		"chapter": {
+			"weight": 0.6,
+			"maxPerMin": 0.8,
+			"minGapSec": 27.1
+		},
+		"go_to": {
+			"weight": 0.55,
+			"maxPerMin": 3.0,
+			"minGapSec": 3.1
+		},
+		"framed_screen": {
+			"weight": 0.3,
+			"maxPerMin": 0.8,
+			"minGapSec": 9.9
+		},
+		"outline": {
+			"weight": 0.8,
+			"maxPerMin": 3.6,
+			"minGapSec": 4.9
+		},
+		"kinetic_caption": {
+			"weight": 0
+		},
+		"stamp": {
+			"weight": 0
+		},
+		"tilted_label": {
+			"weight": 0
+		},
+		"typewriter_title": {
+			"weight": 0
+		},
+		"lower_third": {
+			"weight": 0
+		},
+		"evidence_card": {
+			"weight": 0.2,
+			"maxPerMin": 0.6,
+			"minGapSec": 10.2
+		},
+		"counter_roll": {
+			"weight": 0
+		},
+		"step_badge": {
+			"weight": 0.7,
+			"maxPerMin": 2.9,
+			"minGapSec": 5.3
+		},
+		"strike_replace": {
+			"weight": 0.6,
+			"maxPerMin": 0.9,
+			"minGapSec": 12.2
+		},
+		"toast_card": {
+			"weight": 0
+		},
+		"word_illustration": {
+			"weight": 0.95,
+			"maxPerMin": 5.2,
+			"minGapSec": 3.9
+		},
+		"meme": {
+			"weight": 0
+		},
+		"zoom_hold": {
+			"weight": 0.5,
+			"maxPerMin": 3,
+			"minGapSec": 12.0,
+			"recipe": {
+				"inFrames": 18,
+				"outFrames": 20,
+				"tiltDeg": 0
+			}
+		},
+		"cut": {
+			"weight": 0.7,
+			"maxPerMin": 0.8,
+			"minGapSec": 10.5,
+			"recipe": {
+				"kinds": [
+					"wipe",
+					"push"
+				]
+			}
+		},
+		"silence_trim": {
+			"weight": 1
+		},
+		"diagram_flow": {
+			"weight": 0.95,
+			"maxPerMin": 5,
+			"minGapSec": 8.0
+		},
+		"arrow": {
+			"weight": 0.9,
+			"maxPerMin": 6,
+			"minGapSec": 6.0
+		},
+		"bracket_callout": {
+			"weight": 0.85,
+			"maxPerMin": 5,
+			"minGapSec": 7.0
+		},
+		"generated_element": {
+			"weight": 0.8,
+			"maxPerMin": 4,
+			"minGapSec": 10.0
+		},
+		"highlight": {
+			"weight": 0.75,
+			"maxPerMin": 5,
+			"minGapSec": 7.0,
+			"recipe": {
+				"shape": "ellipse",
+				"thickness": 5
+			}
+		},
+		"stat_chart": {
+			"weight": 0.55,
+			"maxPerMin": 2,
+			"minGapSec": 20.0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 18,
+			"outFrames": 20,
+			"scale": [
+				1.25,
+				1.7
+			],
+			"holdSec": [
+				3.0,
+				7.0
+			],
+			"tiltDeg": 0,
+			"motionBlur": false
+		},
+		"punchIn": {
+			"scale": 1.12,
+			"frames": 15
+		},
+		"shake": {
+			"allowed": false,
+			"intensity": 0.0
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "none",
+			"case": "sentence",
+			"maxWords": 7,
+			"position": "bottom",
+			"highlight": false
+		},
+		"titles": {
+			"component": "Title",
+			"case": "title",
+			"enter": "fade",
+			"maxPerMin": 1.2
+		},
+		"labels": {
+			"component": "BracketCallout",
+			"outline": false
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "wipe",
+		"accentPerMin": 0.8
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.35,
+			"onZoom": "none",
+			"onTitle": "knock",
+			"onCut": "knock",
+			"levelDb": -14
+		},
+		"music": {
+			"mood": "marimba-curious",
+			"energy": 0.25,
+			"duckDb": -25,
+			"presence": "bed"
+		},
+		"loudnessLufs": -15
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0.0,
+		"grain": 0.02
+	},
+	"copy": {
+		"tone": "neutral",
+		"humor": 0.15,
+		"memes": false,
+		"case": "title"
+	},
+	"rules": [
+		"Build concepts progressively with Arrow, BracketCallout, and DiagramFlow.",
+		"Prefer hand-drawn ellipse Highlights and woody knock SFX over tech whooshes.",
+		"Minimize hard camera cuts (2-4/min); let diagrams accumulate on screen."
+	]
+}

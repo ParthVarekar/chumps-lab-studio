@@ -3,7 +3,7 @@
 	"name": "Launch film",
 	"version": 1,
 	"family": "tech",
-	"description": "The look of the channel's launch film: your screen in a frame with a calm camera, one strong line in big type, flat colours, a picture on the word, few cuts that count.",
+	"description": "The look of the launch film: your screen in a frame with a calm camera, strong lines in big type, flat colours, pictures on words, few cuts that count.",
 	"fit": {
 		"topics": [
 			"software",
@@ -44,15 +44,12 @@
 		"keywords": [
 			"launch film",
 			"launch video",
-			"product demo",
 			"motion graphics",
 			"big type",
-			"framed screen",
-			"modern",
-			"clean"
+			"framed screen"
 		],
 		"references": [
-			"An AI edited this video (Chumps Lab launch film)"
+			"Chumps Lab launch film"
 		],
 		"avoidWhen": [
 			"meme compilation",
@@ -250,7 +247,7 @@
 			"levelDb": -14
 		},
 		"music": {
-			"mood": "lofi-chill",
+			"mood": "film-score",
 			"energy": 0.45,
 			"duckDb": -22,
 			"presence": "sections"

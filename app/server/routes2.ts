@@ -22,6 +22,7 @@ import { audioGraph } from '@cls/engine/scripts/lib/pipeline2';
 import { IntentPlan, intentDescriptions } from '../shared/intents';
 import { resolveAppPaths } from '../shared/app-paths';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
+import { StyleBrief, StyleInputs } from '../shared/style';
 import { invalidateContext, loadContext } from './context';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
 import { kindOf, listMedia } from './media';
@@ -208,6 +209,28 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { ...preview, rev: d.rev, version: d.diskVersion, dryRun: input.dryRun, applied: input.dryRun ? 0 : preview.ops.length, ...counts(d) };
 		},
 		'POST /api/v2/undo': (b) => historyStep(b, 'undo'),
+		'POST /api/v2/style/describe': async (b) => {
+			const { describeStyle, factsOf } = await import('./style-director');
+			const input = z.object({ dir: z.string(), messages: z.array(z.string().trim().min(1).max(1200)).max(16), asked: z.number().int().min(0).default(0), route: z.enum(['local', 'cloud']).optional(), model: z.enum(['auto', 'off']).default('auto') }).parse(b);
+			const d = openDoc2(safeDir(input.dir));
+			return describeStyle({ messages: input.messages, project: factsOf(d.project, loadContext(d.dir).words), current: d.project.style?.inputs.preset }, { asked: input.asked, route: input.route, model: input.model });
+		},
+		'POST /api/v2/style/refine': async (b) => {
+			const { factsOf, inputsNow, refineStyle } = await import('./style-director');
+			const input = z.object({ dir: z.string(), message: z.string().trim().min(1).max(1200), inputs: StyleInputs.optional(), route: z.enum(['local', 'cloud']).optional(), model: z.enum(['auto', 'off']).default('auto') }).parse(b);
+			const d = openDoc2(safeDir(input.dir));
+			return { refined: await refineStyle(input.inputs ?? inputsNow(d.project), input.message, { project: factsOf(d.project, loadContext(d.dir).words) }, { route: input.route, model: input.model }) };
+		},
+		// The style becomes the project's own: its look, and every clip the AI placed that nobody has touched since. One undo step.
+		'POST /api/v2/style/apply': async (b) => {
+			const [{ restyleProject }, { styleOps }] = await Promise.all([import('./style-restyle'), import('./style-director')]);
+			const input = z.object({ dir: z.string(), inputs: StyleInputs, brief: StyleBrief.optional(), reasons: z.array(z.string().min(1).max(240)).max(8).optional() }).parse(b);
+			const d = openDoc2(safeDir(input.dir)), rev = d.rev, done = await restyleProject(d.dir, d.project, { style: { inputs: input.inputs, brief: input.brief, reasons: input.reasons }, replan: false });
+			if (d.rev !== rev) throw new Error('The project changed while the style was being applied. Try again.');
+			const look = applySeqOps(done.project, styleOps(done.project, input.inputs).filter((o) => o.op === 'set_sequence'), 'ai');
+			commit(d, look.project, 'user', `Style · ${done.style}`);
+			return { style: done.style, redrawn: done.redrawn.length, removed: done.removed.length, kept: done.skipped.length, rev: d.rev, version: d.diskVersion };
+		},
 		'POST /api/v2/style/restyle': async (b) => {
 			const { RestyleOptions, restyleProject } = await import('./style-restyle');
 			const input = RestyleOptions.extend({ dir: z.string(), dryRun: z.boolean().default(true), expectedRev: z.number().int().optional() }).parse(b);

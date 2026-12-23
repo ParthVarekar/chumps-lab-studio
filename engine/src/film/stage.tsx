@@ -6,7 +6,7 @@
 import React from 'react';
 import { Freeze, Img, OffthreadVideo, Sequence, useVideoConfig } from 'remotion';
 import { useAsset } from '../context';
-import { at, clamp, FONT, INK, isNarrow, lerp, EASE, useOwnBoard, WIDE, type BoardSize, type EaseName, type GroundTokens } from './kit';
+import { at, BOLD, CASE, clamp, EASE, FONT, INK, isNarrow, lerp, rd, tk, useOwnBoard, WIDE, type BoardSize, type EaseName, type GroundTokens } from './kit';
 
 export interface R { x: number; y: number; w: number; h: number }
 
@@ -79,12 +79,12 @@ export const Media: React.FC<{ m: MediaRef; t: number; style?: React.CSSProperti
 export const Slab: React.FC<{ r: R; m: MediaRef; t: number; crop?: R; radius?: number; g: GroundTokens; shadow?: boolean; children?: React.ReactNode; style?: React.CSSProperties }> = ({ r, m, t, crop, radius = 16, g, shadow = true, children, style }) => {
 	const c = crop ?? { x: 0, y: 0, w: 1, h: 1 };
 	return (
-		<div style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, borderRadius: radius, boxShadow: shadow ? g.shadow : undefined, ...style }}>
-			<div style={{ position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden', background: '#161616' }}>
+		<div style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, borderRadius: rd(radius), boxShadow: shadow ? g.shadow : undefined, ...style }}>
+			<div style={{ position: 'absolute', inset: 0, borderRadius: rd(radius), overflow: 'hidden', background: '#161616' }}>
 				<div style={{ position: 'absolute', left: `${(-c.x / c.w) * 100}%`, top: `${(-c.y / c.h) * 100}%`, width: `${100 / c.w}%`, height: `${100 / c.h}%` }}><Media m={m} t={t} /></div>
 				{children}
 			</div>
-			<div style={{ position: 'absolute', inset: 0, borderRadius: radius, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.10)' }} />
+			<div style={{ position: 'absolute', inset: 0, borderRadius: rd(radius), boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.10)' }} />
 		</div>
 	);
 };
@@ -112,7 +112,7 @@ export const Marks: React.FC<{ marks: Mark[]; slab: R; cam: Cam; t: number; colo
 	return (
 		<>
 			{dark > 0 ? (
-				<svg style={{ position: 'absolute', left: slab.x, top: slab.y, width: slab.w, height: slab.h, overflow: 'hidden', borderRadius: 16, opacity: dark }} viewBox={`${slab.x} ${slab.y} ${slab.w} ${slab.h}`}>
+				<svg style={{ position: 'absolute', left: slab.x, top: slab.y, width: slab.w, height: slab.h, overflow: 'hidden', borderRadius: rd(16), opacity: dark }} viewBox={`${slab.x} ${slab.y} ${slab.w} ${slab.h}`}>
 					<path fillRule="evenodd" fill="#08090A" d={`M${slab.x} ${slab.y}h${slab.w}v${slab.h}h${-slab.w}z ${drawn.map(hole).join(' ')}`} />
 				</svg>
 			) : null}
@@ -126,8 +126,8 @@ export const Marks: React.FC<{ marks: Mark[]; slab: R; cam: Cam; t: number; colo
 						</svg>
 						{m.label ? (
 							<div style={{ position: 'absolute', ...tag }}>
-								<div style={{ overflow: 'hidden', borderRadius: 8 * k }}>
-									<div style={{ background: color, color: on, fontFamily: FONT, fontWeight: 700, fontSize: fs, letterSpacing: '-0.02em', lineHeight: 1, padding: `${11 * k}px ${16 * k}px ${12 * k}px`, borderRadius: 8 * k, whiteSpace: 'nowrap', transform: `translateY(${(1 - at(t, m.t + 0.12, 0.45)) * 105}%)`, opacity: show }}>{m.label}</div>
+								<div style={{ overflow: 'hidden', borderRadius: rd(8 * k )}}>
+									<div style={{ background: color, color: on, fontFamily: FONT, fontWeight: BOLD, textTransform: CASE, fontSize: fs, letterSpacing: tk(-0.02), lineHeight: 1, padding: `${11 * k}px ${16 * k}px ${12 * k}px`, borderRadius: rd(8 * k), whiteSpace: 'nowrap', transform: `translateY(${(1 - at(t, m.t + 0.12, 0.45)) * 105}%)`, opacity: show }}>{m.label}</div>
 								</div>
 							</div>
 						) : null}
@@ -169,7 +169,7 @@ export const Cursor: React.FC<{ keys: CursorKey[]; slab: R; cam: Cam; t: number;
 			<svg width={20 * k} height={27 * k} viewBox="0 0 20 27" style={{ position: 'absolute', left: -2 * k, top: -1.6 * k, overflow: 'visible', transform: `scale(${1 - 0.16 * c.press})`, transformOrigin: '10% 6%', filter: `drop-shadow(0 ${1.5 * k}px ${2 * k}px rgba(0,0,0,.45))` }}>
 				<path d={ARROW} fill={name ? color : '#FFFFFF'} stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />
 			</svg>
-			{name ? <div style={{ position: 'absolute', left: 17 * k, top: 20 * k, background: color, color: INK, fontFamily: FONT, fontWeight: 700, fontSize: 12.5 * k, letterSpacing: '-0.02em', lineHeight: 1, padding: `${4 * k}px ${7 * k}px ${4.4 * k}px`, borderRadius: 5 * k, whiteSpace: 'nowrap' }}>{name}</div> : null}
+			{name ? <div style={{ position: 'absolute', left: 17 * k, top: 20 * k, background: color, color: INK, fontFamily: FONT, fontWeight: BOLD, textTransform: CASE, fontSize: 12.5 * k, letterSpacing: tk(-0.02), lineHeight: 1, padding: `${4 * k}px ${7 * k}px ${4.4 * k}px`, borderRadius: rd(5 * k), whiteSpace: 'nowrap' }}>{name}</div> : null}
 		</div>
 	);
 };

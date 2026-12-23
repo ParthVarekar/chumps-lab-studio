@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import os
 import subprocess
 import sys
@@ -140,6 +141,10 @@ def tokens_to_words(tokens: list[str], times: list[float], offset: float, chunk_
     # Cap absurdly long "ends" that swallow a pause: words rarely exceed 1.2 s.
     for w in words:
         w.end = min(w.end, w.start + 1.2)
+    # The model's vocabulary has no plus sign: "C<unk>" is C++. Any other unknown piece is left out.
+    for w in words:
+        if "<unk>" in w.text:
+            w.text = re.sub(r"\bC(<unk>)+", "C++", w.text).replace("<unk>", "").strip()
     return [w for w in words if w.text]
 
 

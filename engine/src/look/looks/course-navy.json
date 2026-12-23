@@ -1,0 +1,34 @@
+{
+	"name": "course-navy",
+	"background": "#101C36",
+	"text": "#EEF3FB",
+	"textStroke": 0,
+	"strokeColor": "#101C36",
+	"accent": "#84BDFF",
+	"accent2": "#FFD479",
+	"fontDisplay": "Segoe UI Variable Display, Segoe UI, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0162,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.028,
+	"film": {
+		"ink": "#101C36",
+		"paper": "#EEF3FB",
+		"colors": [
+			"#84BDFF",
+			"#FFD479",
+			"#93E3BA",
+			"#FFA68A",
+			"#C5B3FF"
+		],
+		"ground": "ink",
+		"font": "Segoe UI Variable Display, Segoe UI, Inter",
+		"weight": 700,
+		"tracking": -0.028,
+		"radius": 0.9
+	},
+	"displayWeight": 700
+}

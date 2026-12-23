@@ -1,0 +1,33 @@
+{
+	"name": "newsroom-dark",
+	"background": "#0F1116",
+	"text": "#F5F5F2",
+	"textStroke": 0,
+	"strokeColor": "#0F1116",
+	"accent": "#FF6A57",
+	"accent2": "#74B6FF",
+	"fontDisplay": "Franklin Condensed, Bahnschrift, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0045,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.012,
+	"film": {
+		"ink": "#0F1116",
+		"paper": "#F5F5F2",
+		"colors": [
+			"#FF6A57",
+			"#74B6FF",
+			"#FFD649",
+			"#F0F0EA",
+			"#7FDDB4"
+		],
+		"ground": "colour",
+		"font": "Franklin Condensed, Bahnschrift, Inter",
+		"weight": 400,
+		"tracking": -0.012,
+		"radius": 0.25
+	}
+}

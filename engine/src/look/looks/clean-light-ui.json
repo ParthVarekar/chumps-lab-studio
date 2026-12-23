@@ -1,0 +1,33 @@
+{
+	"name": "clean-light-ui",
+	"background": "#16181D",
+	"text": "#FAFAF7",
+	"textStroke": 0,
+	"strokeColor": "#16181D",
+	"accent": "#5AA2FF",
+	"accent2": "#FF8A6B",
+	"fontDisplay": "Inter Display",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.018,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.045,
+	"film": {
+		"ink": "#16181D",
+		"paper": "#FAFAF7",
+		"colors": [
+			"#7DB5FF",
+			"#6FD8C6",
+			"#FFC76B",
+			"#B9A9FF",
+			"#FF9DB8",
+			"#A6DF82"
+		],
+		"ground": "paper",
+		"font": "Inter",
+		"weight": 700,
+		"tracking": -0.045
+	}
+}

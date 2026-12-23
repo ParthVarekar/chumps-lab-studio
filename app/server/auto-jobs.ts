@@ -18,7 +18,7 @@ import { recapOps } from '../shared/recap';
 import { fillFrame, type Point } from '../shared/reframe';
 import type { SaidWord } from '../shared/scenes';
 import type { SeqOp } from '../shared/seqops';
-import { composeStyle, projectStyleProfile, STYLE_CATALOGUE, type StyleProfile } from '../shared/style';
+import { askedFor, composeStyle, projectStyleProfile, STYLE_CATALOGUE, type StyleProfile } from '../shared/style';
 import { isTall, pictureIn } from '../shared/shape';
 import { placeWords, throughClip, type TWord } from '../shared/transcript';
 import { captionWordsOps, pickTrack } from '../src/pro/quick';
@@ -29,9 +29,12 @@ import { askPicks } from './auto-picks';
 import { candidates, closeUps, joinUp, paceOf, schedule, type Material, type Movement, type Picks, type Reading } from './auto-shots';
 import { invalidateContext, loadContext } from './context';
 import { makeIntentContext } from './intent-context';
-import { icons, iconOp } from './library';
+import { icons, iconOp, memeCatalog, stickerOp } from './library';
 import { activeAiMode, qwenAvailable, usesQwen } from './llm';
 import { scoreOps, sectionsFor, writeScore } from './score';
+
+/** How much louder or quieter than in the launch film's edits a style has its music. */
+export const musicOffset = (style: StyleProfile) => Math.min(3, Math.max(-6, style.sound.music.duckDb + 22));
 import { ensureScreenText } from './smartzoom';
 
 type Handler = (body: any, url: URL) => unknown;
@@ -49,8 +52,8 @@ export const AutoOptions = z.object({
 	pauses: z.boolean().default(true).describe('take out pauses in which nothing moves'),
 	faster: z.boolean().default(true).describe('play work without words faster'),
 	retakes: z.boolean().default(true).describe('take out sentences that were said again'),
-	captions: z.enum(['none', 'line', 'pop', 'karaoke']).default('none'),
-	music: z.enum(['none', 'calm', 'normal', 'driving']).default('none').describe('write music for the finished edit'),
+	captions: z.enum(['style', 'none', 'line', 'pop', 'karaoke']).default('style').describe('"style": what the style uses'),
+	music: z.enum(['style', 'none', 'calm', 'normal', 'driving']).default('style').describe('write music for the finished edit; "style": as the style wants it'),
 	model: z.enum(['auto', 'off']).default('auto').describe('ask the AI model which lines matter'),
 	route: z.enum(['local', 'cloud']).optional(),
 	dryRun: z.boolean().default(false).describe('build and report, save nothing'),
@@ -74,11 +77,9 @@ export function leftovers(dir: string, p: Project): string[] {
 	return allTracks(activeOf(p)).flatMap((t) => t.clips.filter((c) => ours(t, c)).map((c) => c.id));
 }
 
-/** "C<unk>" is how the speech model writes C++; other unknown pieces are left out. */
-const heard = (words: SaidWord[]): SaidWord[] => words.map((w) => (w.text.includes('<unk>') ? { ...w, text: w.text.replace(/\bC<unk>/g, 'C++').replace(/<unk>/g, '') } : w)).filter((w) => w.text.trim());
 /** The recording as the planner sees it: words, readable text and movement, all in timeline seconds. */
 export function materialOf(dir: string, p: Project, words: readonly TWord[], activity: ReadonlyMap<string, Activity>): Material {
-	const seq = activeOf(p), said = heard(placeWords(words, seq, p.items) as SaidWord[]), items = new Map(p.items.map((i) => [i.id, i]));
+	const seq = activeOf(p), said = placeWords(words, seq, p.items) as SaidWord[], items = new Map(p.items.map((i) => [i.id, i]));
 	const grounded = makeIntentContext(p, loadContext(dir), 0, { onPicture: true }), movement: Movement[] = [];
 	const shown = seq.videoTracks.filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && !c.component && items.get(c.itemId ?? '')?.kind === 'video'));
 	for (const c of shown) {
@@ -103,9 +104,21 @@ export function styleFor(p: Project, wanted: string): { profile: StyleProfile; o
 	return { profile, ops };
 }
 
+const GRADES: Record<string, string> = { 'warm-film': 'Warm Film', 'cool-teal': 'Cool Teal', 'bleach-bypass': 'Bleach Bypass', 'mono-contrast': 'Mono Contrast', 'faded-pastel': 'Faded Pastel', 'teal-orange': 'Teal & Orange', 'night-blue': 'Night Blue' };
+/** The colour of a style: one adjustment layer right above the recording, so scenes and titles keep their own. Text on a screen has to stay readable, so it is held back. */
+function gradeOps(p: Project, style: StyleProfile, duration: number): SeqOp[] {
+	const { mood, grain, vignette } = style.color, look = GRADES[mood], effects: object[] = [];
+	if (look) effects.push({ type: 'lumetri', params: { look, intensity: look === 'Mono Contrast' ? 100 : 55 } });
+	if (grain > 0.02) effects.push({ type: 'noise', params: { amount: Math.round(grain * 34) } });
+	if (vignette > 0.02) effects.push({ type: 'vignette', params: { amount: Math.round(vignette * 60) } });
+	if (!effects.length) return [];
+	const seq = activeOf(p), known = p.items.find((x) => x.kind === 'adjustment'), id = known?.id ?? 'adj', tr = pickTrack(p, seq, 0, duration, 'stage');
+	return [...(known ? [] : [{ op: 'add_item', item: { id, name: 'Adjustment Layer', kind: 'adjustment', binId: null, duration: null, width: seq.width, height: seq.height, fps: seq.fps, hasAudio: false, hasVideo: true } } as SeqOp]), ...tr.ops, { op: 'add_clip', track: tr.track, at: 0, duration, itemId: id, name: 'Colour of the style', effects, why: `${AUTO_REASON} · colour` } as unknown as SeqOp];
+}
+
 export interface MakeInput { dir: string; project: Project; words: readonly TWord[]; activity: ReadonlyMap<string, Activity>; options: AutoOptions; sounds: Sounds; picks?: (said: SaidWord[]) => Promise<{ picks: Picks; notes: string[]; model: string } | null>; log?: (line: string) => void }
 /** The whole edit on a copy of the project. */
-export async function makeEdit(i: MakeInput): Promise<{ project: Project; report: AutoReport }> {
+export async function makeEdit(i: MakeInput): Promise<{ project: Project; report: AutoReport; style: StyleProfile }> {
 	const log = i.log ?? (() => undefined), o = i.options, know = (path: string) => i.activity.get(path);
 	const old = leftovers(i.dir, i.project), chosen = styleFor(i.project, o.style), start = pacingOf(i.project, activeOf(i.project), know);
 	let p = run(i.project, [...(old.length ? [{ op: 'delete', ids: old, ripple: false, alone: true } as SeqOp] : []), ...chosen.ops]);
@@ -116,12 +129,14 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 
 	const seq = activeOf(p), material = materialOf(i.dir, p, i.words, i.activity);
 	if (!material.words.length) throw new Error('Nobody speaks in this sequence. Auto Edit follows the voice, so it needs a recording with speech.');
+	if (style.devices.meme?.weight) { try { material.stickers = memeCatalog().memes.map((x) => ({ id: x.id, tags: x.tags })); } catch { /* the sticker library is not installed */ } }
 	let picked: { picks: Picks; notes: string[]; model: string } | null = null;
 	if (i.picks) picked = await i.picks(material.words);
-	const base = pacingOf(p, seq, know), all = candidates(material, style, picked?.picks ?? {});
+	const captionMode = o.captions === 'style' ? style.text.captions.mode : o.captions, captions = captionMode !== 'none' || seq.captionTracks.some((t) => t.enabled && t.segments.length > 0);
+	const base = pacingOf(p, seq, know), all = candidates(material, style, picked?.picks ?? {}, { captions });
 	// Whatever a person put on top of the recording stays, and nothing is laid over it.
 	const taken = seq.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress')).map((c) => ({ start: c.start, end: c.start + c.duration }));
-	const main = joinUp(schedule(material, all, style, paceOf(material.duration, style, SPEED[o.pace]), base.changes.map((c) => c.t), taken), material.duration), close = closeUps(material, main, style, taken), shots = [...main, ...close].sort((a, b) => a.at - b.at);
+	const main = joinUp(schedule(material, all, style, paceOf(material.duration, style, SPEED[o.pace], undefined, askedFor(style, (x) => x.pacing.visualsPerMin.demo) ? material : undefined), base.changes.map((c) => c.t), taken), material.duration), close = closeUps(material, main, style, taken), shots = [...main, ...close].sort((a, b) => a.at - b.at);
 	// A landscape recording in a vertical or square frame: it fills the frame, and the frame goes where the shots are about and where something happens.
 	if (seq.width / seq.height < 1.6) {
 		// Not placed by a person yet: bars above and below, or simply cut in the middle.
@@ -133,8 +148,9 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 			fillFrame(p, activeOf(p), { know, points, lines: material.readings.map((r) => ({ at: r.from, end: r.to, x0: r.rect.x / 100, x1: (r.rect.x + r.rect.w) / 100 })), only: small });
 		}
 	}
+	p = run(p, gradeOps(p, style, material.duration));
 	log(`Building ${shots.length} shots from ${all.length} ideas`);
-	const built = build({ project: p, words: i.words, shots, style, sounds: i.sounds, logo: (id, ink) => { try { return (iconOp(i.dir, id, 0, undefined, ink) as { props: Record<string, unknown> }).props; } catch { return null; } } });
+	const built = build({ project: p, words: i.words, shots, style, captions, sounds: i.sounds, logo: (id, ink) => { try { return (iconOp(i.dir, id, 0, undefined, ink) as { props: Record<string, unknown> }).props; } catch { return null; } }, sticker: (id) => { const m = memeCatalog().memes.find((x) => x.id === id); return m ? (stickerOp(i.dir, m, 0) as { props: Record<string, unknown> }).props : null; } });
 	p = built.project;
 	// A long video that ends over a still screen gets its best moments back there.
 	{
@@ -148,16 +164,16 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 
 	// Captions that were made for a landscape frame would sit under the title and the buttons of the app.
 	if (isTall(activeOf(p))) p = run(p, activeOf(p).captionTracks.filter((t) => t.style.position === 'bottom' && t.style.offset < 20).map((t) => ({ op: 'set_captions', track: t.id, style: { offset: 22, size: Math.max(t.style.size, Math.round(activeOf(p).width * 0.06)) } }) as SeqOp));
-	if (o.captions !== 'none') {
+	if (captionMode !== 'none') {
 		const now = activeOf(p), had = now.captionTracks.some((t) => t.segments.length) || now.videoTracks.some((t) => t.clips.some((c) => c.component?.component === 'Captions'));
 		if (!had) {
 			const c = style.text.captions, said = placeWords(i.words, now, p.items).map((w) => ({ text: w.text, start: w.start, end: w.end }));
-			p = run(p, captionWordsOps(p, now, said, { style: o.captions, position: c.position, uppercase: c.case === 'upper', maxWords: Math.min(10, c.maxWords), color: c.highlight ? 'accent' : 'text' }, material.duration).map((x) => (x.op === 'add_clip' ? { ...x, why: `${AUTO_REASON} · captions` } : x)) as SeqOp[]);
+			p = run(p, captionWordsOps(p, now, said, { style: captionMode, position: c.position, uppercase: c.case === 'upper', maxWords: Math.min(10, c.maxWords), color: c.highlight ? 'accent' : 'text' }, material.duration).map((x) => (x.op === 'add_clip' ? { ...x, why: `${AUTO_REASON} · captions` } : x)) as SeqOp[]);
 		}
 	}
 	const after = pacingOf(p, activeOf(p), know), limit = o.pace === 'calm' ? 10 : o.pace === 'dense' ? 3.5 : 6;
 	return {
-		project: p,
+		project: p, style,
 		report: {
 			before: { perMin: +start.perMin.toFixed(1), seconds: +start.length.toFixed(1) }, after: { perMin: +after.perMin.toFixed(1), seconds: +after.length.toFixed(1), flat: flatStretches(after, limit).length },
 			shots: built.made, skipped: built.skipped, retakes: wants?.retakes ?? [], pauses: wants?.pauses ?? 0, faster: wants?.faster ?? 0, saved: +(wants?.saved ?? 0).toFixed(1), cuts: built.cuts, model: picked?.model ?? null, notes: picked?.notes ?? [], kept: taken.length,
@@ -204,10 +220,11 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 				} : undefined,
 			});
 			if (entry.cancelled) throw new Error('cancelled');
-			if (o.music !== 'none') {
+			const wanted = made.style.sound.music, energy = o.music !== 'style' ? o.music : wanted.presence === 'none' ? 'none' : wanted.energy < 0.4 ? 'calm' : wanted.energy < 0.72 ? 'normal' : 'driving';
+			if (energy !== 'none') {
 				log('Writing the music');
-				const seq = activeOf(made.project), said = placeWords(words, seq, made.project.items) as SaidWord[], parts = sectionsFor(seq, said, o.music, pacingOf(made.project, seq).changes.map((c) => c.t));
-				made.project = run(made.project, scoreOps(made.project, seq, await writeScore(dir, parts), said, o.music));
+				const seq = activeOf(made.project), said = placeWords(words, seq, made.project.items) as SaidWord[], parts = sectionsFor(seq, said, energy, pacingOf(made.project, seq).changes.map((c) => c.t), o.music === 'style' ? wanted.mood : undefined);
+				made.project = run(made.project, scoreOps(made.project, seq, await writeScore(dir, parts), said, energy, o.music === 'style' ? musicOffset(made.style) : 0));
 				log('Saving');
 			}
 			if (!ready && o.model === 'auto') job.log.push('No AI model is running: the rules decide which lines matter.');

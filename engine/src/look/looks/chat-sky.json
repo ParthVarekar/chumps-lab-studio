@@ -1,0 +1,35 @@
+{
+	"name": "chat-sky",
+	"background": "#111826",
+	"text": "#FFFFFF",
+	"textStroke": 0,
+	"strokeColor": "#111826",
+	"accent": "#82CCFF",
+	"accent2": "#FFD56B",
+	"fontDisplay": "Trebuchet MS, Inter",
+	"fontBody": "Inter",
+	"titleSize": 0.12,
+	"labelSize": 0.046,
+	"cardRadius": 0.0306,
+	"shadow": "0 1.2vh 4vh rgba(8,9,11,0.42)",
+	"flat": true,
+	"tracking": -0.03,
+	"film": {
+		"ink": "#111826",
+		"paper": "#FFFFFF",
+		"colors": [
+			"#82CCFF",
+			"#FFD56B",
+			"#FF9FAD",
+			"#ADE8A6",
+			"#C9B6FF"
+		],
+		"ground": "colour",
+		"font": "Trebuchet MS, Inter",
+		"weight": 700,
+		"tracking": -0.03,
+		"leading": 1.05,
+		"radius": 1.7
+	},
+	"displayWeight": 700
+}
