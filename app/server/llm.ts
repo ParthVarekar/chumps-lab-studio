@@ -166,8 +166,10 @@ export const lastProvider = () => lastUsed;
  * effort "off", LM Studio no plain "json_object", newer OpenAI models no "max_tokens" and no temperature. So a request goes out the way that is
  * best, and what is turned down is said differently. It is remembered per address and model: only the first request pays for it.
  */
-interface Accent { effort?: 'none' | 'leave out'; json?: 'schema' | 'text'; strict?: false; tokens?: true; sampling?: false }
+interface Accent { effort?: 'none' | 'leave out'; json?: 'schema' | 'text'; tokens?: true; sampling?: false }
 const accents = new Map<string, Accent>();
+/** Schemas a program can't hold an answer to (some are too complicated): only these go without, the others stay strict. */
+const loose = new Set<string>();
 const ANY_OBJECT = { type: 'object', additionalProperties: true };
 /** What to say differently after this refusal; null: nothing is left to try. */
 function adapt(a: Accent, error: string, body: Record<string, unknown>): Accent | null {
@@ -175,17 +177,15 @@ function adapt(a: Accent, error: string, body: Record<string, unknown>): Accent 
 	if (/max_completion_tokens/i.test(error) && !a.tokens) return { ...a, tokens: true };
 	if (/temperature|top_p|top_k|min_p|presence_penalty|cache_prompt/i.test(error) && a.sampling !== false) return { ...a, sampling: false };
 	if (/response_format|json_object|json_schema|schema|grammar/i.test(error) && body.response_format) {
-		const type = (body.response_format as { type: string }).type;
-		if (type === 'json_schema' && a.strict !== false) return { ...a, strict: false };
-		return { ...a, strict: false, json: a.json ? 'text' : 'schema' };
+		return { ...a, json: a.json ? 'text' : 'schema' };
 	}
 	return null;
 }
 interface Ask { base: string; model: string; route: 'local' | 'cloud'; headers?: Record<string, string>; signal: AbortSignal; messages: ChatMessage[]; o: ChatOptions; schema?: unknown; effort?: string; maxTokens: number; sampling: Record<string, unknown> }
 async function askCompatible(q: Ask): Promise<string> {
-	const key = `${q.base} ${q.model}`;
+	const key = `${q.base} ${q.model}`, shape = `${key} ${q.o.schemaName}`;
 	for (let tries = 0; ; tries++) {
-		const a = accents.get(key) ?? {}, strict = q.schema && a.strict !== false && a.json !== 'text';
+		const a = accents.get(key) ?? {}, strict = q.schema && !loose.has(shape) && a.json !== 'text';
 		const effort = a.effort === 'leave out' ? undefined : a.effort === 'none' && (q.effort === 'off' || tries) ? 'none' : q.effort;
 		const body: Record<string, unknown> = {
 			model: q.model, messages: q.messages, stream: false, [a.tokens ? 'max_completion_tokens' : 'max_tokens']: q.maxTokens, ...(a.sampling === false ? {} : q.sampling), ...(effort ? { reasoning_effort: effort } : {}),
@@ -195,6 +195,7 @@ async function askCompatible(q: Ask): Promise<string> {
 		const error = r.ok && !got.error ? null : providerError(got) ?? `${q.model} returned ${r.status}`;
 		if (error) {
 			if (/context (length|size|window)|longer than the context|exceeds? the (available )?context|tokens to keep/i.test(error)) throw new Error(tooSmall(q));
+			if (strict && r.status >= 400 && r.status < 500 && /response_format|json_schema|schema|grammar/i.test(error)) { loose.add(shape); continue; }
 			const next = r.status >= 400 && r.status < 500 && tries < 7 ? adapt(a, error, body) : null;
 			if (!next) throw new Error(error);
 			accents.set(key, next);

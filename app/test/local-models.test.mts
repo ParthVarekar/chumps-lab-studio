@@ -22,6 +22,7 @@ const programs: Record<string, (b: Body) => { status: number; body: unknown }> =
 	small: () => no('the prompt is longer than the context length currently available to the model'),
 	cutter: () => answer(GOOD, 4096),
 	llamacpp: () => answer(),
+	picky: (b) => (JSON.stringify(b).includes('tooHard') ? no('failed to parse grammar') : answer()),
 	newOpenAi: (b) => (b.max_tokens !== undefined ? no("Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.") : b.temperature !== undefined ? no("Unsupported value: 'temperature' does not support 0.3 with this model. Only the default (1) value is supported.") : answer()),
 };
 const servers: http.Server[] = [];
@@ -44,6 +45,9 @@ for (const [name, needs] of [['ollama', 2], ['lmstudio', 2], ['plain', 4], ['lla
 	if (name !== 'plain') same(calls.at(-1)!.response_format.type, 'json_schema', `${name} is held to it`);
 }
 use({ localModelUrl: await start('ollama') }); same(await ask({ localEffort: 'low' }), { a: 1 }, 'a model that cannot think is asked without'); ok(calls.at(-1)!.reasoning_effort === 'none', 'by saying "none"');
+
+use({ localModelUrl: await start('picky') }); same([await ask({ schemaName: 'hard', strictSchema: { type: 'object', properties: { tooHard: {} } } }), await ask({ schemaName: 'easy', strictSchema })], [{ a: 1 }, { a: 1 }], 'a schema that is too complicated goes without');
+same(calls.map((c) => c.response_format.type), ['json_schema', 'json_object', 'json_schema'], 'and only that one');
 
 // Too little room, said or not said.
 const long = 'word '.repeat(9000);
