@@ -50,10 +50,10 @@ try {
 	for (let i = 0; i < 160 && !page; i++) { await sleep(250); browser ??= await puppeteer.connect({ browserURL: `http://127.0.0.1:${debug}`, defaultViewport: null }).catch(() => null); const p = (await browser?.pages().catch(() => []))?.find((x) => /index\.html/.test(x.url())); if (p && (await api0(p, '/api/v2/settings').catch(() => null))?.paths.studioRoot === path.resolve(data)) page = p; }
 	ok(page, 'it starts again by itself and uses the folder that was chosen');
 	const errors: string[] = []; page!.on('pageerror', (e) => errors.push(String(e)));
-	await page!.waitForFunction(() => /New project/.test(document.body.innerText), { timeout: 20000 });
+	await page!.waitForFunction(() => !!document.querySelector('[data-testid="home-drop"]'), { timeout: 20000 });
 	console.log(`a window after ${(first / 1000).toFixed(1)} s, the editor in it after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 	eq(await page!.evaluate(() => !!document.querySelector('[data-testid="first-run-root-input"]')), false, 'and does not ask again');
-	ok(await page!.evaluate(() => /Your first video/.test(document.body.innerText)), 'without a project it shows the way to the first video');
+	ok(await page!.evaluate(() => !!document.querySelector('[data-testid="home-first"]')), 'without a project it shows the way to the first video');
 	{ const again = spawn(EXE, [`--user-data-dir=${path.join(home, 'AppData/Roaming/chumps-lab-studio')}`], { env: clean, stdio: 'ignore' }), t = Date.now(); await Promise.race([new Promise((r) => again.once('close', r)), sleep(20000)]); ok(again.exitCode !== null, `a second start does not open a second editor (${Date.now() - t} ms)`); }
 	await page!.screenshot({ path: path.join(SHOTS, '1-start.png') as `${string}.png` });
 	const origin = new URL(page!.url()).origin, head = { 'X-Studio': '1', 'Content-Type': 'application/json' };
@@ -91,7 +91,7 @@ try {
 	await page!.click('[data-testid="home-example"]'); await page!.waitForSelector('[data-testid="auto-start"]', { timeout: 30000 }); await sleep(800); await page!.screenshot({ path: path.join(SHOTS, '2-example.png') as `${string}.png` });
 	await page!.click('[data-testid="auto-start"]'); { const t = Date.now(); await page!.waitForSelector('[data-testid="auto-review"]', { timeout: 240000 }); console.log(`the example edited in ${((Date.now() - t) / 1000).toFixed(0)} s: listening, reading, editing, music`); }
 	const example = await page!.evaluate(() => { const st = (window as any).__ed.getState(), s = st.project.sequences.find((q: any) => q.id === st.project.activeSequence); return { clips: [...s.videoTracks, ...s.audioTracks].reduce((n: number, t: any) => n + t.clips.length, 0), text: document.querySelector('.modal')!.textContent }; });
-	ok(example.clips > 12 && /retake/.test(example.text!), `the sentence said twice is gone (${example.clips} clips)`); await sleep(600); await page!.screenshot({ path: path.join(SHOTS, '3-example-edited.png') as `${string}.png` });
+	ok(example.clips > 12 && /you said twice/.test(example.text!), `the sentence said twice is gone (${example.clips} clips)`); await sleep(600); await page!.screenshot({ path: path.join(SHOTS, '3-example-edited.png') as `${string}.png` });
 
 	// ------------------------------------------------------------------ the Python part: reading the screen, music, speech
 	const long = (await api('/api/projects/new', { name: 'Auto', width: 1920, height: 1080, fps: 30 })).dir as string;

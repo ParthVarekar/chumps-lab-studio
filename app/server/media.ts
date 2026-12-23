@@ -6,7 +6,7 @@
  * media extensions are accepted and names are sanitised, so a page can never write outside the project's media folder.
  */
 import { spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { Edd, EDD_VERSION } from '@cls/engine/src/edd/schema';
@@ -184,6 +184,21 @@ export async function probeFile(file: string, kind: MediaKind): Promise<Probed> 
 		r = g.next(a.status === 0 ? a.stdout.toString() : '');
 	}
 }
+/** Whether a photo is stored lying down with a note to turn it (EXIF orientation 5 to 8), as phones do. */
+function photoTurned(file: string): boolean {
+	if (!/\.jpe?g$/i.test(file)) return false;
+	const b = Buffer.alloc(131072), fd = openSync(file, 'r');
+	try {
+		const n = readSync(fd, b, 0, b.length, 0);
+		for (let i = 2; i + 10 < n && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) {
+			if (b[i + 1] !== 0xe1 || b.toString('latin1', i + 4, i + 8) !== 'Exif') continue;
+			const at = i + 10, small = b.toString('latin1', at, at + 2) === 'II', u16 = (o: number) => (small ? b.readUInt16LE(o) : b.readUInt16BE(o)), list = at + (small ? b.readUInt32LE(at + 4) : b.readUInt32BE(at + 4));
+			for (let k = 0; k < u16(list); k++) if (u16(list + 2 + k * 12) === 0x0112) return u16(list + 10 + k * 12) >= 5;
+			return false;
+		}
+	} catch { /* a note that can't be read is no note */ } finally { closeSync(fd); }
+	return false;
+}
 function* look(file: string, kind: MediaKind): Looking<Probed> {
 	const st = statSync(file);
 	const key = `${file}|${st.size}|${st.mtimeMs}`;
@@ -194,7 +209,7 @@ function* look(file: string, kind: MediaKind): Looking<Probed> {
 	let vCodec: string | null = null, aCodec: string | null = null, pixFmt: string | null = null, isVfr = false, targetFps: number | null = null, startTime = 0;
 	let vfrTier: 'none' | 'tier1' | 'tier2' = 'none';
 	try {
-		const j = JSON.parse(out || '{}') as { format?: { duration?: string; start_time?: string }; streams?: { codec_type?: string; codec_name?: string; pix_fmt?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string; duration?: string; disposition?: { attached_pic?: number } }[] };
+		const j = JSON.parse(out || '{}') as { format?: { duration?: string; start_time?: string }; streams?: { codec_type?: string; side_data_list?: { rotation?: number }[]; tags?: { rotate?: string }; codec_name?: string; pix_fmt?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string; duration?: string; disposition?: { attached_pic?: number } }[] };
 		const v = j.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
 		const a = j.streams?.find((s) => s.codec_type === 'audio');
 		hasAudio = !!a;
@@ -205,8 +220,10 @@ function* look(file: string, kind: MediaKind): Looking<Probed> {
 		const d = Number(j.format?.duration ?? v?.duration);
 		duration = Number.isFinite(d) && d > 0 ? Math.round(d * 1000) / 1000 : null;
 		if (v) {
-			width = v.width ?? null;
-			height = v.height ?? null;
+			// Phones store a portrait video lying down, with a note how to turn it. What counts is what one sees.
+			const turned = kind === 'image' ? photoTurned(file) : Math.abs(Number(v.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? v.tags?.rotate ?? 0)) % 180 === 90;
+			width = (turned ? v.height : v.width) ?? null;
+			height = (turned ? v.width : v.height) ?? null;
 			vCodec = v.codec_name ?? null;
 			pixFmt = v.pix_fmt ?? null;
 			const avgRaw = parseFrac(v.avg_frame_rate);

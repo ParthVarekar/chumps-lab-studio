@@ -44,6 +44,14 @@ try {
 	// ---- MOV needs one pass; MP4 stays as it is
 	const mov = path.join(root, 'phone.mov'); record(mov, '30', 3, ...x264, ...bf, '-c:a', 'aac');
 	const c = await upload(mov, 'phone.mov'); same([c.path, numbers(path.join(media, c.name)).length], ['media/phone.mp4', 90], 'a MOV');
+	// A phone held upright: the picture is stored lying down, with a note to turn it. It counts as upright, and is still not encoded.
+	const lying = path.join(root, 'lying.mp4'), upright = path.join(root, 'upright.mov'); record(lying, '30', 1, ...x264, ...bf, '-c:a', 'aac'); ff('-display_rotation', '90', '-i', lying, '-c', 'copy', upright);
+	const u = await upload(upright, 'upright.mov'), uFile = path.join(media, u.name); same([u.width, u.height, u.path, content(uFile)], [360, 640, 'media/upright.mp4', content(upright)], 'an upright video from a phone');
+	const seenAs = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', uFile, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true }).stdout.length; same(seenAs, 360 * 640, 'and is shown upright');
+	// The same with a photo: 300 x 200 pixels and the note "turn to the right" in front of them.
+	const photo = path.join(media, 'photo.jpg'), flat = path.join(root, 'flat.jpg'); ff('-f', 'lavfi', '-i', 'color=c=red:s=300x200', '-frames:v', '1', flat);
+	const jpg = readFileSync(flat), note = Buffer.from('ffe100224578696600004d4d002a000000080001011200030000000100060000000000000000', 'hex'); writeFileSync(photo, Buffer.concat([jpg.subarray(0, 2), note, jpg.subarray(2)])); copyFileSync(flat, path.join(media, 'flat.jpg'));
+	same([probe(photo, 'image'), probe(path.join(media, 'flat.jpg'), 'image')].map((x) => [x.width, x.height]), [[200, 300], [300, 200]], 'an upright photo from a phone'); rmSync(photo); rmSync(path.join(media, 'flat.jpg'));
 	const mp4 = path.join(root, 'plain.mp4'); record(mp4, '30', 2, ...x264, ...bf, '-c:a', 'aac'); told.length = 0;
 	const d = await upload(mp4, 'plain.mp4'); same([d.path, readFileSync(path.join(media, d.name)).equals(readFileSync(mp4)), told.length], ['media/plain.mp4', true, 0], 'an MP4 is only copied');
 
