@@ -10,7 +10,7 @@
  *   GET  /api/v2/schema                                 → JSON Schema of the ops (for AI clients)
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { brandsIn } from '../shared/brands';
 import { anchorWords } from '../shared/transcript';
 import path from 'node:path';
@@ -212,6 +212,21 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (d.rev !== rev) throw new Error('The project changed while the intents were being checked. Try again.');
 			if (!input.dryRun) commit(d, preview.project, 'ai', input.note ?? preview.summaries.join(' · '));
 			return { ...preview, rev: d.rev, version: d.diskVersion, dryRun: input.dryRun, applied: input.dryRun ? 0 : preview.ops.length, ...counts(d) };
+		},
+		// The recording that comes with the app (36 s, with a sentence said twice), as a project of its own. A new one each time.
+		'POST /api/v2/example': async () => {
+			const from = [path.join(APP_PATHS.resourcesDir, 'example'), path.join(APP_PATHS.repoRoot, 'app', 'assets', 'example')].map((d) => path.join(d, 'rocket-countdown.mp4')).find(existsSync);
+			if (!from) throw new Error('The example is missing from this copy of the program.');
+			const { createProject } = await import('./media'), root = resolveAppPaths().projectsDir;
+			let dir = '';
+			for (let n = 1; !dir; n++) try { dir = createProject(root, { name: n === 1 ? 'Example' : `Example ${n}`, width: 1920, height: 1080, fps: 30 }); } catch (e) { if (n > 50 || !/already exists/.test((e as Error).message)) throw e; }
+			copyFileSync(from, path.join(dir, 'media', 'rocket-countdown.mp4'));
+			const media = await listMedia(dir), d = openDoc2(dir), m = media.find((x) => x.name === 'rocket-countdown.mp4');
+			if (!m) throw new Error('The example could not be read.');
+			const r = applySeqOps(d.project, [{ op: 'add_item', item: { id: 'i1', name: 'rocket-countdown.mp4', kind: 'video', path: m.path, duration: m.duration, width: m.width, height: m.height, fps: m.fps, hasAudio: true, hasVideo: true } }, { op: 'place', itemId: 'i1', at: 0 }] as SeqOp[]), bad = r.notes.find((n) => !n.ok);
+			if (bad) throw new Error(bad.message);
+			commit(d, r.project, 'user', 'Example');
+			return { dir };
 		},
 		'POST /api/v2/undo': (b) => historyStep(b, 'undo'),
 		// What an edit changed, piece by piece: the last one saved, or a proposal. `list` is what a person reads; the editor works it out from the two states itself.
@@ -684,13 +699,13 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				cloudModel: z.string().optional(),
 				aiMode: z.enum(['auto', 'local', 'cloud', 'off']).optional(),
 				offlineMode: z.boolean().optional(),
-				speechEngine: z.enum(['parakeet', 'whisper']).optional(),
+				speechEngine: z.enum(['auto', 'parakeet', 'whisper']).optional(),
 				whisperProgram: z.string().max(1000).optional(),
 				whisperModel: z.string().max(1000).optional(),
 			}).parse(b);
 			const { buildSettingsSnapshot, loadSettings, saveSettings } = await import('./settings');
-			const prev = loadSettings();
-			const next = saveSettings(input);
+			const prev = loadSettings(), before = resolveAppPaths().studioRoot;
+			saveSettings(input);
 			const { enableOfflineGuard, offlineGuardInstalled } = await import('./offline');
 			if (input.offlineMode === true && !offlineGuardInstalled()) {
 				enableOfflineGuard();
@@ -700,7 +715,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				resetQwenHealth();
 			}
 			const restartRequired =
-				(typeof input.studioRoot === 'string' && prev.studioRoot !== next.studioRoot) ||
+				(typeof input.studioRoot === 'string' && path.resolve(before).toLowerCase() !== path.resolve(resolveAppPaths().studioRoot).toLowerCase()) ||
 				(input.offlineMode === false && offlineGuardInstalled());
 			return { ...buildSettingsSnapshot(), runtimeOffline: offlineGuardInstalled(), restartRequired };
 		},

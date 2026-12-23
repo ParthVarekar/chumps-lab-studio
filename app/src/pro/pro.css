@@ -391,7 +391,19 @@ code { font: 11px 'JetBrains Mono', monospace; color: var(--bright); user-select
 .home-proj { display: flex; align-items: center; gap: 10px; padding: 12px; background: #202020; border: 1px solid #2a2a2a; border-radius: 6px; cursor: pointer; color: var(--blue2); }
 .home-proj:hover { border-color: var(--blue); background: #232a33; }
 .hp-name { color: #fff; font-weight: 600; margin-bottom: 2px; }
-.home-tip { margin-top: 18px; font-size: 11px; }
+.home-first { max-width: 760px; color: var(--text); font-size: 13.5px; line-height: 1.55; }
+.home-first h2 { color: #fff; font-size: 24px; font-weight: 700; margin: 4px 0 14px; }
+.home-first h3 { color: #fff; font-size: 13px; margin: 30px 0 8px; }
+.home-first ol { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
+.home-first ol li { counter-increment: s; position: relative; padding: 12px 16px 12px 52px; background: #1c1c1c; border: 1px solid #262626; border-radius: 8px; }
+.home-first ol li::before { content: counter(s); position: absolute; left: 16px; top: 12px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #2d8ceb, #7b5cff); color: #fff; font-weight: 700; font-size: 12px; }
+.home-first b { color: #ececec; }
+.home-try { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.home-try .btn { padding: 8px 18px; font-size: 13px; }
+.home-pc { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.home-pc li { display: grid; grid-template-columns: 16px 130px 1fr; gap: 10px; align-items: baseline; color: #8f8f8f; }
+.home-pc li svg { align-self: center; color: #8f8f8f; }
+.home-pc li.ok svg { color: #6fd07a; }
 
 /* ---------------------------------------------------------------- quick effects */
 .qe-root { border-bottom: 1px solid #1a1a1a; margin-bottom: 4px; padding-bottom: 4px; }

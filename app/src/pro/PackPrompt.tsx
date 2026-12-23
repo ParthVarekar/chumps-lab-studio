@@ -161,6 +161,8 @@ export const PackPrompt: React.FC<{
 	const excluded = entry?.status === 'excluded' || def?.commercialAllowed === false;
 	const offlineBlocked = !!snap?.offlineMode;
 	const displayError = err || entry?.job.error;
+	/** Nobody hosts the packs yet; then a button that can only fail helps nobody. */
+	const nowhere = !!snap && !snap.manifestConfigured && !entry?.ready && !excluded;
 
 	return (
 		<div className={`pack-card${compact ? ' compact' : ''}`} data-testid={`pack-prompt-${packId}`}>
@@ -219,7 +221,9 @@ export const PackPrompt: React.FC<{
 
 			{displayError ? <div className="dlg-error" style={{ marginTop: 4 }}>{displayError}</div> : null}
 
-			{!entry?.ready && !excluded && !inProgress ? (
+			{nowhere ? <div className="pack-warn" data-testid="pack-nowhere">{packId === 'speech' ? 'This pack cannot be downloaded yet. Whisper listens without it: Settings, Speech Recognition.' : 'This pack cannot be downloaded yet.'}</div> : null}
+
+			{!entry?.ready && !excluded && !inProgress && !nowhere ? (
 				<label className="pack-consent">
 					<input
 						type="checkbox"
@@ -231,7 +235,7 @@ export const PackPrompt: React.FC<{
 			) : null}
 
 			<div className="pack-actions">
-				{!entry?.ready && !excluded && !inProgress ? (
+				{!entry?.ready && !excluded && !inProgress && !nowhere ? (
 					<button
 						type="button"
 						className="btn primary"

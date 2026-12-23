@@ -91,6 +91,7 @@ export async function buildDistBundles(outDir = OUT_DIR): Promise<DistBuildTarge
 			plugins: [workspacePlugin],
 			define: {
 				'process.env.CLS_BUNDLED_SERVER': '"1"',
+				'process.env.CLS_VERSION': JSON.stringify((JSON.parse(readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')) as { version: string }).version),
 			},
 			logOverride: {
 				'empty-import-meta': 'silent',

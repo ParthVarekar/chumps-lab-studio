@@ -937,6 +937,7 @@ interface StudioBridge {
 	secretsStatus?: () => Promise<{ available: boolean; backend: string; configured: Record<CloudProv, boolean> }>;
 	setSecret?: (provider: CloudProv, apiKey: string) => Promise<{ available: boolean; backend: string; configured: Record<CloudProv, boolean> }>;
 	clearSecret?: (provider: CloudProv) => Promise<{ available: boolean; backend: string; configured: Record<CloudProv, boolean> }>;
+	restart?: () => Promise<void>;
 }
 
 const getBridge = (): StudioBridge | undefined => (window as unknown as { studio?: StudioBridge }).studio;
@@ -952,7 +953,7 @@ interface SettingsSnapshotPayload {
 		cloudModel?: string;
 		aiMode: AiModePref;
 		offlineMode: boolean;
-		speechEngine: 'parakeet' | 'whisper';
+		speechEngine: 'auto' | 'parakeet' | 'whisper';
 		whisperProgram?: string;
 		whisperModel?: string;
 	};
@@ -991,7 +992,7 @@ const SettingsDialog: React.FC = () => {
 	const [cloudBaseUrl, setCloudBaseUrl] = useState('');
 	const [cloudModel, setCloudModel] = useState('');
 	const [offlineMode, setOfflineMode] = useState(false);
-	const [speech, setSpeech] = useState<{ engine: 'parakeet' | 'whisper'; program: string; model: string }>({ engine: 'parakeet', program: '', model: '' });
+	const [speech, setSpeech] = useState<{ engine: 'auto' | 'parakeet' | 'whisper'; program: string; model: string }>({ engine: 'auto', program: '', model: '' });
 	const [whisper, setWhisper] = useState<{ ready: boolean; message: string; models: { file: string; name: string; bytes: number }[] } | null>(null);
 	const [packsSnap, setPacksSnap] = useState<PacksSnapshotUi | null>(null);
 	const [expandedPack, setExpandedPack] = useState<PackIdUi | null>(null);
@@ -1305,15 +1306,16 @@ const SettingsDialog: React.FC = () => {
 							<div className="set-sec-title">Speech Recognition</div>
 							<div className="dlg-grid">
 								<span className="dlg-lbl">Engine</span>
-								<select value={speech.engine} data-testid="settings-speech-engine" onChange={(e) => setSpeech({ ...speech, engine: e.target.value as 'parakeet' | 'whisper' })}>
+								<select value={speech.engine} data-testid="settings-speech-engine" onChange={(e) => setSpeech({ ...speech, engine: e.target.value as 'auto' | 'parakeet' | 'whisper' })}>
+									<option value="auto">Automatic: Parakeet if its pack is installed, otherwise Whisper</option>
 									<option value="parakeet">Parakeet: fast, 25 European languages (the Speech-to-Text pack)</option>
-									<option value="whisper">Whisper: about 100 languages, with a whisper.cpp of your own</option>
+									<option value="whisper">Whisper: English with the model that comes along, 100 languages with a larger one</option>
 								</select>
 								{speech.engine === 'whisper' ? (
 									<>
 										<span className="dlg-lbl">whisper.cpp Folder</span>
 										<div className="set-row">
-											<input type="text" className="dlg-wfull" data-testid="settings-whisper-program" placeholder="The folder with whisper-cli" value={speech.program} onChange={(e) => setSpeech({ ...speech, program: e.target.value, model: '' })} onKeyDown={(e) => e.stopPropagation()} />
+											<input type="text" className="dlg-wfull" data-testid="settings-whisper-program" placeholder="Leave empty for the one that is there" value={speech.program} onChange={(e) => setSpeech({ ...speech, program: e.target.value, model: '' })} onKeyDown={(e) => e.stopPropagation()} />
 											{canBrowse ? <button type="button" className="btn" onClick={() => void getBridge()!.pickDirectory!(speech.program).then((d) => { if (d) setSpeech({ ...speech, program: d, model: '' }); })}>Browse…</button> : null}
 										</div>
 										<span className="dlg-lbl">Model</span>
@@ -1395,7 +1397,7 @@ const SettingsDialog: React.FC = () => {
 						</div>
 					</>
 				) : null}
-				{statusMsg ? <div className="set-status-ok" data-testid="settings-status-ok">{statusMsg}</div> : null}
+				{statusMsg ? <div className="set-status-ok" data-testid="settings-status-ok">{statusMsg}{snap?.restartRequired && getBridge()?.restart ? <> <button type="button" className="btn mini" onClick={() => void getBridge()!.restart!()}>Restart now</button></> : null}</div> : null}
 				{err ? <div className="dlg-error">{err}</div> : null}
 			</div>
 		</Modal>
@@ -1431,8 +1433,14 @@ const FirstRunStorageDialog: React.FC = () => {
 				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
 				body: JSON.stringify({ studioRoot: chosen, setupCompleted: true }),
 			});
-			const j = (await r.json()) as { error?: string };
+			const j = (await r.json()) as { error?: string; restartRequired?: boolean };
 			if (!r.ok) throw new Error(j.error || `Setup failed (${r.status})`);
+			if (j.restartRequired) {
+				// Until then a new project would still go into the old place.
+				const bridge = getBridge();
+				if (bridge?.restart) { await bridge.restart(); return; }
+				throw new Error('Saved. Please start the program again now, so that it uses this folder.');
+			}
 			closeDialog();
 		} catch (e) {
 			setErr(e instanceof Error ? e.message : String(e));
@@ -1453,7 +1461,7 @@ const FirstRunStorageDialog: React.FC = () => {
 
 	return (
 		<Modal
-			title="Welcome to Chumps Lab Studio — Choose Storage Folder"
+			title="Welcome! Where should your projects go?"
 			onClose={closeDialog}
 			width={560}
 			footer={
@@ -1468,7 +1476,7 @@ const FirstRunStorageDialog: React.FC = () => {
 		>
 			<div className="dlg-form" data-testid="first-run-dialog">
 				<div className="dlg-note">
-					Projects, render caches, proxies, and optional AI packs are saved inside your Studio folder. Pick a drive with plenty of free space.
+					Your projects and everything the program makes for them are kept in this folder. Videos are large, so choose a drive with plenty of space. You can change it later in the settings.
 				</div>
 				{lowC ? (
 					<div className="ex-secret-warn">

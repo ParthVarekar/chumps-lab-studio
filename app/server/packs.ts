@@ -99,7 +99,7 @@ export interface SidecarRunnerInfo {
 	baseArgs: string[];
 	cwd: string;
 	pythonExe: string | null;
-	source: 'env' | 'pack' | 'dev-venv' | 'dev-uv' | 'missing';
+	source: 'env' | 'pack' | 'bundled' | 'dev-venv' | 'dev-uv' | 'missing';
 }
 
 export interface PacksSummary {
@@ -284,6 +284,10 @@ export function resolveSidecarRunner(opts?: PathResolveOptions): SidecarRunnerIn
 		}
 	}
 
+	// What the app itself brings along (scripts/pack.mts): reading the screen, music and finding things in a video work without a download.
+	const bundled = path.join(paths.resourcesDir, 'sidecar', 'python.exe');
+	if (paths.packaged && existsSync(bundled)) return { available: true, command: bundled, baseArgs: [], cwd: paths.studioRoot, pythonExe: bundled, source: 'bundled' };
+
 	const ignoreDev = paths.packaged || isTruthyEnv(env.CLS_IGNORE_DEV_SIDECAR);
 	if (!ignoreDev) {
 		const devVenvCandidates = [
@@ -333,8 +337,9 @@ export function buildSidecarEnv(
 		TEMP: paths.tmpDir,
 		TMP: paths.tmpDir,
 		PYTHONIOENCODING: 'utf-8',
-		...(pyPath ? { PYTHONPATH: pyPath } : {}),
-		...(runner.pythonExe ? {} : {}),
+		...(pyPath && runner.source !== 'bundled' ? { PYTHONPATH: pyPath } : {}),
+		// The app folder may be read-only, somebody else's Python must not mix in, and the libraries for graphics cards are not part of it.
+		...(runner.source === 'bundled' ? { PYTHONPATH: undefined, PYTHONHOME: undefined, PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', CLS_FORCE_CPU: '1' } : {}),
 	};
 	if (extra) {
 		for (const [k, v] of Object.entries(extra)) {
@@ -391,6 +396,7 @@ function findDevRapidOcrModelsDir(runner: SidecarRunnerInfo): string | null {
 	if (!runner.pythonExe) return null;
 	const venvRoot = path.dirname(path.dirname(runner.pythonExe));
 	const candidates = [
+		path.join(path.dirname(runner.pythonExe), 'Lib', 'site-packages', 'rapidocr', 'models'), // the bundled Python has no Scripts folder
 		path.join(venvRoot, 'Lib', 'site-packages', 'rapidocr', 'models'),
 		path.join(venvRoot, 'lib', 'site-packages', 'rapidocr', 'models'),
 	];
@@ -456,7 +462,7 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 		const whisper = findWhisper({}, opts);
 		if (whisper.chosen) {
 			const ready = runner.available && whisper.ready;
-			return { packId, ready, status: ready ? 'ready' : 'missing', reason: ready ? 'ready' : runner.available ? 'missing_model' : 'missing_runtime', message: ready ? `${whisper.message.replace(/^Ready: /, '')} listens (whisper.cpp, MIT).` : runner.available ? `Whisper is chosen in the settings. ${whisper.message}` : 'The AI sidecar runtime is not installed.', pack: def, freeDiskBytes, offlineMode, runtimeAvailable: runner.available, runtimeSource: runner.source, modelDir: whisper.model ? path.dirname(whisper.model) : targetDir };
+			return { packId, ready, status: ready ? 'ready' : 'missing', reason: ready ? 'ready' : runner.available ? 'missing_model' : 'missing_runtime', message: ready ? `${whisper.message.replace(/^Ready: /, '')} listens (whisper.cpp, MIT)${/\.en\b/.test(whisper.model ?? '') ? '. It knows English only; for other languages install this pack, or choose a larger Whisper model in the settings' : ''}.` : runner.available ? `Whisper is chosen in the settings. ${whisper.message}` : 'The AI sidecar runtime is not installed.', pack: def, freeDiskBytes, offlineMode, runtimeAvailable: runner.available, runtimeSource: runner.source, modelDir: whisper.model ? path.dirname(whisper.model) : targetDir };
 		}
 		const hasCommon = PARAKEET_COMMON.every((f) => existsSync(path.join(targetDir, f)));
 		const hasInt8 = hasCommon && PARAKEET_INT8.every((f) => existsSync(path.join(targetDir, f)));
@@ -494,7 +500,7 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 		const ignoreDev = paths.packaged || isTruthyEnv(env.CLS_IGNORE_DEV_SIDECAR);
 		const customOcrDir = env.CLS_OCR_MODELS_DIR?.trim() ? path.resolve(env.CLS_OCR_MODELS_DIR.trim()) : targetDir;
 		const hasStudioModels = directoryHasFiles(customOcrDir, '.onnx') || !!readPackReceipt(paths, 'ocr');
-		const devRapidDir = !ignoreDev ? findDevRapidOcrModelsDir(runner) : null;
+		const devRapidDir = !ignoreDev || runner.source === 'bundled' ? findDevRapidOcrModelsDir(runner) : null;
 		const hasModels = hasStudioModels || !!devRapidDir;
 		const ready = runner.available && hasModels;
 		const reason = ready ? 'ready' : !runner.available ? 'missing_runtime' : 'missing_model';
@@ -590,7 +596,7 @@ export function getPacksSnapshot(opts?: PathResolveOptions): PacksSnapshot {
 		studioRoot: paths.studioRoot,
 		freeDiskBytes,
 		offlineMode,
-		manifestConfigured: !!(env.CLS_PACK_MANIFEST_URL?.trim()),
+		manifestConfigured: !!(env.CLS_PACK_MANIFEST_URL?.trim() || BUILTIN_PACK_MANIFEST_URL),
 		runtime: {
 			available: runner.available,
 			source: runner.source,

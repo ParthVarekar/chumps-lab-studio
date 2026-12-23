@@ -21,6 +21,8 @@
     "shared",
     "server",
     "cli",
+    "mcp",
+    "scripts/pack.mts",
     "test"
   ]
 }

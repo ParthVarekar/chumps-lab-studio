@@ -85,14 +85,14 @@ function pickPrimaryVideoFile(dir: string, project: Project, seq: Sequence): str
  * Smart Zoom compares speech with the text on screen. A new project has not had its screen read yet, so that happens here,
  * once, on the recording that fills most of the timeline. Long recordings are sampled more loosely.
  */
-export async function ensureScreenText(dir: string, project: Project): Promise<boolean> {
+export async function ensureScreenText(dir: string, project: Project, o: { signal?: AbortSignal; /** 0 to 1 */ done?: (part: number) => void } = {}): Promise<boolean> {
 	if (existsSync(path.join(dir, 'ocr.json'))) return false;
 	const seq = project.sequences.find((s) => s.id === project.activeSequence) ?? project.sequences[0], shown = new Map<string, number>();
 	for (const c of seq?.videoTracks.flatMap((t) => t.clips) ?? []) { const it = project.items.find((i) => i.id === c.itemId); if (it?.kind === 'video' && it.path && existsSync(path.join(dir, it.path))) shown.set(it.id, (shown.get(it.id) ?? 0) + c.duration); }
 	const main = [...shown].sort((a, b) => b[1] - a[1])[0]?.[0], item = project.items.find((i) => i.id === main);
 	if (!item?.path) throw new Error('Smart Zoom needs a screen recording on the timeline.');
 	if (!resolveSidecarRunner().available) throw new PackMissingError(preflightPack('ocr'));
-	await sidecar(['cls_sidecar.ocr', path.join(dir, item.path), '--out', path.join(dir, 'ocr.json'), '--step', String(Math.max(0.5, Math.round((item.duration ?? 60) / 600 * 10) / 10))]);
+	await sidecar(['cls_sidecar.ocr', path.join(dir, item.path), '--out', path.join(dir, 'ocr.json'), '--step', String(Math.max(0.5, Math.round((item.duration ?? 60) / 600 * 10) / 10))], undefined, { signal: o.signal, line: (l) => { const m = /^look: (\d+)\/(\d+)/.exec(l); if (m) o.done?.(Math.min(1, Number(m[1]) / Number(m[2]))); } });
 	return true;
 }
 

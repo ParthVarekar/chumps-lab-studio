@@ -69,7 +69,7 @@ export interface AutoDeps {
 	/** Saves a whole project as one undo step. */
 	commit: (dir: string, next: Project, note: string) => void;
 }
-const jobs = new Map<string, { job: AutoJob; cancelled: boolean }>();
+const jobs = new Map<string, { job: AutoJob; cancelled: boolean; stop: AbortController }>();
 
 /** Clips that an earlier Auto Edit made and nobody touched since. */
 export function leftovers(dir: string, p: Project): string[] {
@@ -198,7 +198,7 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			}
 			log('Reading the screen');
 			// Without the reading pack the camera still follows what moves.
-			await ensureScreenText(dir, doc.project).catch((e: Error) => { job.log.push(`The text on the screen could not be read, so the camera follows movement instead (${e.message.split('\n')[0].slice(0, 120)})`); });
+			await ensureScreenText(dir, doc.project, { signal: entry.stop.signal, done: (part) => { job.step = `Reading the screen, ${Math.round(part * 100)} %`; deps.emit({ type: 'auto', jobId: id, state: 'progress', step: job.step }); } }).catch((e: Error) => { job.log.push(`The text on the screen could not be read, so the camera follows movement instead (${e.message.split('\n')[0].slice(0, 120)})`); });
 			invalidateContext(dir);
 			log('Looking where something happens');
 			const activity = new Map<string, Activity>();
@@ -247,12 +247,12 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			const o = AutoOptions.parse(b), dir = deps.safeDir(o.dir);
 			if ([...jobs.values()].some((j) => j.job.state === 'running')) throw new Error('An Auto Edit is already running. Wait for it, or stop it first.');
 			const jobId = randomUUID();
-			jobs.set(jobId, { cancelled: false, job: { jobId, dir, state: 'running', step: 'Starting', log: [], startedAt: Date.now() } });
+			jobs.set(jobId, { cancelled: false, stop: new AbortController(), job: { jobId, dir, state: 'running', step: 'Starting', log: [], startedAt: Date.now() } });
 			if (jobs.size > 16) jobs.delete(jobs.keys().next().value!);
 			void work(jobId, o, dir);
 			return { jobId };
 		},
 		'POST /api/v2/auto-edit/status': (b) => find(b).job,
-		'POST /api/v2/auto-edit/cancel': (b) => { const j = find(b); if (j.job.state === 'running') { j.cancelled = true; j.job.step = 'Stopping'; } return { ok: true }; },
+		'POST /api/v2/auto-edit/cancel': (b) => { const j = find(b); if (j.job.state === 'running') { j.cancelled = true; j.stop.abort(); j.job.step = 'Stopping'; } return { ok: true }; },
 	};
 }

@@ -26,8 +26,9 @@ function resolveConfigDir(env, platform, homeDir) {
 
 function resolveDefaultDataDir(env, platform, homeDir) {
 	if (platform === 'win32') {
-		const localAppData = (typeof env.LOCALAPPDATA === 'string' && env.LOCALAPPDATA.trim()) || path.join(homeDir, 'AppData', 'Local');
-		return path.join(localAppData, APP_FOLDER_NAME);
+		const hidden = path.join((typeof env.LOCALAPPDATA === 'string' && env.LOCALAPPDATA.trim()) || path.join(homeDir, 'AppData', 'Local'), APP_FOLDER_NAME);
+		const wanted = typeof env.CLS_DEFAULT_ROOT === 'string' ? env.CLS_DEFAULT_ROOT.trim() : '';
+		return wanted && !hasExistingStudioData(hidden) ? path.resolve(wanted) : hidden;
 	}
 	if (platform === 'darwin') {
 		return path.join(homeDir, 'Library', 'Application Support', APP_FOLDER_NAME);
@@ -67,7 +68,7 @@ function resolveAppPaths(opts = {}) {
 	const configFile = path.join(configDir, 'config.json');
 	const legacyCandidate = opts.legacyRoot !== undefined
 		? String(opts.legacyRoot).trim()
-		: (platform === 'win32' ? DEFAULT_LEGACY_ROOT : '');
+		: (typeof env.CLS_LEGACY_ROOT === 'string' ? env.CLS_LEGACY_ROOT.trim() : (platform === 'win32' ? DEFAULT_LEGACY_ROOT : ''));
 
 	let studioRoot;
 	let studioRootSource;

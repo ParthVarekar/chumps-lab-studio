@@ -11,6 +11,7 @@ import { api } from '../api';
 import { projectStyleProfile } from '../../shared/style';
 import { COMMANDS, extraKeys, PANELS, useKeyboard, workspaceKeys, type Command } from './commands';
 import { Dialogs } from './Dialogs';
+import { openExample } from './example';
 import { ExportMode, exportBody, PRESETS } from './ExportMode';
 import { Icon } from './icons';
 import { AudioMeters, AudioTrackMixer, EssentialSound } from './panels/AudioPanels';
@@ -27,7 +28,8 @@ import { ColorClipGrid, ScopesPanel } from './panels/Scopes';
 import { StylePanel, styleColour as colourOfStyle } from './panels/StylePanel';
 import { TextPanel } from './panels/TextPanel';
 import { TimelinePanel } from './panels/Timeline';
-import { savePref, useEd, useProject, useSeq, type PanelId } from './store';
+import { fetchPacksSnapshot } from './PackPrompt';
+import { get2, savePref, useEd, useProject, useSeq, type PanelId, type SystemHardware } from './store';
 import { ContextMenuHost, openMenu, useMenu, type MenuItem } from './ui';
 
 // ------------------------------------------------------------------ panels
@@ -345,8 +347,37 @@ const SEQ_PRESETS = [
 	{ name: 'HD 1080p 30 fps', w: 1920, h: 1080, fps: 30 }, { name: 'HD 1080p 60 fps', w: 1920, h: 1080, fps: 60 }, { name: '4K UHD 30 fps', w: 3840, h: 2160, fps: 30 },
 	{ name: 'Vertical 1080×1920 30 fps (Shorts, Reels)', w: 1080, h: 1920, fps: 30 }, { name: 'Square 1080×1080 30 fps', w: 1080, h: 1080, fps: 30 }, { name: 'HD 720p 30 fps', w: 1280, h: 720, fps: 30 },
 ];
+/** Instead of an empty list: the way to a first video, and what works on this PC. */
+const FirstVideo: React.FC = () => {
+	const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [pc, setPc] = useState<{ ok: boolean; name: string; say: string }[]>([]);
+	useEffect(() => { void Promise.all([fetchPacksSnapshot(), useEd.getState().system ?? get2<SystemHardware>('/api/v2/system').catch(() => null)]).then(async ([p, s]) => {
+		// An address in the settings is no model yet: somebody has to answer there.
+		const model = p.ai.mode === 'off' ? null : await fetch('/api/v2/settings/test-local', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ url: p.ai.localModelUrl }) }).then((r) => r.json() as Promise<{ ok?: boolean; models?: string[] }>).catch(() => null);
+		const by = (id: string) => p.packs.find((x) => x.packId === id), speech = by('speech'), screen = by('ocr'), gpu = (s as { gpu?: { name?: string } | null } | null)?.gpu?.name;
+		setPc([
+			{ ok: !!speech?.ready, name: 'Listening', say: !speech?.ready ? 'Not installed yet. Auto Edit asks for it the first time.' : /English only/.test(speech.message) ? 'Ready, for English. For other languages choose a larger Whisper model: Settings, Speech Recognition.' : 'Ready.' },
+			{ ok: !!screen?.ready, name: 'Reading the screen', say: screen?.ready ? 'Ready. Zooms go to the text you talk about.' : 'Not installed. Zooms follow movement instead.' },
+			{ ok: true, name: 'Exporting', say: gpu ? `With ${gpu}` : 'On the processor. It works, only slower than with a graphics card.' },
+			{ ok: !!model?.ok || p.ai.cloudConfigured, name: 'AI model', say: model?.ok ? `Connected: ${model.models?.[0] ?? 'the one on this computer'}` : p.ai.cloudConfigured ? 'Connected with your key' : 'None, and none is needed. With one of your own, Auto Edit chooses the lines better and the assistant works.' },
+		]);
+	}).catch(() => undefined); }, []);
+	return (
+		<div className="home-first" data-testid="home-first">
+			<h2>Your first video</h2>
+			<ol>
+				<li><b>Record your screen</b> and talk while you do it, with OBS or whatever you like. Mistakes are fine: say “let me say that again” and repeat the sentence.</li>
+				<li><b>Make a project</b> on the left, with a name and your recording.</li>
+				<li><b>Press Auto Edit.</b> Pauses and repeated sentences go, the camera moves to what you talk about, words and pictures come in with sound.</li>
+				<li><b>Go through the edits</b> and take back what you don’t like. Then <b>Export</b>.</li>
+			</ol>
+			<div className="home-try"><button type="button" className="btn primary" data-testid="home-example" disabled={busy} onClick={() => { setBusy(true); setErr(null); void openExample().catch((e: Error) => setErr(e.message)).finally(() => setBusy(false)); }}>{busy ? 'Opening…' : 'Try it with an example'}</button><span className="dim">36 seconds of somebody writing a small program, with one sentence said twice.</span></div>
+			{err ? <div className="err">{err}</div> : null}
+			{pc.length ? <><h3>On this PC</h3><ul className="home-pc">{pc.map((x) => <li key={x.name} className={x.ok ? 'ok' : ''}><Icon name={x.ok ? 'check' : 'diamond'} size={13} /><b>{x.name}</b><span>{x.say}</span></li>)}</ul></> : null}
+		</div>
+	);
+};
 const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
-	const projects = useEd((s) => s.projects);
+	const projects = useEd((s) => s.projects), visible = projects.filter((p) => !p.name.startsWith('_'));
 	const [name, setName] = useState('');
 	const [preset, setPreset] = useState(0);
 	const [busy, setBusy] = useState(false);
@@ -388,16 +419,15 @@ const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
 				</div>
 			</div>
 			<div className="home-main">
-				<div className="home-h">Recent projects</div>
+				{visible.length ? <div className="home-h">Recent projects</div> : <FirstVideo />}
 				<div className="home-list">
-					{projects.filter((p) => !p.name.startsWith('_')).map((p) => (
+					{visible.map((p) => (
 						<div key={p.dir} className="home-proj" onClick={() => { useEd.setState({ dialog: null }); void useEd.getState().open(p.dir); }}>
 							<Icon name="sequence" size={22} />
 							<div><div className="hp-name">{p.name}</div><div className="dim">{new Date(p.modified).toLocaleString()}</div></div>
 						</div>
 					))}
 				</div>
-				<div className="dim home-tip">Opening a project made with the old editor converts it to tracks the first time (the original edd.json is kept).</div>
 			</div>
 		</div>
 	);

@@ -5,6 +5,7 @@
  */
 import '../server/offline';
 import { main } from './commands';
+import { startMcp } from '../mcp/server';
 
 async function runCli() {
 	console.log = (...values) => console.error(...values);
@@ -25,4 +26,6 @@ async function runCli() {
 	}
 }
 
-void runCli();
+// `cls mcp` stays open and answers an agent.
+if (process.argv[2] === 'mcp') startMcp({ localAgent: process.argv.includes('--local-agent') });
+else void runCli();

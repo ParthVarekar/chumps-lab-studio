@@ -3,6 +3,7 @@
  * only work while that panel has focus, like Premiere) and what it does. The menu bar, the keyboard and the shortcut
  * sheet are all built from this table.
  */
+import { openExample } from './example';
 import { openReview } from './review';
 import { syncScenes } from './scenes';
 import { useEffect } from 'react';
@@ -248,7 +249,7 @@ export const COMMANDS: Command[] = [
 
 	// ---- Help
 	{ id: 'help.keys', label: 'Keyboard Shortcuts', menu: 'Help', keys: ['F1'], run: () => useEd.setState({ dialog: 'shortcuts' }) },
-	{ id: 'help.ref', label: 'Premiere reference (docs)', menu: 'Help', run: () => { window.open('https://github.com/ParthVarekar/chumps-lab-studio/tree/main/docs/premiere', '_blank'); } },
+	{ id: 'help.example', label: 'Open the Example', menu: 'Help', run: () => void openExample().catch((e: Error) => useEd.setState({ status: e.message })) },
 	{ id: 'help.notices', label: 'Third-Party Notices & Licences…', menu: 'Help', sep: true, run: () => useEd.setState({ dialog: 'notices' }) },
 	{ id: 'help.about', label: 'About Chumps Lab Studio', menu: 'Help', run: () => useEd.setState({ dialog: 'about' }) },
 ];

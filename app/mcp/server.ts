@@ -13,7 +13,8 @@ export function startMcp(options: { localAgent: boolean }): void {
 	process.stdout.write = process.stderr.write.bind(process.stderr) as typeof process.stdout.write;
 	const log = (...values: unknown[]) => { const line = format(...values); progress.getStore()?.(line); process.stderr.write(`${line}\n`); };
 	console.log = console.info = console.error = console.warn = log;
-	const { version } = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string };
+	// (The build writes the version in; there is no package.json next to a bundled server.)
+	const version = process.env.CLS_VERSION ?? (JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string }).version;
 	const receive = serve({
 		info: { name: 'chumps-lab-studio', version }, instructions: INSTRUCTIONS, tools: TOOLS, send: (m) => { out(`${JSON.stringify(m)}\n`); },
 		// Whatever an agent reads goes to the company that runs its model.

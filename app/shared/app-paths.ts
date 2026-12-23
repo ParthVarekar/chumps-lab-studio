@@ -71,8 +71,10 @@ function resolveDefaultDataDirInternal(
 	homeDir: string,
 ): string {
 	if (platform === 'win32') {
-		const localAppData = env.LOCALAPPDATA?.trim() || path.join(homeDir, 'AppData', 'Local');
-		return path.join(localAppData, APP_FOLDER_NAME);
+		const hidden = path.join(env.LOCALAPPDATA?.trim() || path.join(homeDir, 'AppData', 'Local'), APP_FOLDER_NAME);
+		// The desktop app names the Videos folder: work belongs where people see it, and where uninstalling does not reach.
+		const wanted = env.CLS_DEFAULT_ROOT?.trim();
+		return wanted && !hasExistingStudioData(hidden) ? path.resolve(wanted) : hidden;
 	}
 	if (platform === 'darwin') {
 		return path.join(homeDir, 'Library', 'Application Support', APP_FOLDER_NAME);
@@ -145,7 +147,7 @@ export function resolveAppPaths(opts: PathResolveOptions = {}): AppPaths {
 
 	const legacyCandidate = opts.legacyRoot !== undefined
 		? opts.legacyRoot.trim()
-		: (platform === 'win32' ? DEFAULT_LEGACY_ROOT : '');
+		: env.CLS_LEGACY_ROOT?.trim() ?? (platform === 'win32' ? DEFAULT_LEGACY_ROOT : '');
 
 	let studioRoot: string;
 	let studioRootSource: StudioRootSource;

@@ -92,12 +92,23 @@ distributing GPL code**, even with an LGPL `ffmpeg.exe` next to it.
   `swscale-8` and `swresample-5` at run time, so the DLLs can be replaced by the same versions from an **LGPL shared build
   of FFmpeg 7.1**. The same build also contains the `ffmpeg.exe` and `ffprobe.exe` the export needs: one download solves both
   (`T-0033`).
-- The packaging script must refuse to ship the original DLLs (`T-0069`).
+- `scripts/pack.mts --distribution` replaces them and refuses to finish as long as one of them says "GPL" (`T-0069`). A test build keeps them and says that it must not be passed on.
 - Using Remotion on your own PC is not affected: the GPL applies when the program is given to others.
+
+### Other things inside the desktop app
+
+- **Microsoft's C++ runtime** (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll`) lies beside the programs that need it.
+  Microsoft allows passing these files on with an app ("Distributable Code" of Visual Studio); it takes a valid Visual Studio licence, and the free
+  Community edition is one for a single developer. **To check by the owner:** install it, or accept its terms, before the first sale.
+- **Python** (python-build-standalone: PSF and other permissive licences) with its packages; each has its licence in its `dist-info` folder. The
+  OpenCV package contains an LGPL FFmpeg of its own as a separate DLL, with its notice.
+- **chrome-headless-shell**: BSD and others, `LICENSE.headless_shell` beside it.
 
 ## Speech and voice models
 
-- **Whisper through whisper.cpp** (ASR, since 23 Dec 2026): the program and OpenAI's models are both MIT. Whoever wants no part of the question below chooses it in the settings. Nothing of it is bundled or downloaded by the editor: it uses a whisper.cpp that is on the computer.
+- **Whisper through whisper.cpp** (ASR, since 23 Dec 2026): the program and OpenAI's models are both MIT. The desktop app brings whisper.cpp 1.9.5 and
+  the model `base.en` along, with both notices in `resources/whisper/LICENSE.txt`. So speech recognition works without a download and
+  without the question below.
 - **Parakeet TDT 0.6B v3** (ASR; the ONNX export by istupakov) is CC-BY-4.0: commercial use is allowed with attribution. The monetization plan cites an open Hugging Face discussion: the model card lists the LDC Fisher corpus among the training data, which has restrictive non-member terms. **We couldn't verify how that affects the weights.** Mitigation:
   - download it on first run (never inside the installer), with the CC-BY credit;
   - offer an MIT-licensed engine (whisper.cpp / faster-whisper; T-0050) as the clean alternative.

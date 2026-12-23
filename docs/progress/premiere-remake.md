@@ -639,3 +639,16 @@ project on 23 Dec 2026.
   folder; the best model there is used. Program and models are MIT, which settles the open licence question about Parakeet's training data.
   Text that Whisper hears in silence, and its endless repetitions, are left out.
 - Numbers: `docs/ai/results.md` "Speech recognition". Tests: `test_asr_engines.py` (15), `test/whisper.test.mts` (15 checks, with the real program).
+
+## 49. The finished app: a folder that runs anywhere (`T-0069`, parts of `T-0049`, 23 Dec 2026, Claude)
+
+- **`scripts/pack.mts`** builds Chumps Lab Studio in 25 seconds: unpack, start, done. No Node, Python, FFmpeg or internet needed; its own name, icon,
+  Python, screen reader and speech recognition (Whisper base.en, MIT). `--zip`, `--msix`, and `--distribution`, which refuses anything GPL.
+- **`test/packaged-smoke.test.mts`** uses it like a new customer in a PC made to look new (36 checks). It found five faults that nobody
+  would have seen here; they are listed in `docs/product/packaged-qa.md` together with what is still missing before a sale.
+- **First start**: the window is there at once, asks where projects should go (the Videos folder by default), starts again with that folder, and
+  shows the way to a first video. *Try it with an example* edits a recording of ours in 20 seconds. *Help > Open the Example*.
+- **Reading the screen is 3 to 5 times faster.** Only what changed is read again, nothing while it scrolls, and without a graphics card several
+  stretches at the same time: 2:24 of 1080p in 113 s instead of more than ten minutes, on the graphics card in 55 s instead of 190. The same text
+  to 94 %, and long-lasting text at its place more exactly than before. Progress shows in Auto Edit, and *Stop* stops it.
+- **Speech engine "Automatic"**: Parakeet if its pack is installed, otherwise Whisper.

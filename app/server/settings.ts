@@ -34,8 +34,8 @@ export const AppSettingsZ = z.object({
 	cloudModel: z.string().optional(),
 	aiMode: z.enum(['auto', 'local', 'cloud', 'off']).default('auto'),
 	offlineMode: z.boolean().default(false),
-	/** Who listens: Parakeet (the speech pack) or a whisper.cpp that is on this computer (whisper.ts). */
-	speechEngine: z.enum(['parakeet', 'whisper']).default('parakeet'),
+	/** Who listens: Parakeet (the speech pack), a whisper.cpp (whisper.ts), or by itself whichever is there. */
+	speechEngine: z.enum(['auto', 'parakeet', 'whisper']).default('auto'),
 	whisperProgram: z.string().optional(),
 	whisperModel: z.string().optional(),
 });
@@ -145,7 +145,7 @@ export function listStorageDrives(opts?: PathResolveOptions): StorageDriveInfo[]
 
 	if (platform === 'win32') {
 		const localAppData = env.LOCALAPPDATA?.trim() || path.join(homeDir, 'AppData', 'Local');
-		const localDefault = path.join(localAppData, 'ChumpsLabStudio');
+		const localDefault = env.CLS_DEFAULT_ROOT?.trim() || path.join(localAppData, 'ChumpsLabStudio');
 		let cFree = 999;
 
 		for (let code = 67; code <= 90; code++) {
