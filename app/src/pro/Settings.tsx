@@ -34,7 +34,7 @@ const usePage = create<{ page: Page }>(() => ({ page: 'storage' }));
 /** Opens the settings at a chapter. */
 export const openSettings = (page: Page = 'storage') => { usePage.setState({ page }); useEd.setState({ dialog: 'settings' }); };
 
-const Drives: React.FC<{ list: Snapshot['drives']; value: string; onPick: (path: string) => void }> = ({ list, value, onPick }) => (list.length ? <div className="set-drives">{list.map((d) => <button key={d.drive} type="button" className={`drive-chip${value === d.targetPath ? ' on' : ''}`} aria-pressed={value === d.targetPath} onClick={() => onPick(d.targetPath)}><b>Drive {d.drive}</b>{d.freeGb} GB free{d.recommended ? ', the best place' : ''}</button>)}</div> : null);
+const Drives: React.FC<{ list: Snapshot['drives']; value: string; onPick: (path: string) => void; /** say which is best: only while nothing has been chosen yet */ advise?: boolean }> = ({ list, value, onPick, advise }) => (list.length ? <div className="set-drives">{list.map((d) => <button key={d.drive} type="button" className={`drive-chip${value === d.targetPath ? ' on' : ''}`} aria-pressed={value === d.targetPath} onClick={() => onPick(d.targetPath)}><b>Drive {d.drive}</b>{d.freeGb} GB free{advise && d.recommended ? ', the best place' : ''}</button>)}</div> : null);
 
 export const SettingsDialog: React.FC = () => {
 	const page = usePage((s) => s.page), [snap, setSnap] = useState<Snapshot | null>(null), [form, setForm] = useState<{ studioRoot: string; aiMode: AiMode; localModelUrl: string; localModelName: string; cloudProvider: CloudProv; cloudBaseUrl: string; cloudModel: string; offlineMode: boolean; speechEngine: 'auto' | 'parakeet' | 'whisper'; whisperProgram: string; whisperModel: string } | null>(null);
@@ -149,7 +149,7 @@ export const FirstRunStorageDialog: React.FC = () => {
 		<Modal title="Where should your projects go?" onClose={close} onEnter={() => void confirm()} width={560} footer={<div className="dlg-foot-split"><button type="button" className="btn" onClick={() => openSettings()}>All settings…</button><span className="grow" /><button type="button" className="btn primary" data-testid="first-run-confirm-btn" disabled={busy || !chosen.trim()} onClick={() => void confirm()}>{busy ? 'Saving…' : 'Use this folder'}</button></div>}>
 			<div className="dlg-form" data-testid="first-run-dialog">
 				<div>Projects, and everything that is made for them, are kept in one folder. Videos are large: choose a drive with space.{c && c.freeGb < 20 ? ` Drive C: has only ${c.freeGb} GB left.` : ''}</div>
-				{snap ? <Drives list={snap.drives} value={chosen} onPick={setChosen} /> : null}
+				{snap ? <Drives advise list={snap.drives} value={chosen} onPick={setChosen} /> : null}
 				<div className="set-row"><input type="text" className="dlg-wfull" aria-label="Folder" spellCheck={false} data-testid="first-run-root-input" value={chosen} onChange={(e) => setChosen(e.target.value)} />{b.pickDirectory ? <button type="button" className="btn" onClick={() => void b.pickDirectory!(chosen).then((d) => { if (d) setChosen(d); })}>Browse…</button> : null}</div>
 				<div className="dlg-note">You can change it later in the settings.</div>
 				{err ? <div className="dlg-error" role="alert">{err}</div> : null}

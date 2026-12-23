@@ -694,3 +694,39 @@ project on 23 Dec 2026.
 - **What free memory does:** reading the screen takes several processes only where 1.2 GB is free for each. A 2:24 recording takes 2:30, or about 5 minutes on
   a full PC. It stands in the requirements now.
 - The test of the finished app hung when somebody worked in other windows meanwhile: Windows doesn't draw a covered window. The app itself was fine.
+
+## 55. A new interface, and what it hid (`T-0089` to `T-0092`, 24 Dec 2026, Claude)
+
+The owner asked for an interface that is more interesting, professional and does not look made by an AI, and for everything to be robust and fast.
+
+**The look** ([design.md](../dev/design.md)). Ink and paper from the launch film: a grey frame, what is on or next is a white block, and the only colours are those of
+the clips by what they are. New start screen with a picture of every project, new windows, menus, icons, app icon, empty panels and a desktop window whose top bar
+is ours. Everything says in plain words what it does; the menus keep Premiere's terms.
+
+**Speed**, on a ten-minute project, work of the page in ms per second (`test/ui-speed.mts`):
+
+| | before | now |
+|---|---|---|
+| First picture after opening | 2.9 s | 1.4 s |
+| Playing | 330 | 114 |
+| Scrolling the timeline | 652 | 171 |
+| Zooming the timeline | 679 | 401 |
+| Dragging a clip | 923, 39 % of the frames late | 313, 0.8 % late |
+
+An edit is on screen before it is saved, panels nobody sees sleep, and what moves all the time is moved without drawing anything again.
+
+**Found on the way**, each with a test now:
+
+- **A 2 GB recording took 4.7 s until its first picture**, and four requests at once each read all of it: the file server hashed the whole file. Now 12 ms, for any
+  size. The page itself could stay the old one after an update.
+- **MKV (what OBS writes) and MOV were encoded again**, a minute for ten minutes of video, with "Copying 100 %" on the screen. Now they are repacked in a second, bit for
+  bit, with every picture on its exact time.
+- **A power cut could cost a project.** The file was never forced onto the disk, and a damaged step or transcript kept a project from opening. Now it is put together again
+  from its saved steps.
+- **The assistant failed with most local models** as soon as a request was about something on the screen, because they cannot see the picture that went along.
+- **Any website could read the recordings of an open project** through its port.
+- Snapping never held; text written into the picture was saved invisible; `Delete` did nothing in the transcript; `Space` did nothing after a slider; the start screen flashed up
+  before every project; listening could not be stopped.
+- A program that had just ended by itself could be "stopped" a moment later, when its number already belonged to another one.
+
+**Tests:** all page tests run with one command now and belong to the release check (`editor`). New: files, import, history, rescue, 44 checks with real mouse and keys.
