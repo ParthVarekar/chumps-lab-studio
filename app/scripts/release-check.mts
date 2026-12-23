@@ -44,6 +44,7 @@ const CHECKS: Check[] = [
 		['redact', 'test/redact.test.mts'], ['run', 'test/run.test.mts'], ['smartzoom', 'test/smartzoom.test.mts'], ['combo-sync', 'test/combo-sync.mts'],
 		['llm-availability', 'test/llm-availability.test.mts'], ['llm-autostart', 'test/llm-autostart.test.mts'],
 		['settings', 'test/settings.test.mts'], ['inspector-ui', 'test/inspector-ui.test.mts'],
+		['files', 'test/files.test.mts'], ['history', 'test/history.test.mts'], ['import', 'test/import.test.mts'],
 	] as const).map(([name, file]) => ({ name, tier: 'fast' as Tier, minutes: 15, ...tsx(file) })),
 	{ name: 'sidecar', tier: 'fast', minutes: 15, cwd: path.join(ROOT, 'sidecar'), cmd: PY ?? 'python',
 		args: ['-c', SIDECAR_RUNNER()], env: { PYTHONPATH: ['src', 'tests'].join(path.delimiter) } },
@@ -53,6 +54,7 @@ const CHECKS: Check[] = [
 	{ name: 'encoder-ladder', tier: 'full', minutes: 20, ...tsx('test/encoder-ladder.mts') },
 	{ name: 'export-verify:gpu', tier: 'full', minutes: 30, ...tsx('test/export-verify.mts') },
 	{ name: 'export-verify:cpu', tier: 'full', minutes: 30, ...tsx('test/export-verify.mts'), env: { CLS_FORCE_CPU: '1' } },
+	{ name: 'editor', tier: 'full', minutes: 20, ...tsx('test/ui-all.mts') },
 	{ name: 'packaged-smoke', tier: 'full', minutes: 15, ...tsx('test/packaged-smoke.test.mts') },
 	{ name: 'effects-render', tier: 'full', minutes: 60, ...tsx('test/effects-render.mts', path.join(STUDIO, 'cache/effects-check')) },
 ];
@@ -103,7 +105,7 @@ interface Result { name: string; status: 'pass' | 'fail' | 'timeout'; seconds: n
 function run(c: Check): Promise<Result> {
 	return new Promise((resolve) => {
 		const t0 = Date.now();
-		const env = { ...process.env, TEMP: TMP, TMP, ...c.env };
+		const env = { ...process.env, TEMP: TMP, TMP, CLS_FREEZE: '1', ...c.env };
 		const child = spawn(c.cmd, c.args, { cwd: c.cwd, env, windowsHide: true });
 		const lines: string[] = [];
 		const keep = (b: Buffer) => {
@@ -121,7 +123,7 @@ function run(c: Check): Promise<Result> {
 			// The last meaningful line is usually the test's own summary ("52 checks passed", "189/189 pass").
 			const summary = (status === 'pass'
 				? [...lines].reverse().find((l) => /pass|ok|checks|tests|fail 0/i.test(l))
-				: lines.find((l) => /AssertionError|^s*w*Error:|^FAIL|FAILED/.test(l)) ?? [...lines].reverse().find((l) => /error|fail/i.test(l))) ?? lines.at(-1) ?? '';
+				: lines.find((l) => /AssertionError|^s*w*Error:|^FAIL|FAILED/.test(l)) ?? [...lines].reverse().find((l) => /error|fail/i.test(l))) ?? lines.at(-1) ?? `ended with code ${code} and without a word`;
 			resolve({ name: c.name, status, seconds, summary: summary.trim().slice(0, 140) });
 		};
 		child.on('error', (e) => { lines.push(String(e)); finish(-1); });

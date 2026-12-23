@@ -1,10 +1,8 @@
-// Chumps Lab Studio — the part of the app that touches the machine, shared by the Electron window and the
-// local web server (web.cjs), so the editor behaves the same in both.
+// The part of the local server (server/main.ts) that opens projects and serves their files.
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const handler = require('serve-handler');
 const { resolveAppPaths } = require('./paths.cjs');
 
 const _paths = resolveAppPaths();
@@ -20,27 +18,34 @@ function safeDir(dir) {
 	return resolved;
 }
 
-function createCore({ onLog }) {
+/** `sendFile` and `fromHere` come from engine/scripts/lib/files.ts: the exporter serves its files the same way. */
+function createCore({ onLog, sendFile, fromHere }) {
 	const media = new Map(); // dir -> { server, url }: several open projects (or clients) must not close each other's media
 	let job = null; // the running render / AI job
 
+	/**
+	 * The files of a project, for the players and pictures of the editor. The address is a guessable port on this PC, so only
+	 * pages of this PC get an answer: another website must not be able to look for somebody's recordings here.
+	 */
 	async function serveProject(dir) {
 		const have = media.get(dir);
-		if (have) return have.url;
-		if (media.size >= 4) { const [oldDir, old] = media.entries().next().value; media.delete(oldDir); await new Promise((r) => old.server.close(r)); }
+		if (have) { media.delete(dir); media.set(dir, have); return have.url; } // used last, so given up last
 		const server = http.createServer((req, res) => {
-			res.setHeader('Access-Control-Allow-Origin', '*');
-			handler(req, res, { public: dir, directoryListing: false, etag: true });
+			if (!fromHere(req)) { res.writeHead(403).end(); return; }
+			if (req.headers.origin) { res.setHeader('Access-Control-Allow-Origin', req.headers.origin); res.setHeader('Vary', 'Origin'); }
+			sendFile(req, res, dir).catch((e) => { onLog(`media: ${e.message}\n`); if (!res.headersSent) res.writeHead(500); res.end(); });
 		});
-		await new Promise((r) => server.listen(0, '127.0.0.1', r));
+		await new Promise((done, failed) => { server.once('error', failed); server.listen(0, '127.0.0.1', done); });
 		const entry = { server, url: `http://127.0.0.1:${server.address().port}/` };
 		media.set(dir, entry);
+		// (Not waited for: a player that still holds a video open would keep the next project from opening.)
+		while (media.size > 6) { const [oldDir, old] = media.entries().next().value; media.delete(oldDir); old.server.close(); old.server.closeAllConnections(); }
 		return entry.url;
 	}
 
 	function run(cmd, args, opts, collect) {
 		return new Promise((resolve) => {
-			job = spawn(cmd, args, { shell: process.platform === 'win32', ...opts });
+			job = spawn(cmd, args, { windowsHide: true, ...opts });
 			let out = '';
 			const forward = (buf) => {
 				const s = buf.toString();
@@ -101,8 +106,8 @@ function createCore({ onLog }) {
 		async startRender(dirIn) {
 			const dir = safeDir(dirIn);
 			if (job) return { error: 'a job is already running' };
-			const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-			const { code, out } = await run(npx, ['tsx', 'scripts/render.ts', path.join(dir, 'edd.json'), '--concurrency', '6'], { cwd: ENGINE }, true);
+			// (Not through a shell: a folder name with an & in it would be read as a second command.)
+			const { code, out } = await run(process.execPath, ['../node_modules/tsx/dist/cli.mjs', 'scripts/render.ts', path.join(dir, 'edd.json'), '--concurrency', '6'], { cwd: ENGINE }, true);
 			const m = out.match(/^(.*\.mp4)\s*$/m);
 			return { code, output: m ? m[1].trim() : null };
 		},
@@ -113,7 +118,7 @@ function createCore({ onLog }) {
 			if (job) return { error: 'a job is already running' };
 			const { code } = await run('uv', ['run', '--no-sync', '--no-env-file', 'python', '-m', 'cls_sidecar.prototype', dir, '--replan', '--no-vl',
 				legacy ? '--legacy-v1' : '--edit-only'],
-				{ cwd: SIDECAR, shell: false, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, false);
+				{ cwd: SIDECAR, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, false);
 			return { code };
 		},
 	};

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 import { loadStudio } from '../server/studio';
 import { exportOtio, toOtio } from '../server/otio';
 
@@ -82,7 +82,7 @@ function synthetic(): Project {
 	const r = applySeqOps(p, ops);
 	const bad = r.notes.filter((x) => !x.ok);
 	assert.deepEqual(bad.map((x) => x.message), []);
-	const q = r.project;
+	const q = ownCopy(r.project);
 	const s = activeSequence(q);
 	const v1 = s.videoTracks[0].clips.sort((a, b) => a.start - b.start);
 	assert.equal(v1.length, 3);

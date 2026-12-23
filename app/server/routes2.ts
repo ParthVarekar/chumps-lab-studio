@@ -6,53 +6,52 @@
  *   POST /api/v2/import    {dir, paths?}               → adds files in media/ to the project as items
  *   POST /api/v2/export    {dir, ...options}           → renders an MP4 (logs stream over SSE)
  *   GET  /api/v2/peaks     ?dir&path                    → audio peaks of a media file (for waveforms)
- *   GET  /api/v2/strip     ?dir&path&n                  → a filmstrip of n thumbnails (for timeline clips)
+ *   GET  /api/v2/strip     ?dir&path                    → a sheet of pictures spread over a recording (for timeline clips)
  *   GET  /api/v2/schema                                 → JSON Schema of the ops (for AI clients)
  */
-import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { brandsIn } from '../shared/brands';
-import { anchorWords } from '../shared/transcript';
 import path from 'node:path';
 import { z } from 'zod';
-import { activeSequence, Project, sequenceDuration } from '@cls/engine/src/seq/schema';
+import { Project } from '@cls/engine/src/seq/schema';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
 import { ffmpegPath, ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
-import { audioGraph } from '@cls/engine/scripts/lib/pipeline2';
 import { IntentPlan, intentDescriptions } from '../shared/intents';
 import { resolveAppPaths } from '../shared/app-paths';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { StyleBrief, StyleInputs } from '../shared/style';
 import { invalidateContext, loadContext } from './context';
-import { findWhisper, speechArgs } from './whisper';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
 import { activateLicence, checkLicence, exportPermit, licenceStatus, removeLicence } from './licence';
 import { Jobs } from './jobs';
-import { kindOf, listMedia } from './media';
+import { listen, stopListening } from './listen';
+import { ensureWebPlayable, kindOf, listMedia, probeFile, type MediaKind } from './media';
 import type { RedactScanResult } from './redact';
 import { run } from './run';
 import { loadStudio, restoreStudioHistory, saveStudio, stepStudioHistory, studioHistoryEntries, studioRevision, updateStudioHistory, type StudioHistory } from './studio';
 import {
-	buildSidecarEnv,
 	cancelPackInstall,
 	formatSidecarError,
 	getPacksSnapshot,
 	getPacksSummary,
 	PackMissingError,
 	preflightPack,
-	resolveSidecarRunner,
 	startPackInstall,
 } from './packs';
 
 interface Doc2 { dir: string; project: Project; rev: number; diskVersion: string; history: StudioHistory }
 export const docs2 = new Map<string, Doc2>();
+/** Two who ask for the same file at the same time wait for the same work. */
+const making = new Map<string, Promise<unknown>>();
+const once = <T,>(key: string, work: () => Promise<T>): Promise<T> => { let p = making.get(key) as Promise<T> | undefined; if (!p) { p = work().finally(() => making.delete(key)); making.set(key, p); } return p; };
+/** What is known about a recording's sheet of pictures, by file and size, so that it is measured once. */
+const sheets = new Map<string, { url: string; n: number; cols: number }>();
 
 type Handler = (body: any, url: URL) => unknown | Promise<unknown>;
 interface Deps { safeDir: (d: string) => string; serve: (dir: string) => Promise<string>; emit: (e: unknown) => void; replan: (dir: string) => Promise<{ code: number }> }
 
 const APP_PATHS = resolveAppPaths();
 const ENGINE = path.join(APP_PATHS.repoRoot, 'engine');
-const SIDECAR = path.join(APP_PATHS.repoRoot, 'sidecar');
 
 function resolveExportWorker(): { cwd: string; baseArgs: string[] } {
 	const p = resolveAppPaths();
@@ -84,32 +83,10 @@ export function openDoc2(dir: string): Doc2 {
 const SKIP_MEDIA_DIRS = new Set(['_thumbs', '_proxies']);
 const LIB_MEDIA_DIRS = new Set(['sfx', 'memes', 'icons']);
 
-function probeMediaRel(dir: string, rel: string, kind: 'video' | 'image' | 'audio') {
-	const file = path.join(dir, rel);
-	let duration: number | null = null;
-	let width: number | null = null;
-	let height: number | null = null;
-	let fps: number | null = null;
-	let hasAudio = kind === 'audio';
-	try {
-		const r = spawnSync(ffprobePath(), ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,avg_frame_rate,r_frame_rate', '-of', 'json', file], { encoding: 'utf8', maxBuffer: 8e6, windowsHide: true });
-		if (r.status === 0 && r.stdout) {
-			const data = JSON.parse(r.stdout) as { format?: { duration?: string }; streams?: Array<{ codec_type?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string }> };
-			const durNum = Number(data.format?.duration);
-			duration = kind !== 'image' && Number.isFinite(durNum) && durNum > 0 ? durNum : null;
-			const streams = data.streams ?? [];
-			hasAudio = kind === 'audio' || streams.some((s) => s.codec_type === 'audio');
-			const v = streams.find((s) => s.codec_type === 'video');
-			if (v) {
-				width = v.width ?? null;
-				height = v.height ?? null;
-				const frac = (s?: string) => { const m = /^(\d+)\/(\d+)$/.exec(s ?? ''); return m && Number(m[2]) > 0 ? Number(m[1]) / Number(m[2]) : null; };
-				const rate = frac(v.avg_frame_rate) ?? frac(v.r_frame_rate);
-				fps = rate && Number.isFinite(rate) ? Math.round(rate * 100) / 100 : null;
-			}
-		}
-	} catch { /* leave optional fields null */ }
-	return { duration, width, height, fps, hasAudio, hasVideo: kind !== 'audio' };
+/** What a project item says about its file. */
+async function itemOf(dir: string, rel: string, kind: 'video' | 'image' | 'audio') {
+	const p = await probeFile(path.join(dir, rel), kind);
+	return { duration: p.duration, width: p.width, height: p.height, fps: p.fps, hasAudio: p.hasAudio, hasVideo: kind !== 'audio' };
 }
 
 function listSubfolderMedia(dir: string, includeLibDirs: boolean): { name: string; path: string; kind: 'video' | 'image' | 'audio' }[] {
@@ -321,28 +298,29 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		// Files already in media/ (uploads, subfolders, or the pipeline's footage) that are not project items yet → items.
 		'POST /api/v2/import': async (b) => {
 			const dir = safeDir(b.dir);
-			// Converting a file can take a while; the project is read after that, so that two imports don't give out the same ids.
-			const media = await listMedia(dir), d = openDoc2(dir);
 			const want = Array.isArray(b.paths) ? new Set<string>(b.paths.map((p: unknown) => String(p).replace(/\\/g, '/').replace(/^\.\//, ''))) : null;
-			const includeLibDirs = Boolean(want || b.recursive);
-			const have = new Set(d.project.items.map((i) => i.path?.replace(/\\/g, '/')).filter(Boolean));
-			const ops: SeqOp[] = [];
+			const pathsOf = (p: Project) => new Set(p.items.map((i) => i.path?.replace(/\\/g, '/')).filter(Boolean));
+			// Everything that takes time comes first (a long recording may have to be converted). The project is read after that,
+			// so that two imports at once don't give out the same ids.
+			const media = await listMedia(dir), found: { name: string; kind: MediaKind; path: string; info: Awaited<ReturnType<typeof itemOf>> }[] = [];
+			for (const sub of listSubfolderMedia(dir, Boolean(want || b.recursive))) {
+				if (pathsOf(openDoc2(dir).project).has(sub.path) || (want && !want.has(sub.path))) continue;
+				const { relPath } = await ensureWebPlayable(dir, sub.path.slice('media/'.length), await probeFile(path.join(dir, sub.path), sub.kind));
+				found.push({ name: sub.name, kind: sub.kind, path: relPath, info: await itemOf(dir, relPath, sub.kind) });
+			}
+			const d = openDoc2(dir), have = pathsOf(d.project), taken = new Set(d.project.items.map((i) => i.id)), ops: SeqOp[] = [];
 			let n = d.project.items.length + 1;
-			const nextItemId = () => {
-				while (d.project.items.some((i) => i.id === `i${n}`)) n++;
-				return `i${n++}`;
-			};
+			const nextItemId = () => { while (taken.has(`i${n}`)) n++; return `i${n++}`; };
 			for (const m of media) {
 				const rel = m.path.replace(/\\/g, '/');
 				if (have.has(rel) || (want && !want.has(rel))) continue;
 				have.add(rel);
 				ops.push({ op: 'add_item', item: { id: nextItemId(), name: m.name, kind: m.kind, binId: b.binId ?? null, path: rel, duration: m.duration, width: m.width, height: m.height, fps: m.fps, hasAudio: m.hasAudio, hasVideo: m.kind !== 'audio' } });
 			}
-			for (const sub of listSubfolderMedia(dir, includeLibDirs)) {
-				if (have.has(sub.path) || (want && !want.has(sub.path))) continue;
-				have.add(sub.path);
-				const probed = probeMediaRel(dir, sub.path, sub.kind);
-				ops.push({ op: 'add_item', item: { id: nextItemId(), name: sub.name, kind: sub.kind, binId: b.binId ?? null, path: sub.path, ...probed } });
+			for (const f of found) {
+				if (have.has(f.path)) continue;
+				have.add(f.path);
+				ops.push({ op: 'add_item', item: { id: nextItemId(), name: f.name, kind: f.kind, binId: b.binId ?? null, path: f.path, ...f.info } });
 			}
 			if (!ops.length) return { added: 0, project: d.project, rev: d.rev, ids: [] };
 			const r = applyAndCommit(d, ops, 'user', `imported ${ops.length} file${ops.length > 1 ? 's' : ''}`);
@@ -416,19 +394,29 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { lufs: m ? Number(m[1]) : null };
 		},
 
+		// A sheet of pictures spread over a recording, for the timeline: one every few seconds, ten in a row. Only the key pictures
+		// of the file are decoded (a long recording takes seconds that way, not minutes); one without enough of them is read whole.
 		'GET /api/v2/strip': async (_b, url) => {
-			const dir = safeDir(url.searchParams.get('dir') ?? '');
-			const rel = String(url.searchParams.get('path') ?? '');
-			const n = Math.min(60, Math.max(1, Number(url.searchParams.get('n') ?? 12)));
-			const file = path.resolve(dir, rel);
-			if (!file.startsWith(dir + path.sep) || !existsSync(file) || kindOf(rel) !== 'video') return { url: null };
-			const out = `media/_thumbs/strip-${rel.replace(/[\\/:]/g, '_')}-${n}-${statSync(file).size}.jpg`;
-			if (!existsSync(path.join(dir, out))) {
-				const dur = Number((await run(ffprobePath(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file])).stdout.toString()) || 10;
-				mkdirSync(path.join(dir, 'media', '_thumbs'), { recursive: true });
-				await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', `fps=${(n / dur).toFixed(5)},scale=160:-2,tile=${n}x1`, '-frames:v', '1', '-q:v', '5', path.join(dir, out)]);
-			}
-			return { url: existsSync(path.join(dir, out)) ? out : null, n };
+			const dir = safeDir(url.searchParams.get('dir') ?? ''), rel = String(url.searchParams.get('path') ?? ''), file = path.resolve(dir, rel), none = { url: null, n: 0 };
+			if (!file.startsWith(dir + path.sep) || !existsSync(file) || kindOf(rel) !== 'video') return none;
+			const key = `${file}|${statSync(file).size}`, known = sheets.get(key);
+			if (known && existsSync(path.join(dir, known.url))) return known;
+			return once(`strip ${key}`, async () => {
+				const dur = Number((await run(ffprobePath(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file])).stdout.toString()) || 10, n = Math.min(120, Math.max(8, Math.round(dur / (dur < 60 ? 1.5 : 3)))), cols = 10;
+				const out = `media/_thumbs/sheet-${rel.replace(/[\\/:]/g, '_')}-${n}-${statSync(file).size}.jpg`, abs = path.join(dir, out), part = `${abs}.part.jpg`;
+				if (!existsSync(abs)) {
+					mkdirSync(path.dirname(abs), { recursive: true });
+					const make = (keysOnly: boolean) => run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...(keysOnly ? ['-skip_frame', 'nokey'] : []), '-i', file, '-an', '-sn', '-vf', `fps=${(n / dur).toFixed(6)}:round=up,scale=-2:90,tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', '-q:v', '5', part], { timeout: 900_000, calm: true });
+					// Enough key pictures in the first minute: one of them is shown twice or so, never six times.
+					const keys = (await run(ffprobePath(), ['-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', '-read_intervals', '%+60', file], { timeout: 60_000, calm: true })).stdout.toString().split('\n').filter((x) => x.trim()).length, enough = keys >= (Math.min(60, dur) / dur) * n / 2.5;
+					if ((await make(enough)).status !== 0 && enough) await make(false);
+					if (!existsSync(part)) return none;
+					renameSync(part, abs);
+				}
+				const made = { url: out, n, cols };
+				sheets.set(key, made);
+				return made;
+			});
 		},
 
 		// Quick effects' library (logos, stickers, sounds): put the asset in the project and optionally register a Project Item.
@@ -436,16 +424,15 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const dir = safeDir(b.dir);
 			const lib = await import('./library');
 			const id = String(b.id ?? '');
-			const ensureItem = (rel: string, kind: 'audio' | 'image', name: string, durationHint?: number) => {
+			const ensureItem = async (rel: string, kind: 'audio' | 'image', name: string, durationHint?: number) => {
 				if (!b.addItem) return {};
-				const norm = rel.replace(/\\/g, '/');
+				const norm = rel.replace(/\\/g, '/'), probed = await itemOf(dir, norm, kind);
 				const d = openDoc2(dir);
 				const existing = d.project.items.find((i) => i.path?.replace(/\\/g, '/') === norm);
 				if (existing) return { itemId: existing.id, rev: d.rev, added: false };
 				let n = d.project.items.length + 1;
 				while (d.project.items.some((i) => i.id === `i${n}`)) n++;
 				const itemId = `i${n}`;
-				const probed = probeMediaRel(dir, norm, kind);
 				if (probed.duration === null && durationHint !== undefined && kind === 'audio') probed.duration = durationHint;
 				const r = applyAndCommit(d, [{ op: 'add_item', item: { id: itemId, name, kind, binId: b.binId ?? null, path: norm, ...probed } }], 'user', `added library ${kind} ${name}`);
 				return { itemId, rev: r.rev, added: true };
@@ -453,21 +440,21 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (b.kind === 'icon') {
 				const op = lib.iconOp(dir, id, 0, undefined, b.ink === true) as { props: Record<string, unknown> };
 				const rel = typeof op.props.src === 'string' ? op.props.src : `media/icons/${id}.svg`;
-				return { component: 'PopImage', props: op.props, name: id, ...ensureItem(rel, 'image', `${id}.svg`) };
+				return { component: 'PopImage', props: op.props, name: id, ...await ensureItem(rel, 'image', `${id}.svg`) };
 			}
 			if (b.kind === 'sticker') {
 				const m = lib.memeCatalog().memes.find((x) => x.id === id);
 				if (!m) throw new Error('unknown sticker');
 				const op = lib.stickerOp(dir, m, 0) as { props: Record<string, unknown> };
 				const rel = typeof op.props.src === 'string' ? op.props.src : `media/memes/${path.basename(m.file)}`;
-				return { component: 'MemeSticker', props: op.props, name: id, ...ensureItem(rel, 'image', path.basename(rel)) };
+				return { component: 'MemeSticker', props: op.props, name: id, ...await ensureItem(rel, 'image', path.basename(rel)) };
 			}
 			if (b.kind === 'sfx') {
 				const c = lib.sfxCatalog().find((x) => x.id === id);
 				if (!c) throw new Error('unknown sound');
 				const rel = lib.copyInto(dir, path.join(lib.LIB, 'sfx', c.file), 'media/sfx');
 				const name = path.basename(rel);
-				return { path: rel, duration: c.duration, name, role: c.role, ...ensureItem(rel, 'audio', name, c.duration) };
+				return { path: rel, duration: c.duration, name, role: c.role, ...await ensureItem(rel, 'audio', name, c.duration) };
 			}
 			throw new Error('unknown library kind');
 		},
@@ -486,88 +473,8 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}
 		},
 
-		'POST /api/v2/transcribe': async (b) => {
-			const dir = safeDir(b.dir);
-			const pre = preflightPack('speech');
-			if (!pre.ready) {
-				return {
-					error: pre.message,
-					code: 'PACK_MISSING',
-					packId: 'speech',
-					pack: pre.pack,
-					freeDiskBytes: pre.freeDiskBytes,
-					offlineMode: pre.offlineMode,
-				};
-			}
-			const runner = resolveSidecarRunner();
-			if (!runner.available) {
-				return {
-					error: pre.message,
-					code: 'PACK_MISSING',
-					packId: 'speech',
-					pack: pre.pack,
-					freeDiskBytes: pre.freeDiskBytes,
-					offlineMode: pre.offlineMode,
-				};
-			}
-
-			const d = openDoc2(dir);
-			const seq = activeSequence(d.project);
-			const total = sequenceDuration(seq);
-			const analysisDir = path.join(dir, 'analysis');
-			mkdirSync(analysisDir, { recursive: true });
-			let wavPath = path.join(analysisDir, 'transcribe_16k.wav');
-			const ag = total > 0 ? audioGraph(d.project, seq, dir, total) : { inputs: [], graph: [], count: 0 };
-			if (ag.count > 0) {
-				const filterFile = path.join(analysisDir, 'transcribe.filter.txt');
-				writeFileSync(filterFile, ag.graph.join(';\n'));
-				const r = await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex_script', filterFile, '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath]);
-				if (r.status !== 0) return { error: `Failed to prepare audio for transcription: ${(r.error?.message ?? r.stderr).slice(-400)}` };
-			} else if (existsSync(path.join(dir, 'media', 'narration_16k.wav'))) {
-				wavPath = path.join(dir, 'media', 'narration_16k.wav');
-			} else {
-				return { error: 'This sequence has no audio clips to transcribe.' };
-			}
-			const hw = await probeHardware();
-			const outJson = path.join(dir, 'words.json');
-			const args = [
-				...runner.baseArgs,
-				'-m',
-				'cls_sidecar.asr',
-				wavPath,
-				'--out',
-				outJson,
-				'--no-download',
-				...speechArgs(findWhisper()),
-				...(hw.asrMode === 'cpu-int8' ? ['--cpu', '--int8'] : []),
-			];
-			const env = buildSidecarEnv(runner, resolveAppPaths(), hw.forceCpu ? { CLS_FORCE_CPU: '1', CUDA_VISIBLE_DEVICES: '-1' } : undefined);
-			const heardAll = await new Promise<{ code: number; out: string }>((resolve) => {
-				const child = spawn(runner.command, args, { cwd: runner.cwd || SIDECAR, env, windowsHide: true });
-				let out = '';
-				const grab = (buf: Buffer) => { const str = buf.toString(); out += str; emit({ type: 'log', text: str }); };
-				child.stdout?.on('data', grab);
-				child.stderr?.on('data', grab);
-				child.on('error', (err) => resolve({ code: 1, out: err.message }));
-				child.on('close', (code) => resolve({ code: code ?? 1, out }));
-			});
-			if (heardAll.code !== 0) {
-				const mapped = formatSidecarError(heardAll.out, 'Transcription');
-				return {
-					error: mapped.error,
-					...(mapped.code ? { code: mapped.code } : {}),
-					...(mapped.packId ? { packId: mapped.packId, pack: preflightPack(mapped.packId).pack } : {}),
-				};
-			}
-			if (ag.count > 0) {
-				// Tie every word to its recording, so the transcript follows later cuts and moves.
-				const heard = JSON.parse(readFileSync(outJson, 'utf8'));
-				writeFileSync(outJson, JSON.stringify({ ...heard, words: anchorWords(heard.words ?? [], seq, d.project.items) }));
-			}
-			invalidateContext(dir);
-			const words = loadContext(dir).words;
-			return { words, device: hw.asrMode, count: words.length, engine: findWhisper().chosen ? 'whisper' : 'parakeet' };
-		},
+		'POST /api/v2/transcribe': (b) => { const dir = safeDir(b.dir); return listen(dir, openDoc2(dir).project, emit); },
+		'POST /api/v2/transcribe/stop': (b) => ({ ok: stopListening(safeDir(b.dir)) }),
 
 		'POST /api/v2/redact/scan': async (b) => {
 			const input = z.object({
@@ -779,21 +686,4 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return loadNotices();
 		},
 	};
-}
-
-/** Topmost visible media frame at sequence time t, as a JPEG data URL (for the multimodal assistant). */
-export function frameAt(dir: string, project: Project, t: number, width = 960): string | null {
-	const s = project.sequences.find((q) => q.id === project.activeSequence) ?? project.sequences[0];
-	for (const tr of [...s.videoTracks].reverse()) {
-		if (tr.hidden) continue;
-		const c = tr.clips.find((k) => k.enabled && t >= k.start && t < k.start + k.duration);
-		const it = c?.itemId ? project.items.find((i) => i.id === c.itemId) : undefined;
-		if (!c || !it?.path || !(it.kind === 'video' || it.kind === 'image')) continue;
-		const file = path.join(dir, it.path);
-		if (!existsSync(file)) continue;
-		const seek = it.kind === 'video' ? c.srcIn + (t - c.start) * c.speed : 0;
-		const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', ...(seek ? ['-ss', seek.toFixed(2)] : []), '-i', file, '-frames:v', '1', '-vf', `scale=${width}:-2`, '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'], { maxBuffer: 4e6, timeout: 15000 });
-		if (r.status === 0 && r.stdout.length > 200) return `data:image/jpeg;base64,${r.stdout.toString('base64')}`;
-	}
-	return null;
 }

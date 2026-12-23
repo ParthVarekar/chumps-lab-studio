@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { ensureWebPlayable, probe } from '../server/media';
-import { ffmpegPath, ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
+import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 
 let checks = 0;
 function check(cond: unknown, msg: string) {

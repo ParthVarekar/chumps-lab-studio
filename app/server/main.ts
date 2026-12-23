@@ -14,7 +14,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import handler from 'serve-handler';
+import { fromHere, sendFile } from '@cls/engine/scripts/lib/files';
 import { compare } from 'fast-json-patch';
 import { Edd } from '@cls/engine/src/edd/schema';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
@@ -27,17 +27,17 @@ import { REGISTRY } from '@cls/engine/src/components/registry';
 import { designElement, listElements, saveElement } from './elements';
 import { loadContext } from './context';
 import { BRAND_ALIASES, LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
-import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
+import { converting, createProject, deleteMedia, listMedia, receiveUpload, roomFor } from './media';
 import { autoRoutes } from './auto-jobs';
 import { filmRoutes } from './film-jobs';
 import { help } from './help';
+import { openInWindows, poster, projectCards } from './home';
 import { watchLicence } from './licence';
 import { reframeRoutes } from './reframe';
 import { run } from './run';
 import { scoreRoutes } from './score';
 import { receiveReference, styleProbeRoutes } from './style-probe';
 import { openDoc2, routes2, whole } from './routes2';
-import { listStudioProjects } from './studio';
 import { resolveChromiumLicensesPath, setRuntimeSecret, type CloudProvider } from './settings';
 import { runStartupHousekeeping } from './housekeeping';
 import { errorBody, guardRequests, installProcessGuards, originHost, readJson as readRequestJson, safeDecode, sendJson } from './http-guard';
@@ -63,10 +63,18 @@ interface Doc {
 	redo: Edd[];
 }
 const docs = new Map<string, Doc>();
-const clients = new Set<http.ServerResponse>();
-const emit = (event: unknown) => clients.forEach((c) => c.write(`data: ${JSON.stringify(event)}\n\n`));
+const clients = new Map<http.ServerResponse, string>();
+/** The editor whose request is being answered right now with the whole project: it need not get it a second time as an event. */
+let answering = '';
+const REPLY_HAS_PROJECT = new Set(['POST /api/v2/ops', 'POST /api/v2/undo', 'POST /api/v2/redo']);
+const emit = (event: unknown) => {
+	const line = `data: ${JSON.stringify(event)}\n\n`;
+	for (const [c, id] of clients) if (!(answering && id === answering && (event as { type?: string }).type === 'doc2')) c.write(line);
+};
 
-const core = createCore({ onLog: (text: string) => emit({ type: 'log', text }) });
+const core = createCore({ onLog: (text: string) => emit({ type: 'log', text }), sendFile, fromHere });
+
+converting.tell = (dir, name, share) => emit({ type: 'import', dir, name, share });
 
 async function openDoc(dirIn: string) {
 	const dir = core.safeDir(dirIn);
@@ -109,8 +117,6 @@ export function elementOp(spec: unknown, params: Record<string, unknown>, region
 	return { op: 'add_layer', component: 'Generated', at, until: at + seconds, props: { spec, params }, box: region ?? { x: 38, y: 26, w: 24, h: 42.7 }, space: 'stage', why };
 }
 
-const readJson = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
-
 async function waveform(dir: string): Promise<number[]> {
 	const cache = path.join(dir, 'analysis', 'waveform.json');
 	if (existsSync(cache)) return JSON.parse(readFileSync(cache, 'utf8'));
@@ -140,11 +146,13 @@ type Handler = (body: any, url: URL) => unknown | Promise<unknown>;
 const routes: Record<string, Handler> = {
 	'GET /api/projects': () => core.listProjects(),
 	'GET /api/v2/cli': () => ({ api: 1, projects: path.resolve(core.PROJECTS) }),
-	'GET /api/v2/projects': () => listStudioProjects(core.PROJECTS),
+	'GET /api/v2/projects': () => projectCards(core.PROJECTS),
+	'POST /api/v2/reveal': (b) => { const { file, how } = z.object({ file: z.string().min(1).max(2000), how: z.enum(['folder', 'play']).default('folder') }).parse(b); openInWindows(core.PROJECTS, file, how); return { ok: true }; },
 
 	// Premiere-style project setup: a named project with its own sequence settings and an empty timeline.
 	'POST /api/projects/new': (b) => ({ dir: createProject(core.PROJECTS, b) }),
 	'GET /api/media': async (_b, url) => ({ items: await listMedia(core.safeDir(url.searchParams.get('dir') ?? '')) }),
+	'POST /api/media/room': (b) => { const { dir, name, bytes } = z.object({ dir: z.string(), name: z.string().max(400), bytes: z.number().nonnegative() }).parse(b); roomFor(core.safeDir(dir), name, bytes); return { ok: true }; },
 	'POST /api/media/delete': async (b) => {
 		const { doc } = await openDoc(b.dir);
 		const name = String(b.name ?? '');
@@ -300,7 +308,7 @@ http
 			if (url.pathname === '/api/events') {
 				res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
 				res.write(': connected\n\n');
-				clients.add(res);
+				clients.set(res, url.searchParams.get('client') ?? '');
 				req.on('close', () => clients.delete(res));
 				return;
 			}
@@ -322,6 +330,7 @@ http
 					sendJson(res, 200, item);
 				} catch (e) {
 					sendJson(res, 400, errorBody(e));
+					req.resume();
 				}
 				return;
 			}
@@ -358,7 +367,12 @@ http
 				return;
 			}
 			try {
-				const result = await route(req.method === 'POST' ? await readBody(req) : {}, url);
+				const body = req.method === 'POST' ? await readBody(req) : {}, name = `${req.method} ${url.pathname}`;
+				// (These three are done before they return, so nothing else can be told in between.)
+				answering = REPLY_HAS_PROJECT.has(name) ? String(req.headers['x-client'] ?? '') : '';
+				let result: unknown;
+				try { result = route(body, url); } finally { answering = ''; }
+				result = await result;
 				sendJson(res, 200, result);
 			} catch (e) {
 				const status = (e as { status?: unknown })?.status;
@@ -376,6 +390,15 @@ http
 			}
 			res.writeHead(200, { 'Content-Type': file.endsWith('.wav') ? 'audio/wav' : file.endsWith('.webp') ? 'image/webp' : 'application/octet-stream', 'Cache-Control': 'max-age=3600' });
 			res.end(readFileSync(file));
+			return;
+		}
+		// The picture of a project for the start screen. An <img> cannot send our header, so the browser has to say that it is ours.
+		if (url.pathname === '/poster' && req.method === 'GET') {
+			if (!localhost(req.headers.host) || !['same-origin', 'none'].includes(String(req.headers['sec-fetch-site'] ?? ''))) { res.writeHead(403).end('forbidden'); return; }
+			let file: string | null = null;
+			try { file = await poster(core.safeDir(url.searchParams.get('dir') ?? '')); } catch { /* not a project */ }
+			if (!file) { res.writeHead(204, { 'Cache-Control': 'no-store' }).end(); return; } // nothing to show: the start screen draws a cover
+			res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' }).end(readFileSync(file));
 			return;
 		}
 		if (url.pathname === '/notices/chromium' && req.method === 'GET') {
@@ -405,8 +428,9 @@ http
 		}
 		// The bare address (what startup.bat and a typed URL open) is the editor.
 		if (url.pathname === '/') req.url = `/index.html${url.search}`;
-		// cleanUrls off: serve-handler otherwise redirects /index.html?… to / and drops the query string.
-		await handler(req, res, { public: DIST, directoryListing: false, cleanUrls: false });
+		// The page asks each time whether it is still the newest: after an update a remembered one would show the old editor, or
+		// none at all. Its parts carry a mark of their content in the name, so they never change.
+		await sendFile(req, res, DIST, (rel) => rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
 	}))
 	.listen(PORT, '127.0.0.1', () => { watchLicence(() => emit({ type: 'licence' })); console.log(`Chumps Lab Studio: http://localhost:${PORT}  (projects: ${core.PROJECTS})`); });
 

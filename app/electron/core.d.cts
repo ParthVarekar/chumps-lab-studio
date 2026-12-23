@@ -1,7 +1,11 @@
 export const STUDIO_ROOT: string;
 export const PROJECTS: string;
 export function safeDir(dir: string): string;
-export function createCore(opts: { onLog: (text: string) => void }): {
+export function createCore(opts: {
+	onLog: (text: string) => void;
+	sendFile: typeof import('@cls/engine/scripts/lib/files').sendFile;
+	fromHere: typeof import('@cls/engine/scripts/lib/files').fromHere;
+}): {
 	PROJECTS: string;
 	safeDir: (dir: string) => string;
 	serveProject: (dir: string) => Promise<string>;

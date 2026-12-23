@@ -5,7 +5,7 @@
  * for. Everything else (type size, camera, timing, layout) is worked out from that here, again after every change. A film
  * made by the AI and a scene placed by hand are therefore the same thing and are edited the same way.
  */
-import { boardFor, CLIP_COLORS, plainText, WIDE, type BoardSize, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
+import { boardFor, plainText, WIDE, type BoardSize, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
 import { getLook } from '@cls/engine/src/look/index';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { boxPlace, parseBox, compileOne, cuesFor, Scene, type FilmLibrary, type SoundCue } from './film';
@@ -19,7 +19,6 @@ export type ProgressScene = { type: 'progress' };
 export type AnyScene = Scene | ChapterCard | ProgressScene;
 export interface SceneSource { scene: AnyScene; ground: GroundName; accent: ClipColor }
 
-const COLORS = Object.keys(CLIP_COLORS) as ClipColor[];
 export const sourceOf = (c: Clip): SceneSource | null => { const s = (c.component?.props as { source?: SceneSource } | undefined)?.source; return s && typeof s === 'object' && 'scene' in s ? s : null; };
 const typeOf = (c: Clip) => sourceOf(c)?.scene.type;
 const all = (seq: Sequence): Clip[] => seq.videoTracks.flatMap((t) => t.clips);

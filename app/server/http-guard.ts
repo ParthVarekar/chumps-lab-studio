@@ -77,9 +77,17 @@ export function guardRequests(handler: (req: IncomingMessage, res: ServerRespons
 }
 
 let installed = false;
-/** A stray rejected promise (a fire-and-forget task inside a route) is logged instead of ending the server. */
+/**
+ * A stray rejected promise (a fire-and-forget task inside a route) or an error thrown in an event handler is logged instead
+ * of ending the server: every edit is on disk the moment it is made, so going on is safe, and stopping would take the
+ * editor away from somebody in the middle of their work. Only a server that cannot listen at all has to end.
+ */
 export function installProcessGuards() {
 	if (installed) return;
 	installed = true;
 	process.on('unhandledRejection', (reason) => console.error('[server] unhandled promise rejection (server kept running):', reason));
+	process.on('uncaughtException', (error: NodeJS.ErrnoException) => {
+		console.error('[server] uncaught error (server kept running):', error);
+		if (error.syscall === 'listen') process.exit(1);
+	});
 }

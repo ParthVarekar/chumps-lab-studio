@@ -5,9 +5,9 @@ import type { Project } from '@cls/engine/src/seq/schema';
 import { icons } from '../server/library';
 import { brandsIn } from '../shared/brands';
 import { fixesFor, flatStretches, momentsInside, pacingOf, planFixes, speedOps, TARGETS, targetById } from '../shared/pacing';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 
-const run = (p: Project, ops: unknown[]) => { const r = applySeqOps(p, ops as SeqOp[], 'user'); assert.deepEqual(r.notes.filter((n) => !n.ok).map((n) => n.message), []); return r.project; };
+const run = (p: Project, ops: unknown[]) => { const r = applySeqOps(p, ops as SeqOp[], 'user'); assert.deepEqual(r.notes.filter((n) => !n.ok).map((n) => n.message), []); return ownCopy(r.project); };
 let p = emptyProject('pace', 1920, 1080, 30);
 p.items = [{ id: 'rec', name: 'rec.mp4', kind: 'video', path: 'media/rec.mp4', duration: 60, width: 1920, height: 1080, hasAudio: true, hasVideo: true, binId: null }, { id: 'adj', name: 'Adjustment', kind: 'adjustment', binId: null }] as never;
 p = run(p, [{ op: 'place', itemId: 'rec', at: 0, srcIn: 0, srcOut: 40, video: 'V1', audio: 'A1' }]);

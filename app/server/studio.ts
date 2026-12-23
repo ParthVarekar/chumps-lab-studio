@@ -223,11 +223,16 @@ function historyNumbers(dir: string) {
 
 export function studioHistoryEntries(dir: string, limit?: number): HistoryEntry[] {
 	const numbers = historyNumbers(dir);
-	return (limit === undefined ? numbers : numbers.slice(-limit)).map((n) => {
-		const value = JSON.parse(readFileSync(path.join(historyPath(dir), recordName(n)), 'utf8')) as HistoryEntry | { entry: HistoryEntry };
-		return 'entry' in value ? value.entry : value;
-	});
+	return (limit === undefined ? numbers : numbers.slice(-limit)).map((n) => readStep(dir, n));
 }
+
+function readStep(dir: string, n: number): HistoryEntry {
+	const value = JSON.parse(readFileSync(path.join(historyPath(dir), recordName(n)), 'utf8')) as HistoryEntry | { entry: HistoryEntry };
+	return 'entry' in value ? value.entry : value;
+}
+
+/** How many steps can be undone. */
+export const UNDO_STEPS = 300;
 
 export function updateStudioHistory(history: StudioHistory, entry: HistoryEntry) {
 	if (entry.action === 'undo') {
@@ -240,14 +245,30 @@ export function updateStudioHistory(history: StudioHistory, entry: HistoryEntry)
 		history.redo.length = 0;
 		if (entry.inverse) history.undo.push(entry);
 		else history.undo.length = 0; // A legacy record does not contain enough information to undo it.
-		if (history.undo.length > 300) history.undo.shift();
+		if (history.undo.length > UNDO_STEPS) history.undo.shift();
 	}
 }
 
-export function restoreStudioHistory(dir: string): StudioHistory {
-	const history: StudioHistory = { undo: [], redo: [] };
-	for (const entry of studioHistoryEntries(dir)) updateStudioHistory(history, entry);
-	return history;
+/** What can be undone and redone, from the saved steps. A project that was worked on for weeks has thousands of them and
+ *  only the last ones matter, so they are read from the end, `read` at a time, until the answer is certain. */
+export function restoreStudioHistory(dir: string, read = 350): StudioHistory {
+	const numbers = historyNumbers(dir), steps: HistoryEntry[] = [];
+	for (let from = numbers.length; ;) {
+		const to = from;
+		from = Math.max(0, to - read);
+		steps.unshift(...numbers.slice(from, to).map((n) => readStep(dir, n)));
+		const history: StudioHistory = { undo: [], redo: [] };
+		// Certain from an edit on that fills the list (or empties it): whatever came before can't be reached any more.
+		let certain = from === 0;
+		for (const entry of steps) {
+			const stack = entry.action === 'undo' ? history.undo : entry.action === 'redo' ? history.redo : null;
+			// It took back a step from before the part that was read: nothing below here is known.
+			if (!certain && stack && !stack.length) { history.undo.length = history.redo.length = 0; continue; }
+			updateStudioHistory(history, entry);
+			if (!stack && (history.undo.length === UNDO_STEPS || !entry.inverse)) certain = true;
+		}
+		if (certain) return history;
+	}
 }
 
 export function stepStudioHistory(project: Project, history: StudioHistory, action: 'undo' | 'redo') {

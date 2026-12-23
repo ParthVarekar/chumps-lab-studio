@@ -292,6 +292,7 @@ def transcribe(
     for a, b in zip(cuts[:-1], cuts[1:]):
         result = model.recognize(audio[a:b], sample_rate=SAMPLE_RATE)
         words += tokens_to_words(list(result.tokens), list(result.timestamps), a / SAMPLE_RATE, b / SAMPLE_RATE)
+        print(f"[asr] Parakeet: {round(100 * b / len(audio))} %", file=sys.stderr, flush=True)
     elapsed = time.perf_counter() - t0
     duration = len(audio) / SAMPLE_RATE
     settle(words, audio, SAMPLE_RATE)

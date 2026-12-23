@@ -40,7 +40,6 @@ const EXTERNALS = [
 	'@remotion/compositor-*',
 	'@remotion/bundler',
 	'electron',
-	'serve-handler',
 ];
 
 const workspacePlugin: Plugin = {

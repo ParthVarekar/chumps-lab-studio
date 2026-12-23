@@ -10,7 +10,7 @@ const STUDIO = process.env.CLS_STUDIO_ROOT || 'D:\\ChumpsLabStudio', CONFIG = pa
 rmSync(CONFIG, { recursive: true, force: true }); mkdirSync(CONFIG, { recursive: true });
 Object.assign(process.env, { CLS_CONFIG_DIR: CONFIG, CLS_QWEN_START: 'none.ps1', CLS_PACKAGED: '1', CLS_FORCE_CPU: '0' });
 for (const k of ['CLS_QWEN_URL', 'CLS_AI', 'CLS_OPENROUTER_API_KEY', 'CLS_QWEN_MODEL', 'CLS_OFFLINE']) delete process.env[k];
-const { chatJson, modelReady, resetQwenHealth, unfence } = await import('../server/llm'), { saveSettings, setRuntimeSecret } = await import('../server/settings');
+const { chatJson, modelProfile, modelReady, resetQwenHealth, unfence } = await import('../server/llm'), { saveSettings, setRuntimeSecret } = await import('../server/settings');
 
 let passed = 0; const ok = (c: unknown, what: string) => { assert.ok(c, what); passed++; }, same = (a: unknown, b: unknown, what: string) => { assert.deepEqual(a, b, what); passed++; };
 type Body = Record<string, any>; const calls: Body[] = [], GOOD = '{"a":1}';
@@ -22,6 +22,8 @@ const programs: Record<string, (b: Body) => { status: number; body: unknown }> =
 	small: () => no('the prompt is longer than the context length currently available to the model'),
 	cutter: () => answer(GOOD, 4096),
 	llamacpp: () => answer(),
+	blindLlama: (b) => (JSON.stringify(b).includes('image_url') ? no('image input is not supported - hint: if this is unexpected, you may need to provide the mmproj', 500) : answer()),
+	blindStudio: (b) => (JSON.stringify(b).includes('image_url') ? { status: 400, body: { error: 'Model does not support images. Please use a model that does.' } } : answer()),
 	picky: (b) => (JSON.stringify(b).includes('tooHard') ? no('failed to parse grammar') : answer()),
 	newOpenAi: (b) => (b.max_tokens !== undefined ? no("Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.") : b.temperature !== undefined ? no("Unsupported value: 'temperature' does not support 0.3 with this model. Only the default (1) value is supported.") : answer()),
 };
@@ -48,6 +50,14 @@ use({ localModelUrl: await start('ollama') }); same(await ask({ localEffort: 'lo
 
 use({ localModelUrl: await start('picky') }); same([await ask({ schemaName: 'hard', strictSchema: { type: 'object', properties: { tooHard: {} } } }), await ask({ schemaName: 'easy', strictSchema })], [{ a: 1 }, { a: 1 }], 'a schema that is too complicated goes without');
 same(calls.map((c) => c.response_format.type), ['json_schema', 'json_object', 'json_schema'], 'and only that one');
+
+// Most models on a PC cannot see. A question that comes with a picture is asked again in words, and that is remembered.
+const seen = [{ role: 'user', content: [{ type: 'text', text: 'Zoom on the button' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } }] }], look = () => chatJson(seen as never, { schemaName: 'x', schema: { type: 'object' }, mode: 'json' } as never).then(JSON.parse, (e: Error) => e.message);
+for (const name of ['blindLlama', 'blindStudio']) {
+	use({ localModelUrl: await start(name) }); same([await look(), calls.length, calls.at(-1)!.messages[0].content], [{ a: 1 }, 2, 'Zoom on the button\n(You get no picture. Go by the words.)'], `${name} answers without the picture`);
+	calls.length = 0; same([await look(), calls.length, modelProfile('local').vision], [{ a: 1 }, 1, false], `${name}: from then on it is not even tried`);
+}
+use({ localModelUrl: await start('llamacpp') }); same([await look(), Array.isArray(calls.at(-1)!.messages[0].content), modelProfile('local').vision], [{ a: 1 }, true, true], 'a model that sees gets the picture');
 
 // Too little room, said or not said.
 const long = 'word '.repeat(9000);

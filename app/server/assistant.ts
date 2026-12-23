@@ -17,7 +17,7 @@ import { clauseEnd, loadContext, movingAt, nextMotion, norm, ocrAt, wordNear, ty
 import { designElement } from './elements';
 import { chatJson, lastProvider, type ChatMessage } from './llm';
 import { frameDataUrl } from './media';
-import { ROOT, iconOp, matchIcon, memeCatalog, pickSfx, sfxOp, sfxRoles, soundOp, stickerOp } from './library';
+import { iconOp, matchIcon, memeCatalog, pickSfx, sfxOp, sfxRoles, soundOp, stickerOp } from './library';
 
 const LEAD = 0.5; // graphics land this much before their word (measured on the creator's own edits)
 

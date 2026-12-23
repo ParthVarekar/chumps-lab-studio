@@ -1,7 +1,6 @@
 /** Auto Edit without a server, a model or files: what it sees, what it chooses, what it builds and what it leaves alone. */
 import assert from 'node:assert/strict';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
-import type { Project } from '@cls/engine/src/seq/schema';
 import { activeOf, build, retakesIn, run, tidy } from '../server/auto-build';
 import { fromSentence } from '../server/auto-picks';
 import { around, candidates, closeUps, frameOf, joinUp, nameOf, paceOf, schedule, stillAround, strength, targetFor, tokensOf, typedLines, workBetween, type Material, type Movement, type Reading, type Shot } from '../server/auto-shots';

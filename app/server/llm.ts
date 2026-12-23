@@ -1,11 +1,11 @@
 /** One place for talking to the language models: the local one first (LM Studio, Ollama, llama.cpp), then an online one with a key. Keys are never logged. */
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { probeHardware } from '@cls/engine/scripts/lib/hw';
 import { getLogsDir, resolveAppPaths } from '../shared/app-paths';
-import { LIB, ROOT } from './library';
+import { ROOT } from './library';
 import { appendRotatingLog } from './logger';
 import { offlineGuardInstalled } from './offline';
 import { getSecretValue, loadSettings, type CloudProvider } from './settings';
@@ -18,7 +18,8 @@ import { getSecretValue, loadSettings, type CloudProvider } from './settings';
 /** A chat message. `content` may mix text and pictures (OpenAI-style parts); the cloud models are multimodal, the local text models get the words only. */
 export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 export type ChatMessage = { role: string; content: string | ContentPart[] };
-const wordsOnly = (messages: ChatMessage[]) => messages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : m.content.filter((p): p is Extract<ContentPart, { type: 'text' }> => p.type === 'text').map((p) => p.text).join('\n') }));
+/** For a model that cannot see: the same question without its pictures. */
+const wordsOnly = (messages: ChatMessage[]): ChatMessage[] => messages.map((m) => (typeof m.content === 'string' ? m : { role: m.role, content: `${m.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n')}\n(You get no picture. Go by the words.)` }));
 
 export const PRIMARY_MODEL = process.env.CLS_MODEL || 'thinkingmachines/inkling-2-small:free';
 export const FAST_MODEL = process.env.CLS_FAST_MODEL || PRIMARY_MODEL;
@@ -163,16 +164,17 @@ export const lastProvider = () => lastUsed;
 // ------------------------------------------------------------------ one language, many accents
 /**
  * Every program with an "OpenAI-compatible" address understands a little less than the others, and says so with a 400: Ollama knows no reasoning
- * effort "off", LM Studio no plain "json_object", newer OpenAI models no "max_tokens" and no temperature. So a request goes out the way that is
+ * effort "off", LM Studio no plain "json_object", newer OpenAI models no "max_tokens" and no temperature, and most models on a PC cannot see. So a request goes out the way that is
  * best, and what is turned down is said differently. It is remembered per address and model: only the first request pays for it.
  */
-interface Accent { effort?: 'none' | 'leave out'; json?: 'schema' | 'text'; tokens?: true; sampling?: false }
+interface Accent { effort?: 'none' | 'leave out'; json?: 'schema' | 'text'; tokens?: true; sampling?: false; pictures?: false }
 const accents = new Map<string, Accent>();
 /** Schemas a program can't hold an answer to (some are too complicated): only these go without, the others stay strict. */
 const loose = new Set<string>();
 const ANY_OBJECT = { type: 'object', additionalProperties: true };
 /** What to say differently after this refusal; null: nothing is left to try. */
 function adapt(a: Accent, error: string, body: Record<string, unknown>): Accent | null {
+	if (a.pictures !== false && hasPicture(body.messages as ChatMessage[]) && BLIND.test(error)) return { ...a, pictures: false };
 	if (/reason|think/i.test(error) && body.reasoning_effort !== undefined) return { ...a, effort: a.effort || body.reasoning_effort === 'none' ? 'leave out' : 'none' };
 	if (/max_completion_tokens/i.test(error) && !a.tokens) return { ...a, tokens: true };
 	if (/temperature|top_p|top_k|min_p|presence_penalty|cache_prompt/i.test(error) && a.sampling !== false) return { ...a, sampling: false };
@@ -181,6 +183,9 @@ function adapt(a: Accent, error: string, body: Record<string, unknown>): Accent 
 	}
 	return null;
 }
+const hasPicture = (messages: ChatMessage[]) => messages.some((m) => typeof m.content !== 'string' && m.content.some((p) => p.type === 'image_url'));
+/** How programs say that a model cannot see: "image input is not supported" (llama.cpp), "Model does not support images" (LM Studio), "image_url is only supported by certain models" (OpenAI). */
+const BLIND = /image|vision|multi-?modal|mmproj/i;
 interface Ask { base: string; model: string; route: 'local' | 'cloud'; headers?: Record<string, string>; signal: AbortSignal; messages: ChatMessage[]; o: ChatOptions; schema?: unknown; effort?: string; maxTokens: number; sampling: Record<string, unknown> }
 async function askCompatible(q: Ask): Promise<string> {
 	const key = `${q.base} ${q.model}`, shape = `${key} ${q.o.schemaName}`;
@@ -188,7 +193,7 @@ async function askCompatible(q: Ask): Promise<string> {
 		const a = accents.get(key) ?? {}, strict = q.schema && !loose.has(shape) && a.json !== 'text';
 		const effort = a.effort === 'leave out' ? undefined : a.effort === 'none' && (q.effort === 'off' || tries) ? 'none' : q.effort;
 		const body: Record<string, unknown> = {
-			model: q.model, messages: q.messages, stream: false, [a.tokens ? 'max_completion_tokens' : 'max_tokens']: q.maxTokens, ...(a.sampling === false ? {} : q.sampling), ...(effort ? { reasoning_effort: effort } : {}),
+			model: q.model, messages: a.pictures === false ? wordsOnly(q.messages) : q.messages, stream: false, [a.tokens ? 'max_completion_tokens' : 'max_tokens']: q.maxTokens, ...(a.sampling === false ? {} : q.sampling), ...(effort ? { reasoning_effort: effort } : {}),
 			...(a.json === 'text' ? {} : { response_format: strict ? { type: 'json_schema', json_schema: { name: q.o.schemaName, strict: true, schema: q.schema } } : a.json === 'schema' ? { type: 'json_schema', json_schema: { name: 'answer', schema: ANY_OBJECT } } : { type: 'json_object' } }),
 		};
 		const { r, body: got } = await modelPost(`${q.base}/chat/completions`, q.route === 'local' ? `${q.model} (local)` : q.model, q.route, q.o.schemaName, { signal: q.signal, headers: { 'Content-Type': 'application/json', ...q.headers }, body: JSON.stringify(body) });
@@ -196,7 +201,8 @@ async function askCompatible(q: Ask): Promise<string> {
 		if (error) {
 			if (/context (length|size|window)|longer than the context|exceeds? the (available )?context|tokens to keep/i.test(error)) throw new Error(tooSmall(q));
 			if (strict && r.status >= 400 && r.status < 500 && /response_format|json_schema|schema|grammar/i.test(error)) { loose.add(shape); continue; }
-			const next = r.status >= 400 && r.status < 500 && tries < 7 ? adapt(a, error, body) : null;
+			// (llama.cpp calls a picture it cannot use an error of its own: 500.)
+			const next = ((r.status >= 400 && r.status < 500) || BLIND.test(error)) && tries < 7 ? adapt(a, error, body) : null;
 			if (!next) throw new Error(error);
 			accents.set(key, next);
 			continue;
@@ -301,7 +307,7 @@ const cloudProfile: ModelProfile = {
 };
 
 export function modelProfile(route?: ChatOptions['route']): ModelProfile {
-	const profile = usesQwen(route) ? qwenProfile : cloudProfile;
+	const local = usesQwen(route), blind = local && accents.get(`${activeQwenUrl()}/v1 ${qwenModelId}`)?.pictures === false, profile = { ...(local ? qwenProfile : cloudProfile), ...(blind ? { vision: false } : {}) };
 	return profile.provider === 'cloud' && process.env.CLS_AI_STRENGTH === 'strong' ? { ...profile, strength: 'strong' } : profile;
 }
 
@@ -355,7 +361,7 @@ export async function warmLocal(messages: ChatMessage[]): Promise<void> {
 	const mode = activeAiMode();
 	if (mode === 'cloud' || mode === 'off' || !qwenInstalled() || !(await qwenAvailable()) || !(await probeHardware()).localLlmAllowed) return;
 	try {
-		if (accents.has(`${activeQwenUrl()}/v1 ${qwenModelId}`)) return; // only llama.cpp keeps the prompt ready, and it takes everything as it is
+		if (Object.keys(accents.get(`${activeQwenUrl()}/v1 ${qwenModelId}`) ?? {}).some((k) => k !== 'pictures')) return; // only llama.cpp keeps the prompt ready, and it takes everything as it is
 		await modelPost(`${activeQwenUrl()}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', 'warm', {
 			headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
 			body: JSON.stringify({ model: qwenModelId, messages, max_tokens: 1, reasoning_effort: 'off', temperature: 0, cache_prompt: true }),

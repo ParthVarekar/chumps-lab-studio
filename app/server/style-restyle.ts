@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { activeSequence, allTracks, type Project } from '@cls/engine/src/seq/schema';
 import { Intent } from '../shared/intents';
-import { applySeqOps, seqDuration } from '../shared/seqops';
+import { applySeqOps, ownCopy, seqDuration } from '../shared/seqops';
 import { projectStyleProfile, StyleChange, type DeviceId } from '../shared/style';
 import { userEditedClips } from './auto-edit';
 import { loadContext } from './context';
@@ -89,10 +89,8 @@ export async function restyleProject(dir: string, original: Project, options: Re
 				const preview = await previewIntentStep(withoutClips(project, ids), saved.data, { dir, context, time: anchor, style, device, sectionStart: section?.startSec });
 				const added = new Set(preview.notes.flatMap((note) => note.op.op === 'add_clip' && note.id ? [note.id] : []));
 				if (!added.size) throw new Error('The saved intent did not create a visual.');
-				for (const { clip } of clipEntries(preview.project)) if (added.has(clip.id)) {
-					Object.assign(clip.meta, { device, intent, origin, intentGroup: group, intentAt: anchor });
-				}
-				project = preview.project;
+				project = ownCopy(preview.project);
+				for (const { clip } of clipEntries(project)) if (added.has(clip.id)) Object.assign(clip.meta, { device, intent, origin, intentGroup: group, intentAt: anchor });
 			}
 			for (const id of ids) changed.add(id);
 			events.push({ at: anchor, anchor, device });

@@ -14,7 +14,7 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | Custom licence (read it) | 9 | 0 | 1 |
 | Weak copyleft (notice; source of *modified* files) | 4 | 2 | 1 |
 | Attribution (credit required) | 0 | 0 | 2 |
-| Permissive (keep the notice) | 222 | 75 | 17 |
+| Permissive (keep the notice) | 210 | 75 | 17 |
 
 ## Needs attention (everything that isn't plain permissive)
 
@@ -68,7 +68,7 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | SFX pack: Generated Procedural Foley (Chumps Lab Studio (procedural)) | 22 files | CC0-1.0 | permissive | local://sidecar/src/cls_sidecar/foley.py |
 | Reaction stickers (memes library) | 31 items | CC-BY-4.0 | attribution | Per-item credits: library/memes/CREDITS.md (must appear in the video description or credits). |
 
-## npm production packages (235)
+## npm production packages (223)
 
 | Name | Version | Licence | Class | Note |
 |---|---|---|---|---|
@@ -170,17 +170,12 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | acorn | 8.19.0 | MIT | permissive |  |
 | acorn-import-phases | 1.0.4 | MIT | permissive |  |
 | argparse | 2.0.1 | Python-2.0 | permissive |  |
-| balanced-match | 1.0.2 | MIT | permissive |  |
-| brace-expansion | 1.1.21 | MIT | permissive |  |
 | browserslist | 4.29.5 | MIT | permissive |  |
-| bytes | 3.0.0 | MIT | permissive |  |
 | callsites | 3.1.0 | MIT | permissive |  |
 | camelcase | 6.3.0 | MIT | permissive |  |
 | chrome-trace-event | 1.0.4 | MIT | permissive |  |
 | client-zip | 2.5.1 | MIT | permissive |  |
 | clsx | 1.2.1 | MIT | permissive |  |
-| concat-map | 0.0.1 | MIT | permissive |  |
-| content-disposition | 0.5.2 | MIT | permissive |  |
 | convert-source-map | 2.0.0 | MIT | permissive |  |
 | cosmiconfig | 8.3.6 | MIT | permissive |  |
 | css-loader | 7.1.4 | MIT | permissive |  |
@@ -238,12 +233,9 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | lucide-react | 1.70.0 | ISC | permissive |  |
 | mediabunny | 1.64.0 | MPL-2.0 | weak-copyleft |  |
 | memfs | 3.4.3 | Unlicense | permissive |  |
-| mime-db | 1.33.0 | MIT | permissive |  |
 | mime-db | 1.54.0 | MIT | permissive |  |
 | mime-db | 1.52.0 | MIT | permissive |  |
-| mime-types | 2.1.18 | MIT | permissive |  |
 | mime-types | 2.1.35 | MIT | permissive |  |
-| minimatch | 3.1.5 | ISC | permissive |  |
 | minimist | 1.2.6 | MIT | permissive |  |
 | minimizer-webpack-plugin | 5.14.0 | MIT | permissive |  |
 | ms | 2.1.3 | MIT | permissive |  |
@@ -255,8 +247,6 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | package-manager-detector | 1.9.0 | MIT | permissive |  |
 | parent-module | 1.0.1 | MIT | permissive |  |
 | parse-json | 5.2.0 | MIT | permissive |  |
-| path-is-inside | 1.0.2 | (WTFPL OR MIT) | permissive |  |
-| path-to-regexp | 3.3.0 | MIT | permissive |  |
 | path-type | 4.0.0 | MIT | permissive |  |
 | picocolors | 1.1.1 | ISC | permissive |  |
 | postcss | 8.5.32 | MIT | permissive |  |
@@ -269,7 +259,6 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | prismjs | 1.30.0 | MIT | permissive |  |
 | prompts | 2.4.2 | MIT | permissive |  |
 | prop-types | 15.8.1 | MIT | permissive |  |
-| range-parser | 1.2.0 | MIT | permissive |  |
 | react | 19.3.1 | MIT | permissive |  |
 | react-css-styled | 1.1.9 | MIT | permissive |  |
 | react-dom | 19.3.1 | MIT | permissive |  |
@@ -288,7 +277,6 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | semver | 7.5.3 | ISC | permissive |  |
 | semver | 7.8.6 | ISC | permissive |  |
 | semver | 6.3.2 | ISC | permissive |  |
-| serve-handler | 6.1.7 | MIT | permissive |  |
 | sisteransi | 1.0.5 | MIT | permissive |  |
 | snake-case | 3.0.4 | MIT | permissive |  |
 | style-loader | 4.0.0 | MIT | permissive |  |

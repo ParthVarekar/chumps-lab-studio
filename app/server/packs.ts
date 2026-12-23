@@ -133,8 +133,8 @@ export interface PacksSnapshot {
 export const AI_PACKS: Record<PackId, PackDefinition> = {
 	speech: {
 		id: 'speech',
-		name: 'Speech-to-Text (Parakeet TDT v3)',
-		tagline: 'Word-level transcription and one-click auto captions, running locally on CPU or GPU.',
+		name: 'Speech recognition (Parakeet)',
+		tagline: 'Writes down what is said, word by word, in 25 languages. It runs on this PC.',
 		downloadBytes: 670_500_000,
 		diskBytes: 720_000_000,
 		tier: 'core-optional',
@@ -143,16 +143,16 @@ export const AI_PACKS: Record<PackId, PackDefinition> = {
 		checksumAlgorithm: 'sha256',
 		license: {
 			spdx: 'CC-BY-4.0',
-			summary: 'NVIDIA Parakeet TDT 0.6B v3 int8 (ONNX) — attribution required; optional CPU/ONNX runtime.',
+			summary: 'Parakeet TDT 0.6B v3 by NVIDIA. Commercial use is allowed, NVIDIA has to be named.',
 			attribution: 'NVIDIA Corporation — Parakeet TDT 0.6B v3 (CC-BY-4.0)',
 		},
-		features: ['Transcribe sequence audio', 'Word-level text editing', 'One-click auto captions'],
+		features: ['Transcript', 'Editing by text', 'Captions'],
 		targetSubdir: 'models/parakeet-tdt-0.6b-v3-onnx',
 	},
 	ocr: {
 		id: 'ocr',
-		name: 'Screen OCR Pack (RapidOCR)',
-		tagline: 'Reads on-screen UI text locally for Secret/PII Inspection and Clickless Smart Zoom.',
+		name: 'Reading the screen (RapidOCR)',
+		tagline: 'Reads the text in screen recordings: for the safety check, and so that zooms find their place.',
 		downloadBytes: 22_000_000,
 		diskBytes: 65_000_000,
 		tier: 'core-optional',
@@ -161,15 +161,15 @@ export const AI_PACKS: Record<PackId, PackDefinition> = {
 		checksumAlgorithm: 'sha256',
 		license: {
 			spdx: 'Apache-2.0',
-			summary: 'RapidOCR & PP-OCR ONNX models (Apache-2.0).',
+			summary: 'RapidOCR and PP-OCR models.',
 		},
-		features: ['Pre-Export Secret & PII Inspector', 'Clickless Smart Zoom', 'On-screen text scan'],
+		features: ['Safety check', 'Zooms without clicks'],
 		targetSubdir: 'models/rapidocr',
 	},
 	cuda: {
 		id: 'cuda',
-		name: 'NVIDIA CUDA Acceleration Add-on',
-		tagline: 'Optional GPU acceleration runtime for NVIDIA cards (speeds up ASR and OCR).',
+		name: 'Faster on NVIDIA cards (CUDA)',
+		tagline: 'Listening and reading the screen run on the graphics card instead of the processor.',
 		downloadBytes: 750_000_000,
 		diskBytes: 1_500_000_000,
 		tier: 'core-optional',
@@ -178,28 +178,28 @@ export const AI_PACKS: Record<PackId, PackDefinition> = {
 		checksumAlgorithm: 'sha256',
 		license: {
 			spdx: 'MIT AND LicenseRef-NVIDIA-CUDA-EULA',
-			summary: 'ONNX Runtime GPU (MIT) + NVIDIA CUDA / cuDNN redistributable libraries.',
+			summary: 'ONNX Runtime for graphics cards (MIT) with the CUDA and cuDNN libraries by NVIDIA.',
 		},
-		features: ['GPU-accelerated transcription & screen OCR on NVIDIA GPUs'],
+		features: ['Listening and reading on the graphics card'],
 		targetSubdir: 'packs/cuda',
 	},
 	'kokoro-creator': {
 		id: 'kokoro-creator',
-		name: 'Kokoro TTS (Creator-Only Optional Pack)',
-		tagline: 'Local text-to-speech voiceover pack kept outside core commercial builds due to GPL dependencies.',
+		name: 'Kokoro voices (only for creators)',
+		tagline: 'Reads your text aloud. Two of its parts are under the GPL, so it is not in the version for sale.',
 		downloadBytes: 355_000_000,
 		diskBytes: 420_000_000,
 		tier: 'creator-optional',
 		includedInCore: false,
 		commercialAllowed: false,
 		excludedReason:
-			'Kokoro TTS is excluded from core commercial builds because its pipeline pulls GPL-3.0 dependencies (phonemizer-fork and espeak-ng; see docs/legal/licensing.md). It remains a creator-only optional pack.',
+			'Not in the version for sale: two of its parts, phonemizer-fork and espeak-ng, are under the GPL 3.0.',
 		checksumAlgorithm: 'sha256',
 		license: {
 			spdx: 'Apache-2.0 AND GPL-3.0-or-later',
-			summary: 'Kokoro-82M weights (Apache-2.0) + phonemizer-fork & espeak-ng (GPL-3.0+ — excluded from core).',
+			summary: 'The Kokoro-82M model (Apache 2.0) with phonemizer-fork and espeak-ng (GPL 3.0 or later).',
 		},
-		features: ['Creator-side placeholder narration only (non-core)'],
+		features: ['A placeholder voice'],
 		targetSubdir: 'models/kokoro',
 	},
 };
@@ -428,7 +428,7 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 				ready: false,
 				status: 'excluded',
 				reason: 'excluded_from_core',
-				message: def.excludedReason ?? 'Kokoro TTS is excluded from core builds.',
+				message: def.excludedReason ?? 'The Kokoro voices are not in the version for sale.',
 				pack: def,
 				freeDiskBytes,
 				offlineMode,
@@ -446,8 +446,8 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 			status: kokoroReady ? 'ready' : 'missing',
 			reason: kokoroReady ? 'ready' : runner.available ? 'missing_model' : 'missing_runtime',
 			message: kokoroReady
-				? 'Kokoro TTS creator pack is present.'
-				: 'Kokoro TTS is an optional creator-only pack (excluded from core commercial builds due to GPL dependencies).',
+				? 'The Kokoro voices are here.'
+				: 'The Kokoro voices are not installed. They are for creators only: two of their parts are under the GPL.',
 			pack: def,
 			freeDiskBytes,
 			offlineMode,
@@ -476,8 +476,8 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 		const message = ready
 			? `Speech pack ready (${hasInt8 ? 'int8' : 'fp32'}).`
 			: !runner.available
-				? `Speech-to-Text AI pack runtime is not installed. Download ${def.name} (${formatBytesHuman(def.downloadBytes)}, ${def.license.spdx}) or import an .srt subtitle file manually.`
-				: `Speech-to-Text model weights (Parakeet TDT v3) are missing from ${targetDir}. Install the ${def.name} pack (${formatBytesHuman(def.downloadBytes)}, ${def.license.spdx}) or import an .srt file manually.`;
+				? `Nothing here can listen yet. Install ${def.name}, ${formatBytesHuman(def.downloadBytes)}, or import subtitles (.srt).`
+				: `Nothing here can listen yet: the model is not in ${targetDir}. Install ${def.name}, ${formatBytesHuman(def.downloadBytes)}, or import subtitles (.srt).`;
 
 		return {
 			packId,
@@ -505,10 +505,10 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 		const ready = runner.available && hasModels;
 		const reason = ready ? 'ready' : !runner.available ? 'missing_runtime' : 'missing_model';
 		const message = ready
-			? 'Screen OCR pack is ready.'
+			? 'It reads the text in your recordings.'
 			: !runner.available
-				? `Screen OCR AI pack is not installed (${formatBytesHuman(def.downloadBytes)}, ${def.license.spdx}). Install it from Settings or when prompted.`
-				: `Screen OCR models (RapidOCR) are missing from ${customOcrDir}. Install ${def.name} (${formatBytesHuman(def.downloadBytes)}, ${def.license.spdx}) to run OCR features.`;
+				? `Nothing here can read the screen yet. ${def.name}, ${formatBytesHuman(def.downloadBytes)}, can be installed in the settings.`
+				: `The models that read the screen are not in ${customOcrDir}. Install ${def.name}, ${formatBytesHuman(def.downloadBytes)}, in the settings.`;
 
 		return {
 			packId,
@@ -536,8 +536,8 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 		status: ready ? 'ready' : 'missing',
 		reason: ready ? 'ready' : !runner.available ? 'missing_runtime' : 'missing_model',
 		message: ready
-			? 'NVIDIA CUDA acceleration add-on is ready.'
-			: `NVIDIA CUDA acceleration add-on is not installed (${formatBytesHuman(def.downloadBytes)}). CPU mode works without it.`,
+			? 'The graphics card does the listening and the reading.'
+			: `Not installed (${formatBytesHuman(def.downloadBytes)}). Everything works without it, only slower.`,
 		pack: def,
 		freeDiskBytes,
 		offlineMode,
@@ -907,7 +907,7 @@ export function assertSafePackUrl(
 	}
 	if (opts.offlineMode && !local) {
 		throw new Error(
-			'Strict Offline Mode is enabled: external AI pack downloads are blocked. Disable Strict Offline Mode in Settings (Ctrl+,) first.',
+			'Strict Offline Mode is on, so nothing can be downloaded. Switch it off in the settings (Ctrl+,), under Privacy, and try again.',
 		);
 	}
 	return parsed;
@@ -1045,12 +1045,12 @@ export async function startPackInstall(
 		return { ok: false, job: failed, error: message };
 	};
 
-	if (!pack) return fail(`Unknown AI pack: ${String(req.packId)}`);
+	if (!pack) return fail(`There is no add-on called ${String(req.packId)}`);
 	if (req.acceptedLicense !== true) {
-		return fail(`Please review and accept the ${pack.license.spdx} licence before installing ${pack.name}.`);
+		return fail(`Agree to the licence first (${pack.license.spdx}). Then ${pack.name} can be installed.`);
 	}
 	if (req.packId === 'kokoro-creator' && !isTruthyEnv(env.CLS_ALLOW_CREATOR_PACKS)) {
-		return fail(pack.excludedReason ?? 'Kokoro TTS is excluded from core builds.');
+		return fail(pack.excludedReason ?? 'The Kokoro voices are not in the version for sale.');
 	}
 
 	const inFlight = activeJobs.get(req.packId);
@@ -1077,7 +1077,7 @@ export async function startPackInstall(
 		: pack.diskBytes + 256 * 1024 * 1024;
 	if (freeBytes !== null && freeBytes < requiredBytes) {
 		return fail(
-			`Not enough free space on ${paths.studioRoot} (${formatBytesHuman(freeBytes)} free, need ${formatBytesHuman(requiredBytes)}).`,
+			`There is not enough room in ${paths.studioRoot}: ${formatBytesHuman(freeBytes)} are free, ${formatBytesHuman(requiredBytes)} are needed.`,
 		);
 	}
 
@@ -1268,10 +1268,10 @@ export function formatSidecarError(
 		const needsOcr = /rapidocr/i.test(raw);
 		return {
 			error: needsModel
-				? 'Transcription model is not installed locally and Strict Offline Mode blocks downloads. Install the Speech-to-Text pack or import an .srt file.'
+				? 'Speech recognition is not installed, and Strict Offline Mode is on, so it can not be downloaded. You can import subtitles (.srt) instead.'
 				: needsOcr
-					? 'Screen OCR model is not installed locally and Strict Offline Mode blocks downloads. Install the Screen OCR pack first.'
-					: `${actionLabel} could not connect externally because Strict Offline Mode is enabled.`,
+					? 'Reading the screen is not installed, and Strict Offline Mode is on, so it can not be downloaded.'
+					: `${actionLabel} needs the internet, and Strict Offline Mode is on.`,
 			code: needsModel || needsOcr ? 'PACK_MISSING' : 'OFFLINE_BLOCKED',
 			packId: needsModel ? 'speech' : needsOcr ? 'ocr' : undefined,
 			logPath,
@@ -1280,7 +1280,7 @@ export function formatSidecarError(
 
 	if (/MODEL_MISSING|LocalEntryNotFoundError|SnapshotDownload|parakeet-tdt|model weights.*missing/i.test(raw)) {
 		return {
-			error: 'Speech-to-Text model weights are missing. Install the Speech-to-Text pack (~640 MB, CC-BY-4.0) or import an .srt file.',
+			error: 'Speech recognition is not installed yet (640 MB). Install it, or import subtitles (.srt).',
 			code: 'PACK_MISSING',
 			packId: 'speech',
 			logPath,
@@ -1289,7 +1289,7 @@ export function formatSidecarError(
 
 	if (/CREATOR_PACK_EXCLUDED|kokoro_onnx|phonemizer|espeak/i.test(raw)) {
 		return {
-			error: 'Kokoro TTS is excluded from the core build due to GPL dependencies. Use system voices or the optional creator pack.',
+			error: 'The Kokoro voices are not in this version, because two of their parts are under the GPL. The voices of Windows work.',
 			code: 'CREATOR_PACK_EXCLUDED',
 			packId: 'kokoro-creator',
 			logPath,
@@ -1298,7 +1298,7 @@ export function formatSidecarError(
 
 	if (/No module named ['"]rapidocr['"]|PACK_MISSING.*ocr|RapidOCR models.*missing/i.test(raw)) {
 		return {
-			error: 'Screen OCR pack (RapidOCR) is not installed. Install the Screen OCR pack before running OCR.',
+			error: 'Reading the screen is not installed yet (22 MB). Install it in the settings, under Add-ons.',
 			code: 'PACK_MISSING',
 			packId: 'ocr',
 			logPath,
@@ -1307,7 +1307,7 @@ export function formatSidecarError(
 
 	if (/No module named ['"](onnx_asr|onnxruntime)['"]|spawn uv ENOENT/i.test(raw)) {
 		return {
-			error: 'The AI sidecar runtime is not installed on this machine. Install the required AI pack first.',
+			error: 'The part that does this is not installed yet. Install it in the settings, under Add-ons.',
 			code: 'PACK_MISSING',
 			packId: /transcrib/i.test(actionLabel) ? 'speech' : 'ocr',
 			logPath,
@@ -1316,7 +1316,7 @@ export function formatSidecarError(
 
 	if (/cannot open video|invalid video dimensions/i.test(raw)) {
 		return {
-			error: `${actionLabel} could not read the source video file. Check that the media file exists and is playable.`,
+			error: `${actionLabel} could not read the recording. Look whether the file is still there and plays.`,
 			logPath,
 		};
 	}
@@ -1329,7 +1329,7 @@ export function formatSidecarError(
 			.filter((l) => !/^Traceback \(most recent call last\):?$/i.test(l) && !/^File ".*", line \d+/.test(l) && !/^~+\^+$/.test(l));
 		const lastLine = lines.at(-1) ?? '';
 		const clean = lastLine.replace(/^[A-Za-z0-9_.]+(?:Error|Exception):\s*/, '').trim();
-		const safeDetail = clean && clean.length < 220 ? clean : 'Check Help / Logs (sidecar.log) for technical details.';
+		const safeDetail = clean && clean.length < 220 ? clean : 'The details are in sidecar.log.';
 		return {
 			error: `${actionLabel} could not finish: ${safeDetail}`,
 			logPath,
@@ -1345,7 +1345,7 @@ export function formatSidecarError(
 		.slice(0, 220);
 
 	return {
-		error: compact ? `${actionLabel} failed: ${compact}` : `${actionLabel} failed. See sidecar.log for details.`,
+		error: compact ? `${actionLabel} failed: ${compact}` : `${actionLabel} failed. The details are in sidecar.log.`,
 		logPath,
 	};
 }

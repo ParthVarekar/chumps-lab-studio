@@ -33,7 +33,7 @@ export interface Cut {
 	/** The clip that carries the transition, and on which side. A scene that ends over footage opens onto it. */
 	clip: Clip; side: 'in' | 'out'; align: 'center' | 'start';
 }
-const EPS = 1e-3, end = (c: Clip) => c.start + c.duration, r3 = (x: number) => Math.round(x * 1000) / 1000;
+const end = (c: Clip) => c.start + c.duration, r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** Does this clip fill the frame? Titles, marks, words over the video and small pictures do not. */
 export function fills(p: Project, c: Clip): boolean {

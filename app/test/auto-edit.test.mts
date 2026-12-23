@@ -5,7 +5,7 @@ import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { activeSequence, allTracks, type Project } from '@cls/engine/src/seq/schema';
 import { autoEditSnapshot, compileAutoEdit, type AutoEditInput } from '../server/auto-edit';
 import { loadStudio, restoreStudioHistory, saveStudio, stepStudioHistory, writeStudio } from '../server/studio';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 
 // Outside projects/, so runs never add folders to the Studio's project list; removed after a passing run.
 const testRoot = path.join(process.env.CLS_STUDIO_ROOT ?? 'D:/ChumpsLabStudio', 'cache', 'auto-edit-test');
@@ -14,7 +14,7 @@ const dir = mkdtempSync(path.join(testRoot, '_qa-auto-preserve-'));
 const apply = (project: Project, ops: SeqOp[], author: 'user' | 'ai' = 'user') => {
 	const result = applySeqOps(project, ops, author);
 	assert.ok(result.notes.every((note) => note.ok), result.notes.map((note) => note.message).join('\n'));
-	return result.project;
+	return ownCopy(result.project);
 };
 const overlay = (name: string, at: number): SeqOp => ({
 	op: 'add_clip', track: 'V2', at, duration: 2, mode: 'overwrite', name,

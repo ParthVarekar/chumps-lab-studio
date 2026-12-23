@@ -1,7 +1,8 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { getTmpDir } from '../shared/app-paths';
+import { killTree } from './run';
 
 export interface ExportJobStatus {
 	jobId: string;
@@ -52,7 +53,7 @@ export function startExportJob(cwd: string, args: string[], emit: Emit) {
 	const job = { status, completion, process: child, cancelled: false };
 	active = job;
 	jobs.set(jobId, job);
-	if (jobs.size > 32) jobs.delete(jobs.keys().next().value!);
+	for (const [id, old] of jobs) { if (jobs.size <= 32) break; if (old.status.state !== 'running') jobs.delete(id); }
 	emit({ type: 'export', state: 'start', startedAt: status.startedAt, jobId });
 
 	const stdout: string[] = [];
@@ -112,7 +113,7 @@ export function cancelExportJob(jobId?: string) {
 	if (pid) {
 		if (process.platform === 'win32') {
 			// The encoder and Chrome can outlive the worker when only the parent is stopped.
-			spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+			killTree(pid);
 		} else {
 			try { process.kill(-pid, 'SIGTERM'); }
 			catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }

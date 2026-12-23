@@ -23,15 +23,15 @@ export class Jobs<R> {
 		if ([...this.all.values()].some((j) => j.job.state === 'running' && j.job.dir === dir)) throw new Error(this.busy);
 		const job: Job<R> = { jobId: randomUUID(), dir, state: 'running', step: 'Starting', log: [], startedAt: Date.now() }, stop = new AbortController();
 		this.all.set(job.jobId, { job, stop });
-		if (this.all.size > 24) this.all.delete(this.all.keys().next().value!);
+		if (this.all.size > 24) for (const [id, j] of this.all) if (j.job.state !== 'running') { this.all.delete(id); break; }
 		const tell = () => this.emit({ type: this.kind, jobId: job.jobId, dir, state: job.state, step: job.step, progress: job.progress });
 		const check = () => { if (stop.signal.aborted) throw new Error('cancelled'); };
 		let told = 0;
-		void work({
+		void (async () => work({
 			signal: stop.signal,
 			log: (line) => { check(); job.step = line; job.log.push(line); if (job.log.length > 300) job.log.shift(); tell(); },
 			progress: (share, step) => { check(); job.progress = Math.min(1, Math.max(0, share)); if (step) job.step = step; if (Date.now() - told > 250) { told = Date.now(); tell(); } },
-		}).then((report) => { job.report = report; job.state = stop.signal.aborted ? 'cancelled' : 'done'; job.step = job.state === 'done' ? done(report) : 'Stopped'; }, (e: unknown) => {
+		}))().then((report) => { job.report = report; job.state = stop.signal.aborted ? 'cancelled' : 'done'; job.step = job.state === 'done' ? done(report) : 'Stopped'; }, (e: unknown) => {
 			job.state = stop.signal.aborted ? 'cancelled' : 'failed';
 			job.message = job.step = stop.signal.aborted ? 'Stopped' : e instanceof z.ZodError ? e.issues.map((i) => i.message).join(' ') : e instanceof Error ? e.message : String(e);
 			if (e instanceof JobProblem) { job.code = e.code; job.packId = e.packId; }

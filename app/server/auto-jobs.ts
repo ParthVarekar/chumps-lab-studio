@@ -30,6 +30,7 @@ import { candidates, closeUps, joinUp, paceOf, schedule, type Material, type Mov
 import { invalidateContext, loadContext } from './context';
 import { makeIntentContext } from './intent-context';
 import { icons, iconOp, memeCatalog, stickerOp } from './library';
+import { listen, stopListening } from './listen';
 import { modelReady } from './llm';
 import { scoreOps, sectionsFor, writeScore } from './score';
 
@@ -193,7 +194,7 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			if (!recordings.length) throw new Problem('Put a screen recording on the timeline first. Auto Edit works on what is there.');
 			if (!existsSync(path.join(dir, 'words.json'))) {
 				log('Listening to what is said');
-				const r = await call<{ error?: string; code?: string; packId?: string }>('/api/v2/transcribe', { dir });
+				const r = await listen(dir, doc.project, deps.emit, (share) => { job.step = `Listening to what is said, ${Math.round(share * 100)} %`; deps.emit({ type: 'auto', jobId: id, state: 'progress', step: job.step }); });
 				if (r.error) throw new Problem(r.error, r.code, r.packId);
 			}
 			log('Reading the screen');
@@ -253,6 +254,6 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			return { jobId };
 		},
 		'POST /api/v2/auto-edit/status': (b) => find(b).job,
-		'POST /api/v2/auto-edit/cancel': (b) => { const j = find(b); if (j.job.state === 'running') { j.cancelled = true; j.stop.abort(); j.job.step = 'Stopping'; } return { ok: true }; },
+		'POST /api/v2/auto-edit/cancel': (b) => { const j = find(b); if (j.job.state === 'running') { j.cancelled = true; j.stop.abort(); stopListening(j.job.dir); j.job.step = 'Stopping'; } return { ok: true }; },
 	};
 }

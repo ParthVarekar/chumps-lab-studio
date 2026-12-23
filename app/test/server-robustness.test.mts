@@ -123,6 +123,28 @@ try {
 	}
 	checks++;
 
+	// 5b. What the editor counts on: it is told about changes by others, but does not get its own answer a second time.
+	const events = (client: string) => new Promise<{ seen: any[]; end: () => void }>((ok) => { const seen: any[] = []; const r = http.get({ host: '127.0.0.1', port, path: `/api/events?client=${client}`, headers: { 'X-Studio': '1' } }, (res) => { let rest = ''; res.setEncoding('utf8'); res.on('data', (d: string) => { rest += d; for (let i; (i = rest.indexOf('\n\n')) >= 0; rest = rest.slice(i + 2)) if (rest.startsWith('data: ')) seen.push(JSON.parse(rest.slice(6, i))); }); ok({ seen, end: () => r.destroy() }); }); r.on('error', () => undefined); });
+	const [mine, other] = await Promise.all([events('me'), events('you')]), edit = (client: string, name: string) => send('POST', '/api/v2/ops', { headers: { 'Content-Type': 'application/json', 'X-Client': client }, body: JSON.stringify({ dir, ops: [{ op: 'add_marker', at: 1, name }] }) });
+	const first = await edit('me', 'one'); assert.equal(first.status, 200, first.body); await edit('', 'two'); await send('POST', '/api/v2/undo', { headers: { 'Content-Type': 'application/json', 'X-Client': 'you' }, body: JSON.stringify({ dir }) }); await delay(250);
+	const revs = (e: { seen: any[] }) => e.seen.filter((x) => x.type === 'doc2').map((x) => x.rev - first.json.rev); mine.end(); other.end();
+	assert.deepEqual([revs(mine), revs(other)], [[1, 2], [0, 1]], 'everybody hears about the edits of the others, and only those');
+	checks++;
+
+	// 5c. Opening files in Windows: only what is in a project, and only media is played. Pictures of projects: only for our own page.
+	for (const [file, how, why] of [['C:/Windows/System32/calc.exe', 'play', /Only files of a project/], [path.join(root, 'projects', '..', 'x.mp4'), 'play', /Only files of a project/], [path.join(dir, 'studio.json'), 'play', /Only videos, sounds and pictures/], [path.join(dir, 'gone.mp4'), 'folder', /not there any more/]] as const) {
+		const r = await post('/api/v2/reveal', { file, how }); assert.equal(r.status, 400, file); assert.match(r.json.error, why);
+	}
+	const shot = (site: string, d = dir) => send('GET', `/poster?dir=${encodeURIComponent(d)}`, { headers: site ? { 'Sec-Fetch-Site': site } : {} }).then((r) => r.status);
+	assert.deepEqual([await shot('cross-site'), await shot('same-site'), await shot(''), await shot('same-origin', 'C:/Windows')], [403, 403, 403, 204], 'nobody else can look, and nothing else is shown');
+	const cards = (await send('GET', '/api/v2/projects')).json; assert.equal((cards.projects ?? cards).length, 1); checks++;
+
+	// 5d. The page is asked for again each time, its parts never (their names change with their content); nothing outside of it.
+	const page = await send('GET', '/index.html'), asset = /assets\/[^"]+\.js/.exec(page.body)?.[0];
+	if (page.status === 200) { const heads = async (p: string) => new Promise<http.IncomingHttpHeaders>((ok) => { http.get({ host: '127.0.0.1', port, path: p }, (r) => { r.resume(); ok(r.headers); }); }); assert.equal((await heads('/index.html'))['cache-control'], 'no-cache'); assert.match((await heads(`/${asset}`))['cache-control']!, /immutable/); }
+	for (const p of ['/..%2f..%2fpackage.json', '/%2e%2e/package.json', '/assets']) assert.equal((await send('GET', p)).status, 404, p);
+	checks++;
+
 	// 6. Raw garbage on the socket: Node's parser answers or drops it; the server stays up.
 	for (const raw of ['GET http://[ HTTP/1.1\r\nHost: localhost\r\n\r\n', 'BLAH\r\n\r\n', 'GET /api/v2/cli HTTP/1.1\r\nHost: localhost\r\nX-Studio: 1\r\nContent-Length: -5\r\n\r\n', '\x00\x01\x02\x03\r\n\r\n']) {
 		await new Promise<void>((resolve) => {

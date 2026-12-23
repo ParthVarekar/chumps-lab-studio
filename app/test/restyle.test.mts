@@ -8,7 +8,7 @@ import { previewIntentStep } from '../server/intent-compiler';
 import { assertStyleSpacing, resolveStylePlan, stylePlanDraft, verifyStylePlan } from '../server/style-plan';
 import { restyleProject } from '../server/style-restyle';
 import { loadStudio, restoreStudioHistory, saveStudio, stepStudioHistory, writeStudio } from '../server/studio';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 import { DEFAULT_STYLE } from '../shared/style';
 
 const testRoot = path.join(process.env.CLS_STUDIO_ROOT ?? 'D:/ChumpsLabStudio', 'cache', 'style-pipeline');
@@ -70,7 +70,7 @@ for (const at of [10, 17]) {
 	const prepared = await previewIntentStep(project, { intent: 'zoom_on', from: at, target: 'region:center', duration: 2 }, { dir });
 	const confirmed = applySeqOps(project, prepared.ops, 'ai');
 	assert.deepEqual(confirmed.project, prepared.project);
-	project = confirmed.project;
+	project = ownCopy(confirmed.project);
 }
 byDevice(project, 'zoom_hold').find(({ start }) => start === 10)!.meta.locked = true;
 // The next clip has template provenance and then receives a user's own adjustment through the normal ops path.

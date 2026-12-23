@@ -6,7 +6,7 @@ import type { StyleInputs } from '../shared/style';
 import type { Project } from '@cls/engine/src/seq/schema';
 import type { ExportOptions } from '@cls/engine/scripts/lib/pipeline2';
 import { applySeqOps, type SeqNote, type SeqOp } from '../shared/seqops';
-import { getCacheDir, getProjectsDir, getStudioRoot } from '../shared/app-paths';
+import { getCacheDir, getProjectsDir } from '../shared/app-paths';
 import type { IntentPlan } from '../shared/intents';
 import type { AssistantResult } from '../server/intent-assistant';
 import type { ExportJobStatus } from '../server/export-jobs';
@@ -20,7 +20,6 @@ type Authorship = 'ai' | 'user';
 type Route = 'local' | 'cloud';
 type EditOptions = { dryRun: boolean; note?: string };
 
-const home = getStudioRoot();
 const projectsRoot = getProjectsDir();
 const currentFile = path.join(getCacheDir(), 'cls', 'current.json');
 const headers = { 'X-Studio': '1' };

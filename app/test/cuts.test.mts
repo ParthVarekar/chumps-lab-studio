@@ -14,12 +14,12 @@ import type { Project } from '@cls/engine/src/seq/schema';
 import { binOps } from '../server/film';
 import { CUT_SOUND, CUT_TILES, cutNear, cutOps, cutsOf } from '../shared/cuts';
 import { SCENE_TILES } from '../shared/scenes';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 import { COMBOS } from '../src/pro/combos';
 import * as Q from '../src/pro/quick';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES } from '../src/ui/tiles';
 
-const run = (p: Project, ops: unknown[]) => { const r = applySeqOps(p, ops as SeqOp[], 'user'); assert.deepEqual(r.notes.filter((n) => !n.ok).map((n) => n.message), []); return r.project; };
+const run = (p: Project, ops: unknown[]) => { const r = applySeqOps(p, ops as SeqOp[], 'user'); assert.deepEqual(r.notes.filter((n) => !n.ok).map((n) => n.message), []); return ownCopy(r.project); };
 const item = (id: string, kind: string, duration: number) => ({ id, name: id, kind, path: `media/${id}`, duration, width: 1920, height: 1080, hasAudio: kind === 'audio', hasVideo: kind === 'video', binId: null, fps: 30 });
 let p = emptyProject('cuts', 1920, 1080, 30);
 p.items = [item('a.mp4', 'video', 60), item('fx.wav', 'audio', 0.4)] as never;
@@ -46,7 +46,7 @@ const scene = (at: number, duration: number, props: object, component = 'FilmSta
 	const w = transitionWindows(done.sequences[0].videoTracks[2], done.sequences[0].videoTracks[2].clips[0]);
 	assert.ok(w.post > 0.5 && w.tailWin![0] === 1, 'the scene opens after its end, onto the picture that follows');
 }
-v2().clips = [];
+p = ownCopy(p); v2().clips = [];
 // ---- what it does there
 const [slice, dive] = [CUT_TILES[0], CUT_TILES[1]], sound = { itemId: 'fx.wav', duration: 0.4, gain: 0, track: () => ({ ops: [], track: 'A2' }) };
 p = run(p, cutOps(p, seq(), slice, cutNear(p, seq(), 4)!, sound));

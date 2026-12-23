@@ -86,7 +86,7 @@ function take(name: string, from: string, needed = true) {
 	for (const d of Object.keys(p.peerDependencies ?? {})) if (/^(react|react-dom|remotion)$/.test(d)) take(d, dir, false);
 	for (const d of Object.keys(p.optionalDependencies ?? {})) if (/win32-x64-msvc/.test(d)) take(d, dir, false);
 }
-take('@remotion/renderer', APP); take('serve-handler', APP);
+take('@remotion/renderer', APP);
 const compositor = path.join(res, 'node_modules/@remotion/compositor-win32-x64-msvc');
 if (!existsSync(path.join(compositor, 'remotion.exe'))) refuse('Remotion’s program for this kind of PC is missing (@remotion/compositor-win32-x64-msvc).');
 if (lgplBin) {

@@ -5,7 +5,7 @@ import { applyPatch } from 'fast-json-patch';
 import type { Probe } from '@cls/engine/src/seq/migrate';
 import { activeSequence, allTracks, type Clip, type Project, type Track } from '@cls/engine/src/seq/schema';
 import { Intent, type IntentName } from '../shared/intents';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 import { projectStyleProfile, StylePlan, type DeviceId } from '../shared/style';
 import { captionWordsOps } from '../src/pro/quick';
 import { invalidateContext, loadContext, type Ctx } from './context';
@@ -221,8 +221,8 @@ export async function compileAutoEdit(dir: string, body: unknown, commit = false
 			if (section && profile && device) assertStyleSpacing(profile, section, device, at, accepted);
 			const hit = collision(added, activeSequence(project).videoTracks);
 			if (hit) throw new Error('This visual overlaps ' + hit.name + ' (' + hit.id + '). Use a different spoken anchor or effect.');
-			for (const clip of added) clip.meta.reason = reasonPrefix + ' · ' + generation + ' · ' + id;
-			project = change.project;
+			project = ownCopy(change.project);
+			for (const track of allTracks(activeSequence(project))) for (const clip of track.clips) if (newIds.includes(clip.id)) clip.meta.reason = reasonPrefix + ' · ' + generation + ' · ' + id;
 			accepted.push({
 				id, intent: edit.intent, at, anchor, device, end: Math.max(...added.map(clipEnd)),
 				summary: change.summaries[0], clips: newIds,

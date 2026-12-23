@@ -549,8 +549,8 @@ try {
 	await page.waitForSelector('[data-testid="pack-prompt-speech"] .pack-meta', { timeout: 10000 });
 	const promptText = await page.$eval('[data-testid="pack-prompt-speech"]', (el) => el.textContent ?? '');
 	check(
-		promptText.includes('CC-BY-4.0') && promptText.includes('SHA-256') && promptText.includes('Import SRT Manually') && !promptText.includes('Traceback'),
-		'Text panel shows opt-in PackPrompt with CC-BY-4.0 licence, SHA-256 badge, Import SRT fallback, and zero traceback',
+		promptText.includes('CC-BY-4.0') && promptText.includes('SHA-256') && promptText.includes('Import Subtitles') && !promptText.includes('Traceback'),
+		'Text panel shows opt-in PackPrompt with CC-BY-4.0 licence, SHA-256 check, importing subtitles instead, and zero traceback',
 	);
 
 	// Open Settings from PackPrompt button and inspect Optional AI Packs section
@@ -562,7 +562,7 @@ try {
 	await page.waitForSelector('[data-testid="settings-packs-section"]', { timeout: 10000 });
 	await page.waitForSelector('[data-testid="settings-pack-kokoro-creator"]', { timeout: 10000 });
 	const kokoroText = await page.$eval('[data-testid="settings-pack-kokoro-creator"]', (el) => el.textContent ?? '');
-	check(/Excluded from core|GPL/i.test(kokoroText), 'Settings AI Packs shows Kokoro TTS excluded from core due to GPL');
+	check(/GPL/.test(kokoroText), 'Settings AI Packs shows Kokoro TTS excluded from core due to GPL');
 } finally {
 	await browser?.close().catch(() => undefined);
 	serverProc?.kill();

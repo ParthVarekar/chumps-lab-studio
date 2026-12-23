@@ -187,7 +187,7 @@ async function planAssistant(a: AssistantRequest, backend: Backend): Promise<Ass
 				if (recheckFrame && frames >= 3) return empty(`Step ${index + 1} exhausted the rendered-frame review budget.`);
 				try {
 					const change = await previewIntentStep(current, steps[index], { dir: a.dir, time: a.time, context: source, route: a.route });
-					if (reviewFrames && profile.vision && frames < 3 && ['zoom_on', 'label', 'highlight', 'spotlight', 'blur', 'title', 'lower_third', 'element', 'combo', 'set_text', 'reposition', 'move_clip', 'speed', 'transition'].includes(action)) {
+					if (reviewFrames && modelProfile(a.route).vision && frames < 3 && ['zoom_on', 'label', 'highlight', 'spotlight', 'blur', 'title', 'lower_third', 'element', 'combo', 'set_text', 'reposition', 'move_clip', 'speed', 'transition'].includes(action)) {
 						frames++;
 						recheckFrame = true;
 						const { intentFrame } = await import('./intent-frame');
@@ -205,9 +205,12 @@ async function planAssistant(a: AssistantRequest, backend: Backend): Promise<Ass
 						const image = await intentFrame(a.dir, change.project, time, width);
 						const rubric = z.strictObject({ visible: z.boolean(), observation: z.string().max(300) });
 						const verdict = await ask(rubric, 'check_edit_frame', [{ role: 'system', content: VISION_GUIDE }, { role: 'user', content: [{ type: 'text', text: change.summaries.join(' ') }, { type: 'image_url', image_url: { url: image } }] }], 170);
-						if (!verdict.visible) throw new Error(`Frame review: ${verdict.observation}`);
 						recheckFrame = false;
-						checks.add('Rendered frame review');
+						// Asked for the first time, a model may turn out not to see at all. Then its answer is a guess.
+						if (modelProfile(a.route).vision) {
+							if (!verdict.visible) { recheckFrame = true; throw new Error(`Frame review: ${verdict.observation}`); }
+							checks.add('Rendered frame review');
+						}
 					}
 					current = change.project;
 					ops.push(...change.ops);

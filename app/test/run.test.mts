@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Jobs } from '../server/jobs';
 import { run } from '../server/run';
 
 const node = process.execPath, dir = mkdtempSync(path.join(tmpdir(), 'cls-run-')), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -32,5 +33,24 @@ try {
 	const late = Date.now(), slow = await run(node, ['-e', 'setInterval(() => {}, 1000)'], { timeout: 300 });
 	assert.ok(slow.status === null && /longer than/.test(slow.error!.message) && Date.now() - late < 3000);
 	assert.match((await run(node, ['-e', 'process.stdout.write("x".repeat(5000000))'], { maxBuffer: 1e6 })).error!.message, /too much/);
-	console.log('Running other programs: all checks passed');
+
+	// A listener that throws (a job that was stopped does that) ends the program and is told as the reason. It used to end the editor's server.
+	const began = Date.now(), thrown = await run(node, ['-e', 'console.error("one"); setInterval(() => console.error("more"), 50)'], { line: () => { throw new Error('stopped by the listener'); } });
+	assert.equal(thrown.status, null); assert.match(thrown.error!.message, /stopped by the listener/); assert.ok(Date.now() - began < 3000);
+	assert.equal((await run(node, ['-e', 'process.stdout.write("low")'], { calm: true })).stdout.toString(), 'low', 'with low priority');
+
+	// Work in the background: one per project, forgotten only when it has ended, and a start that fails leaves nothing behind.
+	const told: { state: string }[] = [], jobs = new Jobs<number>('test', (e) => told.push(e as never)), stops: (() => void)[] = [];
+	const first = jobs.start('a', () => new Promise((ok) => stops.push(() => ok(1))));
+	assert.throws(() => jobs.start('a', async () => 2), /already running/);
+	for (let i = 0; i < 40; i++) await jobs.wait(jobs.start(`p${i}`, async () => i).jobId);
+	assert.equal(jobs.status(first).state, 'running', 'the oldest is still known, because it still runs');
+	stops[0](); assert.deepEqual([(await jobs.wait(first.jobId)).report, told.at(-1)!.state], [1, 'done']);
+	const broken = jobs.start('b', () => { throw new Error('did not even begin'); });
+	assert.deepEqual([(await jobs.wait(broken.jobId)).state, jobs.status(broken).message], ['failed', 'did not even begin']);
+	assert.equal((await jobs.wait(jobs.start('b', async () => 3).jobId)).report, 3, 'and it can be started again');
+	const long = jobs.start('c', async ({ log }) => { for (;;) { log('on it'); await wait(20); } }); await wait(60); jobs.cancel(long);
+	assert.deepEqual([(await jobs.wait(long.jobId)).state, jobs.status(long).step], ['cancelled', 'Stopped']);
+	assert.throws(() => jobs.status({ jobId: 'x' }), /not known/);
+	console.log('Running other programs and work in the background: all checks passed');
 } finally { rmSync(dir, { recursive: true, force: true }); }

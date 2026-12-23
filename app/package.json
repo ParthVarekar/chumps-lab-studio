@@ -28,7 +28,6 @@
     "react-moveable": "^0.56.0",
     "react-resizable-panels": "^4.19.0",
     "remotion": "4.0.541",
-    "serve-handler": "6.1.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

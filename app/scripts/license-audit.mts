@@ -83,6 +83,15 @@ function licenseOfPkg(dir: string): string {
 	return 'UNKNOWN';
 }
 
+/** Where a package is installed: looked for from the package that needs it upwards, as Node does, and in the right version. */
+function folderOf(name: string, version: string, from: string): string | undefined {
+	for (let d = from; ; d = path.dirname(d)) {
+		const file = path.join(d, 'node_modules', name, 'package.json');
+		if (existsSync(file) && (JSON.parse(readFileSync(file, 'utf8')) as { version?: string }).version === version) return path.dirname(file);
+		if (d === ROOT || path.dirname(d) === d) return undefined;
+	}
+}
+
 export function npmEntries(): Entry[] {
 	const r = spawnSync('npm ls --omit=dev --all --json', { cwd: ROOT, encoding: 'utf8', shell: true, maxBuffer: 64e6 });
 	const tree = JSON.parse(r.stdout || '{}') as { dependencies?: Record<string, Node> };
@@ -94,9 +103,7 @@ export function npmEntries(): Entry[] {
 			if (!node.version || node.missing) continue; // optional for another platform, or an absent peer: not installed, not shipped
 			const key = `${name}@${node.version}`;
 			if (out.has(key)) continue;
-			// resolve the installed folder: nested first, then hoisted
-			const cands = [path.join(parentDir, 'node_modules', name), path.join(ROOT, 'node_modules', name)];
-			const dir = cands.find((d) => existsSync(path.join(d, 'package.json'))) ?? cands[1];
+			const dir = folderOf(name, node.version, parentDir) ?? path.join(ROOT, 'node_modules', name);
 			const license = licenseOfPkg(dir);
 			out.set(key, { name, version: node.version ?? '?', license, cls: classify(license), source: 'npm' });
 			walk(node.dependencies, dir);
