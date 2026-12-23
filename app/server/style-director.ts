@@ -11,7 +11,7 @@ import { aboutStyle, composeStyle, projectStyleProfile, STYLE_CATALOGUE, type St
 import { answerTo, describesVideo, inputsFor, isStyleTalk, readChange, readTalk, withTrait, type StyleQuestion, type StyleReading, type StyleTalk } from '../shared/style-match';
 import { loadContext } from './context';
 import type { AssistantRequest, AssistantResult } from './intent-assistant';
-import { chatJson, grammarSchema, inTime, qwenAvailable, unfence, usesQwen, type ChatOptions } from './llm';
+import { chatJson, grammarSchema, inTime, modelReady, unfence, type ChatOptions } from './llm';
 
 export interface StyleOffer { inputs: StyleInputs; name: string; about: string; why: string }
 export interface StyleSuggestion extends StyleOffer { alternatives: StyleOffer[]; /** ruled out or asked for by name */ said: string[]; ask?: StyleQuestion; brief: StyleBrief; /** "rules", or the model that chose */ by: string; ms: number }
@@ -58,14 +58,14 @@ async function choose(talk: StyleTalk, r: StyleReading, o: DirectorOptions): Pro
 	const got = schema.parse(JSON.parse(unfence(out)));
 	return { id: got.style, also: got.also, why: got.why, model };
 }
-const modelReady = async (o: DirectorOptions) => o.model !== 'off' && (!!o.backend || !usesQwen(o.route) || (await qwenAvailable()));
+const ready = async (o: DirectorOptions) => o.model !== 'off' && (!!o.backend || await modelReady(o.route));
 
 /** A style for the video from what was said about it, two others that would do, and at most one question. */
 export async function describeStyle(talk: StyleTalk, o: DirectorOptions = {}): Promise<StyleSuggestion> {
 	const t0 = Date.now(), r = readTalk(talk), ask = (o.asked ?? 0) < 2 ? r.ask : undefined;
 	let first = r.shortlist[0].id, also: string[] = [], forPhone = (id: string) => r.aspect === '9:16' && STYLE_CATALOGUE.presets[id]!.family === 'short', why = because(r.shortlist[0].why, talk.project?.topic, forPhone(first)), by = 'rules';
 	// A question is asked at once; a creator or a style that was named by name needs no second opinion.
-	if (!ask && talk.messages.length && !r.named && (await modelReady(o))) {
+	if (!ask && talk.messages.length && !r.named && (await ready(o))) {
 		try { const got = await inTime(o.patience ?? PATIENCE, () => choose(talk, r, o)); first = got.id; also = got.also; why = got.why; by = got.model; } catch { /* the rules' own choice stands */ }
 	}
 	const others = [...new Set([...also, ...r.shortlist.map((s) => s.id)])].filter((id) => id !== first).slice(0, 2);
@@ -77,7 +77,7 @@ const REFINE = `A creator wants to change the editing style of a video a little.
 export async function refineStyle(now: StyleInputs, message: string, talk: Omit<StyleTalk, 'messages'> = {}, o: DirectorOptions = {}): Promise<StyleRefined | null> {
 	const t0 = Date.now(), read = readChange(message, now, talk);
 	if (read) { composeStyle(read.inputs); return { ...offer(read.inputs, read.said.join(', ')), said: read.said, swapped: read.swapped, by: 'rules', ms: Date.now() - t0 }; }
-	if (!(await modelReady(o))) return null;
+	if (!(await ready(o))) return null;
 	const all = Object.values(STYLE_CATALOGUE.traits).filter((t) => !!t && !now.traits.includes(t.id)), schema = z.strictObject({ changes: z.array(z.enum(all.map((t) => t!.id) as [string, ...string[]])).max(3) });
 	let by = 'model';
 	try {

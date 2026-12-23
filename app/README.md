@@ -43,21 +43,8 @@ the footage colour under it (so it adds a backing plate on busy areas), nearby o
 You get a draft to Apply or Discard. Afterwards the inspector shows its settings as sliders/colours/toggles, **Change it in words** refines it
 (“thicker needle, make it red”), and **Save to my elements** keeps it in `library/elements/`. The chat does the same: “add a pulsing wifi signal here”.
 
-**Models:** cloud free tier first (50 requests/day). If that fails, **Bonsai 2 27B** answers locally through PrismML's llama.cpp build.
-Bonsai 2 is Qwen3.5-27B squeezed to ~1.4 bits per weight (5.9 GB, the file Ollama downloaded as `bonsai2-27b`); it sits wholly on the 8 GB GPU
-(~7 GB used), generates ~40 tokens/s and loads in ~12 s. It only works on PrismML's build (stock llama.cpp and Ollama reject the file or give gibberish),
-installed in `D:\llama-prism\bin` (release prism-b12128, CUDA 13.3, from github.com/PrismML-Eng/llama.cpp, SHA-256 checked). The studio server starts it by itself
-the first time it is needed (log: `D:\ChumpsLabStudio\logs\llama-server.log`), on port 8089 (8080 is used by other software here). Ollama's `qwen3:8b` is the last resort.
-Override with `CLS_LLAMA_DIR`, `CLS_LLAMA_MODEL`, `CLS_LLAMA_PORT`, `CLS_LOCAL_MODEL`. Which model answered is shown in the reply.
-
-To run it by hand (your command, adapted: Bonsai is dense, so no MoE flags; thinking off; 16k context):
-
-```
-cd D:\llama-prism\bin
-.\llama-server.exe --model "D:\Ollama\models\blobs\sha256-53107f530aa52eb00912263ab1ee29bd199261c87cd7b4ad4ca1318c1fe33ee3" --alias bonsai2-27b --host 127.0.0.1 --port 8089 -c 16384 -b 1024 -ub 512 -np 1 -t 8 -ngl all --fit off -fa on -ctk q8_0 -ctv q8_0 -kvo --load-mode none --cache-ram 0 --spec-type none --jinja --reasoning off --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.05
-```
-
-Tried and dropped: Gemma 4 26B-A4B (15 tokens/s, plainer drawings) and qwen3:8b (mostly empty or broken elements).
+**Models:** the one on this PC first (LM Studio, Ollama, llama.cpp: *Settings*), then an online one with your key. Which one answered stands under
+the reply. See [docs/ai/local-model.md](../docs/ai/local-model.md).
 
 ## How it is built
 

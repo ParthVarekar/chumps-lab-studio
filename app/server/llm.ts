@@ -1,4 +1,4 @@
-/** One place for talking to the language models: local Qwen4-35B-A3B first (when set up), the OpenRouter free tier, then other local models. The key comes from the git-ignored .env; it is never logged. */
+/** One place for talking to the language models: the local one first (LM Studio, Ollama, llama.cpp), then an online one with a key. Keys are never logged. */
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { getSecretValue, loadSettings, type CloudProvider } from './settings';
 // Inkling 2 Small (free, 1M context, a reasoning model) is the primary model for everything: the assistant, the element designer, every attempt.
 // Its FREE endpoint sometimes refuses ordinary API clients (HTTP 403 "only available on agentic harnesses"), and it has no response_format, so it may
 // answer in prose or a code fence. Both are handled below: a refusal or an answer that is not valid JSON is retried on a backup model that does support
-// response_format (Nemotron 3.5 Super VL; Nemotron 3 Ultra for the designer's last, hardest attempt), then the local models take over.
+// response_format (Nemotron 3.5 Super VL; Nemotron 3 Ultra for the designer's last, hardest attempt), then the local model takes over.
 // Override with CLS_MODEL / CLS_FAST_MODEL / CLS_BIG_MODEL.
 /** A chat message. `content` may mix text and pictures (OpenAI-style parts); the cloud models are multimodal, the local text models get the words only. */
 export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
@@ -23,6 +23,8 @@ const wordsOnly = (messages: ChatMessage[]) => messages.map((m) => ({ role: m.ro
 export const PRIMARY_MODEL = process.env.CLS_MODEL || 'thinkingmachines/inkling-2-small:free';
 export const FAST_MODEL = process.env.CLS_FAST_MODEL || PRIMARY_MODEL;
 export const BIG_MODEL = process.env.CLS_BIG_MODEL || PRIMARY_MODEL;
+/** Used with a Claude key when no other model is entered in the settings. */
+export const CLAUDE = 'claude-opus-5-6';
 export const BACKUP_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 /** The element designer's own pick, chosen by test (app/test/model-bench.mts, 12 Nov 2026: 9 free models x 3 briefs): dots-3-note-preview was the only one valid
  *  on all 3 (about 10 s each); Nemotron 3.5 Super VL drew the best pictures but was valid 1 of 3; Nemotron 3 Ultra, Lightning, Nano Omni, North Mini Code and the
@@ -154,52 +156,63 @@ export function grammarSchema(schema: unknown): unknown {
 	return clean(schema);
 }
 
-export const LOCAL_MODEL = process.env.CLS_LOCAL_MODEL || 'qwen3:8b';
 let lastUsed = 'none';
 /** Which model answered the most recent call (shown to the user: a local answer may be a bit rougher). */
 export const lastProvider = () => lastUsed;
 
-/** If Ollama is not answering, start it (hidden, detached) and wait for it. Returns whether it is up. */
-let starting: Promise<boolean> | null = null;
-async function ensureOllama(): Promise<boolean> {
-	const up = async () => { try { return (await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } };
-	if (await up()) return true;
-	starting ??= (async () => {
-		let failed = false;
-		try {
-			const child = spawn('ollama', ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
-			child.on('error', () => { failed = true; });
-			child.on('exit', () => { failed = true; });
-			child.unref();
-		} catch { return false; }
-		for (let i = 0; i < 30; i++) {
-			if (failed) return false;
-			await new Promise((r) => setTimeout(r, 1000));
-			if (await up()) return true;
-		}
-		return false;
-	})().finally(() => { starting = null; });
-	return starting;
+// ------------------------------------------------------------------ one language, many accents
+/**
+ * Every program with an "OpenAI-compatible" address understands a little less than the others, and says so with a 400: Ollama knows no reasoning
+ * effort "off", LM Studio no plain "json_object", newer OpenAI models no "max_tokens" and no temperature. So a request goes out the way that is
+ * best, and what is turned down is said differently. It is remembered per address and model: only the first request pays for it.
+ */
+interface Accent { effort?: 'none' | 'leave out'; json?: 'schema' | 'text'; strict?: false; tokens?: true; sampling?: false }
+const accents = new Map<string, Accent>();
+const ANY_OBJECT = { type: 'object', additionalProperties: true };
+/** What to say differently after this refusal; null: nothing is left to try. */
+function adapt(a: Accent, error: string, body: Record<string, unknown>): Accent | null {
+	if (/reason|think/i.test(error) && body.reasoning_effort !== undefined) return { ...a, effort: a.effort || body.reasoning_effort === 'none' ? 'leave out' : 'none' };
+	if (/max_completion_tokens/i.test(error) && !a.tokens) return { ...a, tokens: true };
+	if (/temperature|top_p|top_k|min_p|presence_penalty|cache_prompt/i.test(error) && a.sampling !== false) return { ...a, sampling: false };
+	if (/response_format|json_object|json_schema|schema|grammar/i.test(error) && body.response_format) {
+		const type = (body.response_format as { type: string }).type;
+		if (type === 'json_schema' && a.strict !== false) return { ...a, strict: false };
+		return { ...a, strict: false, json: a.json ? 'text' : 'schema' };
+	}
+	return null;
 }
-
-/** The local model (Ollama): free, offline, no daily limit. Used when the free cloud endpoint is out of quota or down. */
-async function ollamaJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
-	await ensureOllama();
-	try {
-		const { r, body } = await modelPost('http://127.0.0.1:11434/api/chat', `${LOCAL_MODEL} (local)`, 'local', o.schemaName, {
-			signal: modelSignal(300000),
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ model: LOCAL_MODEL, messages: wordsOnly(messages), stream: false, think: false, format: o.mode === 'json' ? 'json' : o.schema, options: { temperature: o.temperature ?? 0.3, num_ctx: 12288, num_predict: o.maxTokens ?? 4000 } }),
-		});
-		if (!r.ok || body.error) throw new Error(providerError(body) ?? `ollama returned ${r.status}`);
-		if (!body.message?.content) throw new Error('empty answer from the local model');
-		return body.message.content;
-	} catch (e) {
-		if (e instanceof TypeError) throw new Error('the local model is not running (start Ollama)');
-		if (e instanceof Error && e.name === 'AbortError') throw new Error('the local model took too long');
-		throw e;
+interface Ask { base: string; model: string; route: 'local' | 'cloud'; headers?: Record<string, string>; signal: AbortSignal; messages: ChatMessage[]; o: ChatOptions; schema?: unknown; effort?: string; maxTokens: number; sampling: Record<string, unknown> }
+async function askCompatible(q: Ask): Promise<string> {
+	const key = `${q.base} ${q.model}`;
+	for (let tries = 0; ; tries++) {
+		const a = accents.get(key) ?? {}, strict = q.schema && a.strict !== false && a.json !== 'text';
+		const effort = a.effort === 'leave out' ? undefined : a.effort === 'none' && (q.effort === 'off' || tries) ? 'none' : q.effort;
+		const body: Record<string, unknown> = {
+			model: q.model, messages: q.messages, stream: false, [a.tokens ? 'max_completion_tokens' : 'max_tokens']: q.maxTokens, ...(a.sampling === false ? {} : q.sampling), ...(effort ? { reasoning_effort: effort } : {}),
+			...(a.json === 'text' ? {} : { response_format: strict ? { type: 'json_schema', json_schema: { name: q.o.schemaName, strict: true, schema: q.schema } } : a.json === 'schema' ? { type: 'json_schema', json_schema: { name: 'answer', schema: ANY_OBJECT } } : { type: 'json_object' } }),
+		};
+		const { r, body: got } = await modelPost(`${q.base}/chat/completions`, q.route === 'local' ? `${q.model} (local)` : q.model, q.route, q.o.schemaName, { signal: q.signal, headers: { 'Content-Type': 'application/json', ...q.headers }, body: JSON.stringify(body) });
+		const error = r.ok && !got.error ? null : providerError(got) ?? `${q.model} returned ${r.status}`;
+		if (error) {
+			if (/context (length|size|window)|longer than the context|exceeds? the (available )?context|tokens to keep/i.test(error)) throw new Error(tooSmall(q));
+			const next = r.status >= 400 && r.status < 500 && tries < 7 ? adapt(a, error, body) : null;
+			if (!next) throw new Error(error);
+			accents.set(key, next);
+			continue;
+		}
+		// Some programs cut a long prompt off without a word. The answer is then about half a question.
+		const letters = q.messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : m.content.reduce((k, p) => k + (p.type === 'text' ? p.text.length : 0), 0)), 0), read = got.usage?.prompt_tokens;
+		if (q.route === 'local' && read && letters > 12_000 && read < letters / 7) throw new Error(tooSmall(q));
+		const text = got.choices?.[0]?.message?.content, why = got.choices?.[0]?.finish_reason;
+		if (!text) throw new Error(why === 'length' ? `${q.model} spent all its words on thinking and gave no answer.` : `${q.model} gave an empty answer.`);
+		return unfence(text);
 	}
 }
+const tooSmall = (q: Ask) => q.route === 'local'
+	? `The AI model has too little room for this request. In the program that runs it, set the context length to ${CONTEXT_WANTED.toLocaleString('en-US')} or more and load the model again.`
+	: 'This request is too long for the AI model. Choose one with a larger context in Settings.';
+/** Long requests of the assistant are about 12,000 tokens, plus the answer. */
+export const CONTEXT_WANTED = 32768;
 
 // ------------------------------------------------------------------ local model 0 (preferred): Qwen4-35B-A3B through llama.cpp (D:\llama\qwen4)
 // A 35B mixture-of-experts model with 3B active parameters (Unsloth UD-IQ2_S), set up and tuned outside the studio (D:\llama\qwen4\docs\README.md):
@@ -216,7 +229,6 @@ const configuredQwenModel = process.env.CLS_QWEN_MODEL;
 let qwenModelId = configuredQwenModel || 'qwen4-35b-a3b';
 const QWEN_PROBE_TIMEOUT_MS = 1500;
 const QWEN_PROBE_TTL_MS = 30_000;
-const QWEN_UNAVAILABLE = "The local model isn't running. Start it and try again.";
 const QWEN_STARTING = 'The local model is starting (about 10-20 s). Try again in a moment.';
 /** The address the start script serves; Studio only launches the script when that is the address it is configured for. */
 const QWEN_START_URL = normalizeLocalUrl(process.env.CLS_QWEN_START_URL || 'http://127.0.0.1:8081');
@@ -254,7 +266,9 @@ export function startLocalModelInBackground(): boolean {
 	return true;
 }
 /** What to tell the user when the local model doesn't answer (starting it in the background when Studio can). */
-export const localModelDownMessage = () => (startLocalModelInBackground() ? QWEN_STARTING : QWEN_UNAVAILABLE);
+export const localModelDownMessage = () => (startLocalModelInBackground() ? QWEN_STARTING : qwenInstalled()
+	? `The local model isn't running: nothing answers at ${activeQwenUrl()}. Start the program that runs it, load a model, and try again.`
+	: 'No AI model is connected. Connect one in File > Settings: a program on this PC (LM Studio, Ollama, llama.cpp), or an online model with your own key.');
 /** auto (default): local Qwen first when it is set up and the GPU can hold it, then configured cloud tier. */
 export const activeAiMode = () => {
 	if (offlineGuardInstalled()) return 'qwen';
@@ -303,8 +317,10 @@ async function probeQwen(): Promise<boolean> {
 		return true;
 	} catch { return false; }
 }
-/** Is Qwen set up on this PC (its start script exists, or a server URL was configured)? */
-export const qwenInstalled = () => !!process.env.CLS_QWEN_URL || loadSettings().localModelUrl !== 'http://127.0.0.1:8081' || existsSync(QWEN_START);
+/** Is a local model set up on this PC: something answers, a server address was entered, or there is a start script? */
+export const qwenInstalled = () => !!process.env.CLS_QWEN_URL || loadSettings().localModelUrl !== 'http://127.0.0.1:8081' || !!qwenHealth?.up || existsSync(QWEN_START);
+/** What stands under an answer: the model that is really loaded. */
+const localName = () => (/qwen4-35b-a3b/i.test(qwenModelId) ? QWEN_NAME : qwenModelId);
 export const usesQwen = (route?: ChatOptions['route']) => {
 	const mode = activeAiMode();
 	return route === 'local' || (route !== 'cloud' && mode !== 'cloud' && (mode === 'qwen' || mode === 'local' || qwenInstalled()));
@@ -325,12 +341,20 @@ export function qwenAvailable(): Promise<boolean> {
 	}).finally(() => { qwenProbe = undefined; });
 }
 
+/** Is there a model that could answer now? Where a local one is set up, only that counts: nothing goes online because it happens to be off. */
+export async function modelReady(route?: ChatOptions['route']): Promise<boolean> {
+	if (activeAiMode() === 'off') return false;
+	const up = route !== 'cloud' && activeAiMode() !== 'cloud' && (await qwenAvailable());
+	return up || (!usesQwen(route) && cloudRetryAvailable());
+}
+
 /** Read a prompt into the local model's cache without generating an answer (1 token), so a request that starts the same way is fast.
  *  Does nothing unless Qwen is already running and local models are allowed: it never starts the server just to warm it. */
 export async function warmLocal(messages: ChatMessage[]): Promise<void> {
 	const mode = activeAiMode();
 	if (mode === 'cloud' || mode === 'off' || !qwenInstalled() || !(await qwenAvailable()) || !(await probeHardware()).localLlmAllowed) return;
 	try {
+		if (accents.has(`${activeQwenUrl()}/v1 ${qwenModelId}`)) return; // only llama.cpp keeps the prompt ready, and it takes everything as it is
 		await modelPost(`${activeQwenUrl()}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', 'warm', {
 			headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
 			body: JSON.stringify({ model: qwenModelId, messages, max_tokens: 1, reasoning_effort: 'off', temperature: 0, cache_prompt: true }),
@@ -343,33 +367,16 @@ async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string
 	const url = activeQwenUrl();
 	const effort = o.localEffort ?? (!o.reasoning || o.reasoning.enabled === false ? 'off' : o.reasoning.effort === 'high' ? 'high' : 'low');
 	const thinking = effort !== 'off';
-	const call = async (strict: boolean) => {
-		const { r, body } = await modelPost(`${url}/v1/chat/completions`, `${qwenModelId} (local)`, 'local', o.schemaName, {
-			signal: modelSignal(Math.max(o.timeoutMs ?? 0, 300000)),
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				model: qwenModelId,
-				messages, // images included: Qwen4 reads them (mmproj)
-				stream: false,
-				cache_prompt: true, // the long, fixed system prompt stays in the KV cache between requests
-				reasoning_effort: effort,
-				// Qwen's recommended sampling (README), except presence_penalty: in JSON every key and brace repeats, and penalising that hurts.
-				temperature: o.temperature ?? (thinking ? 0.6 : 0.3), top_p: thinking ? 0.95 : 0.8, top_k: 20, min_p: 0, presence_penalty: 0,
-				max_tokens: (o.localMaxTokens ?? o.maxTokens ?? 4000) + (thinking ? (effort === 'high' ? 6000 : 2500) : 0),
-				response_format: strict && o.strictSchema ? { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.strictSchema } } : { type: 'json_object' },
-			}),
-		});
-		return { ok: r.ok && !body.error, text: body.choices?.[0]?.message?.content, finish: body.choices?.[0]?.finish_reason, error: providerError(body) ?? `Qwen returned ${r.status}` };
-	};
 	try {
-		let res = await call(true);
-		// A schema the grammar converter can't express: fall back to "any valid JSON"; callers validate the shape anyway.
-		if (!res.ok && o.strictSchema && /schema|grammar/i.test(res.error)) res = await call(false);
-		if (!res.ok) throw new Error(res.error);
-		if (!res.text) throw new Error(`empty answer from Qwen (${res.finish ?? 'unknown'})`);
-		return unfence(res.text);
+		return await askCompatible({
+			base: `${url}/v1`, model: qwenModelId, route: 'local', signal: modelSignal(Math.max(o.timeoutMs ?? 0, 300000)), messages, o, schema: o.strictSchema, effort,
+			maxTokens: (o.localMaxTokens ?? o.maxTokens ?? 4000) + (thinking ? (effort === 'high' ? 6000 : 2500) : 0),
+			// Qwen's recommended sampling (README), except presence_penalty: in JSON every key and brace repeats, and penalising that hurts.
+			// cache_prompt: the long, fixed system prompt stays in the KV cache between requests.
+			sampling: { cache_prompt: true, temperature: o.temperature ?? (thinking ? 0.6 : 0.3), top_p: thinking ? 0.95 : 0.8, top_k: 20, min_p: 0, presence_penalty: 0 },
+		});
 	} catch (e) {
-		if (e instanceof Error && ['AbortError', 'TimeoutError'].includes(e.name)) throw new Error('Qwen took too long');
+		if (e instanceof Error && ['AbortError', 'TimeoutError'].includes(e.name)) throw new Error('The local model took too long.');
 		if (e instanceof TypeError) {
 			qwenHealth = { up: false, expires: Date.now() + QWEN_PROBE_TTL_MS };
 			throw new Error(localModelDownMessage());
@@ -378,87 +385,21 @@ async function qwenJson(messages: ChatMessage[], o: ChatOptions): Promise<string
 	}
 }
 
-// ------------------------------------------------------------------ local model 1: Bonsai 2 27B through PrismML's llama.cpp build
-// Bonsai 2 is Qwen3.5-27B (a hybrid: 3 of 4 layers are linear-attention, so the KV cache is tiny) squeezed to ~1.4 bits per weight (5.9 GB), stored in a
-// Hadamard-rotated basis. Only PrismML's llama.cpp build reads it correctly (stock llama.cpp and Ollama reject it or return gibberish). It fits wholly on the
-// 8 GB GPU. The server is started on demand (hidden, detached) and left running; its log goes next to the other studio data on D:.
-const LLAMA_DIR = process.env.CLS_LLAMA_DIR || 'D:/llama-prism/bin';
-const LLAMA_FILE = process.env.CLS_LLAMA_MODEL || 'D:/Ollama/models/blobs/sha256-53107f530aa52eb00912263ab1ee29bd199261c87cd7b4ad4ca1318c1fe33ee3';
-const LLAMA_PORT = Number(process.env.CLS_LLAMA_PORT || 8089); // 8080 is taken by other software on this PC
-const LLAMA_URL = `http://127.0.0.1:${LLAMA_PORT}`;
-export const LLAMA_NAME = 'bonsai2-27b';
-const llamaArgs = () => ['--model', LLAMA_FILE, '--alias', LLAMA_NAME, '--host', '127.0.0.1', '--port', String(LLAMA_PORT), '-c', '16384', '-b', '1024', '-ub', '512', '-np', '1', '-t', '8', '-ngl', 'all', '--fit', 'off', '-fa', 'on', '-ctk', 'q8_0', '-ctv', 'q8_0', '-kvo', '--load-mode', 'none', '--cache-ram', '0', '--spec-type', 'none', '--jinja', '--reasoning', 'off', '--temp', '1.0', '--top-p', '0.95', '--top-k', '20', '--min-p', '0.05'];
-let llamaStarting: Promise<boolean> | null = null;
-let llamaBrokenUntil = 0;
-const llamaUp = async () => { try { return (await fetch(`${LLAMA_URL}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } };
-
-/** Is the Bonsai server answering? If not, start it (loading 6 GB onto the GPU takes about a minute) and wait. */
-async function ensureLlama(): Promise<boolean> {
-	if (await llamaUp()) return true;
-	if (Date.now() < llamaBrokenUntil) return false;
-	const exe = path.join(LLAMA_DIR, 'llama-server.exe');
-	if (!existsSync(exe) || !existsSync(LLAMA_FILE)) { llamaBrokenUntil = Date.now() + 3600_000; return false; }
-	llamaStarting ??= (async () => {
-		try {
-			// Free the GPU first: Ollama keeps its model resident for minutes and would leave Bonsai no room.
-			await fetch('http://127.0.0.1:11434/api/generate', { method: 'POST', body: JSON.stringify({ model: LOCAL_MODEL, keep_alive: 0 }), signal: AbortSignal.timeout(1500) }).catch(() => undefined);
-			const logDir = path.join(path.dirname(LIB), 'logs');
-			mkdirSync(logDir, { recursive: true });
-			const fd = openSync(path.join(logDir, 'llama-server.log'), 'a');
-			const child = spawn(exe, llamaArgs(), { cwd: LLAMA_DIR, detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
-			let died = false;
-			child.on('exit', () => { died = true; });
-			child.on('error', () => { died = true; });
-			child.unref();
-			for (let i = 0; i < 150; i++) {
-				await new Promise((r) => setTimeout(r, 2000));
-				if (await llamaUp()) return true;
-				if (died) break;
-			}
-		} catch { /* fall through */ }
-		llamaBrokenUntil = Date.now() + 10 * 60_000; // don't make every request wait for a server that will not start
-		return false;
-	})().finally(() => { llamaStarting = null; });
-	return llamaStarting;
-}
-
-async function llamaJson(messages: ChatMessage[], o: ChatOptions): Promise<string> {
-	if (!(await ensureLlama())) throw new Error('the local Bonsai server is not running and could not be started (see D:\\ChumpsLabStudio\\logs\\llama-server.log)');
-	const call = async (format: unknown) => {
-		const { r, body } = await modelPost(`${LLAMA_URL}/v1/chat/completions`, `${LLAMA_NAME} (local)`, 'local', o.schemaName, {
-			signal: modelSignal(o.timeoutMs && o.timeoutMs > 90000 ? o.timeoutMs : 300000),
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ model: LLAMA_NAME, messages: wordsOnly(messages), stream: false, temperature: o.temperature ?? 0.3, max_tokens: o.maxTokens ?? 4000, response_format: format }),
-		});
-		return { ok: r.ok && !body.error, text: body.choices?.[0]?.message?.content, error: providerError(body) ?? `llama-server returned ${r.status}` };
-	};
-	try {
-		let res = o.mode === 'json' ? await call({ type: 'json_object' }) : await call({ type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.schema } });
-		// A schema the grammar converter can't express: fall back to "any valid JSON"; callers validate the shape anyway.
-		if (!res.ok && o.mode !== 'json') res = await call({ type: 'json_object' });
-		if (!res.ok || !res.text) throw new Error(res.error || 'empty answer from the local model');
-		return res.text;
-	} catch (e) {
-		if (e instanceof Error && e.name === 'AbortError') throw new Error('the local model took too long');
-		throw e;
-	}
-}
-
 /** Translate raw cloud fetch/HTTP errors into concise editor-facing messages. */
 export function explainCloudError(err: unknown): string {
 	const raw = err instanceof Error ? err.message : String(err);
-	if (/no api key/i.test(raw)) return resolveAppPaths().packaged ? 'AI Assistant needs an API key in File > Settings.' : 'AI Assistant needs an API key in File > Settings (or CLS_OPENROUTER_API_KEY in .env).';
-	if (/429|rate.?limit|quota|too many requests|free-models-per-day/i.test(raw)) return 'The free cloud AI daily quota has been reached (resets at 05:30 IST).';
+	if (/no api key/i.test(raw)) return 'No online AI model is connected: enter a key in File > Settings.';
+	if (/429|rate.?limit|quota|too many requests|free-models-per-day/i.test(raw)) return 'The online AI model has reached its limit for now. Try again later, or look at your plan with the provider.';
 	if (/fetch failed|enotfound|econnrefused|econnreset|etimedout|network|offline|getaddrinfo/i.test(raw)) return 'Cannot reach the cloud AI service — check your internet connection.';
+	if (/invalid.*key|incorrect api key|unauthori[sz]ed|authentication|no auth credentials|user not found/i.test(raw)) return 'The provider does not accept the key. Check it in File > Settings.';
 	if (/took too long|abort/i.test(raw)) return 'The cloud AI request timed out.';
 	return `Cloud AI error: ${raw}`;
 }
 
 /**
  * A schema-constrained chat call.
- *   auto (default): local Qwen4 first when it is set up and the GPU can hold it (unlimited, private, sees images), then the free cloud tier.
- *   cloud: cloud first, then the local models (Qwen if set up, else Bonsai / Ollama). qwen: Qwen only.
- * Local models only run when the hardware allows (≥ 6.5 GB VRAM, not CPU-only mode); Bonsai is never started next to Qwen (VRAM).
+ *   auto (default): the local model first when there is one (unlimited, private, sees pictures), then the online one with a key.
+ *   cloud: the online one first, then the local one. qwen/local: only the local one.
  */
 export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallback?: boolean }): Promise<string> {
 	assistantSignal()?.throwIfAborted();
@@ -477,53 +418,21 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 	if (o.route === 'local' || mode === 'qwen' || mode === 'local') {
 		if (!(await qwenAvailable())) throw new Error(localModelDownMessage());
 		if ((await probeHardware()).forceCpu) throw new Error('CLS_AI=qwen is unavailable while CLS_FORCE_CPU is active.');
-		return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
+		return answer(await qwenJson(messages, o), `${localName()} (local)`);
 	}
-	const hw = await probeHardware();
-	const qwenOk = mode !== 'cloud' && qwenInstalled() && hw.localLlmAllowed;
+	const { forceCpu } = await probeHardware(), local = async () => answer(await qwenJson(messages, o), `${localName()} (local)`), said = (e: unknown) => `The local model: ${e instanceof Error ? e.message : e}`;
+	const here = !forceCpu && (qwenInstalled() || await qwenAvailable()); // a model that somebody runs is used, on any graphics card or none
 	const why: string[] = [];
-	if (qwenOk) {
-		try {
-			return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
-		} catch (qwenError) {
-			assistantSignal()?.throwIfAborted();
-			why.push(`Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
-		}
-	}
+	if (here && mode !== 'cloud') try { return await local(); } catch (e) { assistantSignal()?.throwIfAborted(); why.push(said(e)); }
+	if (!apiKey()) throw new Error(why[0] ?? (forceCpu ? explainCloudError(new Error('no api key')) : localModelDownMessage()));
 	try {
 		const { text, model } = await cloudJson(messages, o);
 		return answer(text, model);
 	} catch (cloudError) {
 		assistantSignal()?.throwIfAborted();
-		const cloudMsg = explainCloudError(cloudError);
-		why.push(cloudMsg);
-		if (o.fallback === false || qwenOk) throw new Error(why.join(' ')); // Qwen was already tried
-		if (!hw.localLlmAllowed) {
-			const whyLocal = hw.forceCpu
-				? 'CPU-only mode is active'
-				: hw.gpu
-					? `${hw.gpu.name} has ${Math.round(hw.gpu.vramTotalMb / 102.4) / 10} GB VRAM (local fallback needs ≥6.5 GB)`
-					: 'no CUDA GPU detected';
-			throw new Error(`${cloudMsg} Local AI fallback skipped (${whyLocal}).`);
-		}
-		if (mode === 'cloud' && qwenInstalled()) {
-			try {
-				return answer(await qwenJson(messages, o), `${QWEN_NAME} (local)`);
-			} catch (qwenError) {
-				throw new Error(`${cloudMsg} Qwen: ${qwenError instanceof Error ? qwenError.message : qwenError}.`);
-			}
-		}
-		try {
-			return answer(await llamaJson(messages, o), `${LLAMA_NAME} (local)`);
-		} catch (bonsaiError) {
-			assistantSignal()?.throwIfAborted();
-			why.push(`Bonsai: ${bonsaiError instanceof Error ? bonsaiError.message : bonsaiError}`);
-		}
-		try {
-			return answer(await ollamaJson(messages, o), `${LOCAL_MODEL} (local)`);
-		} catch (localError) {
-			throw new Error(`${why.join(' ')} Local fallback unavailable (${localError instanceof Error ? localError.message : localError}).`);
-		}
+		why.push(explainCloudError(cloudError));
+		if (o.fallback === false || mode !== 'cloud' || !here) throw new Error(why.join(' '));
+		try { return await local(); } catch (e) { throw new Error(`${why.join(' ')} ${said(e)}`); }
 	}
 }
 
@@ -538,21 +447,21 @@ async function cloudJson(messages: ChatMessage[], o: ChatOptions): Promise<{ tex
 	if (!key) throw new Error(`no API key for ${prov}`);
 
 	if (prov === 'anthropic') {
-		const model = settings.cloudModel?.trim() || 'claude-sonnet-4-20250514';
-		const sysText = messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : '')).filter(Boolean).join('\n\n');
-		const nonSys = wordsOnly(messages.filter((m) => m.role !== 'system')).map((m) => ({
-			role: m.role === 'assistant' ? 'assistant' : 'user',
-			content: m.content,
-		}));
+		const model = settings.cloudModel?.trim() || CLAUDE;
+		const system = messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : '')).filter(Boolean).join('\n\n');
+		const parts = (c: ChatMessage['content']) => (typeof c === 'string' ? c : c.map((p) => { const d = p.type === 'image_url' ? /^data:(image\/\w+);base64,(.+)$/s.exec(p.image_url.url) : null; return p.type === 'text' ? p : d ? { type: 'image', source: { type: 'base64', media_type: d[1], data: d[2] } } : { type: 'text', text: '(a picture that could not be read)' }; }));
 		const res = await modelPost('https://api.anthropic.com/v1/messages', model, 'cloud', o.schemaName, {
-			signal: modelSignal(o.timeoutMs ?? 90000),
+			signal: modelSignal(Math.max(o.timeoutMs ?? 0, 120000)),
 			headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
-			body: JSON.stringify({ model, max_tokens: o.maxTokens ?? 4000, ...(sysText ? { system: sysText } : {}), messages: nonSys }),
+			// Claude thinks before it answers, and that counts: room for both. The callers check the shape of the answer.
+			body: JSON.stringify({ model, max_tokens: Math.max(16000, o.maxTokens ?? 0), ...(system ? { system: `${system}\n\nAnswer with one JSON object and nothing else.${o.mode === 'json' ? '' : ` It follows this JSON schema: ${JSON.stringify(o.schema)}`}` } : {}), messages: messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: parts(m.content) })) }),
 		});
-		const rawBody = res.body as unknown as { content?: Array<{ type?: string; text?: string }>; error?: { message?: string } };
-		if (!res.r.ok || rawBody.error) throw new Error(providerError(res.body) ?? `Anthropic returned ${res.r.status}`);
-		const text = rawBody.content?.find((c) => typeof c.text === 'string')?.text ?? '';
-		if (!text) throw new Error('empty answer from Anthropic');
+		const body = res.body as unknown as { content?: Array<{ type?: string; text?: string }>; stop_reason?: string; error?: { message?: string } };
+		if (!res.r.ok || body.error) throw new Error(providerError(res.body) ?? `Anthropic returned ${res.r.status}`);
+		if (body.stop_reason === 'refusal') throw new Error('Claude declined this request.');
+		if (body.stop_reason === 'max_tokens') throw new Error('The answer was too long and was cut off. Ask for less at once.');
+		const text = body.content?.filter((c) => c.type === 'text').map((c) => c.text ?? '').join('') ?? '';
+		if (!text) throw new Error('Claude gave an empty answer.');
 		return { text: unfence(text), model };
 	}
 
@@ -560,21 +469,8 @@ async function cloudJson(messages: ChatMessage[], o: ChatOptions): Promise<{ tex
 		const baseUrl = prov === 'openai' ? 'https://api.openai.com/v1' : (settings.cloudBaseUrl?.trim().replace(/\/+$/, '') || '');
 		if (!baseUrl) throw new Error('Custom cloud provider requires a Cloud Base URL in Settings.');
 		const model = settings.cloudModel?.trim() || (prov === 'openai' ? 'gpt-4.1-mini' : PRIMARY_MODEL);
-		const res = await modelPost(`${baseUrl}/chat/completions`, model, 'cloud', o.schemaName, {
-			signal: modelSignal(o.timeoutMs ?? 90000),
-			headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				model,
-				messages,
-				temperature: o.temperature ?? 0.3,
-				max_tokens: o.maxTokens ?? 4000,
-				response_format: o.mode === 'json' ? { type: 'json_object' } : { type: 'json_schema', json_schema: { name: o.schemaName, strict: true, schema: o.schema } },
-			}),
-		});
-		if (!res.r.ok || res.body.error) throw new Error(providerError(res.body) ?? `${prov} returned ${res.r.status}`);
-		const content = res.body.choices?.[0]?.message?.content;
-		if (!content) throw new Error(`empty answer (${res.body.choices?.[0]?.finish_reason ?? 'unknown'})`);
-		return { text: unfence(content), model };
+		const text = await askCompatible({ base: baseUrl, model, route: 'cloud', headers: { Authorization: `Bearer ${key}` }, signal: modelSignal(o.timeoutMs ?? 90000), messages, o, schema: o.mode === 'json' ? undefined : o.schema, maxTokens: o.maxTokens ?? 4000, sampling: { temperature: o.temperature ?? 0.3 } });
+		return { text, model };
 	}
 
 	const wanted = o.model ?? (settings.cloudModel?.trim() || FAST_MODEL);

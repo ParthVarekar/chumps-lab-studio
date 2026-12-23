@@ -986,7 +986,7 @@ const SettingsDialog: React.FC = () => {
 	const [studioRoot, setStudioRoot] = useState('');
 	const [aiMode, setAiMode] = useState<AiModePref>('auto');
 	const [localModelUrl, setLocalModelUrl] = useState('http://127.0.0.1:8081');
-	const [localModelName, setLocalModelName] = useState('');
+	const [localModelName, setLocalModelName] = useState(''), [localModels, setLocalModels] = useState<string[]>([]);
 	const [cloudProvider, setCloudProvider] = useState<CloudProv>('openrouter');
 	const [cloudBaseUrl, setCloudBaseUrl] = useState('');
 	const [cloudModel, setCloudModel] = useState('');
@@ -1047,16 +1047,17 @@ const SettingsDialog: React.FC = () => {
 		if (chosen) setStudioRoot(chosen);
 	};
 
-	const testLocal = async () => {
-		setProbeMsg('Checking local server…');
+	const testLocal = async (url: string) => {
+		setProbeMsg('Looking…');
 		try {
 			const r = await fetch('/api/v2/settings/test-local', {
 				method: 'POST',
 				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
-				body: JSON.stringify({ url: localModelUrl }),
+				body: JSON.stringify({ url }),
 			});
 			const j = (await r.json()) as { ok?: boolean; models?: string[]; error?: string | null };
-			setProbeMsg(j.ok ? `Connected (${j.models?.join(', ') || 'ready'})` : `Unavailable: ${j.error ?? 'not responding'}`);
+			setLocalModels(j.models ?? []);
+			setProbeMsg(j.ok ? `Connected. It offers: ${j.models?.join(', ')}` : `Nothing usable answers there: ${j.error ?? 'no answer'}`);
 		} catch (e) {
 			setProbeMsg(e instanceof Error ? e.message : String(e));
 		}
@@ -1213,12 +1214,16 @@ const SettingsDialog: React.FC = () => {
 							<div className="dlg-grid">
 								<span className="dlg-lbl">AI Mode</span>
 								<select value={aiMode} onChange={(e) => setAiMode(e.target.value as AiModePref)} data-testid="settings-ai-mode">
-									<option value="auto">Auto (local first, cloud fallback)</option>
-									<option value="local">Local model only</option>
-									<option value="cloud">Cloud API first</option>
+									<option value="auto">Automatic: the one on this PC first, then the online one</option>
+									<option value="local">Only the one on this PC: nothing goes online</option>
+									<option value="cloud">The online one first</option>
 									<option value="off">Off (editing tools only)</option>
 								</select>
-								<span className="dlg-lbl">Local Server URL</span>
+								<span className="dlg-lbl">Model on This PC</span>
+								<div className="set-row">
+									{([['LM Studio', 1234], ['Ollama', 11434], ['llama.cpp', 8081]] as const).map(([name, port]) => <button key={port} type="button" className="btn" data-testid={`settings-local-${port}`} onClick={() => { const url = `http://127.0.0.1:${port}`; setLocalModelUrl(url); setLocalModelName(''); void testLocal(url); }}>{name}</button>)}
+								</div>
+								<span className="dlg-lbl">Its Address</span>
 								<div className="set-row">
 									<input
 										type="text"
@@ -1228,25 +1233,28 @@ const SettingsDialog: React.FC = () => {
 										onChange={(e) => setLocalModelUrl(e.target.value)}
 										onKeyDown={(e) => e.stopPropagation()}
 									/>
-									<button type="button" className="btn" data-testid="settings-test-local" onClick={() => void testLocal()}>Test</button>
+									<button type="button" className="btn" data-testid="settings-test-local" onClick={() => void testLocal(localModelUrl)}>Test</button>
 								</div>
-								<span className="dlg-lbl">Local Model ID</span>
+								<span className="dlg-lbl">Which Model</span>
 								<input
 									type="text"
 									className="dlg-wfull"
-									placeholder="Auto-detected from /v1/models"
+									list="local-models"
+									placeholder="The first one it offers"
 									value={localModelName}
 									onChange={(e) => setLocalModelName(e.target.value)}
 									onKeyDown={(e) => e.stopPropagation()}
 								/>
 							</div>
+							<datalist id="local-models">{localModels.map((m) => <option key={m} value={m} />)}</datalist>
 							{probeMsg ? <div className="dlg-note" data-testid="settings-local-status">{probeMsg}</div> : null}
+							<div className="dlg-note">Start the program first, load a model in it, and give it a context length of 32768 or more. Models below about 7 billion parameters are usually too weak for this.</div>
 						</div>
 
 						<div className="dlg-sep" />
 
 						<div className="set-section">
-							<div className="set-sec-title">Cloud BYOK API Key (OS-Encrypted)</div>
+							<div className="set-sec-title">Online Model with Your Own Key</div>
 							<div className="dlg-grid">
 								<span className="dlg-lbl">Provider</span>
 								<select value={cloudProvider} onChange={(e) => setCloudProvider(e.target.value as CloudProv)} data-testid="settings-cloud-provider">
@@ -1272,7 +1280,7 @@ const SettingsDialog: React.FC = () => {
 								<input
 									type="text"
 									className="dlg-wfull"
-									placeholder="Optional provider default override"
+									placeholder={{ anthropic: 'claude-opus-5-6 (claude-sonnet-5-6 costs half)', openai: 'The name of a model your key can use', openrouter: 'A free one, unless you enter another', custom: 'The name of the model' }[cloudProvider]}
 									value={cloudModel}
 									onChange={(e) => setCloudModel(e.target.value)}
 									onKeyDown={(e) => e.stopPropagation()}
@@ -1283,7 +1291,7 @@ const SettingsDialog: React.FC = () => {
 										type="password"
 										className="dlg-wfull"
 										data-testid="settings-secret-input"
-										placeholder={keyConfigured ? 'Key encrypted & saved (enter new key to replace)' : 'Paste API key (stored encrypted via DPAPI)'}
+										placeholder={keyConfigured ? 'Key encrypted & saved (enter new key to replace)' : 'Paste the key. Windows encrypts it for your user.'}
 										value={secretInput}
 										onChange={(e) => setSecretInput(e.target.value)}
 										onKeyDown={(e) => e.stopPropagation()}

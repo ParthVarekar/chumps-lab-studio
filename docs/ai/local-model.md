@@ -1,5 +1,10 @@
 # Running on a local model
 
+**Any program works** that speaks OpenAI's language: LM Studio, Ollama, llama.cpp (*Settings*, one click each). Each of them refuses something the
+others accept; `askCompatible` in `app/server/llm.ts` says it differently then and remembers that. The context has to be 32,768 tokens or more: Ollama
+gives 4,096 on ordinary graphics cards, and the editor says so when it notices. Measured is only the model below; the others are tested against
+stand-ins with their real refusals (`app/test/local-models.test.mts`).
+
 Chumps Lab Studio can run the assistant, element designer, and auto-edit planner on Qwen4-35B-A3B through
 llama.cpp. The configured Windows endpoint listens on `127.0.0.1:8081`. The Studio editor listens on port `4173`.
 

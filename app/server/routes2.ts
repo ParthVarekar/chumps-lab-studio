@@ -770,7 +770,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				const models = (j.data ?? []).map((m) => String(m.id ?? '')).filter(Boolean);
 				return { ok: models.length > 0, models, error: models.length ? null : 'Server responded but reported no loaded models.' };
 			} catch (err) {
-				return { ok: false, models: [], error: err instanceof Error ? err.message : String(err) };
+				return { ok: false, models: [], error: err instanceof TypeError ? 'no program is running at this address.' : err instanceof Error ? err.message : String(err) };
 			}
 		},
 

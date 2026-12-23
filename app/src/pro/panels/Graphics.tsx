@@ -106,7 +106,7 @@ export const AssistantPanel: React.FC = () => {
 				cloudRetry: route === undefined && r.retryRoute === 'cloud' && !stale ? request : undefined };
 			setMsgs((m) => [...m.map((x) => (x.state === 'pending' ? { ...x, state: 'discarded' as const } : x)), msg]);
 			if (r.ops?.length && !stale) current.preview(r.ops);
-			if (typeof r.reply === 'string' && /isn't running|not configured|local model|settings/i.test(r.reply)) {
+			if (typeof r.reply === 'string' && /isn't running|not configured|local model|AI model|settings/i.test(r.reply)) {
 				setNeedsSetupHint(true);
 			}
 		} catch (e) {

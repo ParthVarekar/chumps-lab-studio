@@ -30,7 +30,7 @@ import { candidates, closeUps, joinUp, paceOf, schedule, type Material, type Mov
 import { invalidateContext, loadContext } from './context';
 import { makeIntentContext } from './intent-context';
 import { icons, iconOp, memeCatalog, stickerOp } from './library';
-import { activeAiMode, qwenAvailable, usesQwen } from './llm';
+import { modelReady } from './llm';
 import { scoreOps, sectionsFor, writeScore } from './score';
 
 /** How much louder or quieter than in the launch film's edits a style has its music. */
@@ -207,7 +207,7 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			doc = deps.open(dir);
 			const rev = doc.rev, words = (JSON.parse(readFileSync(path.join(dir, 'words.json'), 'utf8')) as { words: TWord[] }).words;
 			log('Taking out what nobody needs');
-			const ready = o.model === 'auto' && activeAiMode() !== 'off' && (o.route === 'cloud' || !usesQwen(o.route) || (await qwenAvailable()));
+			const ready = o.model === 'auto' && (await modelReady(o.route));
 			const made = await makeEdit({
 				dir, project: doc.project, words, activity, options: o, sounds, log,
 				picks: ready ? async (said) => {

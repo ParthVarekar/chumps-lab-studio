@@ -663,3 +663,11 @@ project on 23 Dec 2026.
 - **Licences the owner signs** (`scripts/licence-sign.mts`): for the press, for PCs that may not go online, or if the shop is ever gone.
 - **Help > About is written for customers now**: what works on this PC in plain words, and *Copy for support*. It used to call the app a
   "Premiere-Style Editor" with a "Pr" badge, which is Adobe's sign.
+
+## 51. Any AI model, not only the one of this PC (`T-0088`, 23 Dec 2026, Claude)
+
+- **LM Studio and Ollama work.** Before, every request to Ollama failed (it knows no reasoning effort "off"), and LM Studio refused every one without a
+  schema. The editor now rephrases what a program refuses and remembers it. A context that is too small is explained instead of giving nonsense.
+- **Online keys work.** The built-in Claude model had been retired in June; it is `claude-opus-5-6` now, and it gets the pictures too. Newer OpenAI
+  models with other names for their settings are fine.
+- **Honest words** for somebody without a model, a wrong key or a used up limit. The two old fallback models of this PC (Bonsai, qwen3:8b) are gone.

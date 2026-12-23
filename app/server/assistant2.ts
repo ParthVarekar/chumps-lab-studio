@@ -110,13 +110,14 @@ export function warmAssistant(dir: string, project: Project) {
 
 export async function assistant2(a: AssistantRequest): Promise<AssistantResult & { retryRoute?: 'cloud' }> {
 	const started = Date.now();
+	if (a.route !== 'cloud') await qwenAvailable(); // a model that runs counts, also one nobody entered in the settings
 	const local = usesQwen(a.route);
 	const unavailable = (): AssistantResult & { retryRoute?: 'cloud' } => {
 		const cloud = cloudRetryAvailable();
 		const starting = startLocalModelInBackground(); // the user's own launcher, when this PC has one (llm.ts)
 		const reply = starting
 			? (cloud ? 'The local model is starting (about 10-20 s). Try again in a moment, or retry with the configured cloud model.' : localModelDownMessage())
-			: (cloud ? "The local model isn't running. Start it or retry with the configured cloud model." : localModelDownMessage());
+			: (cloud ? "The local model isn't running. Start it, or try again with the online model." : localModelDownMessage());
 		return {
 			reply,
 			ops: [], notes: [], via: 'unavailable', ms: Date.now() - started,

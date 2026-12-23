@@ -219,6 +219,9 @@ try {
 
 	await page.goto(`${baseUrl}/index.html`, { waitUntil: 'load' });
 	await page.waitForSelector('[data-testid="first-run-dialog"]', { timeout: 15000 });
+	// (Which drive it recommends depends on the free space; staying in the folder of this PC needs no restart.)
+	await page.click('[data-testid="first-run-root-input"]', { count: 3 });
+	await page.type('[data-testid="first-run-root-input"]', STUDIO_ROOT);
 	await page.click('[data-testid="first-run-confirm-btn"]');
 	await page.waitForFunction(() => !document.querySelector('[data-testid="first-run-dialog"]'), { timeout: 10000 });
 	check(true, 'First-Run Storage Picker opens and saves folder choice cleanly');
