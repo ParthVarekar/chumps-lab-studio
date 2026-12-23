@@ -123,7 +123,7 @@ function run(c: Check): Promise<Result> {
 			// The last meaningful line is usually the test's own summary ("52 checks passed", "189/189 pass").
 			const summary = (status === 'pass'
 				? [...lines].reverse().find((l) => /pass|ok|checks|tests|fail 0/i.test(l))
-				: lines.find((l) => /AssertionError|^s*w*Error:|^FAIL|FAILED/.test(l)) ?? [...lines].reverse().find((l) => /error|fail/i.test(l))) ?? lines.at(-1) ?? `ended with code ${code} and without a word`;
+				: lines.find((l) => /AssertionError|^s*w*Error:|^FAIL|FAILED/.test(l)) ?? [...lines].reverse().find((l) => /error|fail/i.test(l))) ?? lines.at(-1) ?? (status === 'pass' ? '' : `ended with code ${code} and without a word`);
 			resolve({ name: c.name, status, seconds, summary: summary.trim().slice(0, 140) });
 		};
 		child.on('error', (e) => { lines.push(String(e)); finish(-1); });
