@@ -622,3 +622,11 @@ project on 23 Dec 2026.
   are one clip again, and written music is written again for the new length.
 - Checked: 143 checks, among them each of 39 edits of a real Auto Edit taken back alone and 25 random mixtures, and the whole way
   with mouse and keyboard in the editor. Docs: `docs/guide/review.md`.
+
+## 47. Any agent can edit: an MCP server (`T-0047`, 23 Dec 2026, Claude)
+
+- **`cls mcp`**: 21 tools over standard input and output, for Claude Code, Codex, Antigravity and others. Each is a `cls` command, so an agent,
+  the command line and the editor do the same. Frames come back as pictures, long work goes on as a job, edits are checked before they are saved.
+- Written without a package. The protocol lost its handshake in July 2026 (`2026-07-28`); the server speaks that and the four versions before.
+- In Strict Offline Mode it answers nothing, unless the agent runs here (`--local-agent`). Own provider keys were there already (section 29).
+- New for the command line: `cls review`, and `cls new` makes vertical, portrait, square and 4K projects.

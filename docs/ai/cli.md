@@ -47,7 +47,10 @@ files under `CLS_STUDIO_ROOT` and the same ops, intent compiler, and renderer. T
 
 | Command | Result |
 |---|---|
-| `cls new Demo --preset yt1080 --media footage.mp4` | Creates a project and imports an optional file into its bin. |
+| `cls new Demo --preset yt1080 --media footage.mp4` | Creates a project and imports an optional file into its bin. Sizes: `yt1080`, `yt720`, `yt2160`, `shorts`, `portrait`, `square`. |
+| `cls review`, then `cls review --take-back <id>,<id>` | The last edit piece by piece, and that edit without some of the pieces ([guide](../guide/review.md)). `--lock <id>` protects a piece, `--keep-audio` leaves the audio tracks alone. |
+| `cls style list`, `describe`, `refine`, `set`, `restyle` | The [style](../guide/styles.md) of a project. `describe` and `refine` only propose; add `--yes`. |
+| `cls mcp` | Stays open and answers an agent over the Model Context Protocol ([setup](mcp.md)). |
 | `cls ops list` and `cls ops schema razor` | Lists raw commands and returns the schema for one command. |
 | `cls ops apply edits.json --dry-run --note "Preview cut"` | Previews a raw op array or an object with an `ops` array. Use `-` as the file to read from stdin. |
 | `cls ai "Add a title at 12 seconds" --model local` | Runs the built-in assistant. It previews by default. Add `--yes` to apply its checked ops. `--model cloud` requires a configured cloud route. |

@@ -30,6 +30,7 @@ const examples = {
 	undo: 'cls undo',
 	redo: 'cls redo',
 	history: 'cls history --limit 10',
+	review: 'cls review --take-back t10.00-12.00,+c35 --keep-audio',
 	check: 'cls check --at 15 --at 17',
 	export: 'cls export --preset yt1080 --range 14-16 --encoder auto --out demo.mp4',
 	ai: 'cls ai "Place a title saying Loops at 15 seconds" --model local',
@@ -45,16 +46,18 @@ const examples = {
 	guide: 'cls guide --human',
 } as const;
 type Command = keyof typeof examples;
+/** Sizes for a new project. */
+const SIZES: Record<string, readonly [number, number]> = { yt1080: [1920, 1080], yt720: [1280, 720], yt2160: [3840, 2160], shorts: [1080, 1920], portrait: [1080, 1350], square: [1080, 1080] };
 const globalOptions = ['human', 'help', 'project', 'rev'];
 const flags: Record<Command, readonly string[]> = {
 	projects: [], new: ['preset', 'media'], open: [], describe: ['at', 'window', 'track'],
 	transcript: ['from', 'to'], screen: ['at'], frame: ['at', 'width', 'out'],
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
-	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
+	history: ['limit'], review: ['take-back', 'lock', 'keep-audio'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
 	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], 'style list': [], 'style set': ['traits', 'dry-run'], 'style describe': ['model', 'yes'], 'style refine': ['model', 'yes'], 'style restyle': [], reframe: ['shape'], music: ['energy'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
-const toggles = new Set(['plan-only', 'keep-pauses', 'keep-retakes', 'keep-speed', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
+const toggles = new Set(['plan-only', 'keep-pauses', 'keep-retakes', 'keep-speed', 'human', 'help', 'yes', 'dry-run', 'keep-audio', 'muted', 'absolute', 'ripple']);
 
 const guide = [
 	'1. Run cls projects, then cls open <dir>. Set --project <dir> on each command when editing more than one project.',
@@ -229,8 +232,9 @@ function exportRange(value: string | undefined): ExportOptions['range'] {
 	return { from: Number(match[1]), to: Number(match[2]) };
 }
 
-export async function main(input: string[]) {
-	const args = new Arguments(input);
+/** `body`: the JSON that a person names a file for, handed over by a caller in this process (the MCP server). */
+export async function main(input: string[], body?: unknown) {
+	const args = new Arguments(input), jsonOf = (file: string | undefined) => (body !== undefined ? body : readJson(file));
 	const human = args.yes('human');
 	const [base, sub, ...rest] = args.positionals;
 	const name = ['ops', 'intents', 'plan', 'style'].includes(base) ? base + ' ' + sub : base;
@@ -260,9 +264,9 @@ export async function main(input: string[]) {
 	if (command === 'new') {
 		const name = operands.join(' ').trim();
 		if (!name) throw new Error('Give the project a name.');
-		const preset = args.get('preset') ?? 'yt1080';
-		if (preset !== 'yt1080' && preset !== 'yt720') throw new Error('Use yt1080 or yt720 to create a project.');
-		const result = await client.create({ name, width: preset === 'yt720' ? 1280 : 1920, height: preset === 'yt720' ? 720 : 1080, fps: 30 }, args.get('media'));
+		const preset = args.get('preset') ?? 'yt1080', size = SIZES[preset];
+		if (!size) throw new Error(`There is no size "${preset}". There are: ${Object.keys(SIZES).join(', ')}.`);
+		const result = await client.create({ name, width: size[0], height: size[1], fps: 30 }, args.get('media'));
 		setCurrentProject(result.dir);
 		return { human, data: { mode: client.mode, dir: result.dir, items: result.items, ...projectSummary(result.snapshot.project) } };
 	}
@@ -302,14 +306,14 @@ export async function main(input: string[]) {
 			break;
 		}
 		case 'ops apply': {
-			const body = readJson(operands[0]);
-			const ops = z.array(SeqOp).min(1).parse(Array.isArray(body) ? body : (body as { ops?: unknown } | null)?.ops);
+			const given = jsonOf(operands[0]);
+			const ops = z.array(SeqOp).min(1).parse(Array.isArray(given) ? given : (given as { ops?: unknown } | null)?.ops);
 			result = await client.ops(dir, snapshot, ops, previewOptions(args));
 			break;
 		}
 		case 'intent': result = await client.plan(dir, snapshot, namedIntent(intent, args), previewOptions(args)); break;
 		case 'plan apply': {
-			const plan = IntentPlan.parse(readJson(operands[0]));
+			const plan = IntentPlan.parse(jsonOf(operands[0]));
 			result = await client.plan(dir, snapshot, plan, previewOptions(args), number(args.get('at'), 'playhead', 0, duration));
 			break;
 		}
@@ -323,6 +327,11 @@ export async function main(input: string[]) {
 			// people and agents running `cls history` want the latest edit on top.
 			const history = await client.history(dir, integer(number(args.get('limit'), 'history limit', 20, 300), 'history limit', 1));
 			result = { ...history, entries: [...history.entries].reverse(), order: 'newest-first' };
+			break;
+		}
+		case 'review': {
+			const list = (key: string) => (args.get(key) ?? '').split(',').map((x) => x.trim()).filter(Boolean), reject = list('take-back'), lock = list('lock'), keepAudio = args.yes('keep-audio');
+			result = await client.review(dir, snapshot, reject.length || lock.length || keepAudio ? { reject, lock, keepAudio } : undefined);
 			break;
 		}
 		case 'check': result = await check(client, dir, snapshot, args); break;
@@ -382,7 +391,7 @@ export async function main(input: string[]) {
 			result = await client.film(dir, {
 				brief: brief || 'A film from a finished plan.', facts: file ? readFileSync(file, 'utf8').split(/\r?\n/).map((line) => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean) : [],
 				name: args.get('name') ?? project.name.slice(0, 28), link: args.get('link'), seconds: number(args.get('seconds'), 'length', 90, 420), route: z.enum(['local', 'cloud']).default('local').parse(args.get('model')),
-				planOnly: args.yes('plan-only'), ...(plan ? { plan: readJson(plan) } : {}),
+				planOnly: args.yes('plan-only'), ...(plan ? { plan: jsonOf(plan) } : {}),
 			});
 			break;
 		}

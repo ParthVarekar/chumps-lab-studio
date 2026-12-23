@@ -192,6 +192,21 @@ export class StudioClient {
 		return { entries, canUndo: history.undo.length, canRedo: history.redo.length };
 	}
 
+	/** What the last edit changed, piece by piece; with `reject`, that edit without those pieces, as one undo step. */
+	async review(dir: string, snapshot: Snapshot, input?: { reject: string[]; lock: string[]; keepAudio: boolean }) {
+		if (this.origin) {
+			if (!input) return this.post<{ note: string; whole?: string; list: { id: string; kind: string; at: number; end: number; title: string; detail: string }[] }>('/api/v2/review', { dir });
+			const done = await this.post<{ kept: number; total: number; note: string; version: string }>('/api/v2/review/apply', { dir, expectedRev: snapshot.expectedRev, ...input });
+			return { kept: done.kept, total: done.total, note: done.note, rev: done.version };
+		}
+		const [{ decide, ReviewDecision, statesOf }, { review }, { loadContext }] = await Promise.all([import('../server/review'), import('../shared/review'), import('../server/context')]), states = statesOf(snapshot.project, restoreStudioHistory(dir));
+		if (!input) { const list = review(states.before, states.after, loadContext(dir).words); return { note: states.note, whole: list.whole, list: list.items.map(({ id, kind, at, end, title, detail }) => ({ id, kind, at, end, title, detail })) }; }
+		const done = await decide(dir, states, ReviewDecision.parse({ dir, expectedRev: 0, ...input })), total = done.list.items.length, note = `${states.note || 'Edit'}, ${done.kept} of ${total} edits`;
+		let rev = saveStudio(dir, states.before, snapshot.project, snapshot.rev, 'user', 'undo', 'undo').version;
+		if (done.kept) rev = saveStudio(dir, done.project, states.before, rev, 'ai', note).version;
+		return { kept: done.kept, total, note, rev };
+	}
+
 	async step(dir: string, snapshot: Snapshot, action: 'undo' | 'redo') {
 		if (this.origin) {
 			const result = await this.post<{ ok: boolean; version: string }>('/api/v2/' + action, { dir, expectedRev: snapshot.expectedRev });
