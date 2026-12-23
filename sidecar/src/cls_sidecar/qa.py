@@ -17,6 +17,7 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 from cls_sidecar.gateway import PLANNER_FREE, SUPER_VL_FREE, OpenRouterGateway, image_part
+from cls_sidecar.paths import resolve_ffmpeg_binary
 
 SAFE = 5.0
 FULL_FRAME = {"MemeCut"}
@@ -190,7 +191,7 @@ def contact_sheets(render: Path, times: list[tuple[float, str]], out_dir: Path, 
     for k, (t, _) in enumerate(times):
         p = out_dir / f"tile_{k:02d}.png"
         p.unlink(missing_ok=True)
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, t):.3f}", "-i", str(render),
+        subprocess.run([resolve_ffmpeg_binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, t):.3f}", "-i", str(render),
                         "-frames:v", "1", "-vf", f"scale={TILE_W}:{TILE_H}", str(p)], check=True)
         if p.exists():
             tiles.append(p)

@@ -80,6 +80,20 @@ dependencies separately. FFmpeg's own checklist covers the build flags, matching
 T-0026 verifies the installed development build with the encoder override. The actual installer binary and
 OpenH264 distribution decision are pending T-0033.
 
+### Remotion brings its own FFmpeg, and that one is GPL (found 23 Dec 2026)
+
+`@remotion/compositor-win32-x64-msvc` contains FFmpeg 7.1 as separate DLLs built with `--enable-gpl`, x264 and x265.
+Remotion says so itself: [FFmpeg license](https://www.remotion.dev/docs/miscellaneous/ffmpeg-license). Our renderer needs
+the package: `remotion.exe` reads video frames through those DLLs. **Shipping it unchanged in a paid, closed app would mean
+distributing GPL code**, even with an LGPL `ffmpeg.exe` next to it.
+
+- `remotion.exe` contains no GPL code. It loads `avcodec-61`, `avformat-61`, `avutil-59`, `avfilter-10`, `avdevice-61`,
+  `swscale-8` and `swresample-5` at run time, so the DLLs can be replaced by the same versions from an **LGPL shared build
+  of FFmpeg 7.1**. The same build also contains the `ffmpeg.exe` and `ffprobe.exe` the export needs: one download solves both
+  (`T-0033`).
+- The packaging script must refuse to ship the original DLLs (`T-0069`).
+- Using Remotion on your own PC is not affected: the GPL applies when the program is given to others.
+
 ## Speech and voice models
 
 - **Parakeet TDT 0.6B v3** (ASR; the ONNX export by istupakov) is CC-BY-4.0: commercial use is allowed with attribution. The monetization plan cites an open Hugging Face discussion: the model card lists the LDC Fisher corpus among the training data, which has restrictive non-member terms. **We couldn't verify how that affects the weights.** Mitigation:
