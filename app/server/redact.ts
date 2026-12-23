@@ -5,14 +5,15 @@
  * sequence timestamps, extracts optional cropped review thumbnails, and attaches pre-built
  * non-destructive mask op batches (`blur`, `pixelate`, `solid`, `lookalike`) for the UI (T-0043).
  */
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence } from '@cls/engine/src/seq/schema';
 import { resolveAppPaths } from '../shared/app-paths';
 import type { SeqOp } from '../shared/seqops';
+import { JobProblem, type JobContext } from './jobs';
 import { buildSidecarEnv, formatSidecarError, PackMissingError, preflightPack, resolveSidecarRunner } from './packs';
+import { run } from './run';
 
 export type RedactGroup = 'likely_secret' | 'possible_pii';
 export type MaskStyle = 'blur' | 'pixelate' | 'solid' | 'lookalike';
@@ -74,6 +75,9 @@ export interface RedactScanOptions {
 	rescan?: boolean;
 	step?: number;
 	thumbnails?: boolean;
+	signal?: AbortSignal;
+	/** 0 to 1, with a few words about what is happening */
+	progress?: (share: number, step: string) => void;
 }
 
 export interface RedactScanResult {
@@ -167,7 +171,7 @@ export function buildMaskOps(
 	];
 }
 
-function extractCroppedThumb(videoFile: string, atSec: number, box: PctRect, vw: number, vh: number): string | null {
+async function extractCroppedThumb(videoFile: string, atSec: number, box: PctRect, vw: number, vh: number, signal?: AbortSignal): Promise<string | null> {
 	if (!existsSync(videoFile) || vw <= 0 || vh <= 0) return null;
 	// Expand around the box so inspector reviewers see surrounding context clearly.
 	const padW = Math.max(box.w * 0.8, 12);
@@ -181,12 +185,12 @@ function extractCroppedThumb(videoFile: string, atSec: number, box: PctRect, vw:
 	const rx = Math.min(vw - cw, Math.max(0, Math.round(cx0)));
 	const ry = Math.min(vh - ch, Math.max(0, Math.round(cy0)));
 	const vf = `crop=${cw}:${ch}:${rx}:${ry},scale=320:-2`;
-	const r = spawnSync(
+	const r = await run(
 		ffmpegPath(),
 		['-hide_banner', '-loglevel', 'error', '-ss', Math.max(0, atSec).toFixed(2), '-i', videoFile, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'],
-		{ maxBuffer: 4e6, timeout: 10000, windowsHide: true },
+		{ maxBuffer: 4e6, timeout: 10000, signal },
 	);
-	return r.status === 0 && r.stdout && r.stdout.length > 150 ? `data:image/jpeg;base64,${r.stdout.toString('base64')}` : null;
+	return r.status === 0 && r.stdout.length > 150 ? `data:image/jpeg;base64,${r.stdout.toString('base64')}` : null;
 }
 
 function matchingOcrPath(dir: string, videoAbs: string): string | null {
@@ -203,7 +207,8 @@ function matchingOcrPath(dir: string, videoAbs: string): string | null {
 	return null;
 }
 
-function runSidecarRedact(videoAbs: string, ocrFile: string | null, opts: RedactScanOptions): { duration: number; width: number; height: number; disclaimer?: string; hits: SidecarRedactHit[] } {
+interface SidecarScan { duration: number; width: number; height: number; disclaimer?: string; hits: SidecarRedactHit[] }
+async function runSidecarRedact(videoAbs: string, ocrFile: string | null, opts: RedactScanOptions, tell: (done: number, all: number) => void): Promise<SidecarScan> {
 	const paths = resolveAppPaths();
 	const runner = resolveSidecarRunner();
 	if (!runner.available || !ocrFile || opts.rescan) {
@@ -221,19 +226,15 @@ function runSidecarRedact(videoAbs: string, ocrFile: string | null, opts: Redact
 		CLS_OFFLINE: '1',
 		HF_HUB_OFFLINE: '1',
 	});
-	const res = spawnSync(runner.command, args, {
-		cwd: runner.cwd || SIDECAR_DIR,
-		env,
-		encoding: 'utf8',
-		maxBuffer: 16e6,
-		timeout: 300000,
-		windowsHide: true,
-	});
+	// No time limit: every second of a recording is read, and a long one takes long.
+	const res = await run(runner.command, args, { cwd: runner.cwd || SIDECAR_DIR, env, maxBuffer: 16e6, signal: opts.signal, line: (l) => { const m = /^frame: (\d+)\/(\d+)/.exec(l); if (m) tell(Number(m[1]), Number(m[2])); } });
+	if (opts.signal?.aborted) throw new Error('cancelled');
+	const said = res.stdout.toString('utf8');
 	if (res.status !== 0) {
-		const mapped = formatSidecarError(`${res.stderr || ''}\n${res.stdout || ''}`, 'Secret scan');
+		const mapped = formatSidecarError(`${res.stderr}\n${said}${res.error ? `\n${res.error.message}` : ''}`, 'Secret scan');
 		throw new Error(mapped.error);
 	}
-	return JSON.parse(res.stdout) as { duration: number; width: number; height: number; disclaimer?: string; hits: SidecarRedactHit[] };
+	return JSON.parse(said) as SidecarScan;
 }
 
 /** Map source-media time hits from one clip into sequence time proposals. */
@@ -273,7 +274,7 @@ export function mapHitToClip(
 }
 
 /** Scan all video clips in a sequence and return redaction proposals (does not mutate studio.json). */
-export function scanProjectSecrets(dir: string, project: Project, opts: RedactScanOptions = {}): RedactScanResult {
+export async function scanProjectSecrets(dir: string, project: Project, opts: RedactScanOptions = {}): Promise<RedactScanResult> {
 	const seq = opts.seq ? project.sequences.find((q) => q.id === opts.seq) : activeSequence(project);
 	if (!seq) throw new Error(`no sequence ${opts.seq}`);
 
@@ -291,12 +292,13 @@ export function scanProjectSecrets(dir: string, project: Project, opts: RedactSc
 		}
 	}
 
-	const scanCache = new Map<string, ReturnType<typeof runSidecarRedact>>();
-	for (const entry of videoClips) {
-		if (scanCache.has(entry.itemPath)) continue;
-		const ocrPath = opts.rescan ? null : matchingOcrPath(dir, entry.itemPath);
-		scanCache.set(entry.itemPath, runSidecarRedact(entry.itemPath, ocrPath, opts));
+	const scanCache = new Map<string, SidecarScan>(), files = [...new Set(videoClips.map((c) => c.itemPath))];
+	for (const [n, file] of files.entries()) {
+		const ocrPath = opts.rescan ? null : matchingOcrPath(dir, file), which = files.length > 1 ? `, recording ${n + 1} of ${files.length}` : '';
+		opts.progress?.((n / files.length) * 0.92, `Reading the picture${which}`);
+		scanCache.set(file, await runSidecarRedact(file, ocrPath, opts, (done, all) => opts.progress?.(((n + done / Math.max(1, all)) / files.length) * 0.92, `Scanning frame ${done + 1} of ${all}${which}`)));
 	}
+	if (videoClips.length) opts.progress?.(0.93, 'Cutting out what was found');
 
 	const proposals: RedactProposal[] = [];
 	const minSpan = Math.max(1 / (seq.fps || 30), 0.1);
@@ -334,7 +336,8 @@ export function scanProjectSecrets(dir: string, project: Project, opts: RedactSc
 			) as Record<MaskStyle, SeqOp[]>;
 
 			const midSrc = (mapped.srcStart + mapped.srcEnd) / 2;
-			const thumb = opts.thumbnails === false ? null : extractCroppedThumb(entry.itemPath, midSrc, hit.box, scan.width, scan.height);
+			const thumb = opts.thumbnails === false ? null : await extractCroppedThumb(entry.itemPath, midSrc, hit.box, scan.width, scan.height, opts.signal);
+			if (opts.signal?.aborted) throw new Error('cancelled');
 
 			proposals.push({
 				id,
@@ -374,3 +377,13 @@ export function scanProjectSecrets(dir: string, project: Project, opts: RedactSc
 		proposals,
 	};
 }
+
+/** The scan as a background job: the same result, with progress and a stop. */
+export const scanJob = (dir: string, project: Project, opts: RedactScanOptions) => async (c: JobContext): Promise<RedactScanResult> => {
+	try {
+		return await scanProjectSecrets(dir, project, { ...opts, signal: c.signal, progress: (share, step) => c.progress(share, step) });
+	} catch (e) {
+		if (e instanceof PackMissingError) throw new JobProblem(e.message, 'PACK_MISSING', e.packId);
+		throw e;
+	}
+};

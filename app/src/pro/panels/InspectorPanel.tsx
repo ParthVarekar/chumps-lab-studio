@@ -79,6 +79,8 @@ const GROUPS: { id: RedactGroup; title: string; badge: string }[] = [
 interface ScopeState {
 	scan: RedactScanResult | null;
 	scanning: boolean;
+	/** what the scan is doing, and how to stop it */
+	progress?: { share: number; step: string; stop: () => void };
 	error: string | null;
 	blocklistText: string;
 	rescan: boolean;
@@ -266,6 +268,7 @@ export function buildApplyMaskOps(
 	return { ops, proposalClipOpIndices, count: proposalClipOpIndices.length };
 }
 
+class ScanStopped extends Error { constructor() { super('The scan was stopped.'); } }
 /** Run `/api/v2/redact/scan` for the given project directory & sequence without mutating studio.json. */
 export async function runInspectorScan(
 	dir: string,
@@ -277,20 +280,22 @@ export async function runInspectorScan(
 	const blocklist = opts?.blocklist ?? cur.blocklistText.split(',').map((s) => s.trim()).filter(Boolean);
 	const rescan = opts?.rescan ?? cur.rescan;
 
-	updateScope(key, (s) => ({ ...s, scanning: true, error: null }));
+	updateScope(key, (s) => ({ ...s, scanning: true, progress: undefined, error: null }));
+	const ask = (route: string, body: unknown) => fetch(route, { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 	try {
-		const res = await fetch('/api/v2/redact/scan', {
-			method: 'POST',
-			headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				dir,
-				seq: seqId,
-				...(blocklist.length ? { blocklist } : {}),
-				...(rescan ? { rescan: true } : {}),
-				thumbnails: true,
-			}),
-		});
-		const data = (await res.json().catch(() => null)) as RedactScanResult | { error?: string } | null;
+		const res = await ask('/api/v2/redact/scan', { dir, seq: seqId, ...(blocklist.length ? { blocklist } : {}), ...(rescan ? { rescan: true } : {}), thumbnails: true, async: true });
+		let data = (await res.json().catch(() => null)) as RedactScanResult | { jobId: string } | { error?: string } | null;
+		// The scan runs in the background of the editor: follow it to its end.
+		if (res.ok && data && 'jobId' in data) {
+			const { jobId } = data, stop = () => void ask('/api/v2/redact/scan/cancel', { jobId });
+			for (;;) {
+				const job = (await (await ask('/api/v2/redact/scan/status', { jobId })).json()) as { state: string; step: string; progress?: number; message?: string; report?: RedactScanResult; error?: string };
+				if (job.state === 'cancelled') { updateScope(key, (s) => ({ ...s, scanning: false, progress: undefined })); throw new ScanStopped(); }
+				if (job.state !== 'running') { data = job.report ?? { error: job.message ?? job.error ?? 'The scan failed.' }; break; }
+				updateScope(key, (s) => ({ ...s, progress: { share: job.progress ?? 0, step: job.step, stop } }));
+				await new Promise((r) => setTimeout(r, 400));
+			}
+		}
 		if (!res.ok || !data || !('proposals' in data)) {
 			const msg = (data as { error?: string } | null)?.error ?? `Scan failed (${res.status})`;
 			throw new Error(msg);
@@ -303,8 +308,9 @@ export async function runInspectorScan(
 		}
 		updateScope(key, (s) => ({
 			...s,
-			scan: data,
+			scan: data as RedactScanResult,
 			scanning: false,
+			progress: undefined,
 			error: null,
 			decisions: nextDecisions,
 			styles: nextStyles,
@@ -314,7 +320,7 @@ export async function runInspectorScan(
 		return data;
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		updateScope(key, (s) => ({ ...s, scanning: false, error: message }));
+		if (!(err instanceof ScanStopped)) updateScope(key, (s) => ({ ...s, scanning: false, progress: undefined, error: message }));
 		throw err;
 	}
 }
@@ -426,7 +432,7 @@ export const InspectorPanel: React.FC<{ embeddedInExport?: boolean }> = ({ embed
 					className="btn primary insp-scan-btn"
 					data-testid="inspector-scan-btn"
 					disabled={state.scanning || applying}
-					onClick={() => void runInspectorScan(dir, seq.id)}
+					onClick={() => void runInspectorScan(dir, seq.id).catch(() => undefined)}
 				>
 					{state.scanning ? 'Scanning…' : summary.scanned ? 'Re-scan' : 'Scan Sequence'}
 				</button>
@@ -460,7 +466,10 @@ export const InspectorPanel: React.FC<{ embeddedInExport?: boolean }> = ({ embed
 
 			<div className="insp-body">
 				{state.scanning ? (
-					<div className="panel-empty">Scanning local video frames for API keys, tokens, emails, and blocklist terms…</div>
+					<div className="panel-empty" data-testid="inspector-progress">
+						<p>Scanning local video frames for API keys, tokens, emails, and blocklist terms. You can go on editing.</p>
+						{state.progress ? <div className="insp-progress"><progress value={state.progress.share} /><span>{state.progress.step}</span><button type="button" className="btn" data-testid="inspector-stop" onClick={state.progress.stop}>Stop</button></div> : null}
+					</div>
 				) : !summary.scanned ? (
 					<div className="panel-empty">
 						Run <b>Scan Sequence</b> to inspect visible frames for leaked credentials or PII offline before exporting.

@@ -12,6 +12,7 @@ import path from 'node:path';
 import { Edd, EDD_VERSION } from '@cls/engine/src/edd/schema';
 import { ffmpegPath, ffprobePath, h264Args, h264Encoders, probeFfmpeg, softwareEncoders, type EncoderName } from '@cls/engine/scripts/lib/ffmpeg';
 import { isForceCpu } from '@cls/engine/scripts/lib/hw';
+import { run } from './run';
 
 export type MediaKind = 'video' | 'image' | 'audio';
 export interface MediaItem {
@@ -229,7 +230,17 @@ export function probe(file: string, kind: MediaKind) {
  * or variable frame rate (VFR), transcode a browser-ready H.264 8-bit CFR proxy under media/_proxies/<name>.mp4
  * so Source/Program Monitor and Remotion export decode it cleanly with locked A/V sync. Original file stays untouched.
  */
-export function ensureWebPlayable(dir: string, name: string, p: ReturnType<typeof probe>): { relPath: string; probed: ReturnType<typeof probe> } {
+type Playable = { relPath: string; probed: ReturnType<typeof probe> };
+/** Conversions that are under way: whoever asks for the same file meanwhile waits for the same one. */
+const converting = new Map<string, Promise<Playable>>();
+export function ensureWebPlayable(dir: string, name: string, p: ReturnType<typeof probe>): Promise<Playable> {
+	const key = path.join(dir, name), going = converting.get(key);
+	if (going) return going;
+	const work = makeWebPlayable(dir, name, p).finally(() => converting.delete(key));
+	converting.set(key, work);
+	return work;
+}
+async function makeWebPlayable(dir: string, name: string, p: ReturnType<typeof probe>): Promise<Playable> {
 	const origRel = `media/${name}`;
 	if (p.kind !== 'video') return { relPath: origRel, probed: p };
 	const ext = path.extname(name).toLowerCase();
@@ -266,7 +277,8 @@ export function ensureWebPlayable(dir: string, name: string, p: ReturnType<typeo
 					: ['-an']),
 				'-movflags', '+faststart', tmpProxy,
 			];
-			const r = spawnSync(ffmpegPath(), args, { encoding: 'utf8', maxBuffer: 16e6, windowsHide: true });
+			// A long recording takes minutes to convert; the editor stays usable meanwhile.
+			const r = await run(ffmpegPath(), args);
 			if (r.status === 0 && existsSync(tmpProxy)) {
 				renameSync(tmpProxy, proxyAbs);
 				cachedProxyEncoder = enc;
@@ -296,7 +308,7 @@ function thumb(dir: string, name: string, kind: MediaKind, duration: number | nu
 	return r.status === 0 && existsSync(out) ? rel : null;
 }
 
-export function listMedia(dir: string): MediaItem[] {
+export async function listMedia(dir: string): Promise<MediaItem[]> {
 	const folder = path.join(dir, 'media');
 	if (!existsSync(folder)) return [];
 	const items: MediaItem[] = [];
@@ -307,7 +319,7 @@ export function listMedia(dir: string): MediaItem[] {
 		const file = path.join(folder, e.name);
 		const st = statSync(file);
 		const rawP = probe(file, kind);
-		const { relPath, probed } = ensureWebPlayable(dir, e.name, rawP);
+		const { relPath, probed } = await ensureWebPlayable(dir, e.name, rawP);
 		items.push({ name: e.name, path: relPath, size: st.size, thumb: thumb(dir, e.name, kind, probed.duration, path.basename(relPath)), modified: st.mtimeMs, ...probed });
 	}
 	return items.sort((a, b) => b.modified - a.modified);
@@ -346,7 +358,7 @@ export function receiveUpload(dir: string, rawName: string, req: IncomingMessage
 		req.on('error', fail);
 		req.on('aborted', () => fail(new Error('upload cancelled')));
 		ws.on('error', fail);
-		ws.on('finish', () => {
+		ws.on('finish', async () => {
 			try {
 				renameSync(tmp, path.join(folder, name));
 			} catch (e) { fail(e as Error); return; }
@@ -357,7 +369,7 @@ export function receiveUpload(dir: string, rawName: string, req: IncomingMessage
 				// probe() answers nulls rather than throwing for a file ffprobe can't read (a form envelope, a truncated
 				// download, a renamed document), so check there is something to play before importing it.
 				if (kind === 'audio' ? !rawP.hasAudio : !(rawP.width && rawP.height)) throw new Error(kind === 'audio' ? 'no audio stream found' : 'no picture found');
-				const { relPath, probed } = ensureWebPlayable(dir, name, rawP);
+				const { relPath, probed } = await ensureWebPlayable(dir, name, rawP);
 				resolve({ name, path: relPath, size: statSync(file).size, thumb: thumb(dir, name, kind, probed.duration, path.basename(relPath)), modified: statSync(file).mtimeMs, ...probed });
 			} catch (e) {
 				// Not playable media (e.g. a form envelope or a truncated file): don't leave it in the project's media folder.

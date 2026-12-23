@@ -98,7 +98,7 @@ try {
 		const dest = path.join(projDir, 'media', 'vfr-screen.mp4');
 		copyFileSync(qaVfr, dest);
 		const origStat = statSync(dest);
-		const res = ensureWebPlayable(projDir, 'vfr-screen.mp4', pQa);
+		const res = await ensureWebPlayable(projDir, 'vfr-screen.mp4', pQa);
 		const afterStat = statSync(dest);
 		check(res.relPath === 'media/_proxies/vfr-screen.mp4.mp4', `Expected proxy path, got ${res.relPath}`);
 		check(res.probed.isVfr === false, `Expected conformed proxy isVfr=false, got ${JSON.stringify(res.probed)}`);
@@ -119,7 +119,7 @@ try {
 	]);
 	const pStutter = probe(stutterPath, 'video');
 	check(pStutter.isVfr === true, `Expected stutter.mp4 isVfr=true, got ${JSON.stringify(pStutter)}`);
-	const resStutter = ensureWebPlayable(projDir, 'stutter.mp4', pStutter);
+	const resStutter = await ensureWebPlayable(projDir, 'stutter.mp4', pStutter);
 	check(resStutter.relPath === 'media/_proxies/stutter.mp4.mp4', `Expected proxy for stutter.mp4, got ${resStutter.relPath}`);
 	check(resStutter.probed.isVfr === false, `Expected stutter proxy isVfr=false, got ${JSON.stringify(resStutter.probed)}`);
 	console.log(`[2/5] Stutter VFR ok -> detected=${pStutter.vfrTier}, conformed=${resStutter.probed.fps} fps`);
@@ -138,7 +138,7 @@ try {
 	]);
 	const pPause = probe(pausePath, 'video');
 	check(pPause.isVfr === true, `Expected pause-gap.mkv isVfr=true, got ${JSON.stringify(pPause)}`);
-	const resPause = ensureWebPlayable(projDir, 'pause-gap.mkv', pPause);
+	const resPause = await ensureWebPlayable(projDir, 'pause-gap.mkv', pPause);
 	check(resPause.probed.isVfr === false, `Expected pause-gap proxy isVfr=false, got ${JSON.stringify(resPause.probed)}`);
 	check((resPause.probed.duration ?? 0) >= 7.5, `Expected filled proxy duration >= 7.5s, got ${resPause.probed.duration}`);
 	console.log(`[3/5] Pause-gap VFR ok -> detected=${pPause.vfrTier}, conformed duration=${resPause.probed.duration}s`);
@@ -164,7 +164,7 @@ try {
 	]);
 	const pOdd = probe(oddHeaderCfr, 'video');
 	check(pOdd.vfrTier === 'tier2' && pOdd.isVfr === false, `Expected MKV CFR odd-header-cfr.mkv tier2 isVfr=false, got ${JSON.stringify(pOdd)}`);
-	const resOdd = ensureWebPlayable(projDir, 'odd-header-cfr.mkv', pOdd);
+	const resOdd = await ensureWebPlayable(projDir, 'odd-header-cfr.mkv', pOdd);
 	check(resOdd.probed.isVfr === false && Math.abs((resOdd.probed.fps ?? 0) - 30) < 0.2, `Expected CFR proxy @ 30fps, got ${JSON.stringify(resOdd.probed)}`);
 
 	const fragMp4Cfr = path.join(projDir, 'media', 'frag-cfr.mp4');
@@ -194,7 +194,7 @@ try {
 	]);
 	const pLong = probe(tenMinVfr, 'video');
 	check(pLong.isVfr === true, `Expected ten-min-vfr.mkv isVfr=true, got ${JSON.stringify(pLong)}`);
-	const resLong = ensureWebPlayable(projDir, 'ten-min-vfr.mkv', pLong);
+	const resLong = await ensureWebPlayable(projDir, 'ten-min-vfr.mkv', pLong);
 	check(resLong.probed.isVfr === false, `Expected 10-min proxy isVfr=false, got ${JSON.stringify(resLong.probed)}`);
 
 	const proxyLongAbs = path.join(projDir, resLong.relPath);

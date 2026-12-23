@@ -193,7 +193,7 @@ export const ExportMode: React.FC = () => {
 					) : !inspector.scanned ? (
 						<div className="ex-secret-hint" data-testid="export-scan-hint">
 							<span>Optional privacy check (review aid only): scan frames locally for leaked keys or PII.</span>
-							<button type="button" className="btn" onClick={() => { setRightTab('inspector'); void runInspectorScan(dir, seq.id); }}>Scan for Secrets &amp; PII</button>
+							<button type="button" className="btn" onClick={() => { setRightTab('inspector'); void runInspectorScan(dir, seq.id).catch(() => undefined); }}>Scan for Secrets &amp; PII</button>
 						</div>
 					) : null}
 				</div>

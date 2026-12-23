@@ -79,7 +79,10 @@ function parts(message: string): Parts {
 		const complaint = clause.match(COMPLAINT), rest = clause.replace(COMPLAINT, ' '), m = NOT.exec(rest);
 		if (complaint) no.push(...complaint);
 		yes.push(m ? rest.slice(0, m.index) : rest);
-		if (m) no.push(rest.slice(m.index + m[0].length));
+		if (!m) continue;
+		// "No zooms at all on this terminal walkthrough": what is ruled out ends where the sentence goes on about the video.
+		const [, out, on] = /^(\s*(?!for\b|on\b|in\b)\S+(?:\s+\S+){0,4}?)\s+(?:at all|on|in|for|from|when|while|during)\b(.*)$/.exec(rest.slice(m.index + m[0].length)) ?? [null, rest.slice(m.index + m[0].length), ''];
+		no.push(out); yes.push(on);
 	}
 	return { yes: yes.join(' , '), no: no.join(' , ') };
 }
@@ -223,7 +226,8 @@ function score(p: StyleProfile, w: Wants, talk: StyleTalk): StyleScore {
 	if (w.energy !== undefined) add(-5 * Math.max(0, Math.abs(p.fit.energy - w.energy) - 0.15));
 	if (w.humor !== undefined) add(-4 * Math.max(0, Math.abs(p.fit.humor - w.humor) - 0.15));
 	for (const x of p.fit.avoidWhen) { const own = telling(x).filter((y) => y.length > 3), hit = own.filter((y) => w.stems.has(stem(y))).length; if (hit) add(hit >= 2 ? -3 : -0.6); }
-	for (const k of [...p.fit.keywords, ...p.fit.moods]) if (wordsOf(k).some((x) => x.length > 3 && w.noStems.has(stem(x)))) add(-2.5);
+	// "No memes" speaks against a style that is known for memes, and for one that is known for having none.
+	for (const k of [...p.fit.keywords, ...p.fit.moods]) if (wordsOf(k).some((x) => x.length > 3 && w.noStems.has(stem(x)))) add(/^no /.test(k) ? 1.2 : -2.5);
 	if (p.id === talk.current) add(1);
 	return { id: p.id, score: +s.toFixed(2), why: [...new Set(why)].slice(0, 4) };
 }

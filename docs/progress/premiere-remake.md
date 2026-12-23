@@ -596,3 +596,12 @@ project on 23 Dec 2026.
 - "C++" is spelled right in captions (the speech model writes `C<unk>`).
 - Checked: 27 suites, `test/style-ui.mts` with mouse and keyboard, style sheets of all 40 looked at. Not checked: how the music
   of the styles sounds to a person; the styles on talking heads and gameplay.
+
+## 44. Nothing slow holds up the editor any more, and smart zoom is measured honestly (`T-0074`, `T-0077`, 23 Dec 2026, Claude)
+
+- **`server/run.ts`** runs other programs without blocking and stops a whole process tree. The redaction scan is a job with progress
+  and a stop button and has no time limit; smart zoom, waveforms, loudness, film strips, the mix before a transcription and the
+  conversion of imported files no longer block either. Two requests for the same conversion share one.
+- **Smart zoom**: the labels of the test accepted the algorithm's own fallback and boxes of 20 by 45 % of the frame. Read off the
+  frames instead, precision was 0.73 (8 of 11), not above 0.8. Three causes fixed: a zoom whose words are over, going back to a line
+  just left, movement over a sentence that is not the one being said. Now 0.89 (8 of 9), recall 0.59 (10 of 17 sentences).

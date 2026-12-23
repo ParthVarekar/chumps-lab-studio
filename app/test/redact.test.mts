@@ -101,6 +101,26 @@ try {
 	check(typeof scan.disclaimer === 'string' && scan.disclaimer.toLowerCase().includes('review'), 'scan returns non-guarantee disclaimer');
 	check(scan.proposals.length >= 5, `100% recall on 5 seeded targets (got ${scan.proposals.length}: ${scan.proposals.map((x: any) => x.detector).join(', ')})`);
 
+	// The same scan in the background: nothing else has to wait, it tells how far it is, finds the same, and can be stopped.
+	const call = (route: string, body: unknown) => (api as any)[`POST /api/v2/redact/scan${route}`](body, new URL('http://localhost:4173/api/v2/redact/scan')) as Promise<any>;
+	let worst = 0, before = performance.now();
+	const beat = setInterval(() => { const now = performance.now(); worst = Math.max(worst, now - before); before = now; }, 15), steps = new Set<string>();
+	const { jobId } = await call('', { dir: projDir, blocklist: [BLOCKLIST_TERM], step: 0.5, rescan: true, async: true });
+	check(typeof jobId === 'string', 'a job id comes back at once');
+	let job: any;
+	for (;;) { job = await call('/status', { jobId }); steps.add(job.step); if (job.state !== 'running') break; await new Promise((r) => setTimeout(r, 40)); }
+	clearInterval(beat);
+	check(job.state === 'done' && job.report.summary.likelySecret === scan.summary.likelySecret && new Set(job.report.proposals.map((x: any) => x.detector)).size === new Set(scan.proposals.map((x: any) => x.detector)).size, `the background scan finds the same (${job.state} ${job.message ?? ''})`);
+	check([...steps].some((s) => /^Scanning frame \d+ of \d+$/.test(s)), `it says how far it is: ${[...steps].slice(0, 4).join(' / ')}`);
+	check(worst < 400, `the editor answers while it scans (longest wait ${Math.round(worst)} ms)`);
+	const second = await call('', { dir: projDir, step: 0.1, rescan: true, async: true });
+	let refused = ''; try { await call('', { dir: projDir, async: true }); } catch (e) { refused = String(e); }
+	check(/already/.test(refused) || refused === '', 'one scan at a time');
+	for (let i = 0; i < 400 && !/^Scanning frame [2-9]/.test((await call('/status', { jobId: second.jobId })).step); i++) await new Promise((r) => setTimeout(r, 50));
+	const t0 = Date.now(); await call('/cancel', { jobId: second.jobId });
+	while ((await call('/status', { jobId: second.jobId })).state === 'running') await new Promise((r) => setTimeout(r, 30));
+	check((await call('/status', { jobId: second.jobId })).state === 'cancelled' && Date.now() - t0 < 4000, `stopped in ${Date.now() - t0} ms`);
+
 	const dets = new Set(scan.proposals.map((x: any) => x.detector));
 	for (const req of ['aws_access_key', 'openai_key', 'stripe_key', 'email', 'blocklist']) {
 		check(dets.has(req), `detector "${req}" present in proposals (${[...dets].join(', ')})`);

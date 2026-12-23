@@ -5,7 +5,6 @@
  * alignment windows onto sequence timestamps, and compiles non-destructive SeqOp batches using the
  * existing Quick Effects builders (`zoomOps` + optional stage `Highlight`).
  */
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence } from '@cls/engine/src/seq/schema';
@@ -13,6 +12,7 @@ import { resolveAppPaths } from '../shared/app-paths';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 import { componentContent, pickTrack, zoomOps } from '../src/pro/quick';
 import { buildSidecarEnv, formatSidecarError, PackMissingError, preflightPack, resolveSidecarRunner } from './packs';
+import { run } from './run';
 import { sidecar } from './sidecar';
 
 export interface PctRect {
@@ -96,13 +96,13 @@ export async function ensureScreenText(dir: string, project: Project): Promise<b
 	return true;
 }
 
-function runSidecarSmartZoom(dir: string, videoPath: string | null, opts: SmartZoomOptions): {
+async function runSidecarSmartZoom(dir: string, videoPath: string | null, opts: SmartZoomOptions): Promise<{
 	ok: boolean;
 	mode: 'offline-deterministic';
 	duration: number;
 	motionSegments: number;
 	proposals: SidecarSmartZoomProposal[];
-} {
+}> {
 	if (!existsSync(path.join(dir, 'words.json'))) {
 		throw new Error('Smart Zoom needs a transcript first. Click Transcribe in the Text panel (or import an .srt file).');
 	}
@@ -126,19 +126,12 @@ function runSidecarSmartZoom(dir: string, videoPath: string | null, opts: SmartZ
 		CLS_OFFLINE: '1',
 		HF_HUB_OFFLINE: '1',
 	});
-	const res = spawnSync(runner.command, args, {
-		cwd: runner.cwd || SIDECAR_DIR,
-		env,
-		encoding: 'utf8',
-		maxBuffer: 8e6,
-		timeout: 120000,
-		windowsHide: true,
-	});
+	const res = await run(runner.command, args, { cwd: runner.cwd || SIDECAR_DIR, env, maxBuffer: 8e6 }), said = res.stdout.toString('utf8');
 	if (res.status !== 0) {
-		const mapped = formatSidecarError(`${res.stderr || ''}\n${res.stdout || ''}`, 'Smart zoom');
+		const mapped = formatSidecarError(`${res.stderr}\n${said}${res.error ? `\n${res.error.message}` : ''}`, 'Smart zoom');
 		throw new Error(mapped.error);
 	}
-	return JSON.parse(res.stdout) as {
+	return JSON.parse(said) as {
 		ok: boolean;
 		mode: 'offline-deterministic';
 		duration: number;
@@ -216,7 +209,7 @@ function compileOneProposal(
 }
 
 /** Generate non-destructive clickless smart zoom proposals for an open project directory. */
-export function proposeSmartZoom(dir: string, project: Project, opts: SmartZoomOptions = {}): SmartZoomResult {
+export async function proposeSmartZoom(dir: string, project: Project, opts: SmartZoomOptions = {}): Promise<SmartZoomResult> {
 	const seq = opts.seq ? project.sequences.find((s) => s.id === opts.seq) : activeSequence(project);
 	if (!seq) throw new Error(`no sequence ${opts.seq}`);
 
@@ -231,7 +224,7 @@ export function proposeSmartZoom(dir: string, project: Project, opts: SmartZoomO
 		});
 
 	const videoPath = pickPrimaryVideoFile(dir, project, seq);
-	const raw = runSidecarSmartZoom(dir, videoPath, opts);
+	const raw = await runSidecarSmartZoom(dir, videoPath, opts);
 	const includeHighlights = opts.includeHighlights ?? true;
 
 	const proposals: CompiledSmartZoomProposal[] = [];

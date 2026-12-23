@@ -144,7 +144,7 @@ export class StudioClient {
 		}
 		const name = sanitizeName(path.basename(source));
 		copyFileSync(source, path.join(dir, 'media', name), constants.COPYFILE_EXCL);
-		const item = listMedia(dir).find((file) => file.name === name);
+		const item = (await listMedia(dir)).find((file) => file.name === name);
 		if (!item) throw new Error('Studio could not import the media.');
 		const snapshot = await this.open(dir);
 		const id = 'i1';

@@ -25,7 +25,10 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { StyleBrief, StyleInputs } from '../shared/style';
 import { invalidateContext, loadContext } from './context';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
+import { Jobs } from './jobs';
 import { kindOf, listMedia } from './media';
+import type { RedactScanResult } from './redact';
+import { run } from './run';
 import { loadStudio, restoreStudioHistory, saveStudio, stepStudioHistory, studioHistoryEntries, studioRevision, updateStudioHistory, type StudioHistory } from './studio';
 import {
 	buildSidecarEnv,
@@ -146,6 +149,7 @@ export const whole: { commit: (dir: string, next: Project, note: string) => void
 
 export function routes2(deps: Deps): Record<string, Handler> {
 	const { safeDir, emit } = deps;
+	const scans = new Jobs<RedactScanResult>('redact', emit, 'This project is being scanned already. Wait for it, or stop it first.');
 	// Warm the hardware probe once at server startup so GET /api/v2/system and AI/export routes answer immediately.
 	void probeHardware().then((hw) => console.log(`[hw] ${hw.summary}`)).catch(() => undefined);
 	const commit = (d: Doc2, next: Project, author: 'user' | 'ai', note: string, action: 'edit' | 'undo' | 'redo' = 'edit') => {
@@ -281,9 +285,10 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		},
 
 		// Files already in media/ (uploads, subfolders, or the pipeline's footage) that are not project items yet → items.
-		'POST /api/v2/import': (b) => {
+		'POST /api/v2/import': async (b) => {
 			const dir = safeDir(b.dir);
-			const d = openDoc2(dir);
+			// Converting a file can take a while; the project is read after that, so that two imports don't give out the same ids.
+			const media = await listMedia(dir), d = openDoc2(dir);
 			const want = Array.isArray(b.paths) ? new Set<string>(b.paths.map((p: unknown) => String(p).replace(/\\/g, '/').replace(/^\.\//, ''))) : null;
 			const includeLibDirs = Boolean(want || b.recursive);
 			const have = new Set(d.project.items.map((i) => i.path?.replace(/\\/g, '/')).filter(Boolean));
@@ -293,7 +298,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				while (d.project.items.some((i) => i.id === `i${n}`)) n++;
 				return `i${n++}`;
 			};
-			for (const m of listMedia(dir)) {
+			for (const m of media) {
 				const rel = m.path.replace(/\\/g, '/');
 				if (have.has(rel) || (want && !want.has(rel))) continue;
 				have.add(rel);
@@ -333,14 +338,14 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		'GET /api/v2/export/:id': (_b, url) => exportJobStatus(url.pathname.split('/').at(-1)!),
 		'POST /api/v2/export/cancel': (b) => cancelExportJob(typeof b.jobId === 'string' ? b.jobId : undefined),
 
-		'GET /api/v2/peaks': (_b, url) => {
+		'GET /api/v2/peaks': async (_b, url) => {
 			const dir = safeDir(url.searchParams.get('dir') ?? '');
 			const rel = String(url.searchParams.get('path') ?? '');
 			const file = path.resolve(dir, rel);
 			if (!file.startsWith(dir + path.sep) || !existsSync(file) || !kindOf(rel) || kindOf(rel) === 'image') return { rate: 50, peaks: [] };
 			const cache = path.join(dir, 'analysis', 'peaks', `${rel.replace(/[\\/:]/g, '_')}-${statSync(file).size}.json`);
 			if (existsSync(cache)) return JSON.parse(readFileSync(cache, 'utf8'));
-			const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '4000', '-f', 'f32le', '-'], { maxBuffer: 1e9 });
+			const r = await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '4000', '-f', 'f32le', '-'], { maxBuffer: 1e9 });
 			const f = new Float32Array(r.stdout.buffer, r.stdout.byteOffset, Math.floor(r.stdout.byteLength / 4));
 			const per = 80; // 50 peaks per second
 			const peaks: number[] = [];
@@ -360,18 +365,18 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		},
 
 		// Integrated loudness (LUFS) of a media file or a range of it, for Essential Sound's Auto-Match.
-		'GET /api/v2/loudness': (_b, url) => {
+		'GET /api/v2/loudness': async (_b, url) => {
 			const dir = safeDir(url.searchParams.get('dir') ?? '');
 			const rel = String(url.searchParams.get('path') ?? '');
 			const file = path.resolve(dir, rel);
 			if (!file.startsWith(dir + path.sep) || !existsSync(file)) return { lufs: null };
 			const from = Number(url.searchParams.get('from') ?? 0), to = Number(url.searchParams.get('to') ?? 0);
-			const r = spawnSync(ffmpegPath(), ['-hide_banner', '-nostats', ...(from > 0 ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-vn', '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64e6, timeout: 120000 });
-			const m = /Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(r.stderr ?? '');
+			const r = await run(ffmpegPath(), ['-hide_banner', '-nostats', ...(from > 0 ? ['-ss', String(from)] : []), '-i', file, ...(to > from ? ['-t', String(to - from)] : []), '-vn', '-af', 'ebur128', '-f', 'null', '-']);
+			const m = /Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(r.stderr);
 			return { lufs: m ? Number(m[1]) : null };
 		},
 
-		'GET /api/v2/strip': (_b, url) => {
+		'GET /api/v2/strip': async (_b, url) => {
 			const dir = safeDir(url.searchParams.get('dir') ?? '');
 			const rel = String(url.searchParams.get('path') ?? '');
 			const n = Math.min(60, Math.max(1, Number(url.searchParams.get('n') ?? 12)));
@@ -379,9 +384,9 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (!file.startsWith(dir + path.sep) || !existsSync(file) || kindOf(rel) !== 'video') return { url: null };
 			const out = `media/_thumbs/strip-${rel.replace(/[\\/:]/g, '_')}-${n}-${statSync(file).size}.jpg`;
 			if (!existsSync(path.join(dir, out))) {
-				const dur = Number(spawnSync(ffprobePath(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout) || 10;
+				const dur = Number((await run(ffprobePath(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file])).stdout.toString()) || 10;
 				mkdirSync(path.join(dir, 'media', '_thumbs'), { recursive: true });
-				spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', `fps=${(n / dur).toFixed(5)},scale=160:-2,tile=${n}x1`, '-frames:v', '1', '-q:v', '5', path.join(dir, out)], { timeout: 120000 });
+				await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', `fps=${(n / dur).toFixed(5)},scale=160:-2,tile=${n}x1`, '-frames:v', '1', '-q:v', '5', path.join(dir, out)]);
 			}
 			return { url: existsSync(path.join(dir, out)) ? out : null, n };
 		},
@@ -476,8 +481,8 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (ag.count > 0) {
 				const filterFile = path.join(analysisDir, 'transcribe.filter.txt');
 				writeFileSync(filterFile, ag.graph.join(';\n'));
-				const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex_script', filterFile, '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath], { encoding: 'utf8', maxBuffer: 16e6 });
-				if (r.status !== 0) return { error: `Failed to prepare audio for transcription: ${(r.error?.message ?? r.stderr ?? '').slice(-400)}` };
+				const r = await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...ag.inputs, '-filter_complex_script', filterFile, '-map', '[mix]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath]);
+				if (r.status !== 0) return { error: `Failed to prepare audio for transcription: ${(r.error?.message ?? r.stderr).slice(-400)}` };
 			} else if (existsSync(path.join(dir, 'media', 'narration_16k.wav'))) {
 				wavPath = path.join(dir, 'media', 'narration_16k.wav');
 			} else {
@@ -496,7 +501,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				...(hw.asrMode === 'cpu-int8' ? ['--cpu', '--int8'] : []),
 			];
 			const env = buildSidecarEnv(runner, resolveAppPaths(), hw.forceCpu ? { CLS_FORCE_CPU: '1', CUDA_VISIBLE_DEVICES: '-1' } : undefined);
-			const run = await new Promise<{ code: number; out: string }>((resolve) => {
+			const heardAll = await new Promise<{ code: number; out: string }>((resolve) => {
 				const child = spawn(runner.command, args, { cwd: runner.cwd || SIDECAR, env, windowsHide: true });
 				let out = '';
 				const grab = (buf: Buffer) => { const str = buf.toString(); out += str; emit({ type: 'log', text: str }); };
@@ -505,8 +510,8 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				child.on('error', (err) => resolve({ code: 1, out: err.message }));
 				child.on('close', (code) => resolve({ code: code ?? 1, out }));
 			});
-			if (run.code !== 0) {
-				const mapped = formatSidecarError(run.out, 'Transcription');
+			if (heardAll.code !== 0) {
+				const mapped = formatSidecarError(heardAll.out, 'Transcription');
 				return {
 					error: mapped.error,
 					...(mapped.code ? { code: mapped.code } : {}),
@@ -531,12 +536,15 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				rescan: z.boolean().optional(),
 				step: z.number().positive().max(10).optional(),
 				thumbnails: z.boolean().optional(),
+				/** answer at once with a job id, for people who watch the progress */
+				async: z.boolean().default(false),
 			}).parse(b);
 			const dir = safeDir(input.dir);
 			const d = openDoc2(dir);
 			try {
-				const { scanProjectSecrets } = await import('./redact');
-				return scanProjectSecrets(dir, d.project, {
+				const { scanJob, scanProjectSecrets } = await import('./redact');
+				if (input.async) return scans.start(dir, scanJob(dir, d.project, input), (r) => `${r.summary.total} found`);
+				return await scanProjectSecrets(dir, d.project, {
 					seq: input.seq,
 					blocklist: input.blocklist,
 					rescan: input.rescan,
@@ -559,6 +567,9 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}
 		},
 
+		'POST /api/v2/redact/scan/status': (b) => scans.status(b),
+		'POST /api/v2/redact/scan/cancel': (b) => scans.cancel(b),
+
 		'POST /api/v2/smartzoom/propose': async (b) => {
 			const input = z.object({
 				dir: z.string(),
@@ -573,7 +584,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			try {
 				const { ensureScreenText, proposeSmartZoom } = await import('./smartzoom');
 				if (existsSync(path.join(dir, 'words.json'))) await ensureScreenText(dir, d.project);
-				return proposeSmartZoom(dir, openDoc2(dir).project, {
+				return await proposeSmartZoom(dir, openDoc2(dir).project, {
 					seq: input.seq,
 					maxProposals: input.maxProposals,
 					minScore: input.minScore,

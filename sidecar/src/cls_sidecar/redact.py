@@ -623,6 +623,8 @@ def scan_video_observations(
 
         observations: list[dict] = []
         for idx, t in enumerate(times):
+            # For whoever waits (app/server/redact.ts); the result itself goes to stdout.
+            print(f"frame: {idx}/{len(times)}", file=sys.stderr, flush=True)
             t_next = times[idx + 1] if idx + 1 < len(times) else duration
             cap.set(cv2.CAP_PROP_POS_FRAMES, min(max(0, int(t * fps)), max(0, n_frames - 1)))
             ok, frame = cap.read()

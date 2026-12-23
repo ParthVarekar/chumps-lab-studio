@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { resolveAppPaths } from '../shared/app-paths';
 import { buildSidecarEnv, resolveSidecarRunner } from './packs';
+import { killTree } from './run';
 
 export async function sidecar(args: string[], log: (s: string) => void = () => undefined, o: { signal?: AbortSignal; /** every line it prints */ line?: (s: string) => void } = {}): Promise<string> {
 	const runner = resolveSidecarRunner();
@@ -10,7 +11,7 @@ export async function sidecar(args: string[], log: (s: string) => void = () => u
 	return new Promise((resolve, reject) => {
 		const child = spawn(runner.command, [...runner.baseArgs, '-m', ...args], { cwd: runner.cwd || undefined, env, windowsHide: true });
 		let out = '';
-		const stop = () => child.kill();
+		const stop = () => killTree(child.pid);
 		if (o.signal?.aborted) stop(); else o.signal?.addEventListener('abort', stop, { once: true });
 		const take = (b: Buffer) => { const s = b.toString(); out += s; for (const line of s.split(/\r?\n/)) { if (line) o.line?.(line); if (/^\w+: \d|->/.test(line)) log(line); } };
 		child.stdout.on('data', take);

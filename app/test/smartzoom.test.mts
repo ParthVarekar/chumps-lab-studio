@@ -28,13 +28,13 @@ function check(cond: unknown, msg: string) {
 	passed++;
 }
 
-interface CueFixture {
-	id: string;
-	from: number;
-	to: number;
-	validTargets: string[];
-	allowedBox: { x: number; y: number; w: number; h: number };
-}
+interface CueFixture { id: string; from: number; to: number; texts?: string[]; place?: { x: number; y: number; w: number; h: number }; nothing?: string }
+/** Does this zoom show what the sentence is about? The same rule as in sidecar/tests/test_smartzoom.py. */
+const shows = (p: { targetText: string; targetBox: { x: number; y: number; w: number; h: number } }, c: CueFixture): boolean => {
+	if (c.texts) return c.texts.some((t) => p.targetText.toLowerCase().includes(t.toLowerCase()));
+	const b = c.place, x = p.targetBox.x + p.targetBox.w / 2, y = p.targetBox.y + p.targetBox.h / 2;
+	return !!b && x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1;
+};
 
 function copyQaSubset(srcDir: string, dstDir: string) {
 	mkdirSync(dstDir, { recursive: true });
@@ -54,13 +54,6 @@ function copyQaSubset(srcDir: string, dstDir: string) {
 	}
 }
 
-function boxesOverlapOrClose(
-	a: { x: number; y: number; w: number; h: number },
-	b: { x: number; y: number; w: number; h: number },
-	margin = 6.0,
-) {
-	return a.x < b.x + b.w + margin && a.x + a.w + margin > b.x && a.y < b.y + b.h + margin && a.y + a.h + margin > b.y;
-}
 
 const tag = Date.now().toString(36);
 const rawQa = path.join(PROJECTS_DIR, `_qa-smartzoom-raw-${tag}`);
@@ -116,8 +109,7 @@ try {
 					(c) =>
 						p.seqStart <= c.to + 1.0 &&
 						p.seqEnd >= c.from - 1.0 &&
-						(c.validTargets.some((sub) => String(p.targetText).toLowerCase().includes(sub.toLowerCase())) ||
-							boxesOverlapOrClose(p.targetBox, c.allowedBox)),
+						shows(p, c),
 				);
 				if (matched) hits++;
 				// No chrome targets

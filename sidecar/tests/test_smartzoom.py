@@ -13,6 +13,7 @@ import numpy as np
 
 from cls_sidecar.footage import Motion
 from cls_sidecar.smartzoom import (
+    _reads_as_something_else,
     choose_zooms,
     compute_zoom_box,
     is_chrome_box,
@@ -25,13 +26,15 @@ RAW_LOOP_DIR = Path(r"D:\ChumpsLabStudio\projects\raw-loop-kokoro")
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "smartzoom_cues_raw_loop.json"
 
 
-def _boxes_overlap_or_close(a: dict[str, float], b: dict[str, float], margin: float = 6.0) -> bool:
-    return (
-        a["x"] < b["x"] + b["w"] + margin
-        and a["x"] + a["w"] + margin > b["x"]
-        and a["y"] < b["y"] + b["h"] + margin
-        and a["y"] + a["h"] + margin > b["y"]
-    )
+def _right(p: dict, cue: dict) -> bool:
+    """Does this zoom show what the sentence is about? A cue with a text needs that text; a place needs the middle of the target inside it."""
+    if cue.get("texts"):
+        return any(t.lower() in p["targetText"].lower() for t in cue["texts"])
+    if not cue.get("place"):
+        return False
+    b, q = cue["place"], p["targetBox"]
+    x, y = q["x"] + q["w"] / 2, q["y"] + q["h"] / 2
+    return b["x"] - 1 <= x <= b["x"] + b["w"] + 1 and b["y"] - 1 <= y <= b["y"] + b["h"] + 1
 
 
 def _line(i: str, text: str, y: float, start: float, end: float, w: float = 14.0) -> dict:
@@ -68,6 +71,30 @@ class LiveCodingTests(unittest.TestCase):
         got = choose_zooms([c(4.0, 6.6, 0.9, "a"), c(8.9, 11.3, 0.8, "b"), c(10.6, 13.3, 0.85, "b"), c(14.6, 19.0, 1.0, "d")], min_gap=2.5, limit=12)
         self.assertEqual([(g["ocrId"], g["start"]) for g in got], [("a", 4.0), ("b", 8.9), ("d", 14.6)])
         self.assertTrue(all(q["start"] - p["end"] >= 2.5 - 1e-6 for p, q in zip(got, got[1:])))
+
+
+class WhatAViewerWouldNoticeTests(unittest.TestCase):
+    """Three kinds of wrong zooms that the honest labels of raw-loop-kokoro brought up."""
+
+    def test_no_zoom_after_its_words_are_over(self) -> None:
+        words = [{"text": t, "start": 5 + i * 0.3, "end": 5.3 + i * 0.3} for i, t in enumerate("it only needs a condition".split())]
+        el = [_line("a", "Condition checking", 40, 0.0, 30.0, 9)]
+        self.assertEqual(len(propose_smart_zooms(words=words, elements=el, motion_segs=[], duration=30.0)["proposals"]), 1)
+        # The page scrolls until two seconds after the sentence.
+        self.assertEqual(propose_smart_zooms(words=words, elements=el, motion_segs=[[4.5, 8.4, 0.3]], duration=30.0)["proposals"], [])
+
+    def test_no_second_visit_to_the_line_just_left(self) -> None:
+        def c(start: float, end: float, score: float, text: str) -> dict:
+            return {"start": start, "end": end, "score": score, "ocrId": f"{text}-{start}", "targetText": text, "matchedTokens": [], "kind": "zoom"}
+        got = choose_zooms([c(4, 6.4, 1.0, "Initialization"), c(10.4, 13, 0.59, "Initialization"), c(30, 33, 0.59, "Initialization")], min_gap=2.5, limit=12)
+        self.assertEqual([g["start"] for g in got], [4, 30], "later in the video it may come back")
+        self.assertEqual(len(choose_zooms([c(4, 6.4, 0.6, "Condition"), c(10.4, 13, 1.0, "Condition")], min_gap=2.5, limit=12)), 2, "a better reason is a reason")
+
+    def test_movement_over_another_sentence_is_no_target(self) -> None:
+        el = [_line("a", "The same statement must be repeated again and again", 40, 0.0, 30.0, 26), _line("b", "total", 60, 0.0, 30.0, 4)]
+        self.assertTrue(_reads_as_something_else({"x": 20, "y": 40, "w": 20, "h": 4}, (4.0, 7.0), el, "it checks its condition before running"))
+        self.assertFalse(_reads_as_something_else({"x": 20, "y": 40, "w": 20, "h": 4}, (4.0, 7.0), el, "it has to be repeated"))
+        self.assertFalse(_reads_as_something_else({"x": 20, "y": 60, "w": 5, "h": 4}, (4.0, 7.0), el, "click here now"))
 
 
 class SmartZoomTests(unittest.TestCase):
@@ -146,31 +173,23 @@ class SmartZoomTests(unittest.TestCase):
         self.assertGreaterEqual(len(props), 6, f"Expected >= 6 proposals, got {len(props)}")
 
         segs = Motion(RAW_LOOP_DIR).segs
-        hits = 0
         for p in props:
-            # 1. Zero mid-scroll overlaps
+            # Never while the page scrolls, never at the window's own menus.
             for m0, m1, _ in segs:
-                self.assertFalse(
-                    p["start"] < m1 - 0.02 and p["end"] > m0 + 0.02,
-                    f"Proposal {p['id']} [{p['start']}..{p['end']}] overlaps motion [{m0}..{m1}]",
-                )
-            # 2. Zero window chrome targets
+                self.assertFalse(p["start"] < m1 - 0.02 and p["end"] > m0 + 0.02, f"Proposal {p['id']} [{p['start']}..{p['end']}] overlaps motion [{m0}..{m1}]")
             self.assertFalse(is_chrome_box(p["targetBox"], p["targetText"]), f"Chrome target: {p}")
 
-            # 3. Check alignment precision against the 20 hand-labelled cues
-            matching_cues = [c for c in cues if p["start"] <= c["to"] + 1.0 and p["end"] >= c["from"] - 1.0]
-            matched = False
-            for c in matching_cues:
-                txt_ok = any(sub.lower() in p["targetText"].lower() for sub in c["validTargets"])
-                box_ok = _boxes_overlap_or_close(p["targetBox"], c["allowedBox"], margin=6.0)
-                if txt_ok or box_ok:
-                    matched = True
-                    break
-            if matched:
-                hits += 1
-
-        precision = hits / len(props)
-        self.assertGreaterEqual(precision, 0.80, f"Precision {precision:.2f} below 0.80 ({hits}/{len(props)})")
+        def near(p: dict, c: dict) -> bool:
+            return p["start"] <= c["to"] + 1.0 and p["end"] >= c["from"] - 1.0
+        wrong = [p for p in props if not any(near(p, c) and _right(p, c) for c in cues)]
+        wanted = [c for c in cues if "nothing" not in c]
+        missed = [c for c in wanted if not any(near(p, c) and _right(p, c) for p in props)]
+        precision, recall = 1 - len(wrong) / len(props), 1 - len(missed) / len(wanted)
+        print(f"\nsmart zoom on raw-loop-kokoro: {len(props) - len(wrong)} of {len(props)} zooms are right (precision {precision:.2f}), {len(wanted) - len(missed)} of {len(wanted)} sentences get one (recall {recall:.2f})")
+        for p in wrong:
+            print(f"   wrong: {p['start']}-{p['end']} {p['targetText'][:50]!r}")
+        self.assertGreaterEqual(precision, 0.80, [p["id"] for p in wrong])
+        self.assertGreaterEqual(recall, 0.55, [c["id"] for c in missed])
 
     def test_compute_zoom_box_stays_in_frame(self) -> None:
         for tbox in [

@@ -546,6 +546,24 @@ def _resolve_still_span(
 
 MIN_CORE = 2.2  # a zoom can be cut this short to make room for the next one
 MAX_HOLD = 7.0
+LATE = 0.6      # seconds after its words are over in which a zoom that had to wait for a scroll still makes sense
+AGAIN = 8.0     # seconds after leaving a line in which going back to it looks like a mistake
+
+
+def _too_late(start: float, cue_end: float, motion_segs: list[list[float]]) -> bool:
+    """The page scrolled while something was said about it, and when it stands still the talk has moved on."""
+    return start > cue_end + LATE and any(m1 > cue_end - 1.0 and m0 < start for m0, m1, _ in motion_segs)
+
+
+def _reads_as_something_else(box: dict[str, float], span: tuple[float, float], elements: list[dict[str, Any]], cue_text: str) -> bool:
+    """Something moves here, but what is written here is not what is being said: a sentence being selected, a row being passed."""
+    said = set(_tokenize(cue_text))
+    there: set[str] = set()
+    for e in elements:
+        r = e["rect"]
+        if e["from"] < span[1] and e["to"] > span[0] and _overlap_area(r, box) > 0.15:
+            there |= {t for t in _tokenize(e["text"]) if len(t) >= 3}
+    return len(there) >= 3 and not there & said
 
 
 def choose_zooms(candidates: list[dict[str, Any]], *, min_gap: float, limit: int) -> list[dict[str, Any]]:
@@ -568,6 +586,11 @@ def choose_zooms(candidates: list[dict[str, Any]], *, min_gap: float, limit: int
         merged.append(c)
         last_on[c["ocrId"]] = c
 
+    # Back to the line the camera has just left, for a weaker reason: no.
+    merged = [
+        c for c in merged
+        if not any(p is not c and p["start"] < c["start"] < p["end"] + AGAIN and p["score"] >= c["score"] + 0.1 and _norm_text(p.get("targetText", "")) == _norm_text(c.get("targetText", "")) != "" for p in merged)
+    ]
     merged.sort(key=lambda p: p["start"])
     core = [min(p["end"], p["start"] + MIN_CORE) for p in merged]
     n = len(merged)
@@ -631,7 +654,8 @@ def propose_smart_zooms(
                 # People talk about the line they just wrote.
                 ranked.append((sc + (0.07 if -1.0 <= c0 - el["from"] <= 3.0 else 0.0), el, matched))
         ranked.sort(key=lambda r: r[0], reverse=True)
-        fits = [r for r in ranked if _resolve_still_span(c0, c1, r[1]["from"], r[1]["to"], motion_segs, total_dur) is not None]
+        spans = [(r, _resolve_still_span(c0, c1, r[1]["from"], r[1]["to"], motion_segs, total_dur)) for r in ranked]
+        fits = [r for r, s in spans if s is not None and not _too_late(s[0], c1, motion_segs)]
         best_score, best_el, best_matched = (fits or ranked or [(0.0, None, [])])[0]
 
         cue_tokens_all = set(_tokenize(cue["text"], keep_stop=True))
@@ -650,7 +674,7 @@ def propose_smart_zooms(
 
         if best_el is not None and best_score >= min_score:
             span = _resolve_still_span(c0, c1, best_el["from"], best_el["to"], motion_segs, total_dur)
-            if span is None:
+            if span is None or _too_late(span[0], c1, motion_segs):
                 continue
             tbox = best_el["rect"]
             zbox = compute_zoom_box(tbox)
@@ -670,7 +694,7 @@ def propose_smart_zooms(
             })
         elif best_el is None and diff_boxes and is_action:
             span = _resolve_still_span(c0, c1, max(0.0, c0 - 0.5), min(total_dur, c1 + 4.0), motion_segs, total_dur)
-            if span is not None:
+            if span is not None and not _too_late(span[0], c1, motion_segs) and not _reads_as_something_else(diff_boxes[0], span, content_elements, cue["text"]):
                 tbox = diff_boxes[0]
                 zbox = compute_zoom_box(tbox)
                 candidates.append({

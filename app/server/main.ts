@@ -10,7 +10,6 @@
  * happen to have open can't drive it.
  */
 import './offline'; // first: Strict Offline Mode (CLS_OFFLINE=1) must be in place before llm.ts reads CLS_AI
-import { spawnSync } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -32,6 +31,7 @@ import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { autoRoutes } from './auto-jobs';
 import { filmRoutes } from './film-jobs';
 import { reframeRoutes } from './reframe';
+import { run } from './run';
 import { scoreRoutes } from './score';
 import { receiveReference, styleProbeRoutes } from './style-probe';
 import { openDoc2, routes2, whole } from './routes2';
@@ -109,12 +109,12 @@ export function elementOp(spec: unknown, params: Record<string, unknown>, region
 
 const readJson = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
 
-function waveform(dir: string): number[] {
+async function waveform(dir: string): Promise<number[]> {
 	const cache = path.join(dir, 'analysis', 'waveform.json');
 	if (existsSync(cache)) return JSON.parse(readFileSync(cache, 'utf8'));
 	const src = path.join(dir, 'media', 'narration_16k.wav');
 	if (!existsSync(src)) return [];
-	const r = spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', src, '-ac', '1', '-ar', '2000', '-f', 'f32le', '-'], { maxBuffer: 200e6 });
+	const r = await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', src, '-ac', '1', '-ar', '2000', '-f', 'f32le', '-'], { maxBuffer: 200e6 });
 	const f = new Float32Array(r.stdout.buffer, r.stdout.byteOffset, Math.floor(r.stdout.byteLength / 4));
 	const per = 100; // 20 peaks per second
 	const peaks: number[] = [];
@@ -142,7 +142,7 @@ const routes: Record<string, Handler> = {
 
 	// Premiere-style project setup: a named project with its own sequence settings and an empty timeline.
 	'POST /api/projects/new': (b) => ({ dir: createProject(core.PROJECTS, b) }),
-	'GET /api/media': (_b, url) => ({ items: listMedia(core.safeDir(url.searchParams.get('dir') ?? '')) }),
+	'GET /api/media': async (_b, url) => ({ items: await listMedia(core.safeDir(url.searchParams.get('dir') ?? '')) }),
 	'POST /api/media/delete': async (b) => {
 		const { doc } = await openDoc(b.dir);
 		const name = String(b.name ?? '');

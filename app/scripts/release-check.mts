@@ -40,7 +40,7 @@ const CHECKS: Check[] = [
 		['ideas', 'test/ideas.test.mts'], ['pacing', 'test/pacing.test.mts'], ['style-core', 'test/style-core.test.mts'], ['restyle', 'test/restyle.test.mts'], ['auto', 'test/auto.test.mts'], ['score', 'test/score.test.mts'], ['recap', 'test/recap.test.mts'], ['reframe', 'test/reframe.test.mts'], ['captions', 'test/captions.test.mts'], ['styles', 'test/styles.test.mts'], ['style-director', 'test/style-director.test.mts'], ['style-probe', 'test/style-probe.test.mts'],
 		['auto-edit', 'test/auto-edit.test.mts'], ['license-guard', 'test/license-guard.test.mts'],
 		['offline', 'test/offline.test.mts'], ['otio', 'test/otio.test.mts'], ['vfr', 'test/vfr.test.mts'],
-		['redact', 'test/redact.test.mts'], ['combo-sync', 'test/combo-sync.mts'],
+		['redact', 'test/redact.test.mts'], ['run', 'test/run.test.mts'], ['smartzoom', 'test/smartzoom.test.mts'], ['combo-sync', 'test/combo-sync.mts'],
 		['llm-availability', 'test/llm-availability.test.mts'], ['llm-autostart', 'test/llm-autostart.test.mts'],
 		['settings', 'test/settings.test.mts'], ['inspector-ui', 'test/inspector-ui.test.mts'],
 	] as const).map(([name, file]) => ({ name, tier: 'fast' as Tier, minutes: 15, ...tsx(file) })),
