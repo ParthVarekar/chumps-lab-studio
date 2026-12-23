@@ -4,7 +4,7 @@
 |---|---|---|
 | **Windows** | 11, 64 bit | Windows 10 has not been tested. There is no version for Mac or Linux. |
 | **Processor** | any from the last years | It was tested on an Intel Core 7 with 16 threads. |
-| **Memory** | tested with 24 GB | With less it has not been measured. Close your browser before long exports. |
+| **Memory** | tested with 24 GB | Auto Edit is about twice as fast with 5 GB or more free: close your browser and other large programs. |
 | **Graphics card** | not needed | An NVIDIA, Intel or AMD card with a video encoder takes over the encoding. If it fails, the export goes on without it. |
 | **Drive** | 2 GB for the program | Recordings are copied into the project, so plan for them twice, plus room for exports. An SSD helps. |
 | **Internet** | not needed | Only for an online AI model of your own and for activating a licence key. |
@@ -16,7 +16,7 @@ Measured on the PC above, **without** using its graphics card:
 | | Time |
 |---|---|
 | Starting | 2 seconds (about 15 the very first time) |
-| Auto Edit of a recording of 2:24 | 2:18 |
+| Auto Edit of a recording of 2:24 | 2:30; with little free memory 5:10 |
 | Listening to 2:21 of speech | 10 seconds |
 | Exporting one minute in 1080p that is full of effects | about 2:20 |
 

@@ -107,7 +107,7 @@ try {
 	if (existsSync(model)) { mkdirSync(path.join(data, 'models'), { recursive: true }); symlinkSync(model, path.join(data, 'models/parakeet-tdt-0.6b-v3-onnx'), 'junction'); rmSync(path.join(long, 'words.json')); await api('/api/v2/open', { dir: long, reload: true }); const t = Date.now(), heard = await api('/api/v2/transcribe', { dir: long }); ok(!heard.error && heard.count > 100 && heard.engine === 'parakeet', `Parakeet listens: ${heard.error ?? heard.count}`); console.log(`transcribed in ${((Date.now() - t) / 1000).toFixed(0)} s`); }
 
 	// ------------------------------------------------------------------ the window with a project
-	await page!.goto(`${origin}/index.html?project=${encodeURIComponent(long)}`); await page!.waitForFunction(() => document.querySelectorAll('.tl-clip').length > 5, { timeout: 30000 }); await sleep(1500);
+	{ const t = Date.now(); await page!.goto(`${origin}/index.html?project=${encodeURIComponent(long)}`, { timeout: 120000 }); await page!.waitForFunction(() => document.querySelectorAll('.tl-clip').length > 5, { timeout: 120000 }); console.log(`the edited project opens in ${((Date.now() - t) / 1000).toFixed(1)} s`); } await sleep(1500);
 	await page!.evaluate(() => (window as any).__ed.getState().seek(2)); await sleep(1200); await page!.screenshot({ path: path.join(SHOTS, '4-edit.png') as `${string}.png` });
 	eq(errors, [], 'no errors in the window');
 
