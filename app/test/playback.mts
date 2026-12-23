@@ -52,7 +52,7 @@ check('Audio: in sync with the picture', prog.drift.length > 0 && prog.drift.eve
 // ------------------------------------------------------------------ keys and the Play button
 const playing = () => page.evaluate('window.__ed.getState().playing') as Promise<boolean>;
 await page.evaluate('window.__ed.getState().seek(40)'); await sleep(700);
-const btn = await page.$('button[title^="Play-Stop Toggle"]');
+const btn = await page.$('[data-panel="program"] .mon-buttons .play');
 await btn!.click(); await sleep(500);
 const a1 = await playing();
 await page.keyboard.press('Space'); await sleep(450);

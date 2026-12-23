@@ -1,12 +1,13 @@
 /**
- * Pre-Export Inspector panel (T-0043): review and apply secret/PII mask proposals from T-0027.
- * Presented as an assistive review aid, never a guarantee. Keeps all state out of app/src/pro/store.ts.
+ * Safety check: looks through the picture for passwords, keys, addresses and names that nobody should see, and covers
+ * them. It helps to look and says so; it is no guarantee. Its state lives here, one per sequence.
  */
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { allTracks, type Sequence } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import { Icon } from '../icons';
 import { tc, useEd, useSeq } from '../store';
+import { Strip } from '../ui';
 
 export type RedactGroup = 'likely_secret' | 'possible_pii';
 export type MaskStyle = 'blur' | 'pixelate' | 'solid' | 'lookalike';
@@ -61,20 +62,9 @@ export interface InspectorSummary {
 	appliedCount: number;
 }
 
-export const REVIEW_DISCLAIMER =
-	'Assistive review aid only — not a guarantee. Always visually verify sensitive frames before publishing.';
-
-const STYLE_LABELS: { id: MaskStyle; label: string }[] = [
-	{ id: 'blur', label: 'Blur' },
-	{ id: 'pixelate', label: 'Pixelate' },
-	{ id: 'solid', label: 'Solid blackout' },
-	{ id: 'lookalike', label: 'Lookalike' },
-];
-
-const GROUPS: { id: RedactGroup; title: string; badge: string }[] = [
-	{ id: 'likely_secret', title: 'Likely secret', badge: 'High risk' },
-	{ id: 'possible_pii', title: 'Possible PII', badge: 'Review' },
-];
+export const REVIEW_DISCLAIMER = 'It helps you look, but it can miss things. Watch the video once yourself before you publish it.';
+const STYLES: [MaskStyle, string][] = [['blur', 'Blurred'], ['pixelate', 'Pixels'], ['solid', 'Black'], ['lookalike', 'Made-up text']];
+const GROUPS: [RedactGroup, string][] = [['likely_secret', 'Passwords and keys'], ['possible_pii', 'Names, addresses, numbers']];
 
 interface ScopeState {
 	scan: RedactScanResult | null;
@@ -335,305 +325,64 @@ export function useInspectorSummary(dir: string | null, seq: Sequence | null): I
 }
 
 export const InspectorPanel: React.FC<{ embeddedInExport?: boolean }> = ({ embeddedInExport }) => {
-	const dir = useEd((s) => s.dir);
-	const seq = useSeq();
-	const [key, state] = useScopeState(dir, seq?.id ?? null);
-	const [applying, setApplying] = useState(false);
-
-	const appliedIds = useMemo(() => collectLiveAppliedIds(seq, state.appliedClipIds), [seq, state.appliedClipIds]);
-	const summary = useMemo(
-		() => summarizeInspector(state.scan, state.decisions, appliedIds),
-		[state.scan, state.decisions, appliedIds],
-	);
-
-	if (!dir || !seq) {
-		return <div className="panel-empty">Open a project to scan sequences for secrets and PII.</div>;
-	}
-
-	const fps = seq.fps || 30;
-	const proposals = state.scan?.proposals ?? [];
-	const acceptedUnappliedList = proposals.filter((p) => !appliedIds.has(p.id) && state.decisions[p.id] === 'accepted');
-
-	const setDecision = (proposalId: string, decision: ReviewDecision) => {
-		updateScope(key, (s) => ({
-			...s,
-			decisions: { ...s.decisions, [proposalId]: decision },
-		}));
+	const dir = useEd((s) => s.dir), seq = useSeq(), [key, state] = useScopeState(dir, seq?.id ?? null), [busy, setBusy] = useState(false), appliedIds = useMemo(() => collectLiveAppliedIds(seq, state.appliedClipIds), [seq, state.appliedClipIds]), summary = useMemo(() => summarizeInspector(state.scan, state.decisions, appliedIds), [state.scan, state.decisions, appliedIds]);
+	if (!dir || !seq) return <div className="panel-empty">Open a project to check its picture.</div>;
+	const fps = seq.fps || 30, found = state.scan?.proposals ?? [], open = (id: string) => !appliedIds.has(id), chosen = found.filter((p) => open(p.id) && state.decisions[p.id] === 'accepted'), put = (by: (s: ScopeState) => Partial<ScopeState>) => updateScope(key, (s) => ({ ...s, ...by(s) }));
+	const decide = (ids: string[], d: ReviewDecision) => put((s) => ({ decisions: { ...s.decisions, ...Object.fromEntries(ids.map((id) => [id, d])) } })), go = (t: number) => { useEd.getState().seek(Math.max(0, t)); if (embeddedInExport) useEd.setState({ exportOpen: false }); };
+	const cover = async () => {
+		if (!chosen.length || busy) return;
+		const { ops, proposalClipOpIndices, count } = buildApplyMaskOps(seq, chosen, state.styles);
+		if (!count) return;
+		setBusy(true);
+		const said = count === 1 ? 'Cover one place' : `Cover ${count} places`, notes = await useEd.getState().run(ops, said), next = { ...state.appliedClipIds };
+		for (const { proposalId, opIndex } of proposalClipOpIndices) { const n = notes[opIndex]; if (n?.ok && n.id) next[proposalId] = n.id; }
+		put(() => ({ appliedClipIds: next, error: notes.length ? null : useEd.getState().status, lastAppliedNote: notes.length ? said : null }));
+		setBusy(false);
 	};
-
-	const acceptAllInGroup = (group: RedactGroup) => {
-		updateScope(key, (s) => {
-			const next = { ...s.decisions };
-			for (const p of s.scan?.proposals ?? []) {
-				if (p.group === group && !appliedIds.has(p.id)) next[p.id] = 'accepted';
-			}
-			return { ...s, decisions: next };
-		});
-	};
-
-	const setStyle = (proposalId: string, style: MaskStyle) => {
-		updateScope(key, (s) => ({
-			...s,
-			styles: { ...s.styles, [proposalId]: style },
-		}));
-	};
-
-	const jumpTo = (t: number) => {
-		useEd.getState().seek(t);
-		useEd.setState({ time: Math.max(0, t), ...(embeddedInExport ? { exportOpen: false } : {}) });
-	};
-
-	const applyAccepted = async () => {
-		if (!acceptedUnappliedList.length || applying) return;
-		const { ops, proposalClipOpIndices, count } = buildApplyMaskOps(seq, acceptedUnappliedList, state.styles);
-		if (!ops.length || !count) return;
-		setApplying(true);
-		try {
-			const label = `Apply ${count} redaction mask${count > 1 ? 's' : ''}`;
-			const notes = await useEd.getState().run(ops, label);
-			const nextApplied = { ...state.appliedClipIds };
-			for (const { proposalId, opIndex } of proposalClipOpIndices) {
-				const note = notes[opIndex];
-				if (note?.ok && note.id) nextApplied[proposalId] = note.id;
-			}
-			updateScope(key, (s) => ({
-				...s,
-				appliedClipIds: nextApplied,
-				error: null,
-				lastAppliedNote: `Applied ${count} mask${count > 1 ? 's' : ''} in 1 undo step`,
-			}));
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			updateScope(key, (s) => ({ ...s, error: message }));
-		} finally {
-			setApplying(false);
-		}
-	};
-
+	const NAMES = { applied: 'Covered', accepted: 'Will be covered', rejected: 'Stays', pending: 'Not looked at' };
 	return (
-		<div
-			className="insp-panel"
-			data-testid="inspector-panel"
-			onPointerDown={() => {
-				if (!embeddedInExport) useEd.setState({ focus: 'info' });
-			}}
-		>
+		<div className="insp-panel" data-testid="inspector-panel" onPointerDown={() => { if (!embeddedInExport) useEd.setState({ focus: 'info' }); }}>
 			<div className="insp-head">
-				<div className="insp-title-row">
-					<span className="insp-title">Pre-Export Inspector</span>
-					{summary.scanned ? (
-						<span className="insp-chip-count">
-							{summary.total} hit{summary.total === 1 ? '' : 's'} · {state.scan?.scannedSeconds ?? 0} s
-						</span>
-					) : null}
-				</div>
-				<button
-					type="button"
-					className="btn primary insp-scan-btn"
-					data-testid="inspector-scan-btn"
-					disabled={state.scanning || applying}
-					onClick={() => void runInspectorScan(dir, seq.id).catch(() => undefined)}
-				>
-					{state.scanning ? 'Scanning…' : summary.scanned ? 'Re-scan' : 'Scan Sequence'}
-				</button>
+				<div className="insp-title-row"><span className="insp-title">Safety check</span>{summary.scanned ? <span className="insp-chip-count">{summary.total === 0 ? 'nothing found' : summary.total === 1 ? 'one place found' : `${summary.total} places found`}</span> : null}</div>
+				<button type="button" className={`btn${summary.scanned ? '' : ' primary'} insp-scan-btn`} data-testid="inspector-scan-btn" disabled={state.scanning || busy} onClick={() => void runInspectorScan(dir, seq.id).catch(() => undefined)}>{state.scanning ? 'Looking…' : summary.scanned ? 'Look again' : 'Check the video'}</button>
 			</div>
-
-			<div className="insp-disclaimer" data-testid="inspector-disclaimer">
-				{state.scan?.disclaimer ?? REVIEW_DISCLAIMER}
-			</div>
-
+			<div className="insp-disclaimer" data-testid="inspector-disclaimer">{REVIEW_DISCLAIMER}</div>
 			<div className="insp-opts">
-				<input
-					type="text"
-					className="insp-blocklist"
-					data-testid="inspector-blocklist"
-					placeholder="Custom blocklist (comma-separated, e.g. InternalCode, john@acme.io)"
-					value={state.blocklistText}
-					onChange={(e) => updateScope(key, (s) => ({ ...s, blocklistText: e.target.value }))}
-					onKeyDown={(e) => e.stopPropagation()}
-				/>
-				<label className="insp-rescan-chk" title="Ignore cached ocr.json and re-run local OCR on all video clips">
-					<input
-						type="checkbox"
-						checked={state.rescan}
-						onChange={(e) => updateScope(key, (s) => ({ ...s, rescan: e.target.checked }))}
-					/>
-					Fresh OCR
-				</label>
+				<input type="text" className="insp-blocklist" data-testid="inspector-blocklist" aria-label="Your own words to look for" placeholder="Also look for: your street, a client’s name" value={state.blocklistText} onChange={(e) => put(() => ({ blocklistText: e.target.value }))} onKeyDown={(e) => e.stopPropagation()} />
+				{summary.scanned ? <label className="insp-rescan-chk" title="Otherwise the text that was read last time is searched, which is much faster"><input type="checkbox" checked={state.rescan} onChange={(e) => put(() => ({ rescan: e.target.checked }))} />Read the screen again</label> : null}
 			</div>
-
-			{state.error ? <div className="dlg-error" style={{ margin: '0 8px 6px' }}>{state.error}</div> : null}
-
+			{state.error ? <div className="dlg-error" style={{ margin: '8px 12px 0' }} role="alert">{state.error}</div> : null}
 			<div className="insp-body">
-				{state.scanning ? (
-					<div className="panel-empty" data-testid="inspector-progress">
-						<p>Scanning local video frames for API keys, tokens, emails, and blocklist terms. You can go on editing.</p>
-						{state.progress ? <div className="insp-progress"><progress value={state.progress.share} /><span>{state.progress.step}</span><button type="button" className="btn" data-testid="inspector-stop" onClick={state.progress.stop}>Stop</button></div> : null}
-					</div>
-				) : !summary.scanned ? (
-					<div className="panel-empty">
-						Run <b>Scan Sequence</b> to inspect visible frames for leaked credentials or PII offline before exporting.
-					</div>
-				) : proposals.length === 0 ? (
-					<div className="panel-empty">
-						No potential secrets or PII flagged across {state.scan?.scannedSeconds ?? 0} s ({state.scan?.clipCount ?? 0} clip{state.scan?.clipCount === 1 ? '' : 's'}). Visually spot-check before publishing.
-					</div>
-				) : (
-					GROUPS.map((grp) => {
-						const items = proposals.filter((p) => p.group === grp.id);
-						if (!items.length) return null;
-						const unreviewedInGroup = items.filter((p) => !appliedIds.has(p.id) && (state.decisions[p.id] ?? 'pending') === 'pending').length;
-						const allAcceptedOrApplied = items.every((p) => appliedIds.has(p.id) || state.decisions[p.id] === 'accepted');
-						return (
-							<section key={grp.id} className="insp-group" data-group={grp.id}>
-								<div className="insp-group-head">
-									<span className={`insp-group-title ${grp.id}`}>
-										{grp.title} ({items.length})
-									</span>
-									{unreviewedInGroup > 0 ? (
-										<span className={`insp-unrev-pill ${grp.id}`}>{unreviewedInGroup} unreviewed</span>
-									) : (
-										<span className="insp-ok-pill">Reviewed</span>
-									)}
-									<span className="grow" />
-									<button
-										type="button"
-										className="btn insp-group-btn"
-										data-testid={`inspector-accept-group-${grp.id}`}
-										disabled={allAcceptedOrApplied || applying}
-										onClick={() => acceptAllInGroup(grp.id)}
-									>
-										Accept all in group
-									</button>
-								</div>
-								<div className="insp-list">
-									{items.map((p) => {
-										const isApplied = appliedIds.has(p.id);
-										const decision = state.decisions[p.id] ?? 'pending';
-										const status = isApplied ? 'applied' : decision;
-										const style = state.styles[p.id] ?? p.defaultStyle;
-										const confPct = Math.round(p.confidence * 100);
-										return (
-											<article
-												key={p.id}
-												className={`insp-card status-${status}`}
-												data-testid="inspector-item"
-												data-proposal-id={p.id}
-												data-group={p.group}
-												data-status={status}
-											>
-												<button
-													type="button"
-													className="insp-thumb-btn"
-													title={`Jump to ${tc(p.start, fps)}`}
-													onClick={() => jumpTo(p.start)}
-												>
-													{p.thumb ? (
-														<img src={p.thumb} alt={`${p.label} preview`} className="insp-thumb" />
-													) : (
-														<span className="insp-thumb-empty">No thumb</span>
-													)}
-												</button>
-												<div className="insp-meta">
-													<div className="insp-item-top">
-														<b className="insp-item-label">{p.label}</b>
-														<span className="insp-conf">{confPct}%</span>
-														<span className={`insp-status-pill ${status}`}>
-															{status === 'applied'
-																? 'Applied'
-																: status === 'accepted'
-																	? 'Accepted'
-																	: status === 'rejected'
-																		? 'Rejected'
-																		: 'Unreviewed'}
-														</span>
-													</div>
-													<div className="insp-preview-row">
-														<code className="insp-code">{p.preview}</code>
-													</div>
-													<div className="insp-time-row">
-														<span className="info-tc insp-tc">
-															{tc(p.start, fps)} – {tc(p.end, fps)}
-														</span>
-														<span className="dim">({Math.max(0.1, p.end - p.start).toFixed(1)} s)</span>
-														<button
-															type="button"
-															className="mbtn insp-jump-btn"
-															data-testid="inspector-jump"
-															title="Jump playhead to start of detection"
-															onClick={() => jumpTo(p.start)}
-														>
-															<Icon name="goIn" size={12} /> Jump
-														</button>
-													</div>
-													<div className="insp-actions-row">
-														<label className="insp-style-lbl">
-															<span>Mask</span>
-															<select
-																data-testid="inspector-style"
-																value={style}
-																disabled={isApplied || applying}
-																onChange={(e) => setStyle(p.id, e.target.value as MaskStyle)}
-															>
-																{STYLE_LABELS.map((st) => (
-																	<option key={st.id} value={st.id}>
-																		{st.label}
-																	</option>
-																))}
-															</select>
-														</label>
-														{style === 'lookalike' ? (
-															<span className="insp-lookalike-hint" title={p.lookalike}>
-																→ {p.lookalike}
-															</span>
-														) : null}
-														<span className="grow" />
-														<button
-															type="button"
-															className={`btn insp-dec-btn${decision === 'accepted' ? ' on' : ''}`}
-															data-testid="inspector-accept"
-															disabled={isApplied || applying}
-															onClick={() => setDecision(p.id, 'accepted')}
-														>
-															Accept
-														</button>
-														<button
-															type="button"
-															className={`btn insp-dec-btn reject${decision === 'rejected' ? ' on' : ''}`}
-															data-testid="inspector-reject"
-															disabled={isApplied || applying}
-															onClick={() => setDecision(p.id, 'rejected')}
-														>
-															Reject
-														</button>
-													</div>
-												</div>
-											</article>
-										);
-									})}
-								</div>
-							</section>
-						);
-					})
-				)}
+				{state.scanning ? <div className="panel-empty" data-testid="inspector-progress">Every second of the picture is read for keys, passwords, mail addresses and your own words. You can go on editing.<div className="insp-progress"><Strip value={state.progress?.share} label="Checking" /><span>{state.progress?.step ?? 'Starting'}</span>{state.progress ? <button type="button" className="btn mini" data-testid="inspector-stop" onClick={state.progress.stop}>Stop</button> : null}</div></div>
+				: !summary.scanned ? <div className="panel-empty">Before a screen recording goes online: this finds keys, passwords and addresses in the picture and covers them. It happens on this PC.</div>
+				: !found.length ? <div className="panel-empty"><b>Nothing found</b> in {Math.round(state.scan?.scannedSeconds ?? 0)} seconds of video.</div>
+				: GROUPS.map(([id, title]) => {
+					const list = found.filter((p) => p.group === id), left = list.filter((p) => open(p.id) && (state.decisions[p.id] ?? 'pending') === 'pending').length;
+					return list.length ? (
+						<section key={id} className="insp-group" data-group={id}>
+							<div className="insp-group-head"><span className="insp-group-title">{title}</span>{left ? <span className={`insp-unrev-pill ${id}`}>{left} to look at</span> : <span className="insp-ok-pill"><Icon name="check" size={12} /></span>}<span className="grow" /><button type="button" className="btn mini insp-group-btn" data-testid={`inspector-accept-group-${id}`} disabled={busy || list.every((p) => !open(p.id) || state.decisions[p.id] === 'accepted')} onClick={() => decide(list.filter((p) => open(p.id)).map((p) => p.id), 'accepted')}>Cover all of these</button></div>
+							{list.map((p) => {
+								const done = !open(p.id), status = done ? 'applied' : state.decisions[p.id] ?? 'pending', style = state.styles[p.id] ?? p.defaultStyle, answer = (d: 'accepted' | 'rejected', text: string, tid: string) => <button type="button" className={`btn mini insp-dec-btn${d === 'rejected' ? ' reject' : ''}${status === d ? ' on' : ''}`} data-testid={tid} aria-pressed={status === d} disabled={done || busy} onClick={() => decide([p.id], status === d ? 'pending' : d)}>{text}</button>;
+								return (
+									<article key={p.id} className={`insp-card status-${status}`} data-testid="inspector-item" data-proposal-id={p.id} data-group={p.group} data-status={status}>
+										<button type="button" className="insp-thumb-btn" data-testid="inspector-jump" title="Go there" onClick={() => go(p.start)}>{p.thumb ? <img src={p.thumb} alt="" className="insp-thumb" /> : <Icon name="eye" size={20} />}</button>
+										<div className="insp-meta">
+											<div className="insp-item-top"><b className="insp-item-label">{p.label}</b><span className="insp-tc dim">{tc(p.start, fps).slice(3, 8)}, {Math.max(0.1, p.end - p.start).toFixed(1)} s</span><span className={`insp-status-pill ${status}`}>{NAMES[status]}</span></div>
+											<div className="insp-preview-row"><code className="insp-code" title={`${Math.round(p.confidence * 100)} % sure`}>{p.preview}</code></div>
+											<div className="insp-actions-row">
+												{answer('accepted', 'Cover it', 'inspector-accept')}{answer('rejected', 'Let it be', 'inspector-reject')}
+												<label className="insp-style-lbl"><select data-testid="inspector-style" aria-label="How it is covered" value={style} disabled={done || busy} onChange={(e) => put((s) => ({ styles: { ...s.styles, [p.id]: e.target.value as MaskStyle } }))}>{STYLES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
+												{style === 'lookalike' ? <span className="insp-lookalike-hint" title={p.lookalike}>{p.lookalike}</span> : null}
+											</div>
+										</div>
+									</article>
+								);
+							})}
+						</section>
+					) : null;
+				})}
 			</div>
-
-			<div className="insp-foot">
-				<span className="insp-foot-meta">
-					{summary.appliedCount > 0 ? `${summary.appliedCount} applied · ` : ''}
-					{summary.acceptedUnapplied} accepted · {summary.rejectedCount} rejected
-					{state.lastAppliedNote ? ` · ${state.lastAppliedNote}` : ''}
-				</span>
-				<button
-					type="button"
-					className="btn primary"
-					data-testid="inspector-apply-btn"
-					disabled={acceptedUnappliedList.length === 0 || applying}
-					onClick={() => void applyAccepted()}
-				>
-					{applying ? 'Applying…' : `Apply Accepted Masks (${acceptedUnappliedList.length})`}
-				</button>
-			</div>
+			{found.length && !state.scanning ? <div className="insp-foot"><span className="insp-foot-meta">{[summary.appliedCount ? `${summary.appliedCount} covered` : '', summary.rejectedCount ? `${summary.rejectedCount} stay` : ''].filter(Boolean).join(', ')}</span><button type="button" className="btn primary" data-testid="inspector-apply-btn" disabled={!chosen.length || busy} onClick={() => void cover()}>{chosen.length > 1 ? `Cover ${chosen.length} places` : 'Cover it'}</button></div> : null}
 		</div>
 	);
 };

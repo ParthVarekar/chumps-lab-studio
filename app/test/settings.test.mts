@@ -229,11 +229,12 @@ try {
 	// Open Settings Dialog
 	await page.click('[data-testid="home-settings-btn"]');
 	await page.waitForSelector('[data-testid="settings-ai-mode"]', { timeout: 10000 });
+	await page.click('[data-testid="settings-page-ai"]');
 	await page.select('[data-testid="settings-ai-mode"]', 'local');
 	await page.type('[data-testid="settings-secret-input"]', SYNTH_OR_KEY);
 	await page.click('[data-testid="settings-secret-save"]');
 	await page.waitForFunction(
-		() => (document.querySelector('[data-testid="settings-secret-status"]')?.textContent || '').includes('Encrypted & configured'),
+		() => (document.querySelector('[data-testid="settings-secret-status"]')?.textContent || '').includes('A key is saved'),
 		{ timeout: 10000 },
 	);
 	await page.click('[data-testid="settings-save-btn"]');

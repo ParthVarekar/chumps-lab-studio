@@ -4,13 +4,13 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import type { LicenceStatus } from '../../shared/licence';
-import { post2, refreshLicence, useEd, useSeq } from './store';
+import { post2, refreshLicence, useEd, useSavedSeq } from './store';
 import { Modal } from './ui';
 
 const openLicence = () => useEd.setState({ dialog: 'licence' });
 
 export const LicenceLine: React.FC = () => {
-	const s = useEd((x) => x.licence), dir = useEd((x) => x.dir), seq = useSeq()?.id;
+	const s = useEd((x) => x.licence), dir = useEd((x) => x.dir), seq = useSavedSeq()?.id;
 	useEffect(() => { void refreshLicence(); }, [dir, seq]);
 	if (!s || s.state === 'off' || s.state === 'licensed') return null;
 	const text = s.next === 'again' ? 'Exporting this video again is free.'
@@ -23,7 +23,7 @@ export const LicenceLine: React.FC = () => {
 export const LicenceButton: React.FC = () => {
 	const s = useEd((x) => x.licence);
 	if (!s || s.state === 'off') return null;
-	return <button type="button" className="btn" data-testid="home-licence-btn" onClick={openLicence}>{s.state === 'trial' ? `Trial: ${s.left} of ${s.of}` : 'Licence…'}</button>;
+	return <button type="button" data-testid="home-licence-btn" onClick={openLicence}>{s.state === 'trial' ? `Trial: ${s.left} of ${s.of} exports left` : 'Your licence'}</button>;
 };
 
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -33,7 +33,6 @@ export const LicenceDialog: React.FC = () => {
 	const s = useEd((x) => x.licence), [key, setKey] = useState(''), [device, setDevice] = useState<string | null>(null), [busy, setBusy] = useState(''), [error, setError] = useState(''), [sure, setSure] = useState(false);
 	const close = useCallback(() => useEd.setState({ dialog: null }), []);
 	useEffect(() => { void refreshLicence(); }, []);
-	useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }; window.addEventListener('keydown', esc, true); return () => window.removeEventListener('keydown', esc, true); }, [close]);
 	if (!s) return null;
 	const ask = async (what: 'activate' | 'check' | 'remove', doing: string, body: object = {}) => {
 		setBusy(doing); setError(''); setSure(false);

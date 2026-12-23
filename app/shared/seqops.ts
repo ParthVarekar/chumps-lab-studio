@@ -13,7 +13,7 @@ import { EFFECT_BY_TYPE, TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { isAnimated, setKey, valueAt } from '@cls/engine/src/seq/keyframes';
 import { audioFixed, newTrack, videoFixed } from '@cls/engine/src/seq/migrate';
 import {
-	Clip as ClipZ, ClipProvenance, ClipSync, Effect as EffectZ, GraphicLayer, Interp, Item as ItemZ, LabelColor, MarkerColor, ParamValue, Project, TextStyle, Transition as TransitionZ,
+	Bin as BinZ, Clip as ClipZ, ClipProvenance, ClipSync, Effect as EffectZ, GraphicLayer, Interp, Item as ItemZ, LabelColor, MarkerColor, ParamValue, Project, Sequence as SequenceZ, TextStyle, Track as TrackZ, Transition as TransitionZ,
 	activeSequence, allTracks, type CaptionTrack, type Clip, type Effect, type Item, type Sequence, type Track,
 } from '@cls/engine/src/seq/schema';
 import { composeStyle, StyleChange } from './style';
@@ -104,7 +104,14 @@ export type SeqOp = z.input<typeof SeqOp>;
 export interface SeqNote { ok: boolean; op: SeqOp; message: string; id?: string; ids?: string[] }
 
 // ------------------------------------------------------------------ helpers
-const clone = <T,>(x: T): T => structuredClone(x);
+/** A deep copy of plain data (what a project consists of); several times faster than structuredClone. */
+const clone = <T,>(x: T): T => {
+	if (x === null || typeof x !== 'object') return x;
+	if (Array.isArray(x)) return x.map(clone) as T;
+	const out: Record<string, unknown> = {};
+	for (const k of Object.keys(x)) out[k] = clone((x as Record<string, unknown>)[k]);
+	return out as T;
+};
 const EPS = 1e-4;
 class OpError extends Error {}
 const fail = (m: string): never => { throw new OpError(m); };
@@ -448,31 +455,94 @@ function resolveSyncedGroups(
 	}
 }
 
+/** The text of a part of a project. Parts are never changed once they are in one, so it is only made once. */
+const texts = new WeakMap<object, string>();
+const textOf = (x: object): string => { let t = texts.get(x); if (t === undefined) texts.set(x, (t = JSON.stringify(x))); return t; };
+/** What a combo follows when its source changes. */
+const shapeOf = (c: Clip) => JSON.stringify([c.start, c.duration, c.srcIn, c.speed, c.component, c.effects]);
+
+/** `next` checked against the format, or `old` itself when they are the same. */
+const checked = new WeakSet<object>();
+function settled<T extends object>(schema: { parse: (x: unknown) => unknown }, old: T | undefined, next: T): T {
+	if (old && (old === next || textOf(old) === JSON.stringify(next))) {
+		if (checked.has(old)) return old;
+		const parsed = schema.parse(old) as T;
+		if (JSON.stringify(parsed) === textOf(old)) { checked.add(old); return old; }
+		checked.add(parsed);
+		return parsed;
+	}
+	const parsed = schema.parse(next) as T;
+	checked.add(parsed);
+	return parsed;
+}
+const sameParts = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const sameShallow = (a: object, b: object) => { const k = Object.keys(b); return k.length === Object.keys(a).length && k.every((x) => (a as Record<string, unknown>)[x] === (b as Record<string, unknown>)[x]); };
+
+function settleSequence(old: Sequence | undefined, s: Sequence): Sequence {
+	if (old && checked.has(old) && sameShallow(old, s)) return old;
+	const clips = new Map<string, Clip>(), tracks = new Map<string, Track>();
+	if (old) for (const t of allTracks(old)) { tracks.set(t.id, t); for (const c of t.clips) clips.set(c.id, c); }
+	const list = (ts: Track[], was: Track[] | undefined): Track[] => {
+		const next = ts.map((t) => {
+			const before = tracks.get(t.id), kept = t.clips.map((c) => settled(ClipZ, clips.get(c.id), c)), track = { ...(TrackZ.parse({ ...t, clips: [] }) as Track), clips: before && sameParts(before.clips, kept) ? before.clips : kept };
+			return before && sameShallow(before, track) ? before : track;
+		});
+		return was && sameParts(was, next) ? was : next;
+	};
+	const captionTracks = old && textOf(old.captionTracks) === JSON.stringify(s.captionTracks) ? old.captionTracks : null, markers = old && textOf(old.markers) === JSON.stringify(s.markers) ? old.markers : null;
+	// One empty track of each kind stands in: the tracks are looked at above, one by one.
+	const own = SequenceZ.parse({ ...s, videoTracks: s.videoTracks.slice(0, 1).map((t) => ({ ...t, clips: [] })), audioTracks: s.audioTracks.slice(0, 1).map((t) => ({ ...t, clips: [] })), captionTracks: captionTracks ? [] : s.captionTracks, markers: markers ? [] : s.markers });
+	const next: Sequence = { ...own, videoTracks: list(s.videoTracks, old?.videoTracks), audioTracks: list(s.audioTracks, old?.audioTracks), captionTracks: captionTracks ?? own.captionTracks, markers: markers ?? own.markers, ...(own.workArea && old?.workArea && textOf(own.workArea) === textOf(old.workArea) ? { workArea: old.workArea } : {}) };
+	const done = old && sameShallow(old, next) ? old : next;
+	checked.add(done);
+	return done;
+}
+/** A changed copy becomes a project again: checked against the format where it changed, and everything that did not change is the same object as before. */
+function settleProject(old: Project, draft: Project): Project {
+	const by = <T extends { id: string }>(list: readonly T[]) => new Map(list.map((x) => [x.id, x])), items = by(old.items), bins = by(old.bins), sequences = by(old.sequences);
+	const keep = <T,>(was: T[], next: T[]) => (sameParts(was, next) ? was : next);
+	const next: Project = {
+		...draft,
+		items: keep(old.items, draft.items.map((i) => settled(ItemZ, items.get(i.id), i))), bins: keep(old.bins, draft.bins.map((b) => settled(BinZ, bins.get(b.id), b))),
+		sequences: keep(old.sequences, draft.sequences.map((q) => settleSequence(sequences.get(q.id), q))),
+	};
+	if (draft.style !== old.style) { if (draft.style) next.style = Project.shape.style.parse(draft.style); else delete next.style; }
+	if (!next.sequences.length) fail('a project needs one sequence');
+	return sameShallow(old, next) ? old : next;
+}
+/** CLS_FREEZE=1 (the tests set it): whoever changes a project in place, instead of a copy, fails at that line. */
+const FREEZE = typeof process !== 'undefined' && process.env?.CLS_FREEZE === '1';
+const frozen = <T,>(x: T): T => { if (x && typeof x === 'object' && !Object.isFrozen(x)) { Object.freeze(x); for (const v of Object.values(x)) frozen(v); } return x; };
+/** A project of one's own to change by hand; what `applySeqOps` returns shares its parts with the one before. */
+export const ownCopy = (p: Project): Project => clone(p);
+/** A copy of what an op may change: one sequence in full, the lists around it item by item. */
+const draftOf = (p: Project, ...ids: string[]): Project => ({ ...p, items: p.items.map((i) => ({ ...i })), bins: p.bins.map((b) => ({ ...b })), sequences: p.sequences.map((q) => (ids.includes(q.id) ? clone(q) : { ...q })) });
+
+/**
+ * Applies ops one after the other; one that cannot be done leaves a note and changes nothing. The project that was given
+ * is never changed. In the result, whatever stayed the same is the same object as before, so a view only has to draw what
+ * is new: never change a project that came from here in place, copy the part first.
+ */
 export function applySeqOps(project: Project, ops: SeqOp[], author: 'user' | 'ai' = 'user'): { project: Project; notes: SeqNote[] } {
-	let p = clone(project);
+	let p = project;
 	const notes: SeqNote[] = [];
 	const touchedGroups = new Map<string, Set<string>>();
 	const manualMoved = new Map<string, Set<string>>();
 	const manualTrimmed = new Map<string, Set<string>>();
-	const markGroup = (seqId: string, gid?: string) => {
-		if (!gid) return;
-		let set = touchedGroups.get(seqId);
-		if (!set) { set = new Set(); touchedGroups.set(seqId, set); }
-		set.add(gid);
-	};
-	const markSet = (map: Map<string, Set<string>>, seqId: string, id: string) => {
+	const markSet = (map: Map<string, Set<string>>, seqId: string, id?: string) => {
+		if (!id) return;
 		let set = map.get(seqId);
 		if (!set) { set = new Set(); map.set(seqId, set); }
 		set.add(id);
 	};
 
 	for (const raw of ops) {
-		const draft = clone(p);
 		try {
 			const op = SeqOp.parse(raw);
-			const s = 'seq' in op && op.seq ? seqOf(draft, op.seq) : activeSequence(draft);
-			const before = new Map<string, { start: number; duration: number; groupId?: string; sig: string }>();
-			for (const t of allTracks(s)) for (const c of t.clips) before.set(c.id, { start: c.start, duration: c.duration, groupId: c.groupId, sig: JSON.stringify([c.start, c.duration, c.srcIn, c.speed, c.component, c.effects]) });
+			const target = 'seq' in op && op.seq ? seqOf(p, op.seq) : activeSequence(p);
+			const draft = draftOf(p, target.id), s = draft.sequences.find((q) => q.id === target.id)!;
+			const before = new Map<string, Clip>();
+			for (const t of allTracks(target)) for (const c of t.clips) before.set(c.id, c);
 
 			const x: Ctx = { p: draft, s, fps: s.fps, author, n: 1, links: new Map() };
 			const res = apply(x, op);
@@ -482,14 +552,8 @@ export function applySeqOps(project: Project, ops: SeqOp[], author: 'user' | 'ai
 			for (const t of allTracks(s)) for (const c of t.clips) {
 				after.set(c.id, c);
 				const prev = before.get(c.id);
-				if (!prev) markGroup(s.id, c.groupId);
-				else {
-					const nowSig = JSON.stringify([c.start, c.duration, c.srcIn, c.speed, c.component, c.effects]);
-					if (prev.groupId !== c.groupId || nowSig !== prev.sig) {
-						markGroup(s.id, prev.groupId);
-						markGroup(s.id, c.groupId);
-					}
-				}
+				if (!prev) markSet(touchedGroups, s.id, c.groupId);
+				else if ((prev.groupId || c.groupId) && textOf(prev) !== JSON.stringify(c) && (prev.groupId !== c.groupId || shapeOf(prev) !== shapeOf(c))) { markSet(touchedGroups, s.id, prev.groupId); markSet(touchedGroups, s.id, c.groupId); }
 			}
 
 			// Detect dependents moved/trimmed independently of their sync source (e.g. Alt-drag)
@@ -516,7 +580,7 @@ export function applySeqOps(project: Project, ops: SeqOp[], author: 'user' | 'ai
 				}
 			}
 
-			p = Project.parse(draft);
+			p = settleProject(p, draft);
 			notes.push({ ok: true, op: raw, message: res.message, id: res.id, ids: res.ids });
 		} catch (e) {
 			notes.push({ ok: false, op: raw, message: e instanceof OpError || e instanceof Error ? e.message : String(e) });
@@ -524,10 +588,11 @@ export function applySeqOps(project: Project, ops: SeqOp[], author: 'user' | 'ai
 	}
 
 	if (touchedGroups.size) {
-		resolveSyncedGroups(p, touchedGroups, manualMoved, manualTrimmed);
-		p = Project.parse(p);
+		const draft = draftOf(p, ...touchedGroups.keys());
+		resolveSyncedGroups(draft, touchedGroups, manualMoved, manualTrimmed);
+		p = settleProject(p, draft);
 	}
-	return { project: p, notes };
+	return { project: FREEZE ? frozen(p) : p, notes };
 }
 
 type Res = { message: string; id?: string; ids?: string[] };
@@ -587,7 +652,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 				else warn += formatClearWarning(at2.name, placeClip(x, at2, c, 'overwrite', []));
 				ids.push(c.id);
 			}
-			return { message: `${op.mode === 'insert' ? 'Inserted' : 'Overwrote'} ${it.name} at ${at.toFixed(2)} s${warn}`, id: ids[0], ids };
+			return { message: `${op.mode === 'insert' ? 'Inserted' : 'Placed'} ${it.name} at ${at.toFixed(2)} s${warn}`, id: ids[0], ids };
 		}
 		case 'add_clip': {
 			const t = trackById(s, op.track);

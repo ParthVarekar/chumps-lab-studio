@@ -2,7 +2,7 @@
  * Pacing: where the picture stands still for too long, and one click to fix it. The rules are in shared/pacing.ts; the
  * numbers to aim for come from the style study of the channel's own videos.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Sequence } from '@cls/engine/src/seq/schema';
 import type { Brand } from '../../../shared/brands';
 import { flatStretches, pacingOf, planFixes, speedOps, TARGETS, targetById, type Activity, type Fix, type Flat, type Pacing, type Target } from '../../../shared/pacing';
@@ -10,7 +10,8 @@ import { sceneTile, type SaidWord } from '../../../shared/scenes';
 import type { SeqOp } from '../../../shared/seqops';
 import { placeWords } from '../../../shared/transcript';
 import { pictureOnWord, sceneClick, showWords, syncScenes } from '../scenes';
-import { savePref, tc, useEd, useProject, useSeq } from '../store';
+import { Icon } from '../icons';
+import { savePref, tc, useEd, useSaved, useSavedSeq } from '../store';
 
 const seen = new Map<string, Activity | 'reading'>();
 const pref = (k: string, d: string) => { try { return localStorage.getItem(`cls.${k}`) ?? d; } catch { return d; } };
@@ -65,7 +66,11 @@ async function applyFix(p: Project, seq: Sequence, fix: Fix) {
 }
 
 const H = 74;
-const Playhead: React.FC<{ length: number }> = ({ length }) => { const t = useEd((s) => s.time); return <div className="pc-head" style={{ left: `${Math.min(100, (t / Math.max(0.01, length)) * 100)}%` }} />; };
+const Playhead: React.FC<{ length: number }> = ({ length }) => {
+	const ref = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => { const place = () => { if (ref.current) ref.current.style.transform = `translateX(${Math.min(100, (useEd.getState().time / Math.max(0.01, length)) * 100)}%)`; }; place(); return useEd.subscribe((s, p) => { if (s.time !== p.time) place(); }); }, [length]);
+	return <div className="pc-head" ref={ref} />;
+};
 /** Changes a minute over time, the band to aim for, a tick for every change and the flat stretches. */
 const Graph: React.FC<{ pace: Pacing; flats: Flat[]; target: Target; fps: number }> = ({ pace, flats, target, fps }) => {
 	const L = Math.max(0.01, pace.length), n = 180, half = Math.min(15, Math.max(4, L / 24));
@@ -84,7 +89,7 @@ const Graph: React.FC<{ pace: Pacing; flats: Flat[]; target: Target; fps: number
 				{pace.changes.map((c) => <line key={c.t} x1={(c.t / L) * 1000} x2={(c.t / L) * 1000} y1={H - 7} y2={H} className="pc-tick" vectorEffect="non-scaling-stroke" />)}
 			</svg>
 			<Playhead length={L} />
-			{hover !== null ? <span className="pc-tip" style={hover > L * 0.7 ? { right: `${100 - (hover / L) * 100}%` } : { left: `${(hover / L) * 100}%` }}>{tc(hover, fps)} · {Math.round(rate[Math.round((hover / L) * n)] ?? 0)} a minute</span> : null}
+			{hover !== null ? <span className="pc-tip" style={hover > L * 0.7 ? { right: `${100 - (hover / L) * 100}%` } : { left: `${(hover / L) * 100}%` }}>{tc(hover, fps).slice(3, 8)}, {Math.round(rate[Math.round((hover / L) * n)] ?? 0)} a minute</span> : null}
 		</div>
 	);
 };
@@ -100,9 +105,9 @@ const Row: React.FC<{ flat: Flat; fixes: Fix[]; onFix: (f: Fix) => Promise<void>
 			</button>
 			{fix ? (
 				<div className="pc-fix">
-					<button type="button" className="btn primary mini" data-testid="pacing-fix" disabled={busy} onClick={() => void onFix(fix)}>{fix.label}</button>
+					<button type="button" className="btn mini" data-testid="pacing-fix" disabled={busy} onClick={() => void onFix(fix)}>{fix.label}</button>
 					<span title={fix.why}>{fix.why}</span>
-					{fixes.length > 1 ? <button type="button" className="btn mini" title="Another idea" aria-label="Another idea" onClick={() => setPick((n) => (n + 1) % fixes.length)}>Another</button> : null}
+					{fixes.length > 1 ? <button type="button" className="mbtn" title="Another idea" aria-label="Another idea" onClick={() => setPick((n) => (n + 1) % fixes.length)}><Icon name="reset" size={13} /></button> : null}
 				</div>
 			) : null}
 		</div>
@@ -110,15 +115,15 @@ const Row: React.FC<{ flat: Flat; fixes: Fix[]; onFix: (f: Fix) => Promise<void>
 };
 
 export const PacingPanel: React.FC = () => {
-	const p = useProject(), seq = useSeq(), dir = useEd((s) => s.dir), words = useEd((s) => s.words);
+	const p = useSaved(), seq = useSavedSeq(), dir = useEd((s) => s.dir), words = useEd((s) => s.words);
 	const [wanted, setWanted] = useState(() => pref('pacing.target', 'normal')), [carries, setCarries] = useState(() => pref('pacing.carries', '0') === '1'), [busy, setBusy] = useState(false);
 	const target = targetById(wanted), activity = useActivity(dir, p);
 	const said = useMemo(() => (p && seq ? placeWords(words, seq, p.items) : []), [words, seq, p?.items]), brands = useBrands(said);
 	const pace = useMemo(() => (p && seq ? pacingOf(p, seq, activity.get) : null), [p, seq, activity.version, dir]);
 	const flats = useMemo(() => (pace ? flatStretches(pace, target.limit, said, carries) : []), [pace, target, said, carries]);
 	const fixes = useMemo(() => (p && seq && pace ? planFixes(p, seq, flats, said, { brands, busy: pace.busy }) : []), [flats, brands]);
-	if (!p || !seq || !pace || !pace.length) return <div className="panel-empty">Open a sequence with clips to see its pacing.</div>;
-	const [lo, hi] = target.perMin, verdict = pace.perMin < lo * 0.85 ? 'calmer than that' : pace.perMin > hi * 1.15 ? 'busier than that' : 'on target';
+	if (!p || !seq || !pace || !pace.length) return <div className="panel-empty">Put a recording on the timeline to see where the picture stands still for too long.</div>;
+	const [lo, hi] = target.perMin, verdict = pace.perMin < lo * 0.85 ? 'calmer' : pace.perMin > hi * 1.15 ? 'busier' : 'right on it';
 	const fix = async (f: Fix) => { setBusy(true); try { await applyFix(p, seq, f); } finally { setBusy(false); } };
 	return (
 		<div className="pc-panel" data-testid="pacing-panel">
@@ -126,14 +131,14 @@ export const PacingPanel: React.FC = () => {
 				<div className="pc-seg" role="radiogroup" aria-label="Pace to aim for">
 					{TARGETS.map((t) => <button key={t.id} type="button" role="radio" aria-checked={t.id === target.id} className={t.id === target.id ? 'on' : ''} title={t.hint} onClick={() => { setWanted(t.id); savePref('pacing.target', t.id); }}>{t.label}</button>)}
 				</div>
-				<label title="Movement in the recording counts: somebody typing is fine, a still desktop is not"><input type="checkbox" checked={carries} onChange={(e) => { setCarries(e.target.checked); savePref('pacing.carries', e.target.checked ? '1' : '0'); }} /> The screen carries it</label>
-				{activity.reading ? <span className="dim">Reading the recording…</span> : null}
+				<label title="Movement in the recording counts: somebody typing is fine, a still desktop is not"><input type="checkbox" checked={carries} onChange={(e) => { setCarries(e.target.checked); savePref('pacing.carries', e.target.checked ? '1' : '0'); }} />The recording itself is lively</label>
+				{activity.reading ? <span className="dim">Looking through the recording…</span> : null}
 			</div>
 			<div className="pc-nums">
 				<div><b>{pace.perMin.toFixed(0)}</b><span>changes a minute</span></div>
-				<div><b>{pace.median.toFixed(1)} s</b><span>usual gap</span></div>
-				<div className={flats.length ? 'warn' : ''}><b>{flats.length}</b><span>flat stretch{flats.length === 1 ? '' : 'es'}</span></div>
-				<p>{target.label} is {lo} to {hi} a minute: {verdict}.</p>
+				<div><b>{pace.median.toFixed(1)} s</b><span>between two</span></div>
+				<div className={flats.length ? 'warn' : ''}><b>{flats.length}</b><span>{flats.length === 1 ? 'place' : 'places'} where nothing happens</span></div>
+				<p>{target.label} is {lo} to {hi} a minute. This is {verdict}.</p>
 			</div>
 			<Graph pace={pace} flats={flats} target={target} fps={seq.fps} />
 			<div className="pc-list">

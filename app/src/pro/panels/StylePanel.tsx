@@ -7,8 +7,9 @@ import { getLook } from '@cls/engine/src/look/index';
 import { aboutStyle, composeStyle, projectStyleProfile, STYLE_CATALOGUE, styleKnobs, stylesByFamily, type StyleInputs, type StyleProfile, type StyleTrait } from '../../../shared/style';
 import { describesVideo, readTalk, withTrait, type StyleQuestion } from '../../../shared/style-match';
 import { previewOf } from '../previews';
-import { savePref, useEd, useProject, useSeq } from '../store';
-import { Scrub } from '../ui';
+import { savePref, useEd, useSaved, useSavedSeq } from '../store';
+import { Icon } from '../icons';
+import { Scrub, Strip } from '../ui';
 import { post } from '../useJob';
 
 // ------------------------------------------------------------------ server
@@ -26,7 +27,7 @@ async function apply(inputs: StyleInputs, reasons?: string[], brief?: unknown): 
 		return true;
 	} catch (e) { useEd.setState({ status: `The style could not be set: ${e instanceof Error ? e.message : String(e)}` }); return false; }
 }
-const inputsOf = (p: ReturnType<typeof useProject>): StyleInputs | null => (p ? p.style?.inputs ?? { preset: projectStyleProfile(p).id, traits: [], knobs: [] } : null);
+const inputsOf = (p: ReturnType<typeof useSaved>): StyleInputs | null => (p ? p.style?.inputs ?? { preset: projectStyleProfile(p).id, traits: [], knobs: [] } : null);
 const colourOf = (p: StyleProfile) => { const l = typeof p.look === 'string' ? getLook(p.look) : p.look; return l.film?.colors[0] ?? l.accent; };
 
 /** The moving picture of a style. It plays under the pointer, or always when `play` is set. */
@@ -48,7 +49,7 @@ const EXAMPLES = ['A tutorial for beginners, calm, no memes', 'A fast short for 
 const FOLLOW_UPS = ['More energy', 'Calmer', 'Fewer zooms', 'No music'];
 
 const Talk: React.FC<{ dir: string; now: StyleInputs; chosen: boolean }> = ({ dir, now, chosen }) => {
-	const [lines, setLines] = useState<Line[]>(() => talks.get(dir) ?? []), [text, setText] = useState(''), [busy, setBusy] = useState(false), end = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), seq = useSeq(), landscape = !!seq && seq.width >= seq.height;
+	const [lines, setLines] = useState<Line[]>(() => talks.get(dir) ?? []), [text, setText] = useState(''), [busy, setBusy] = useState(false), end = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), seq = useSavedSeq(), landscape = !!seq && seq.width >= seq.height;
 	const put = (fn: (l: Line[]) => Line[]) => setLines((l) => { const next = fn(l); talks.set(dir, next); return next; }), say = (l: Line) => put((all) => [...all, l]);
 	useEffect(() => { setLines(talks.get(dir) ?? []); }, [dir]);
 	// A new answer is read from its beginning.
@@ -103,7 +104,7 @@ const Talk: React.FC<{ dir: string; now: StyleInputs; chosen: boolean }> = ({ di
 					<div className="st-start">
 						<p>Say what the video is for and how it should feel. You get a style, and two others to compare.</p>
 						{EXAMPLES.map((x) => <button key={x} type="button" className="st-example" onClick={() => void send(x)}>{x}</button>)}
-						<p className="dim">Or show a video that is made the way you like. Its pace, camera, captions, colours and sound are measured on this computer; the file is not kept.</p>
+						<p className="dim">Or show a video that is made the way you like. Its pace, camera, captions, colors and sound are measured on this PC; the file is not kept.</p>
 					</div>
 				)}
 				{lines.map((l) => (l.who === 'you' ? <div key={l.id} className="st-you">{l.text}</div> : l.who === 'done' ? <div key={l.id} className="st-done">{l.text}</div> : l.who === 'ask' ? (
@@ -124,7 +125,7 @@ const Talk: React.FC<{ dir: string; now: StyleInputs; chosen: boolean }> = ({ di
 						<div className="st-options two">{l.offer.alternatives.map((a) => <button key={a.inputs.preset} type="button" className={`st-mini${l.used === a.inputs.preset ? ' on' : ''}`} title={a.about} onClick={() => void use(l, a)}><Film id={a.inputs.preset} /><b>{a.name}</b></button>)}</div>
 					</div>
 				)))}
-				{probe ? <div className="st-done dim st-probe"><progress value={probe.progress} />{probe.step}…{probe.stop ? <button type="button" className="st-link" onClick={probe.stop}>Stop</button> : null}</div> : busy ? <div className="st-done dim">Looking for a style…</div> : null}
+				{probe ? <div className="st-done dim st-probe"><Strip value={probe.progress} label={probe.step} />{probe.step}…{probe.stop ? <button type="button" className="st-link" onClick={probe.stop}>Stop</button> : null}</div> : busy ? <div className="st-done dim">Looking through the styles…</div> : null}
 				{chosen && lines.length && !busy ? <div className="st-follow">{FOLLOW_UPS.map((x) => <button key={x} type="button" className="st-example" onClick={() => void send(x)}>{x}</button>)}</div> : null}
 				<div ref={end} />
 			</div>
@@ -171,7 +172,7 @@ const Browse: React.FC<{ now: StyleInputs }> = ({ now }) => {
 };
 
 // ------------------------------------------------------------------ adjust
-const GROUPS: [string, string][] = [['energy', 'Energy'], ['overlay-density', 'On screen'], ['camera', 'Camera'], ['captions', 'Captions'], ['text', 'Titles'], ['transitions', 'Transitions'], ['humor', 'Humour'], ['color', 'Colour'], ['sound', 'Sound'], ['pacing', 'Pauses'], ['platform-safety', 'For everybody']];
+const GROUPS: [string, string][] = [['energy', 'Energy'], ['overlay-density', 'On screen'], ['camera', 'Camera'], ['captions', 'Captions'], ['text', 'Titles'], ['transitions', 'Transitions'], ['humor', 'Humor'], ['color', 'Color'], ['sound', 'Sound'], ['pacing', 'Pauses'], ['platform-safety', 'For everybody']];
 /** These happen by themselves: the frame's shape decides about layout, and nothing shakes unless a graphic asks for it. */
 const BY_ITSELF = new Set(['safety-vertical-916', 'safety-square-11', 'camera-no-shake']);
 type Knob = { path: keyof typeof styleKnobs; label: string; hint?: string; unit?: string; min?: number; max?: number; step?: number; percent?: boolean; options?: [string, string][] };
@@ -200,7 +201,7 @@ const KNOBS: [string, Knob[]][] = [
 		{ path: 'sound.sfx.density', label: 'How many sounds', min: 0, max: 1, step: 0.05, percent: true },
 		{ path: 'sound.sfx.levelDb', label: 'How loud they are', unit: 'dB', min: -18, max: -8, step: 1 },
 	]],
-	['Colour', [
+	['Color', [
 		{ path: 'color.vignette', label: 'Dark edges', min: 0, max: 0.6, step: 0.02, percent: true },
 		{ path: 'color.grain', label: 'Grain', min: 0, max: 0.5, step: 0.02, percent: true },
 	]],
@@ -250,7 +251,7 @@ const Adjust: React.FC<{ now: StyleInputs; profile: StyleProfile }> = ({ now, pr
 								{typeof value === 'boolean' ? <input type="checkbox" aria-label={k.label} checked={value} onChange={(e) => setKnob(k.path, e.target.checked)} />
 									: k.options ? <select aria-label={k.label} value={String(value)} onChange={(e) => setKnob(k.path, e.target.value)}>{k.options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
 										: <Amount knob={k} value={Number(value)} onDone={(v) => setKnob(k.path, v)} />}
-								{own ? <button type="button" className="st-reset" title="Back to what the style has" onClick={() => setKnob(k.path, null)}>↺</button> : <i />}
+								{own ? <button type="button" className="st-reset" title="Back to what the style has" onClick={() => setKnob(k.path, null)}><Icon name="reset" size={12} /></button> : <i />}
 							</div>
 						);
 					})}
@@ -265,7 +266,7 @@ const Adjust: React.FC<{ now: StyleInputs; profile: StyleProfile }> = ({ now, pr
 const TABS = [['say', 'Say it'], ['browse', 'Browse'], ['adjust', 'Adjust']] as const;
 const pref = (k: string, d: string) => { try { return localStorage.getItem(`cls.${k}`) ?? d; } catch { return d; } };
 export const StylePanel: React.FC = () => {
-	const dir = useEd((s) => s.dir), project = useProject(), [tab, setTab] = useState(() => pref('style.tab', 'say'));
+	const dir = useEd((s) => s.dir), project = useSaved(), [tab, setTab] = useState(() => pref('style.tab', 'say'));
 	const now = useMemo(() => inputsOf(project), [project]), profile = useMemo(() => (project ? projectStyleProfile(project) : null), [project]);
 	if (!dir || !project || !now || !profile) return <div className="panel-empty">Open a project to choose its style.</div>;
 	const extra = now.traits.map((t) => STYLE_CATALOGUE.traits[t]!), pick = (id: string) => { setTab(id); savePref('style.tab', id); };
@@ -277,8 +278,8 @@ export const StylePanel: React.FC = () => {
 					<b data-testid="style-name">{STYLE_CATALOGUE.presets[now.preset]?.name ?? profile.name}</b>
 					{extra.length || now.knobs.length ? (
 						<div className="st-chips">
-							{extra.map((t) => <button key={t.id} type="button" className="st-chip on" title="Take this out" onClick={() => void apply({ ...now, traits: now.traits.filter((x) => x !== t.id) }, [`without: ${t.name}`])}>{t.name} ×</button>)}
-							{now.knobs.length ? <button type="button" className="st-chip on" title="Back to what the style has" onClick={() => void apply({ ...now, knobs: [] }, ['own settings taken out'])}>{now.knobs.length} own setting{now.knobs.length > 1 ? 's' : ''} ×</button> : null}
+							{extra.map((t) => <button key={t.id} type="button" className="st-chip on" title="Take this out" onClick={() => void apply({ ...now, traits: now.traits.filter((x) => x !== t.id) }, [`without: ${t.name}`])}>{t.name}<Icon name="close" size={9} /></button>)}
+							{now.knobs.length ? <button type="button" className="st-chip on" title="Back to what the style has" onClick={() => void apply({ ...now, knobs: [] }, ['own settings taken out'])}>{now.knobs.length} own setting{now.knobs.length > 1 ? 's' : ''}<Icon name="close" size={9} /></button> : null}
 						</div>
 					) : <p className="dim">{aboutStyle(STYLE_CATALOGUE.presets[now.preset] ?? profile)}</p>}
 				</div>

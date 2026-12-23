@@ -5,11 +5,12 @@
  * DeNoise, Compressor, Hard Limiter, Vocal Enhancer, Studio Reverb, Delay, Pitch Shifter, Panner, Reverse,
  * Maintain Audio Pitch, volume keyframes, track volume, mute/solo, and crossfades).
  */
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { EFFECT_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { valueAt } from '@cls/engine/src/seq/keyframes';
 import { audioGainAt, dbToGain, transitionWindows } from '@cls/engine/src/seq/render';
-import type { Clip, Effect, Item, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
+import type { Clip, Effect, Item, Project, Track } from '@cls/engine/src/seq/schema';
+import { useEd } from './store';
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
@@ -45,32 +46,33 @@ function reverbImpulse(ctx: AudioContext, decayPct: number): AudioBuffer {
 	return buf;
 }
 
-const decodedCache = new Map<string, Promise<AudioBuffer | null>>();
-const reversedCache = new Map<string, AudioBuffer>();
-
-function loadAudioBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
-	let p = decodedCache.get(url);
-	if (!p) {
-		p = fetch(url)
-			.then((r) => (r.ok ? r.arrayBuffer() : null))
-			.then((ab) => (ab ? ctx.decodeAudioData(ab) : null))
-			.catch(() => null);
-		decodedCache.set(url, p);
-	}
-	return p;
+/**
+ * Decoded sound, for what an <audio> element cannot do (backwards, another pitch). Ten minutes of it are 200 MB, so only
+ * what was used last is kept, up to `KEEP` bytes.
+ */
+const KEEP = 320e6;
+const decoded = new Map<string, { buf: Promise<AudioBuffer | null>; bytes: number }>();
+function remember(key: string, buf: Promise<AudioBuffer | null>): Promise<AudioBuffer | null> {
+	const entry = { buf, bytes: 0 };
+	decoded.set(key, entry);
+	void buf.then((b) => {
+		if (!b) { decoded.delete(key); return; } // not now: the next one who asks tries again
+		entry.bytes = b.length * b.numberOfChannels * 4;
+		let all = [...decoded.values()].reduce((n, e) => n + e.bytes, 0);
+		for (const [k, e] of decoded) { if (all <= KEEP) break; if (k !== key) { decoded.delete(k); all -= e.bytes; } }
+	});
+	return buf;
 }
-
-function getReversedBuffer(ctx: AudioContext, url: string, orig: AudioBuffer): AudioBuffer {
-	const hit = reversedCache.get(url);
-	if (hit) return hit;
-	const rev = ctx.createBuffer(orig.numberOfChannels, orig.length, orig.sampleRate);
-	for (let ch = 0; ch < orig.numberOfChannels; ch++) {
-		const src = orig.getChannelData(ch);
-		const dst = rev.getChannelData(ch);
-		for (let i = 0, j = src.length - 1; i < src.length; i++, j--) dst[i] = src[j];
-	}
-	reversedCache.set(url, rev);
-	return rev;
+function loadAudioBuffer(ctx: AudioContext, url: string, reversed: boolean): Promise<AudioBuffer | null> {
+	const key = reversed ? `${url}#reversed` : url, hit = decoded.get(key);
+	if (hit) { decoded.delete(key); decoded.set(key, hit); return hit.buf; }
+	if (reversed) return remember(key, loadAudioBuffer(ctx, url, false).then((b) => (b ? turnedAround(ctx, b) : null)));
+	return remember(key, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => (ab ? ctx.decodeAudioData(ab) : null)).catch(() => null));
+}
+function turnedAround(ctx: AudioContext, from: AudioBuffer): AudioBuffer {
+	const to = ctx.createBuffer(from.numberOfChannels, from.length, from.sampleRate);
+	for (let ch = 0; ch < from.numberOfChannels; ch++) to.getChannelData(ch).set(from.getChannelData(ch).slice().reverse());
+	return to;
 }
 
 function paramVal<T>(e: Effect, key: string, lt: number): T {
@@ -253,12 +255,12 @@ interface ActiveSlot {
 	drift?: number;
 }
 
+/** What makes a clip need a new chain of effects. Asked for with every picture, so it is worked out once per clip. */
+const signatures = new WeakMap<Clip, string>();
 function fxSignature(clip: Clip): string {
-	return JSON.stringify([
-		!!clip.reverse,
-		clip.maintainPitch !== false,
-		clip.effects.filter((e) => e.type !== 'volume').map((e) => [e.id, e.type, e.enabled, e.params]),
-	]);
+	let sig = signatures.get(clip);
+	if (sig === undefined) signatures.set(clip, (sig = JSON.stringify([!!clip.reverse, clip.maintainPitch !== false, clip.effects.filter((e) => e.type !== 'volume').map((e) => [e.id, e.type, e.enabled, e.params])])));
+	return sig;
 }
 
 // Sync rules (the picture is the clock; audio follows it without audible jumps):
@@ -267,111 +269,80 @@ const NUDGE_START = 0.08; // drift (s) at which playbackRate is nudged…
 const NUDGE_STOP = 0.02; // …until it is back within this
 const NUDGE = 0.04; // ±4 % speed: inaudible, closes 80 ms in 2 s
 const HARD_SEEK = 0.3; // only a real jump (seek, stall) is corrected with a seek
+const AHEAD = 1.5; // seconds: a clip that starts this soon is loaded and waits on its first word, so that no cut swallows it
+const PARK_MS = 140; // while the playhead is dragged, sound files are only moved along once it rests
 
-/**
- * Hook mounted by ProgramMonitor: real-time Web Audio playback with all audio effects applied.
- * Slots (one per audible clip under the playhead) live across play/pause: pausing pauses them, and while paused the
- * clips at the playhead are loaded and positioned, so Play starts instantly and nothing is rebuilt or re-buffered.
- */
-export function useLiveAudioPreview(project: Project | null, seq: Sequence | null, assetBase: string, playing: boolean, time: number, rate: number, muteAll = false) {
-	const slotsRef = useRef<Map<string, ActiveSlot>>(new Map());
-	const stateRef = useRef({ project, seq, assetBase, playing, time, rate, muteAll });
-	stateRef.current = { project, seq, assetBase, playing, time, rate, muteAll };
+/** Plays the sound of the sequence. A slot is one clip that can be heard now or in a moment; it stays through play and pause. */
+class LiveAudio {
+	private slots = new Map<string, ActiveSlot>();
+	private parking = 0;
+	private items: { of: Project['items'] | null; map: Map<string, Item> } = { of: null, map: new Map() };
 
-	const teardownSlot = (slot: ActiveSlot) => {
-		try { slot.el?.pause(); if (slot.el) slot.el.src = ''; } catch { /* ignore */ }
-		try { slot.bufSrc?.stop(); } catch { /* ignore */ }
-		try { slot.mediaSrc?.disconnect(); } catch { /* ignore */ }
-		for (const n of slot.fxNodes) try { n.disconnect(); } catch { /* ignore */ }
-		try { slot.gainNode.disconnect(); } catch { /* ignore */ }
-	};
+	constructor() {
+		const slots = () => [...this.slots.values()];
+		// What is playing right now, for tests and for looking at a problem in the console.
+		Object.defineProperty(window, '__audioPreview', { configurable: true, get: () => ({
+			activeClips: this.slots.size, playingClips: slots().filter((s) => (s.el ? !s.el.paused : !!s.bufSrc)).length,
+			driftMs: slots().filter((s) => s.drift !== undefined && !!s.el && !s.el.paused).map((s) => Math.round(s.drift! * 1000)),
+			activeEffects: [...new Set(slots().flatMap((s) => s.fxTypes))], contextState: sharedCtx?.state ?? 'uninitialized',
+		}) });
+	}
 
-	const teardownAll = () => {
-		for (const s of slotsRef.current.values()) teardownSlot(s);
-		slotsRef.current.clear();
-		updateDebug();
-	};
+	private drop(id: string) {
+		const slot = this.slots.get(id);
+		if (!slot) return;
+		this.slots.delete(id);
+		try { slot.el?.pause(); if (slot.el) { slot.el.removeAttribute('src'); slot.el.load(); } } catch { /* already gone */ }
+		try { slot.bufSrc?.stop(); } catch { /* not started */ }
+		for (const n of [slot.mediaSrc, ...slot.fxNodes, slot.gainNode]) try { n?.disconnect(); } catch { /* not connected */ }
+	}
+	stop() { clearTimeout(this.parking); for (const id of [...this.slots.keys()]) this.drop(id); }
 
-	const updateDebug = () => {
-		const activeEffects: string[] = [];
-		for (const s of slotsRef.current.values()) activeEffects.push(...s.fxTypes);
-		(window as unknown as { __audioPreview?: unknown }).__audioPreview = {
-			activeClips: slotsRef.current.size,
-			playingClips: [...slotsRef.current.values()].filter((s) => (s.el ? !s.el.paused : !!s.bufSrc)).length,
-			driftMs: [...slotsRef.current.values()].filter((s) => s.drift !== undefined).map((s) => Math.round(s.drift! * 1000)),
-			activeEffects: [...new Set(activeEffects)],
-			contextState: sharedCtx?.state ?? 'uninitialized',
-		};
-	};
-
-	/** Buffer mode (reverse / pitch): start the source at the playhead's offset. */
-	const startBuffer = (ctx: AudioContext, slot: ActiveSlot, clip: Clip, effRate: number, semitones: number) => {
+	/** Buffer mode (backwards, pitch): start the source at the playhead's place. */
+	private startBuffer(ctx: AudioContext, slot: ActiveSlot, clip: Clip, effRate: number, semitones: number, time: number) {
 		if (!slot.buf || !slot.input) return;
-		try { slot.bufSrc?.stop(); } catch { /* ignore */ }
-		const src = ctx.createBufferSource();
+		try { slot.bufSrc?.stop(); } catch { /* not started */ }
+		const src = ctx.createBufferSource(), lt = time - clip.start, d = slot.buf.duration;
 		src.buffer = slot.buf;
 		src.playbackRate.value = effRate;
 		if (Math.abs(semitones) > 0.05) src.detune.value = semitones * 100;
 		src.connect(slot.input);
-		const lt = stateRef.current.time - clip.start;
-		const d = slot.buf.duration;
-		const offset = clip.reverse ? clamp(d - (clip.srcIn + (clip.duration - lt) * clip.speed), 0, Math.max(0, d - 0.02)) : clamp(clip.srcIn + lt * clip.speed, 0, Math.max(0, d - 0.02));
-		src.start(0, offset);
+		src.start(0, clip.reverse ? clamp(d - (clip.srcIn + (clip.duration - lt) * clip.speed), 0, Math.max(0, d - 0.02)) : clamp(clip.srcIn + lt * clip.speed, 0, Math.max(0, d - 0.02)));
 		slot.bufSrc = src;
 		slot.startedAt = performance.now();
-	};
+	}
 
-	useEffect(() => {
-		if (muteAll || !project || !seq) {
-			teardownAll();
-			return;
-		}
-		const live = playing && rate > 0;
-		const ctx = getAudioContext();
+	/** Brings the sound in line with the editor. Called with every picture while it plays, and after every change. */
+	sync(project: Project | null, assetBase: string, playing: boolean, time: number, rate: number, rested = false) {
+		const seq = project ? project.sequences.find((s) => s.id === project.activeSequence) ?? project.sequences[0] : null;
+		if (!project || !seq) { this.stop(); return; }
+		const live = playing && rate > 0, ctx = getAudioContext();
 		if (!ctx) return;
-
-		const items = new Map<string, Item>(project.items.map((i) => [i.id, i]));
-		const anySolo = seq.audioTracks.some((t) => t.solo);
-		const wanted = new Map<string, { track: Track; clip: Clip; item: Item; url: string; effPre: number; lt: number; w: ReturnType<typeof transitionWindows> }>();
-
+		// Dragging the playhead asks for sixty places a second. Files are moved, and the next clips loaded, once it rests.
+		clearTimeout(this.parking);
+		if (!live && !rested) this.parking = window.setTimeout(() => this.sync(project, assetBase, playing, time, rate, true), PARK_MS);
+		if (this.items.of !== project.items) this.items = { of: project.items, map: new Map(project.items.map((i) => [i.id, i])) };
+		const items = this.items.map, anySolo = seq.audioTracks.some((t) => t.solo), ahead = AHEAD * Math.max(1, Math.abs(rate));
+		const wanted = new Map<string, { track: Track; clip: Clip; item: Item; url: string; lt: number; heard: boolean; w: ReturnType<typeof transitionWindows> }>();
 		for (const track of seq.audioTracks) {
 			if (track.muted || (anySolo && !track.solo)) continue;
 			for (const c of track.clips) {
-				if (!c.enabled || !c.itemId) continue;
+				const reach = Math.max(c.tIn?.duration ?? 0, c.tOut?.duration ?? 0, 1);
+				if (!c.enabled || !c.itemId || time < c.start - reach - ahead || time > c.start + c.duration + reach) continue;
 				const item = items.get(c.itemId);
 				if (!item || !item.path || !(item.kind === 'audio' || (item.kind === 'video' && item.hasAudio))) continue;
-				const w = transitionWindows(track, c);
-				const headDeficit = Math.max(0, w.pre - c.srcIn / c.speed);
-				const effPre = w.pre - headDeficit;
-				const start = c.start - effPre;
-				const end = c.start + c.duration + w.post;
-				if (time < start - 0.02 || time >= end - 0.01) continue;
-				const url = assetBase + item.path.split('/').map(encodeURIComponent).join('/');
-				wanted.set(c.id, { track, clip: c, item, url, effPre, lt: time - c.start, w });
+				const w = transitionWindows(track, c), start = c.start - Math.min(w.pre, c.srcIn / c.speed), end = c.start + c.duration + w.post, heard = time >= start - 0.02;
+				if (time >= end - 0.01 || (!heard && !(time >= start - ahead && (live || rested || this.slots.has(c.id))))) continue;
+				wanted.set(c.id, { track, clip: c, item, url: assetBase + item.path.split('/').map(encodeURIComponent).join('/'), lt: (heard ? time : start) - c.start, heard, w });
 			}
 		}
-
-		// Stop slots no longer under the playhead or whose media/fx changed
-		for (const [id, slot] of [...slotsRef.current.entries()]) {
-			const w = wanted.get(id);
-			if (!w || slot.url !== w.url || slot.fxSig !== fxSignature(w.clip)) {
-				teardownSlot(slot);
-				slotsRef.current.delete(id);
-			}
-		}
+		for (const [id, slot] of [...this.slots]) { const w = wanted.get(id); if (!w || slot.url !== w.url || slot.fxSig !== fxSignature(w.clip)) this.drop(id); }
 
 		const now = performance.now();
-		for (const [id, info] of wanted.entries()) {
-			const { track, clip, item, url, lt, w } = info;
-			const gain = clamp(audioGainAt(track, clip, w, lt), 0, 4);
-			const pitchFx = clip.effects.find((e) => e.type === 'pitch_shift' && e.enabled);
-			const semitones = pitchFx ? Number(paramVal<number>(pitchFx, 'semitones', Math.max(0, lt))) : 0;
-			const needBuffer = !!clip.reverse || Math.abs(semitones) > 0.05;
-			const effRate = clamp(Math.abs(rate || 1) * clip.speed, 0.0625, 16);
-			const maxSrc = item.duration ?? 1e6;
-			const expectedSrc = clamp(clip.reverse ? clip.srcIn + (clip.duration - lt) * clip.speed : clip.srcIn + lt * clip.speed, 0, Math.max(0, maxSrc - 0.01));
-
-			let slot = slotsRef.current.get(id);
+		for (const [id, { track, clip, item, url, lt, heard, w }] of wanted) {
+			const gain = heard ? clamp(audioGainAt(track, clip, w, lt), 0, 4) : 0, pitchFx = clip.effects.find((e) => e.type === 'pitch_shift' && e.enabled), semitones = pitchFx ? Number(paramVal<number>(pitchFx, 'semitones', Math.max(0, lt))) : 0;
+			const needBuffer = !!clip.reverse || Math.abs(semitones) > 0.05, effRate = clamp(Math.abs(rate || 1) * clip.speed, 0.0625, 16), expectedSrc = clamp(clip.reverse ? clip.srcIn + (clip.duration - lt) * clip.speed : clip.srcIn + lt * clip.speed, 0, Math.max(0, (item.duration ?? 1e6) - 0.01)), go = live && heard;
+			const slot = this.slots.get(id);
 			if (!slot) {
 				const gainNode = ctx.createGain();
 				gainNode.gain.setValueAtTime(gain, ctx.currentTime);
@@ -383,46 +354,35 @@ export function useLiveAudioPreview(project: Project | null, seq: Sequence | nul
 					el.preload = 'auto';
 					el.src = url;
 					el.playbackRate = effRate;
-					// Browser support for preserving pitch on speed changes (Premiere "Maintain Audio Pitch").
-					const elAny = el as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean };
-					const keepPitch = clip.maintainPitch !== false;
-					if ('preservesPitch' in elAny) elAny.preservesPitch = keepPitch;
-					if ('webkitPreservesPitch' in elAny) elAny.webkitPreservesPitch = keepPitch;
+					// Keeps the voice's pitch when the speed changes ("Maintain Audio Pitch").
+					const own = el as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean }, keepPitch = clip.maintainPitch !== false;
+					if ('preservesPitch' in own) own.preservesPitch = keepPitch;
+					if ('webkitPreservesPitch' in own) own.webkitPreservesPitch = keepPitch;
 					el.currentTime = expectedSrc;
-					const mediaSrc = ctx.createMediaElementSource(el);
-					const { nodes, types } = buildFxChain(ctx, clip, Math.max(0, lt), mediaSrc, gainNode);
-					slot = { clipId: id, url, fxSig: sig, mode: 'media', el, mediaSrc, gainNode, fxNodes: nodes, fxTypes: types };
-					slotsRef.current.set(id, slot);
-					if (live) { slot.startedAt = now; void el.play().catch(() => undefined); }
+					const mediaSrc = ctx.createMediaElementSource(el), { nodes, types } = buildFxChain(ctx, clip, Math.max(0, lt), mediaSrc, gainNode);
+					this.slots.set(id, { clipId: id, url, fxSig: sig, mode: 'media', el, mediaSrc, gainNode, fxNodes: nodes, fxTypes: types, ...(go ? { startedAt: now } : {}) });
+					if (go) void el.play().catch(() => undefined);
 				} else {
-					const input = ctx.createGain();
-					const { nodes, types } = buildFxChain(ctx, clip, Math.max(0, lt), input, gainNode);
+					const input = ctx.createGain(), { nodes, types } = buildFxChain(ctx, clip, Math.max(0, lt), input, gainNode);
 					if (Math.abs(semitones) > 0.05) types.push('pitch_shift');
 					if (clip.reverse) types.push('reverse');
-					const newSlot: ActiveSlot = { clipId: id, url, fxSig: sig, mode: 'buffer', gainNode, input, fxNodes: [input, ...nodes], fxTypes: types, loading: true };
-					slot = newSlot;
-					slotsRef.current.set(id, newSlot);
-					void loadAudioBuffer(ctx, url).then((buf) => {
-						if (slotsRef.current.get(id) !== newSlot) return;
-						newSlot.loading = false;
-						newSlot.buf = buf ? (clip.reverse ? getReversedBuffer(ctx, url, buf) : buf) : null;
-						const st = stateRef.current;
-						if (st.playing && st.rate > 0) startBuffer(ctx, newSlot, clip, effRate, semitones);
-					});
+					const made: ActiveSlot = { clipId: id, url, fxSig: sig, mode: 'buffer', gainNode, input, fxNodes: [input, ...nodes], fxTypes: types, loading: true };
+					this.slots.set(id, made);
+					// Loaded: the next picture starts it, at the place the playhead has by then.
+					void loadAudioBuffer(ctx, url, !!clip.reverse).then((buf) => { made.loading = false; made.buf = buf; });
 				}
 				continue;
 			}
-
 			slot.gainNode.gain.setTargetAtTime(gain, ctx.currentTime, 0.015);
 			if (slot.mode === 'media' && slot.el) {
 				const el = slot.el;
-				if (!live) {
-					// paused: stay loaded and parked on the playhead, ready to play instantly
+				if (!go) {
+					// Resting: loaded and on its place, ready to start at once.
 					if (!el.paused) el.pause();
 					slot.startedAt = undefined;
 					slot.nudging = false;
 					if (Math.abs(el.playbackRate - effRate) > 0.001) el.playbackRate = effRate;
-					if (Math.abs(el.currentTime - expectedSrc) > 0.02) el.currentTime = expectedSrc;
+					if ((live || rested) && Math.abs(el.currentTime - expectedSrc) > 0.02) el.currentTime = expectedSrc;
 				} else if (el.paused) {
 					if (Math.abs(el.currentTime - expectedSrc) > 0.03) el.currentTime = expectedSrc;
 					el.playbackRate = effRate;
@@ -446,16 +406,19 @@ export function useLiveAudioPreview(project: Project | null, seq: Sequence | nul
 					}
 				}
 			} else if (slot.mode === 'buffer') {
-				if (!live) {
-					if (slot.bufSrc) { try { slot.bufSrc.stop(); } catch { /* ignore */ } slot.bufSrc = null; }
-				} else if (!slot.bufSrc && !slot.loading && slot.buf) {
-					startBuffer(ctx, slot, clip, effRate, semitones);
-				}
+				if (!go) { if (slot.bufSrc) { try { slot.bufSrc.stop(); } catch { /* over already */ } slot.bufSrc = null; } } else if (!slot.bufSrc && !slot.loading && slot.buf) this.startBuffer(ctx, slot, clip, effRate, semitones, time);
 			}
 		}
-		updateDebug();
-	}, [project, seq, assetBase, playing, time, rate, muteAll]);
+	}
+}
 
-	// Cleanup on unmount
-	useEffect(() => teardownAll, []);
+/** Mounted by the Program Monitor: the sound of the sequence, in time with the picture. Nothing is drawn for it. */
+export function useLiveAudioPreview(silent = false) {
+	useEffect(() => {
+		if (silent) return;
+		const audio = new LiveAudio(), sync = (s: ReturnType<typeof useEd.getState>) => audio.sync(s.ghost ?? s.review?.shown.project ?? s.project, s.assetBase, s.playing, s.time, s.rate);
+		sync(useEd.getState());
+		const off = useEd.subscribe((s, p) => { if (s.time !== p.time || s.playing !== p.playing || s.rate !== p.rate || s.project !== p.project || s.ghost !== p.ghost || s.review !== p.review || s.assetBase !== p.assetBase) sync(s); });
+		return () => { off(); audio.stop(); };
+	}, [silent]);
 }

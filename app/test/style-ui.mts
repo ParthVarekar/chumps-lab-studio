@@ -62,7 +62,7 @@ await press('.st-now .st-chip'); await until('a trait taken out at the top', asy
 // ---- like that video: measured, offered, and the file is gone
 await press('[data-testid="style-tab-say"]'); const offers = await count('.st-offer'), at = (await now()).rev, input = await page.$('[data-testid="style-file"]');
 await (input as unknown as { uploadFile: (...f: string[]) => Promise<void> }).uploadFile(process.argv[3] ?? 'D:/ChumpsLabStudio/cache/auto/rocket-auto.mp4');
-await until('the measuring', () => count('.st-probe progress')); await sleep(1200); await shot('11-measuring');
+await until('the measuring', () => count('.st-probe .strip')); await sleep(1200); await shot('11-measuring');
 await until('what was measured', async () => (await count('.st-offer')) > offers, 90000); await sleep(400); await shot('12-measured');
 assert.match(await text('[data-testid="style-measured"]'), /times a minute/); assert.equal((await now()).rev, at, 'nothing changed yet');
 console.log(`   ${(await text('.st-offer:last-of-type .st-offer-head b'))}: ${(await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid="style-measured"] dt')).map((d) => `${d.textContent} ${d.nextElementSibling?.textContent}`).join(' | ')))}`);

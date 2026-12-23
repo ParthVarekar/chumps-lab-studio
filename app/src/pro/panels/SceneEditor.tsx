@@ -12,8 +12,8 @@ import { applySeqOps } from '../../../shared/seqops';
 import { placeWords } from '../../../shared/transcript';
 import { drawPlace } from '../scenes';
 import { useEd } from '../store';
+import { Icon, Twisty } from '../icons';
 import { Scrub } from '../ui';
-import '../scenes.css';
 
 type Values = Record<string, unknown>;
 interface Field { k: string; label: string; kind: 'text' | 'area' | 'num' | 'check' | 'pick' | 'when' | 'place' | 'media' | 'icons'; min?: number; max?: number; step?: number; options?: [string, string][]; hint?: string; auto?: boolean; only?: (v: Values) => boolean }
@@ -25,7 +25,7 @@ const MARKS = 'Put *stars* around the words that matter';
 const FORMS: Partial<Record<AnyScene['type'], Form>> = {
 	statement: { name: 'Statement', fields: [
 		{ k: 'text', label: 'Words', kind: 'area', hint: MARKS }, { k: 'size', label: 'Size', kind: 'num', min: 60, max: 420, step: 2 },
-		{ k: 'align', label: 'Align', kind: 'pick', options: [['left', 'Left'], ['center', 'Centre']] }, { k: 'place', label: 'Height', kind: 'pick', options: [['middle', 'Middle'], ['top', 'Top'], ['bottom', 'Bottom']] },
+		{ k: 'align', label: 'Align', kind: 'pick', options: [['left', 'Left'], ['center', 'Centered']] }, { k: 'place', label: 'Height', kind: 'pick', options: [['middle', 'Middle'], ['top', 'Top'], ['bottom', 'Bottom']] },
 		{ k: 'over', label: 'Over the video', kind: 'check' }, { k: 'dim', label: 'Darken video', kind: 'num', min: 0, max: 0.9, step: 0.01, only: (v) => !!v.over },
 		{ k: 'effect', label: 'Ending', kind: 'pick', options: [['', 'Plain cut'], ['slice', 'Razor slice'], ['through', 'Fly through an “o”'], ['grow', 'Grows']] }, { k: 'effectOn', label: 'Ending starts', kind: 'when', only: (v) => !!v.effect },
 		{ k: 'tiles', label: 'Drawings', kind: 'icons' },
@@ -34,30 +34,30 @@ const FORMS: Partial<Record<AnyScene['type'], Form>> = {
 		{ k: 'text', label: 'Headline', kind: 'text', hint: MARKS }, { k: 'layout', label: 'Window', kind: 'pick', options: [['wide', 'Whole frame'], ['left', 'On the left'], ['right', 'On the right']] },
 		{ k: 'enter', label: 'Arrives', kind: 'pick', options: [['rise', 'Slides up'], ['cut', 'At once']] }, { k: 'pointer', label: 'Pointer name', kind: 'text', hint: 'The name tag on the pointer, e.g. AI' },
 	], lists: [
-		{ k: 'look', label: 'Camera', add: '+ Go to a place', max: 6, draw: true, fresh: (on, at) => ({ on, at, fill: 0.72 }), also: { add: '+ Pull back', fresh: (on) => ({ on, at: 'all' }) }, item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }, { k: 'fill', label: 'Close', kind: 'num', min: 0.2, max: 1, step: 0.01, only: (v) => v.at !== 'all' }] },
-		{ k: 'mark', label: 'Outlines', add: '+ Outline a place', max: 5, draw: true, fresh: (on, at) => ({ on, at, label: 'This' }), item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }, { k: 'label', label: 'Tag', kind: 'text' }, { k: 'dim', label: 'Dim the rest', kind: 'check' }] },
-		{ k: 'click', label: 'Pointer clicks', add: '+ Click a place', max: 4, draw: true, fresh: (on, at) => ({ on, at }), item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }] },
+		{ k: 'look', label: 'Camera', add: 'Go to a place', max: 6, draw: true, fresh: (on, at) => ({ on, at, fill: 0.72 }), also: { add: 'Pull back', fresh: (on) => ({ on, at: 'all' }) }, item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }, { k: 'fill', label: 'Close', kind: 'num', min: 0.2, max: 1, step: 0.01, only: (v) => v.at !== 'all' }] },
+		{ k: 'mark', label: 'Outlines', add: 'Outline a place', max: 5, draw: true, fresh: (on, at) => ({ on, at, label: 'This' }), item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }, { k: 'label', label: 'Tag', kind: 'text' }, { k: 'dim', label: 'Dim the rest', kind: 'check' }] },
+		{ k: 'click', label: 'Pointer clicks', add: 'Click a place', max: 4, draw: true, fresh: (on, at) => ({ on, at }), item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }] },
 	] },
 	quiz: { name: 'Find it', fields: [{ k: 'question', label: 'Question', kind: 'text', hint: MARKS }, { k: 'seconds', label: 'Seconds', kind: 'num', min: 0, max: 9, step: 1 }, { k: 'clockOn', label: 'Clock starts', kind: 'when', auto: true }], lists: [
-		{ k: 'answers', label: 'Answers', add: '+ Another answer', max: 4, draw: true, fresh: (on, at) => ({ at, label: 'There', on }), item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }, { k: 'label', label: 'Tag', kind: 'text' }] },
+		{ k: 'answers', label: 'Answers', add: 'Another answer', max: 4, draw: true, fresh: (on, at) => ({ at, label: 'There', on }), item: [WHEN, { k: 'at', label: 'Place', kind: 'place' }, { k: 'label', label: 'Tag', kind: 'text' }] },
 	] },
 	switches: { name: 'Switch list', fields: [{ k: 'text', label: 'Headline', kind: 'text', hint: MARKS }], lists: [
-		{ k: 'items', label: 'Switches', add: '+ Switch', max: 5, fresh: (on, _a, _m, n) => ({ label: `Item ${n + 1}`, on, to: 'on' }), item: [{ k: 'label', label: 'Name', kind: 'text' }, WHEN, { k: 'to', label: 'Goes', kind: 'pick', options: [['on', 'on'], ['off', 'off']] }] },
+		{ k: 'items', label: 'Switches', add: 'Switch', max: 5, fresh: (on, _a, _m, n) => ({ label: `Item ${n + 1}`, on, to: 'on' }), item: [{ k: 'label', label: 'Name', kind: 'text' }, WHEN, { k: 'to', label: 'Goes', kind: 'pick', options: [['on', 'on'], ['off', 'off']] }] },
 	] },
 	rapid: { name: 'Fast list', fields: [{ k: 'keysOn', label: 'Keys appear', kind: 'when', auto: true }], lists: [
-		{ k: 'items', label: 'Items', add: '+ Item', max: 7, fresh: (on, _a, media, n) => ({ label: `Item ${n + 1}`, on, media, from: 0 }), item: [{ k: 'label', label: 'Name', kind: 'text' }, WHEN, { k: 'media', label: 'Picture', kind: 'media' }, { k: 'from', label: 'From (s)', kind: 'num', min: 0, max: 36000, step: 0.1 }, { k: 'key', label: 'Key', kind: 'text' }] },
+		{ k: 'items', label: 'Items', add: 'Item', max: 7, fresh: (on, _a, media, n) => ({ label: `Item ${n + 1}`, on, media, from: 0 }), item: [{ k: 'label', label: 'Name', kind: 'text' }, WHEN, { k: 'media', label: 'Picture', kind: 'media' }, { k: 'from', label: 'From (s)', kind: 'num', min: 0, max: 36000, step: 0.1 }, { k: 'key', label: 'Key', kind: 'text' }] },
 	] },
 	ask: { name: 'Prompt + results', fields: [{ k: 'prompt', label: 'Typed', kind: 'area' }, { k: 'typeOn', label: 'Typing starts', kind: 'when', auto: true }], lists: [
-		{ k: 'edits', label: 'Results', add: '+ Result', max: 4, fresh: (_on, _a, _m, n) => ({ label: `Result ${n + 1}` }), item: [{ k: 'label', label: 'Text', kind: 'text' }, { k: 'detail', label: 'Right side', kind: 'text' }, { ...WHEN, auto: true }] },
+		{ k: 'edits', label: 'Results', add: 'Result', max: 4, fresh: (_on, _a, _m, n) => ({ label: `Result ${n + 1}` }), item: [{ k: 'label', label: 'Text', kind: 'text' }, { k: 'detail', label: 'Right side', kind: 'text' }, { ...WHEN, auto: true }] },
 	] },
 	terminal: { name: 'Typed commands', plain: true, fields: [{ k: 'title', label: 'Window title', kind: 'text' }], lists: [
-		{ k: 'lines', label: 'Commands', add: '+ Command', max: 7, fresh: (on) => ({ cmd: 'command', on }), item: [{ k: 'cmd', label: 'Command', kind: 'text' }, { k: 'result', label: 'Answer', kind: 'text' }, WHEN] },
+		{ k: 'lines', label: 'Commands', add: 'Command', max: 7, fresh: (on) => ({ cmd: 'command', on }), item: [{ k: 'cmd', label: 'Command', kind: 'text' }, { k: 'result', label: 'Answer', kind: 'text' }, WHEN] },
 	] },
 	stat: { name: 'Big number', fields: [{ k: 'value', label: 'Number', kind: 'text' }, { k: 'unit', label: 'What it counts', kind: 'text' }, { k: 'sub', label: 'Small line', kind: 'text' }, { k: 'art', label: 'Beside it', kind: 'pick', options: [['none', 'Nothing'], ['laptop', 'A laptop']] }] },
 	meter: { name: 'Levels', fields: [{ k: 'value', label: 'Number', kind: 'text' }, { k: 'unit', label: 'Unit', kind: 'text' }, { k: 'label', label: 'Line name', kind: 'text' }, { k: 'on', label: 'They settle', kind: 'when' }] },
 	vote: { name: 'A, B or C?', fields: [{ k: 'ask', label: 'Question', kind: 'text', hint: MARKS }, { k: 'sample', label: 'Sample line', kind: 'text' }], lists: [{ k: 'options', label: 'Options', add: '', max: 3, fixed: true, fresh: () => ({}), item: [{ k: 'letter', label: 'Letter', kind: 'text' }, { k: 'name', label: 'Name', kind: 'text' }, { k: 'style', label: 'Style', kind: 'pick', options: [['pop', 'Pop words'], ['line', 'Subtitle line'], ['karaoke', 'Karaoke']] }, WHEN] }] },
 	chapter: { name: 'Chapter', fields: [{ k: 'title', label: 'Title', kind: 'text' }] },
-	chapters: { name: 'Roadmap', plain: true, fields: [], lists: [{ k: 'visit', label: 'Goes to', add: '+ Visit a chapter', max: 5, fresh: (on, _a, _m, n) => ({ on, chapter: n + 1 }), item: [WHEN, { k: 'chapter', label: 'Chapter', kind: 'num', min: 1, max: 9, step: 1 }] }] },
+	chapters: { name: 'Roadmap', plain: true, fields: [], lists: [{ k: 'visit', label: 'Goes to', add: 'Visit a chapter', max: 5, fresh: (on, _a, _m, n) => ({ on, chapter: n + 1 }), item: [WHEN, { k: 'chapter', label: 'Chapter', kind: 'num', min: 1, max: 9, step: 1 }] }] },
 	end: { name: 'End card', plain: true, fields: [{ k: 'name', label: 'Name', kind: 'text' }, { k: 'mark', label: 'Logo letters', kind: 'text' }, { k: 'line', label: 'Small line', kind: 'text' }, { k: 'question', label: 'Question', kind: 'text', hint: MARKS }] },
 	progress: { name: 'Progress strip', plain: true, fields: [] },
 };
@@ -103,7 +103,7 @@ const Control: React.FC<{ f: Field; v: Values; words: SaidWord[]; clip: Clip; pr
 		case 'check': return <input type="checkbox" checked={!!x} onChange={(e) => onChange(e.target.checked || undefined, true)} />;
 		case 'pick': return <select value={String(x ?? f.options![0][0])} onChange={(e) => onChange(e.target.value || undefined, true)}>{f.options!.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>;
 		case 'when': return <When value={x} words={words} clip={clip} auto={f.auto} onChange={onChange} />;
-		case 'place': return <span className="sc-place"><span className="dim">{placeName(x)}</span><button type="button" className="btn mini" title="Draw the place on the Program Monitor" onClick={() => drawPlace(clip, (p) => onChange(p, true))}>Draw</button></span>;
+		case 'place': return <span className="sc-place"><span className="dim">{placeName(x)}</span><button type="button" className="btn mini" title="Drag a box in the picture" onClick={() => drawPlace(clip, (p) => onChange(p, true))}>Draw</button></span>;
 		case 'media': return <select value={String(x ?? '')} onChange={(e) => onChange(e.target.value, true)}>{project.items.filter((i) => i.path && (i.kind === 'video' || i.kind === 'image')).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>;
 		case 'icons': {
 			const on = (x as string[] | undefined) ?? [];
@@ -125,7 +125,6 @@ export const SceneEditor: React.FC<{ clip: Clip }> = ({ clip }) => {
 		if (!done) { st.preview(ops); return; }
 		// Chapters, the roadmap and the strip depend on each other: they follow in the same step.
 		const after = applySeqOps(project, ops, 'user').project, links = refreshOps(after, after.sequences.find((s) => s.id === seq.id)!, words);
-		st.preview(null);
 		void st.run([...ops, ...links], `${form?.name ?? 'Scene'} changed`);
 	};
 	const set = (patch: Values, done = true) => {
@@ -143,13 +142,13 @@ export const SceneEditor: React.FC<{ clip: Clip }> = ({ clip }) => {
 	const swatch = (c: string, on: boolean, title: string, click: () => void) => <button key={title} type="button" className={`sc-sw${on ? ' on' : ''}`} style={{ background: c }} title={title} onClick={click} />;
 	return (
 		<div className="ec-effect cmp-editor sc-editor" data-testid="scene-editor">
-			<div className="ec-row ec-head"><span className="ec-fx on">fx</span><span className="fx-twisty" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</span><span className="ec-name" onClick={() => setOpen(!open)}>{form?.name ?? clip.name}</span><span className="grow" /></div>
+			<div className="ec-row ec-head"><span onClick={() => setOpen(!open)}><Twisty open={open} /></span><span className="ec-name" onClick={() => setOpen(!open)}>{form?.name ?? clip.name}</span><span className="grow" /></div>
 			{open ? (
 				<>
-					{stale ? <div className="sc-stale">The words or chapters around this scene changed. <button type="button" className="btn mini" data-testid="scene-sync" onClick={() => apply(source)}>Sync</button></div> : null}
-					{form?.plain ? null : <div className="ec-row ec-param cmp-row"><span className="ec-label">{scene.type === 'statement' && scene.over ? 'Accent' : 'Colour'}</span><span className="ec-value sc-sws">{GROUNDS.map((g) => swatch(g === 'ink' ? INK : g === 'paper' ? PAPER : CLIP_COLORS[g], source.ground === g, g, () => paint(g)))}</span></div>}
+					{stale ? <div className="sc-stale">The words around this scene changed. <button type="button" className="btn mini" data-testid="scene-sync" onClick={() => apply(source)}>Bring it along</button></div> : null}
+					{form?.plain ? null : <div className="ec-row ec-param cmp-row"><span className="ec-label">{scene.type === 'statement' && scene.over ? 'Accent' : 'Color'}</span><span className="ec-value sc-sws">{GROUNDS.map((g) => swatch(g === 'ink' ? INK : g === 'paper' ? PAPER : CLIP_COLORS[g], source.ground === g, g, () => paint(g)))}</span></div>}
 					{form?.plain || source.ground === 'ink' || source.ground === 'paper' ? <div className="ec-row ec-param cmp-row"><span className="ec-label">Accent</span><span className="ec-value sc-sws">{(Object.keys(CLIP_COLORS) as ClipColor[]).map((c) => swatch(CLIP_COLORS[c], source.accent === c, c, () => apply({ ...source, accent: c })))}</span></div> : null}
-					{form ? form.fields.map((f) => row(f, scene, (x, done) => set({ [f.k]: x }, done), f.k)) : <div className="ec-row cmp-hint">This scene has no controls here yet. Its words, times and colours come from the film plan.</div>}
+					{form ? form.fields.map((f) => row(f, scene, (x, done) => set({ [f.k]: x }, done), f.k)) : <div className="ec-row cmp-hint">This scene has no controls here yet. Its words, times and colors come from the film plan.</div>}
 					{form?.lists?.map((l) => {
 						const items = (scene[l.k] as Values[] | undefined) ?? [], put = (next: Values[], done = true) => set({ [l.k]: next.length ? next : undefined }, done);
 						return (
@@ -158,7 +157,7 @@ export const SceneEditor: React.FC<{ clip: Clip }> = ({ clip }) => {
 								{items.map((it, i) => (
 									<div key={i} className="sc-item">
 										<div className="sc-item-fields">{l.item.map((f) => row(f, it, (x, done) => { const next = { ...it, [f.k]: x }; if (x === undefined) delete next[f.k]; put(items.map((y, k) => (k === i ? next : y)), done); }, `${l.k}${i}${f.k}`))}</div>
-										{l.fixed ? null : <button type="button" className="mbtn" title="Remove" onClick={() => put(items.filter((_, k) => k !== i))}>×</button>}
+										{l.fixed ? null : <button type="button" className="mbtn" title="Remove" onClick={() => put(items.filter((_, k) => k !== i))}><Icon name="close" size={11} /></button>}
 									</div>
 								))}
 								{l.fixed || items.length >= l.max ? null : <div className="sc-adds">

@@ -4,18 +4,18 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { REVIEW_KINDS, type ReviewItem, type ReviewKind } from '../../../shared/review';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
 import { applyReview, chosenClips, closeReview, decide, goTo, inOrder, openReview, playEdit, setAside, type Decision } from '../review';
 import { useEd } from '../store';
 
-const ICONS: Record<ReviewKind, string> = { cut: 'razor', speed: 'rate', camera: 'zoom', callout: 'rect', text: 'type', picture: 'image', captions: 'list', redaction: 'eyeOff', transition: 'roll', sound: 'audio', music: 'audio', colour: 'fx', change: 'wrench', removed: 'trash' };
+const ICONS: Record<ReviewKind, IconName> = { cut: 'razor', speed: 'rate', camera: 'camera', callout: 'rect', text: 'type', picture: 'image', captions: 'captions', redaction: 'eyeOff', transition: 'roll', sound: 'audio', music: 'audio', colour: 'adjust', change: 'wrench', removed: 'trash' };
 const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const pref = (k: string) => { try { return localStorage.getItem(`cls.review.${k}`); } catch { return null; } };
 
 const Row: React.FC<{ item: ReviewItem; at: number; state?: Decision; on: boolean }> = ({ item, at, state, on }) => {
 	const ref = useRef<HTMLDivElement>(null);
 	useEffect(() => { if (on) ref.current?.scrollIntoView({ block: 'nearest' }); }, [on]);
-	const act = (what: Decision, icon: string, title: string, off = false) => <button type="button" className={`rv-act ${what}${state === what ? ' on' : ''}`} title={title} aria-label={title} aria-pressed={state === what} disabled={off} data-testid={`review-${what}`} onClick={() => decide([item.id], what)}><Icon name={icon} size={13} /></button>;
+	const act = (what: Decision, icon: IconName, title: string, off = false) => <button type="button" className={`rv-act ${what}${state === what ? ' on' : ''}`} title={title} aria-label={title} aria-pressed={state === what} disabled={off} data-testid={`review-${what}`} onClick={() => decide([item.id], what)}><Icon name={icon} size={13} /></button>;
 	return (
 		<div ref={ref} className={`rv-row${on ? ' on' : ''}${state ? ` ${state}` : ''}`} data-testid="review-row" data-kind={item.kind} data-id={item.id} data-state={state ?? 'open'}>
 			<button type="button" className="rv-go" title="Show it" onClick={() => goTo(item.id)} onDoubleClick={() => playEdit(item.id)}>
@@ -57,7 +57,7 @@ export const ReviewPanel: React.FC = () => {
 		<div className="rv-panel" data-testid="review-panel" ref={root} tabIndex={0} onKeyDown={onKey}>
 			<div className="rv-top">
 				<b>{r.note || (r.saved ? 'The last edit' : 'A proposal')}</b>
-				<span className="dim" data-testid="review-count">{list.length} edit{list.length === 1 ? '' : 's'}{n.keep + n.lock ? ` · ${n.keep + n.lock} kept` : ''}{n.reject ? ` · ${n.reject} taken back` : ''}{open && open < list.length ? ` · ${open} to look at` : ''}</span>
+				<span className="dim" data-testid="review-count">{list.length} edit{list.length === 1 ? '' : 's'}{n.keep + n.lock ? `, ${n.keep + n.lock} kept` : ''}{n.reject ? `, ${n.reject} taken back` : ''}{open && open < list.length ? `, ${open} to look at` : ''}</span>
 			</div>
 			<div className="rv-kinds" role="tablist" aria-label="Kinds of edits">
 				{([['all', 'All', list.length], ...(open && open < list.length ? [['open', 'To look at', open]] : []), ...(Object.keys(REVIEW_KINDS) as ReviewKind[]).filter((k) => counts.get(k)).map((k) => [k, REVIEW_KINDS[k], counts.get(k)!])] as [typeof kind, string, number][]).map(([k, name, c]) => (
@@ -91,8 +91,8 @@ export const ReviewBar: React.FC<{ onShow: () => void }> = ({ onShow }) => {
 	if (!r) return null;
 	const back = [...r.rejected].length, stay = r.list.items.length - back;
 	return (
-		<div className="rv-bar" data-testid="review-bar">
-			<Icon name="sparkle" size={13} /><b>Reviewing {r.note ? `“${r.note.slice(0, 60)}”` : 'an edit'}</b><span>{r.saved ? 'The edit is saved. What you take back is removed when you apply.' : 'Nothing is saved until you apply.'}</span><span className="grow" />
+		<div className="bar-note" data-testid="review-bar">
+			<b>Reviewing {r.note ? `“${r.note.slice(0, 60)}”` : 'an edit'}</b><span className="dim">{r.saved ? 'What you take back is removed when you apply.' : 'Nothing is saved until you apply.'}</span><span className="grow" />
 			<button type="button" className="btn mini" onClick={onShow}>Show the list</button>
 			<button type="button" className="btn mini" disabled={r.busy} onClick={() => closeReview()}>Close</button>
 			<button type="button" className="btn mini primary" disabled={r.busy} onClick={() => void applyReview()}>{r.saved && !back ? 'Done' : stay ? `Apply ${stay}` : 'Take back'}</button>

@@ -85,14 +85,15 @@ await press('[data-testid="review-close"]'); await until('closing', async () => 
 const now = await api('/api/v2/open', { dir: DIR }), ops = [{ op: 'add_marker', at: 3, name: 'One' }, { op: 'add_marker', at: 9, name: 'Two' }, { op: 'extract', from: 30, to: 32 }];
 await page.setRequestInterception(true);
 page.on('request', (q) => { if (q.url().endsWith('/api/v2/assistant')) void q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ reply: 'Two markers and a cut', ops, notes: [], rev: now.rev, summaries: ['Marker', 'Marker', 'Cut'], via: 'test' }) }); else void q.continue(); });
-await press('.assistant-panel textarea'); await page.keyboard.type('Two markers and a cut'); await page.keyboard.press('Enter');
+await page.evaluate(() => (window as any).__ed.getState().show('assistant')); await until('the assistant', () => has('.assistant-panel textarea')); await sleep(300); await press('.assistant-panel textarea'); await page.keyboard.type('Two markers and a cut'); await page.keyboard.press('Enter');
 await until('the proposal', () => has('[data-testid="assistant-review"]')); await press('[data-testid="assistant-review"]'); await until('its review', () => has('[data-testid="review-bar"]')); await sleep(300);
 s = await state(); assert.equal(s.review!.items, 3); assert.ok(Math.abs(s.saved.length - s.shown.length - 2) < 0.1, 'the proposal is shown, and nothing is saved'); await shot('7-proposal');
 const two = (await rows('change')).find((x) => /Two/.test(x.text))!; await press(`[data-id="${two.id}"] [data-testid="review-reject"]`); const length = s.saved.length, steps = s.history.length;
 await press('[data-testid="review-apply"]'); await until('saving', async () => !(await state()).review); await sleep(400); s = await state();
 assert.ok(Math.abs(length - s.saved.length - 2) < 0.1, 'the cut is saved'); assert.equal(s.history.length, steps + 1, 'as one new step');
 assert.deepEqual(await page.evaluate(() => { const st = (window as any).__ed.getState(), q = st.project.sequences.find((x: any) => x.id === st.project.activeSequence); return q.markers.map((m: any) => m.name).filter((n: string) => n === 'One' || n === 'Two'); }), ['One'], 'without the marker that was taken back');
-assert.ok(await page.evaluate(() => /Applied/.test((document.querySelector('.as-msgs') as HTMLElement).innerText)), 'the assistant knows that it was applied');
+await page.evaluate(() => (window as any).__ed.getState().show('assistant')); await sleep(300);
+assert.ok(await page.evaluate(() => /Done\./.test((document.querySelector('.as-msgs') as HTMLElement).innerText)), 'the assistant knows that it was applied');
 assert.deepEqual(errors, []);
 console.log(`Going through an edit: all checks passed (${total} edits, ${cuts.length} of them cuts and faster parts) → ${SHOTS}`);
 await close();

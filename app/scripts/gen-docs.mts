@@ -190,17 +190,17 @@ linkBase = 'project-format.md'; // from here on, schema links point into the for
 }
 // ------------------------------------------------------------------ shortcuts.md (the command registry behind menus and keys)
 {
-	const { COMMANDS } = await import('../src/pro/commands');
+	const { COMMANDS, PANELS } = await import('../src/pro/commands'), nameOf = (id: string) => PANELS.find((p) => p.id === id)?.title ?? id;
 	const menus = [...new Set(COMMANDS.filter((c) => c.menu).map((c) => c.menu!.split('/')[0]))];
-	const row = (c: (typeof COMMANDS)[number]) => `| ${esc(c.label)}${c.menu?.includes('/') ? ` (${esc(c.menu.split('/').slice(1).join(' › '))})` : ''} | ${(c.keys ?? []).map((k) => `\`${k.replace(/\|/g, '\\|')}\``).join(', ')} | ${c.panels?.length ? c.panels.join(', ') : 'anywhere'} | \`${c.id}\` |`;
+	const row = (c: (typeof COMMANDS)[number]) => `| ${esc(c.label)}${c.menu?.includes('/') ? ` (${esc(c.menu.split('/').slice(1).join(' › '))})` : ''} | ${(c.keys ?? []).map((k) => `\`${k.replace(/\|/g, '\\|')}\``).join(', ')} | ${c.panels?.length ? c.panels.map(nameOf).join(', ') : ''} |`;
 	let md = HEAD('Menus and keyboard shortcuts', [
-		'Every menu item and key comes from one command table (`app/src/pro/commands.ts`); the menu bar, the keyboard handler and this page are all built from it. Keys follow Premiere\'s Windows defaults. A command limited to some panels only fires while that panel has focus (blue outline), like Premiere\'s panel-scoped shortcuts.',
+		'The keys are those of Premiere on Windows. A key that belongs to a panel works while you are in that panel; it has a white line at its top then.',
 		'',
-		'Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel focus `Shift+1…9`, maximise the panel under the pointer with the backquote key or Shift+backquote, and `Esc` (cancels a Quick Effect pick, then deselects).',
+		'Besides these: `Alt+Shift+2` to `Alt+Shift+9` change the workspace, `Shift+1` to `Shift+9` go to a panel, the key left of the 1 makes the panel under the mouse as large as the window (again: back), and `Esc` stops what you are about to place, then deselects.',
 	].join('\n'));
-	for (const m of menus) md += `\n## ${m}\n\n| Command | Keys | Works in | Id |\n|---|---|---|---|\n${COMMANDS.filter((c) => c.menu?.split('/')[0] === m).map(row).join('\n')}\n`;
+	for (const m of menus) md += `\n## ${m}\n\n| Command | Keys | Only in |\n|---|---|---|\n${COMMANDS.filter((c) => c.menu?.split('/')[0] === m).map(row).join('\n')}\n`;
 	const hidden = COMMANDS.filter((c) => !c.menu);
-	if (hidden.length) md += `\n## Keyboard only\n\n| Command | Keys | Works in | Id |\n|---|---|---|---|\n${hidden.map(row).join('\n')}\n`;
+	if (hidden.length) md += `\n## Keyboard only\n\n| Command | Keys | Only in |\n|---|---|---|\n${hidden.map(row).join('\n')}\n`;
 	writeFileSync(path.join(ROOT, 'shortcuts.md'), md);
 }
 console.log(`wrote ${ROOT}: project-format.md, ops.md, intents.md, effects.md, components.md, shortcuts.md`);

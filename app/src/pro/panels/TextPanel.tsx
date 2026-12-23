@@ -1,36 +1,21 @@
-/**
- * OWNED BY ANTIGRAVITY (see docs/premiere/handoff-antigravity.md, task D).
- * Text panel: Transcript / Captions / Graphics tabs.
- */
-import { placeWords } from '../../../shared/transcript';
-import { captionOpsNow, showWords, syncCaptions } from '../scenes';
-import { WordPictures } from './WordPictures';
-import '../scenes.css';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { CaptionTrack, Clip, GraphicLayer, Track } from '@cls/engine/src/seq/schema';
+/** What is said and written: the transcript (cut the video by cutting words), the captions, and the texts in graphics. */
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
+import type { Clip, GraphicLayer, Track } from '@cls/engine/src/seq/schema';
+import { subtitles } from '@cls/engine/src/components/caption-lines';
 import type { SeqOp } from '../../../shared/seqops';
+import { placeWords } from '../../../shared/transcript';
 import type { Word } from '../../api';
-import '../panels.css';
 import { Icon } from '../icons';
 import { fetchPacksSnapshot, PackPrompt } from '../PackPrompt';
-import { subtitles } from '@cls/engine/src/components/caption-lines';
-import { parseTc, tc, useEd, useSeq } from '../store';
-import { Scrub, Swatch } from '../ui';
+import { captionOpsNow, showWords, syncCaptions } from '../scenes';
+import { parseTc, post2, reason, tc, track, useEd, useSavedSeq, useSeq } from '../store';
+import { openMenuUnder, Scrub, Strip, Swatch } from '../ui';
+import { WordPictures } from './WordPictures';
 
 type TextTab = 'transcript' | 'captions' | 'graphics';
-
-interface CaptionBuildOpts {
-	maxChars: number;
-	minDur: number;
-	gapFrames: number;
-	lines: 1 | 2;
-}
-
-/** Group transcript words into timed caption segments obeying char-per-line, min duration, and frame gap rules. */
-function buildCaptionSegments(words: Word[], opts: CaptionBuildOpts, fps: number): { start: number; end: number; text: string }[] {
-	const number = (n: number, least: number, standard: number) => Math.max(least, Number.isFinite(n) ? n : standard);
-	return subtitles(words, { maxChars: number(opts.maxChars, 12, 42), lines: opts.lines, minDur: number(opts.minDur, 0.2, 1.2), gap: number(opts.gapFrames, 0, 0) / Math.max(1, fps) });
-}
+interface Caption { start: number; end: number; text: string }
+const short = (t: number) => { const s = Math.floor(t), h = Math.floor(s / 3600); return `${h ? `${h}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 function fmtSrt(sec: number): string {
 	const ms = Math.max(0, Math.round(sec * 1000));
@@ -74,639 +59,198 @@ function escapeRegExp(s: string): string {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Text panel with Transcript (text-based editing), Captions (auto-generate & SRT export), and Graphics text editor. */
-export const TextPanel: React.FC = () => {
-	const [tab, setTab] = useState<TextTab>('transcript');
-	const [openGen, setOpenGen] = useState(false);
-
-	return (
-		<div className="txt-panel" tabIndex={0} onPointerDown={() => useEd.setState({ focus: 'text' })}>
-			<div className="txt-tabs">
-				<button type="button" className={`txt-tab${tab === 'transcript' ? ' on' : ''}`} onClick={() => setTab('transcript')}>Transcript</button>
-				<button type="button" className={`txt-tab${tab === 'captions' ? ' on' : ''}`} onClick={() => setTab('captions')}>Captions</button>
-				<button type="button" className={`txt-tab${tab === 'graphics' ? ' on' : ''}`} onClick={() => setTab('graphics')}>Graphics</button>
-			</div>
-			{tab === 'transcript' ? (
-				<TranscriptTab onCreateCaptions={() => { setOpenGen(true); setTab('captions'); }} onImportedCaptions={() => setTab('captions')} />
-			) : tab === 'captions' ? (
-				<CaptionsTab openGen={openGen} setOpenGen={setOpenGen} />
-			) : (
-				<GraphicsTab />
-			)}
-		</div>
-	);
-};
-
-// ------------------------------------------------------------------ 1. Transcript Tab
-interface WordEntry { w: Word; idx: number }
-
-/** The transcript as the timeline plays it now: cut a sentence and its words are gone, move a clip and they move. */
-const useTimelineWords = (): Word[] => {
-	const raw = useEd((s) => s.words), items = useEd((s) => s.project?.items), seq = useSeq();
-	return useMemo(() => (seq && items ? placeWords(raw, seq, items) : raw), [raw, seq, items]);
-};
-
-const TranscriptTab: React.FC<{ onCreateCaptions: () => void; onImportedCaptions: () => void }> = ({ onCreateCaptions, onImportedCaptions }) => {
-	const words = useTimelineWords();
-	const time = useEd((s) => s.time);
-	const dir = useEd((s) => s.dir);
-	const system = useEd((s) => s.system);
-	const seq = useSeq();
-	const fps = seq?.fps ?? 30;
-
-	const [query, setQuery] = useState('');
-	const [selAnchor, setSelAnchor] = useState<number | null>(null);
-	const [selFocus, setSelFocus] = useState<number | null>(null);
-	const [confirmExtract, setConfirmExtract] = useState(false);
-	const [matchCursor, setMatchCursor] = useState(0);
-	const [transcribing, setTranscribing] = useState(false);
-	const [transcribeErr, setTranscribeErr] = useState('');
-	const [speechMissingMsg, setSpeechMissingMsg] = useState<string | null>(null);
-	const [speechPackMissing, setSpeechPackMissing] = useState(false);
-	const srtInputRef = useRef<HTMLInputElement>(null);
-	const dragging = useRef(false);
-
-	useEffect(() => {
-		let cancelled = false;
-		void fetchPacksSnapshot()
-			.then((snap) => {
-				if (cancelled) return;
-				const sp = snap.packs.find((p) => p.packId === 'speech');
-				setSpeechPackMissing(!!sp && !sp.ready);
-			})
-			.catch(() => undefined);
-		return () => { cancelled = true; };
-	}, []);
-
-	const handleImportSrtFile = async (file: File | undefined) => {
-		if (!file) return;
-		const parsed = parseSrt(await file.text());
-		if (!parsed.length) {
-			setTranscribeErr('No valid .srt or .vtt cue timings found in that file.');
-			return;
-		}
-		const ct = seq?.captionTracks[0];
-		const op: SeqOp = ct?.id ? { op: 'set_captions', track: ct.id, segments: parsed } : { op: 'set_captions', segments: parsed };
-		await useEd.getState().run([op], `Import ${parsed.length} captions from ${file.name}`);
-		setTranscribeErr('');
-		setSpeechMissingMsg(null);
-		onImportedCaptions();
-	};
-
-	const runTranscribe = async () => {
-		if (!dir || transcribing) return;
-		setTranscribing(true);
-		setTranscribeErr('');
-		setSpeechMissingMsg(null);
-		const modeLabel = system?.asrMode === 'cpu-int8' ? 'CPU (int8)' : 'GPU';
-		useEd.setState({ status: `Transcribing sequence on ${modeLabel}…` });
-		try {
-			const res = await fetch('/api/v2/transcribe', {
-				method: 'POST',
-				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
-				body: JSON.stringify({ dir }),
-			}).then((x) => x.json());
-			if (res.code === 'PACK_MISSING' && res.packId === 'speech') {
-				setSpeechPackMissing(true);
-				setSpeechMissingMsg(res.error ?? 'Speech-to-Text AI pack is not installed yet.');
-				useEd.setState({ status: 'Transcription needs the Speech-to-Text pack (or import an .srt file).' });
-				return;
-			}
-			if (res.error) throw new Error(res.error);
-			useEd.setState({ words: res.words ?? [], status: `Transcribed ${res.count ?? 0} words (${res.device ?? modeLabel})` });
-		} catch (e) {
-			const rawMsg = e instanceof Error ? e.message : String(e);
-			const cleanMsg = /Traceback \(most recent call last\)/i.test(rawMsg)
-				? 'Transcription could not complete. See sidecar.log for technical details.'
-				: rawMsg;
-			setTranscribeErr(cleanMsg);
-			useEd.setState({ status: `Transcribe failed: ${cleanMsg}` });
-		} finally {
-			setTranscribing(false);
-		}
-	};
-
-	const paragraphs = useMemo<WordEntry[][]>(() => {
-		const groups: WordEntry[][] = [];
-		let cur: WordEntry[] = [];
-		for (let i = 0; i < words.length; i++) {
-			const w = words[i];
-			if (cur.length && w.start - cur[cur.length - 1].w.end > 1.0) {
-				groups.push(cur);
-				cur = [];
-			}
-			cur.push({ w, idx: i });
-		}
-		if (cur.length) groups.push(cur);
-		return groups;
-	}, [words]);
-
-	const matches = useMemo(() => {
-		const q = query.trim().toLowerCase();
-		if (!q) return [];
-		const out: number[] = [];
-		words.forEach((w, i) => { if (w.text.toLowerCase().includes(q)) out.push(i); });
-		return out;
-	}, [words, query]);
-
-	const matchSet = useMemo(() => new Set(matches), [matches]);
-	const selRange = selAnchor !== null && selFocus !== null ? [Math.min(selAnchor, selFocus), Math.max(selAnchor, selFocus)] as const : null;
-
-	const jumpMatch = (dir: 1 | -1) => {
-		if (!matches.length) return;
-		const next = (matchCursor + dir + matches.length) % matches.length;
-		setMatchCursor(next);
-		const idx = matches[next];
-		useEd.getState().seek(words[idx].start);
-		setSelAnchor(idx);
-		setSelFocus(idx);
-	};
-
-	const doExtract = async () => {
-		if (!selRange || !words.length) return;
-		const first = words[selRange[0]];
-		const last = words[selRange[1]];
-		const from = Math.max(0, first.start);
-		const to = Math.max(from + 1 / fps, last.end);
-		setConfirmExtract(false);
-		setSelAnchor(null);
-		setSelFocus(null);
-		await useEd.getState().run([{ op: 'extract', from, to }], `Text edit extract (${selRange[1] - selRange[0] + 1} words)`);
-		useEd.getState().seek(from);
-	};
-
-	const onKeyDown = (e: React.KeyboardEvent) => {
-		const target = e.target as HTMLElement;
-		if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
-		if ((e.key === 'Delete' || e.key === 'Backspace') && selRange) {
-			e.preventDefault();
-			e.stopPropagation();
-			setConfirmExtract(true);
-		} else if (e.key === 'Escape') {
-			setConfirmExtract(false);
-			setSelAnchor(null);
-			setSelFocus(null);
-		}
-	};
-
-	return (
-		<div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} onKeyDown={onKeyDown}
-			onPointerUp={() => { dragging.current = false; }}>
-			<div className="txt-bar">
-				<div className="txt-search">
-					<Icon name="search" size={13} />
-					<input type="text" placeholder="Search transcript…" value={query} onChange={(e) => { setQuery(e.target.value); setMatchCursor(0); }} />
-				</div>
-				{matches.length > 0 ? (
-					<>
-						<span className="dim">{matchCursor + 1}/{matches.length}</span>
-						<button type="button" className="mbtn" title="Previous Match" onClick={() => jumpMatch(-1)}><Icon name="chevLeft" size={13} /></button>
-						<button type="button" className="mbtn" title="Next Match" onClick={() => jumpMatch(1)}><Icon name="chevRight" size={13} /></button>
-					</>
-				) : null}
-				<button type="button" className="btn" disabled={!dir || transcribing} title="Transcribe sequence audio (auto GPU / CPU int8)"
-					onClick={() => void runTranscribe()}>{transcribing ? 'Transcribing…' : 'Transcribe'}</button>
-				<button type="button" className="btn" disabled={!selRange} title="Ripple extract selected words from unlocked tracks (Delete)"
-					onClick={() => setConfirmExtract(true)}>Extract Selection</button>
-				<button type="button" className="btn primary" disabled={!words.length} onClick={onCreateCaptions}>Create Captions…</button>
-			</div>
-			{speechMissingMsg !== null ? (
-				<PackPrompt
-					packId="speech"
-					initialMessage={speechMissingMsg}
-					compact
-					secondaryLabel="Import SRT Manually"
-					onSecondary={() => srtInputRef.current?.click()}
-					onInstalled={() => {
-						setSpeechPackMissing(false);
-						setSpeechMissingMsg(null);
-					}}
-					onClose={() => setSpeechMissingMsg(null)}
-				/>
-			) : null}
-			{transcribeErr ? <div className="txt-confirm"><span className="txt-confirm-msg" style={{ color: '#f87171' }}>{transcribeErr}</span></div> : null}
-
-			<input
-				ref={srtInputRef}
-				type="file"
-				accept=".srt,.vtt,text/plain"
-				style={{ display: 'none' }}
-				onChange={(e) => {
-					const f = e.target.files?.[0];
-					e.target.value = '';
-					void handleImportSrtFile(f);
-				}}
-			/>
-
-			{confirmExtract && selRange ? (
-				<div className="txt-confirm">
-					<span className="txt-confirm-msg">
-						Extract <b>{selRange[1] - selRange[0] + 1}</b> word(s) ({tc(words[selRange[0]].start, fps)} – {tc(words[selRange[1]].end, fps)}) from all unlocked tracks?
-					</span>
-					<button type="button" className="btn" onClick={() => setConfirmExtract(false)}>Cancel</button>
-					<button type="button" className="btn primary" onClick={() => void doExtract()}>Extract</button>
-				</div>
-			) : null}
-
-			<div className="txt-scroll">
-				{words.length === 0 ? (
-					<div className="panel-empty">
-						<div>No transcript loaded for this project.</div>
-						{speechPackMissing ? (
-							<div className="dim" style={{ fontSize: 11, marginTop: 4 }}>
-								Speech-to-Text AI pack is not installed yet — click Transcribe to install it (~640 MB, CC-BY-4.0) or import an .srt file.
-							</div>
-						) : null}
-						<div style={{ display: 'flex', gap: 6, marginTop: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-							<button type="button" className="btn primary" disabled={!dir || transcribing} onClick={() => void runTranscribe()}>
-								{transcribing ? 'Transcribing sequence…' : 'Transcribe Sequence'}
-							</button>
-							<button type="button" className="btn" onClick={() => srtInputRef.current?.click()}>
-								Import SRT Manually
-							</button>
-						</div>
-					</div>
-				) : paragraphs.map((para, pi) => (
-					<div key={pi} className="txt-para">
-						<span className="txt-para-tc" onClick={() => useEd.getState().seek(para[0].w.start)}>{tc(para[0].w.start, fps)}</span>
-						{para.map(({ w, idx }) => {
-							const isNow = time >= w.start && time < w.end;
-							const isSel = !!selRange && idx >= selRange[0] && idx <= selRange[1];
-							const isMatch = matchSet.has(idx);
-							return (
-								<React.Fragment key={idx}>
-									<span className={`txt-word${isNow ? ' now' : ''}${isSel ? ' sel' : ''}${isMatch ? ' match' : ''}`}
-										onPointerDown={(e) => {
-											if (e.shiftKey && selAnchor !== null) {
-												setSelFocus(idx);
-											} else {
-												dragging.current = true;
-												setSelAnchor(idx);
-												setSelFocus(idx);
-												useEd.getState().seek(w.start);
-											}
-										}}
-										onPointerEnter={() => { if (dragging.current) setSelFocus(idx); }}>
-										{w.text}
-									</span>
-									{' '}
-								</React.Fragment>
-							);
-						})}
-					</div>
-				))}
-			</div>
-			{/* Below the text: it must not push the words away from under the pointer. */}
-			{selRange ? (
-				<div className="sc-say" data-testid="say-show">
-					<span>Show {selRange[1] === selRange[0] ? 'this word' : `these ${selRange[1] - selRange[0] + 1} words`} as</span>
-					{([['sc-statement', 'Big statement'], ['sc-over', 'Words over video'], ['sc-slice', 'Sliced'], ['sc-stat', 'Number'], ['sc-switches', 'List'], ['sc-chapter', 'Chapter']] as const).map(([id, name]) => (
-						<button key={id} type="button" className="btn mini" onClick={() => { const said = words.slice(selRange[0], selRange[1] + 1).map((w) => ({ text: w.text, start: w.start, end: w.end })); void showWords(id, said); }}>{name}</button>
-					))}
-					<WordPictures said={words.slice(selRange[0], selRange[1] + 1).map((w) => ({ text: w.text, start: w.start, end: w.end }))} />
-				</div>
-			) : null}
-		</div>
-	);
-};
-
-// ------------------------------------------------------------------ 2. Captions Tab
-const CaptionsTab: React.FC<{ openGen: boolean; setOpenGen: (v: boolean) => void }> = ({ openGen, setOpenGen }) => {
-	const seq = useSeq();
-	const words = useTimelineWords();
-	const time = useEd((s) => s.time);
-
-	const project = useEd((s) => s.project), astray = useMemo(() => captionOpsNow().length > 0, [project, words]);
-	const [maxChars, setMaxChars] = useState(42);
-	const [minDur, setMinDur] = useState(1.2);
-	const [gapFrames, setGapFrames] = useState(0);
-	const [lines, setLines] = useState<1 | 2>(2);
-	const [err, setErr] = useState<string | null>(null);
-	const [generating, setGenerating] = useState(false);
-	const capSrtInputRef = useRef<HTMLInputElement>(null);
-
-	if (!seq) return <div className="panel-empty">Open a sequence to edit captions.</div>;
-	const fps = seq.fps;
-	const ct: CaptionTrack | undefined = seq.captionTracks[0];
-	const segments = ct?.segments ?? [];
-	const style = ct?.style;
-
-	const saveSegments = async (next: { start: number; end: number; text: string }[], label: string): Promise<boolean> => {
-		setErr(null);
-		const clean = next.map((g) => ({ start: Math.max(0, g.start), end: Math.max(g.start + 1 / fps, g.end), text: g.text }));
-		const op: SeqOp = ct?.id ? { op: 'set_captions', track: ct.id, segments: clean } : { op: 'set_captions', segments: clean };
-		let notes = await useEd.getState().run([op], label);
-		if (!notes.length && /locked/i.test(useEd.getState().status)) {
-			await new Promise((r) => setTimeout(r, 90));
-			notes = await useEd.getState().run([op], label);
-		}
-		if (!notes.length) {
-			setErr(useEd.getState().status || 'Failed to save captions.');
-			return false;
-		}
-		const bad = notes.find((n) => !n.ok);
-		if (bad) {
-			setErr(bad.message);
-			return false;
-		}
-		return notes.some((n) => n.ok);
-	};
-
-	const generateFromTranscript = async () => {
-		if (generating) return;
-		const srcWords = words;
-		if (!srcWords.length) {
-			setErr('No transcript words available for this project.');
-			return;
-		}
-		setGenerating(true);
-		try {
-			const generated = buildCaptionSegments(srcWords, { maxChars, minDur, gapFrames, lines }, fps);
-			if (!generated.length) {
-				setErr('No transcript words available to generate captions.');
-				return;
-			}
-			const ok = await saveSegments(generated, `Create ${generated.length} captions from transcript`);
-			if (ok) setOpenGen(false);
-		} finally {
-			setGenerating(false);
-		}
-	};
-
-	const updateSeg = (idx: number, patch: Partial<{ start: number; end: number; text: string }>) => {
-		const next = segments.map((s, i) => (i === idx ? { start: patch.start ?? s.start, end: patch.end ?? s.end, text: patch.text ?? s.text } : { start: s.start, end: s.end, text: s.text }));
-		void saveSegments(next, 'Edit Caption');
-	};
-
-	const addSegmentAtPlayhead = () => {
-		const t = Math.max(0, time);
-		const next = [...segments.map((s) => ({ start: s.start, end: s.end, text: s.text })), { start: t, end: t + 2, text: 'New caption' }].sort((a, b) => a.start - b.start);
-		void saveSegments(next, 'Add Caption Segment');
-	};
-
-	const deleteSeg = (idx: number) => {
-		const next = segments.filter((_, i) => i !== idx).map((s) => ({ start: s.start, end: s.end, text: s.text }));
-		void saveSegments(next, 'Delete Caption Segment');
-	};
-
-	const updateStyle = (patch: Record<string, unknown>, done = true) => {
-		const op: SeqOp = { op: 'set_captions', track: ct?.id, style: patch as never };
-		if (done) {
-			useEd.getState().preview(null);
-			void useEd.getState().run([op], 'Caption Style');
-		} else {
-			useEd.getState().preview([op]);
-		}
-	};
-
-	const exportSrt = () => {
-		if (!segments.length) return;
-		const body = segments.map((g, i) => `${i + 1}\n${fmtSrt(g.start)} --> ${fmtSrt(g.end)}\n${g.text}\n`).join('\n');
-		const blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = `${seq.name.replace(/[^\w.-]+/g, '_') || 'captions'}.srt`;
-		a.click();
-		URL.revokeObjectURL(url);
-	};
-
-	const importSrt = async (file: File | undefined) => {
-		if (!file) return;
-		const parsed = parseSrt(await file.text());
-		if (!parsed.length) {
-			setErr('Could not find valid timestamps in that .srt / .vtt file.');
-			return;
-		}
-		await saveSegments(parsed, `Import ${parsed.length} captions from ${file.name}`);
-	};
-
-	const fontSize = style?.size ?? Math.round(seq.height * 0.05);
-	const textColor = style?.color ?? '#ffffff';
-	const bgColor = style?.background?.color ?? '#000000';
-	const pos = style?.position ?? 'bottom';
-	const align = style?.align ?? 'center';
-
-	return (
-		<div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-			<div className="txt-bar">
-				<button type="button" className={`btn${openGen ? ' primary' : ''}`} onClick={() => setOpenGen(!openGen)}>Create captions from transcript</button>
-				<button type="button" className="mbtn" title="Add Caption Segment at Playhead" onClick={addSegmentAtPlayhead}><Icon name="plus" size={14} /></button>
-				<label className="dlg-check" title="Show/Hide Caption Track" style={{ fontSize: 11 }}>
-					<input type="checkbox" checked={ct ? ct.enabled : true} onChange={(e) => void useEd.getState().run([{ op: 'set_captions', track: ct?.id, enabled: e.target.checked }], 'Toggle Captions')} />
-					Visible
-				</label>
-				<span className="grow" />
-				<input
-					ref={capSrtInputRef}
-					type="file"
-					accept=".srt,.vtt,text/plain"
-					style={{ display: 'none' }}
-					onChange={(e) => {
-						const f = e.target.files?.[0];
-						e.target.value = '';
-						void importSrt(f);
-					}}
-				/>
-				<button type="button" className="btn" onClick={() => capSrtInputRef.current?.click()}>Import SRT</button>
-				<button type="button" className="btn" disabled={!segments.length} onClick={exportSrt}>Export SRT</button>
-			</div>
-			{astray ? <div className="sc-stale">The captions no longer match the voice. <button type="button" className="btn mini" data-testid="captions-sync" onClick={() => void syncCaptions()}>Sync</button></div> : null}
-
-			{openGen ? (
-				<div className="txt-gen">
-					<div className="txt-gen-grid">
-						<div className="txt-gen-item">
-							<span>Max chars / line</span>
-							<input type="number" min={12} max={84} value={maxChars} onChange={(e) => setMaxChars(Number(e.target.value))} />
-						</div>
-						<div className="txt-gen-item">
-							<span>Min duration (s)</span>
-							<input type="number" min={0.3} max={10} step={0.1} value={minDur} onChange={(e) => setMinDur(Number(e.target.value))} />
-						</div>
-						<div className="txt-gen-item">
-							<span>Gap (frames)</span>
-							<input type="number" min={0} max={60} value={gapFrames} onChange={(e) => setGapFrames(Number(e.target.value))} />
-						</div>
-						<div className="txt-gen-item">
-							<span>Lines</span>
-							<select value={lines} onChange={(e) => setLines(Number(e.target.value) === 1 ? 1 : 2)}>
-								<option value={1}>Single</option>
-								<option value={2}>Double</option>
-							</select>
-						</div>
-					</div>
-					<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-						<button type="button" className="btn" disabled={generating} onClick={() => setOpenGen(false)}>Cancel</button>
-						<button type="button" className="btn primary" disabled={!words.length || generating} onClick={() => void generateFromTranscript()}>{generating ? 'Generating…' : `Generate (${words.length} words)`}</button>
-					</div>
-				</div>
-			) : null}
-
-			{err ? <div className="txt-confirm"><span className="txt-confirm-msg">{err}</span></div> : null}
-
-			<div className="txt-scroll" style={{ padding: 0 }}>
-				{segments.length === 0 ? (
-					<div className="panel-empty">No captions yet. Click &ldquo;Create captions from transcript&rdquo; or + to add one.</div>
-				) : segments.map((seg, i) => (
-					<CaptionSegmentRow key={seg.id} idx={i} start={seg.start} end={seg.end} text={seg.text} fps={fps}
-						active={time >= seg.start && time < seg.end}
-						onSeek={() => useEd.getState().seek(seg.start)}
-						onChange={(patch) => updateSeg(i, patch)}
-						onDelete={() => deleteSeg(i)} />
-				))}
-			</div>
-
-			<div className="txt-style">
-				<div className="txt-style-row">
-					<span className="dim">Size</span>
-					<Scrub value={fontSize} min={16} max={240} step={1} digits={0} unit=" px" onChange={(v, done) => updateStyle({ size: v }, done)} />
-					<span className="dim">Text</span>
-					<Swatch value={textColor} onChange={(c) => updateStyle({ color: c })} />
-					<span className="dim">Bg</span>
-					<Swatch value={bgColor.startsWith('#') ? bgColor : '#000000'} onChange={(c) => updateStyle({ background: { color: c, padding: style?.background?.padding ?? Math.round(seq.height * 0.008), radius: style?.background?.radius ?? 6 } })} />
-					<select value={pos} onChange={(e) => updateStyle({ position: e.target.value })}>
-						<option value="bottom">Bottom</option>
-						<option value="middle">Middle</option>
-						<option value="top">Top</option>
-					</select>
-					<select value={align} onChange={(e) => updateStyle({ align: e.target.value })}>
-						<option value="left">Left</option>
-						<option value="center">Center</option>
-						<option value="right">Right</option>
-					</select>
-				</div>
-			</div>
-		</div>
-	);
-};
-
-const CaptionSegmentRow: React.FC<{
-	idx: number; start: number; end: number; text: string; fps: number; active: boolean;
-	onSeek: () => void; onChange: (p: Partial<{ start: number; end: number; text: string }>) => void; onDelete: () => void;
-}> = ({ idx, start, end, text, fps, active, onSeek, onChange, onDelete }) => {
-	const [inStr, setInStr] = useState(() => tc(start, fps));
-	const [outStr, setOutStr] = useState(() => tc(end, fps));
-	const [draft, setDraft] = useState(text);
-
-	// Sync when external edits (undo/AI/regenerate) change the segment
-	React.useEffect(() => { setInStr(tc(start, fps)); }, [start, fps]);
-	React.useEffect(() => { setOutStr(tc(end, fps)); }, [end, fps]);
-	React.useEffect(() => { setDraft(text); }, [text]);
-
-	return (
-		<div className={`txt-seg${active ? ' now' : ''}`}>
-			<div className="txt-seg-top">
-				<span className="dim" style={{ cursor: 'pointer', minWidth: 20 }} onClick={onSeek} title="Seek to caption">#{idx + 1}</span>
-				<input className="txt-seg-tc" value={inStr} onChange={(e) => setInStr(e.target.value)}
-					onBlur={() => { const t = parseTc(inStr, fps); if (t !== null && Math.abs(t - start) > 1e-3) onChange({ start: t }); else setInStr(tc(start, fps)); }} />
-				<span className="dim">→</span>
-				<input className="txt-seg-tc" value={outStr} onChange={(e) => setOutStr(e.target.value)}
-					onBlur={() => { const t = parseTc(outStr, fps); if (t !== null && Math.abs(t - end) > 1e-3) onChange({ end: t }); else setOutStr(tc(end, fps)); }} />
-				<span className="grow" />
-				<button type="button" className="mbtn" title="Delete Caption" onClick={onDelete}><Icon name="close" size={12} /></button>
-			</div>
-			<textarea value={draft} onChange={(e) => setDraft(e.target.value)}
-				onBlur={() => { if (draft !== text) onChange({ text: draft }); }} />
-		</div>
-	);
-};
-
-// ------------------------------------------------------------------ 3. Graphics Tab
-interface GraphicTextItem {
-	track: Track;
-	clip: Clip;
-	layer: Extract<GraphicLayer, { type: 'text' }>;
+/** The last one in a list sorted by its start that has begun at `t`; -1 before the first. */
+const begun = (list: readonly { start: number }[], t: number) => { let a = 0, b = list.length; while (a < b) { const m = (a + b) >> 1; if (list[m].start <= t) a = m + 1; else b = m; } return a - 1; };
+/** Marks what is spoken now, without drawing the list again: `[data-i]` inside `root`. Returns where it is through `moved`. */
+function useNow(root: React.RefObject<HTMLElement | null>, list: readonly { start: number; end: number }[], moved?: (el: HTMLElement) => void) {
+	const tell = useRef(moved);
+	tell.current = moved;
+	useLayoutEffect(() => {
+		let last: HTMLElement | null = null, at = -2;
+		const mark = (t: number, force = false) => { const i = begun(list, t), on = i >= 0 && t < list[i].end ? i : -1; if (on === at && !force) return; at = on; const el = on < 0 ? null : root.current?.querySelector<HTMLElement>(`[data-i="${on}"]`) ?? null; if (last !== el) last?.classList.remove('now'); el?.classList.add('now'); last = el; if (el && !force) tell.current?.(el); };
+		mark(useEd.getState().time, true);
+		const off = useEd.subscribe((s, p) => { if (s.time !== p.time) mark(s.time); });
+		return () => { off(); last?.classList.remove('now'); };
+	});
 }
 
-const GraphicsTab: React.FC = () => {
-	const seq = useSeq();
-	const selection = useEd((s) => s.selection);
-	const [findText, setFindText] = useState('');
-	const [replaceText, setReplaceText] = useState('');
-	const [matchCase, setMatchCase] = useState(false);
-
-	const items = useMemo<GraphicTextItem[]>(() => {
-		if (!seq) return [];
-		const out: GraphicTextItem[] = [];
-		for (const tr of seq.videoTracks) {
-			for (const c of tr.clips) {
-				if (!c.graphic) continue;
-				for (const l of c.graphic.layers) {
-					if (l.type === 'text') out.push({ track: tr, clip: c, layer: l });
-				}
-			}
-		}
-		return out.sort((a, b) => a.clip.start - b.clip.start);
-	}, [seq]);
-
-	if (!seq) return <div className="panel-empty">Open a sequence to inspect graphic text layers.</div>;
-	const fps = seq.fps;
-
-	const updateLayerText = (clip: Clip, layerId: string, text: string) => {
-		if (!clip.graphic) return;
-		const layers = clip.graphic.layers.map((l) => (l.id === layerId && l.type === 'text' ? { ...l, text } : l));
-		void useEd.getState().run([{ op: 'set_clip', id: clip.id, graphic: { layers }, alone: true }], 'Edit Graphic Text');
-	};
-
-	const replaceAll = () => {
-		const q = findText;
-		if (!q) return;
-		const re = new RegExp(escapeRegExp(q), matchCase ? 'g' : 'gi');
-		const touchedClips = new Map<string, GraphicLayer[]>();
-		for (const item of items) {
-			const base = touchedClips.get(item.clip.id) ?? item.clip.graphic!.layers;
-			let changed = false;
-			const updated = base.map((l) => {
-				if (l.id !== item.layer.id || l.type !== 'text') return l;
-				const next = l.text.replace(re, replaceText);
-				if (next !== l.text) changed = true;
-				return next !== l.text ? { ...l, text: next } : l;
-			});
-			if (changed) touchedClips.set(item.clip.id, updated);
-		}
-		if (!touchedClips.size) return;
-		const ops: SeqOp[] = [...touchedClips.entries()].map(([id, layers]) => ({ op: 'set_clip', id, graphic: { layers }, alone: true }));
-		void useEd.getState().run(ops, `Replace "${findText}" → "${replaceText}"`);
-	};
-
+export const TextPanel: React.FC = () => {
+	const [tab, setTab] = useState<TextTab>('transcript'), [making, setMaking] = useState(false);
 	return (
-		<div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-			<div className="txt-bar">
-				<input type="text" style={{ flex: 1, minWidth: 80 }} placeholder="Find…" value={findText} onChange={(e) => setFindText(e.target.value)} />
-				<input type="text" style={{ flex: 1, minWidth: 80 }} placeholder="Replace…" value={replaceText} onChange={(e) => setReplaceText(e.target.value)} />
-				<label className="dlg-check" style={{ fontSize: 11 }} title="Match Case">
-					<input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} />
-					Aa
-				</label>
-				<button type="button" className="btn primary" disabled={!findText} onClick={replaceAll}>Replace All</button>
-			</div>
-			<div className="txt-scroll" style={{ padding: 0 }}>
-				{items.length === 0 ? (
-					<div className="panel-empty">No graphic text layers in this sequence. Use the Type tool (T) or Graphics &gt; Text (Ctrl+T).</div>
-				) : items.map((it) => (
-					<GraphicTextRow key={`${it.clip.id}-${it.layer.id}`} item={it} fps={fps} selected={selection.includes(it.clip.id)}
-						onSelect={() => { useEd.getState().select([it.clip.id]); useEd.getState().seek(it.clip.start); }}
-						onCommit={(txt) => updateLayerText(it.clip, it.layer.id, txt)} />
-				))}
-			</div>
+		<div className="txt-panel" tabIndex={0} onPointerDown={() => useEd.setState({ focus: 'text' })}>
+			<div className="txt-tabs" role="tablist">{([['transcript', 'Transcript'], ['captions', 'Captions'], ['graphics', 'Graphics']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`txt-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{name}</button>)}</div>
+			{tab === 'transcript' ? <TranscriptTab onCaptions={() => { setMaking(true); setTab('captions'); }} onImported={() => setTab('captions')} /> : tab === 'captions' ? <CaptionsTab making={making} setMaking={setMaking} /> : <GraphicsTab />}
 		</div>
 	);
 };
 
-const GraphicTextRow: React.FC<{ item: GraphicTextItem; fps: number; selected: boolean; onSelect: () => void; onCommit: (txt: string) => void }> = ({ item, fps, selected, onSelect, onCommit }) => {
-	const [draft, setDraft] = useState(item.layer.text);
-	React.useEffect(() => { setDraft(item.layer.text); }, [item.layer.text]);
+// ------------------------------------------------------------------ transcript
+/** Listening goes on when somebody looks at another tab meanwhile. */
+const useListening = create<{ busy: boolean; error: string; pack: string | null }>(() => ({ busy: false, error: '', pack: null }));
+async function transcribe() {
+	const { dir } = useEd.getState();
+	if (!dir || useListening.getState().busy) return;
+	useListening.setState({ busy: true, error: '', pack: null });
+	useEd.setState({ status: 'Listening and writing down what is said…' });
+	try {
+		const r = await track(fetch('/api/v2/transcribe', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir }) }).then((x) => x.json() as Promise<{ words?: Word[]; count?: number; error?: string; code?: string; packId?: string }>));
+		if (r.code === 'STOPPED') { useEd.setState({ status: r.error }); return; }
+		if (r.code === 'PACK_MISSING' && r.packId === 'speech') { useListening.setState({ pack: r.error ?? 'What recognises speech is not installed yet.' }); return; }
+		if (r.error) throw new Error(r.error);
+		if (useEd.getState().dir === dir) useEd.setState({ words: r.words ?? [], status: r.count ? `${r.count} words written down` : 'Nobody speaks in this sequence' });
+	} catch (e) { const m = reason(e); useListening.setState({ error: /Traceback/i.test(m) ? 'It stopped with an error. The details are in logs/sidecar.log.' : m }); } finally { useListening.setState({ busy: false }); }
+}
+/** The transcript as the timeline plays it now: cut a sentence and its words are gone, move a clip and they move. */
+const useTimelineWords = (): Word[] => { const raw = useEd((s) => s.words), items = useEd((s) => s.project?.items), seq = useSavedSeq(); return useMemo(() => (seq && items ? placeWords(raw, seq, items) : raw), [raw, seq, items]); };
+
+/** One paragraph. It is drawn again only when something in it is selected or found. */
+const Para = React.memo<{ words: Word[]; first: number; from: number; to: number; q: string }>(({ words, first, from, to, q }) => (
+	<div className="txt-para">
+		<span className="txt-para-tc" data-t={words[0].start}>{short(words[0].start)}</span>
+		<div>{words.map((w, n) => { const i = first + n; return <React.Fragment key={i}><span data-i={i} className={`txt-word${i >= from && i <= to ? ' sel' : ''}${q && w.text.toLowerCase().includes(q) ? ' match' : ''}`}>{w.text}</span>{' '}</React.Fragment>; })}</div>
+	</div>
+));
+Para.displayName = 'Para';
+
+const TranscriptTab: React.FC<{ onCaptions: () => void; onImported: () => void }> = ({ onCaptions, onImported }) => {
+	const words = useTimelineWords(), dir = useEd((s) => s.dir), heard = useEd((s) => s.heard), seq = useSavedSeq(), fps = seq?.fps ?? 30, { busy, error, pack } = useListening(), [query, setQuery] = useState(''), [sel, setSel] = useState<{ a: number; b: number } | null>(null), [noPack, setNoPack] = useState(false), [at, setAt] = useState(0), file = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null), held = useRef(false), touched = useRef(0), q = query.trim().toLowerCase();
+	useEffect(() => { let here = true; void fetchPacksSnapshot().then((s) => { const p = s.packs.find((x) => x.packId === 'speech'); if (here) setNoPack(!!p && !p.ready); }).catch(() => undefined); return () => { here = false; }; }, [pack]);
+	useEffect(() => setSel(null), [words]);
+	// A pause makes a paragraph; so does the end of a sentence once there is a lot of text.
+	const paras = useMemo(() => { const out: { words: Word[]; first: number }[] = []; words.forEach((w, i) => { const cur = out.at(-1), last = cur?.words.at(-1), gap = last ? w.start - last.end : 0; if (!cur || !last || gap > 1 || (cur.words.length >= 40 && (/[.!?]$/.test(last.text) || gap > 0.45))) out.push({ words: [w], first: i }); else cur.words.push(w); }); return out; }, [words]);
+	const matches = useMemo(() => (q ? words.flatMap((w, i) => (w.text.toLowerCase().includes(q) ? [i] : [])) : []), [words, q]), from = sel ? Math.min(sel.a, sel.b) : -1, to = sel ? Math.max(sel.a, sel.b) : -2, said = useMemo(() => (sel ? words.slice(from, to + 1).map((w) => ({ text: w.text, start: w.start, end: w.end })) : []), [sel, words]);
+	// The text follows the voice, unless somebody has just scrolled it.
+	useNow(scroll, words, (el) => { const box = scroll.current; if (!box || !useEd.getState().playing || performance.now() - touched.current < 3000) return; const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top + 12 || r.bottom > b.bottom - 56) box.scrollTo({ top: box.scrollTop + r.top - b.top - b.height * 0.3, behavior: 'smooth' }); });
+	const show = (i: number) => scroll.current?.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'center' });
+	const jump = (by: 1 | -1) => { if (!matches.length) return; const n = (at + by + matches.length) % matches.length, i = matches[n]; setAt(n); setSel({ a: i, b: i }); useEd.getState().seek(words[i].start); show(i); };
+	const cut = async () => { if (!sel) return; const a = Math.max(0, words[from].start), n = to - from + 1; const b = Math.max(a + 1 / fps, words[to].end); setSel(null); await useEd.getState().run([{ op: 'extract', from: a, to: b }], n === 1 ? `Cut out “${words[from].text}”` : `Cut out ${n} words`); useEd.getState().seek(a); };
+	const take = async (f: File | undefined) => { if (!f) return; const list = parseSrt(await f.text()); if (!list.length) { useListening.setState({ error: `There are no subtitles in ${f.name}.` }); return; } const id = seq?.captionTracks[0]?.id; await useEd.getState().run([{ op: 'set_captions', ...(id ? { track: id } : {}), segments: list }], `Captions from ${f.name}`); useListening.setState({ error: '', pack: null }); onImported(); };
+	const wordAt = (e: React.PointerEvent) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); return el ? Number(el.dataset.i) : null; };
 	return (
-		<div className={`txt-gfx-row${selected ? ' sel' : ''}`}>
-			<div className="txt-gfx-meta" onClick={onSelect}>
-				<span className="info-tbadge">{item.track.name}</span>
-				<span className="info-tc" style={{ fontSize: 10.5 }}>{tc(item.clip.start, fps)}</span>
-				<span className="grow" style={{ color: '#ececec' }}>{item.clip.name || item.layer.name}</span>
+		<div tabIndex={0} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} onKeyDown={(e) => { if ((e.target as HTMLElement).tagName === 'INPUT') return; if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); e.stopPropagation(); void cut(); } else if (e.key === 'Escape' && sel) { e.stopPropagation(); setSel(null); } }}>
+			<div className="txt-bar">
+				<div className="txt-search"><Icon name="search" size={13} /><input type="search" placeholder="Find a word" aria-label="Find a word" value={query} onChange={(e) => { setQuery(e.target.value); setAt(-1); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); jump(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') { setQuery(''); (e.target as HTMLElement).blur(); } }} /></div>
+				{q ? <><span className="dim num">{matches.length ? `${Math.max(1, at + 1)} of ${matches.length}` : 'none'}</span><button type="button" className="mbtn" title="The one before" disabled={!matches.length} onClick={() => jump(-1)}><Icon name="chevLeft" size={13} /></button><button type="button" className="mbtn" title="The next one (Enter)" disabled={!matches.length} onClick={() => jump(1)}><Icon name="chevRight" size={13} /></button></> : null}
+				{words.length ? <><button type="button" className="btn" onClick={onCaptions}>Captions…</button><button type="button" className="mbtn" title="More" onClick={(e) => openMenuUnder(e.currentTarget, [{ label: 'Transcribe Again', disabled: busy, run: () => void transcribe() }, { label: 'Import Subtitles…', run: () => file.current?.click() }])}><Icon name="more" size={14} /></button></> : null}
 			</div>
-			<textarea value={draft} onChange={(e) => setDraft(e.target.value)}
-				onBlur={() => { if (draft !== item.layer.text) onCommit(draft); }}
-				onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); if (draft !== item.layer.text) onCommit(draft); } }} />
+			{pack !== null ? <PackPrompt packId="speech" initialMessage={pack} secondaryLabel="Import Subtitles" onSecondary={() => file.current?.click()} onInstalled={() => useListening.setState({ pack: null })} onClose={() => useListening.setState({ pack: null })} /> : null}
+			{error ? <div className="txt-confirm" role="alert"><span className="txt-confirm-msg">{error}</span><button type="button" className="mbtn" title="Hide this" onClick={() => useListening.setState({ error: '' })}><Icon name="close" size={12} /></button></div> : null}
+			{busy || heard !== null ? <div className="txt-gen" data-testid="listening"><span>Listening and writing down what is said{heard ? `, ${Math.round(heard * 100)} %` : ''}<button type="button" className="btn mini" onClick={() => void post2('/api/v2/transcribe/stop', { dir }).catch(() => undefined)}>Stop</button></span><Strip value={heard || undefined} label="Transcribing" /></div> : null}
+			<input ref={file} type="file" accept=".srt,.vtt,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void take(f); }} />
+			<div className="txt-scroll" ref={scroll} onWheel={() => { touched.current = performance.now(); }}
+				onPointerDown={(e) => {
+					if (e.button) return;
+					const t = (e.target as HTMLElement).dataset.t, i = wordAt(e);
+					if (t) { useEd.getState().seek(Number(t)); return; }
+					if (i === null) { if (e.target === e.currentTarget) setSel(null); return; }
+					if (e.shiftKey && sel) { setSel({ a: sel.a, b: i }); return; }
+					held.current = true; setSel({ a: i, b: i }); useEd.getState().seek(words[i].start);
+				}}
+				onPointerMove={(e) => { if (!held.current) return; if (!(e.buttons & 1)) { held.current = false; return; } const i = wordAt(e); if (i !== null && sel && i !== sel.b) setSel({ a: sel.a, b: i }); }} onPointerUp={() => { held.current = false; }}>
+				{words.length ? paras.map((p) => { const end = p.first + p.words.length - 1, hit = to >= p.first && from <= end; return <Para key={p.first} words={p.words} first={p.first} from={hit ? from : -1} to={hit ? to : -2} q={q} />; }) : busy ? null : (
+					<div className="panel-empty"><b>Edit the video by editing its text.</b><br />Everything that is said is written down here. Select words and delete them, and they are gone from the video too.
+						<div style={{ display: 'flex', gap: 6, margin: '14px 0 10px', justifyContent: 'center', flexWrap: 'wrap' }}><button type="button" className="btn primary" disabled={!dir} onClick={() => void transcribe()}>Transcribe</button><button type="button" className="btn" onClick={() => file.current?.click()}>Import subtitles…</button></div>
+						{noPack ? 'The first time, this needs a download of about 640 MB. You are asked before it starts.' : 'It happens on this PC. Nothing is uploaded.'}
+					</div>
+				)}
+			</div>
+			{/* Below the text: it must not push the words away from under the pointer. */}
+			{sel ? (
+				<div className="sc-say" data-testid="say-show">
+					<button type="button" className="btn mini primary" data-testid="say-cut" title="Out of the video as well (Delete)" onClick={() => void cut()}>Cut {to === from ? 'this word' : `these ${to - from + 1} words`} out</button><span className="dim">or show {to === from ? 'it' : 'them'} as</span>
+					{([['sc-statement', 'Big statement'], ['sc-over', 'Words over video'], ['sc-slice', 'Sliced'], ['sc-stat', 'Number'], ['sc-switches', 'List'], ['sc-chapter', 'Chapter']] as const).map(([id, name]) => <button key={id} type="button" className="btn mini" onClick={() => void showWords(id, said)}>{name}</button>)}
+					<WordPictures said={said} />
+				</div>
+			) : null}
 		</div>
 	);
+};
+
+// ------------------------------------------------------------------ captions
+const CaptionsTab: React.FC<{ making: boolean; setMaking: (v: boolean) => void }> = ({ making, setMaking }) => {
+	const seq = useSeq(), words = useTimelineWords(), project = useEd((s) => s.project), astray = useMemo(() => captionOpsNow().length > 0, [project, words]), [o, setO] = useState({ maxChars: 42, minDur: 1.2, gap: 0, lines: 2 as 1 | 2 }), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), file = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), ct = seq?.captionTracks[0], segments = ct?.segments ?? [];
+	useNow(list, segments, (el) => { if (useEd.getState().playing && !list.current?.contains(document.activeElement)) el.scrollIntoView({ block: 'nearest' }); });
+	if (!seq) return <div className="panel-empty">Open a project to work on its captions.</div>;
+	const fps = seq.fps, style = ct?.style, plain = segments.map(({ start, end, text }) => ({ start, end, text })), at = () => useEd.getState().time;
+	const save = async (next: Caption[], note: string) => { setErr(null); const notes = await useEd.getState().run([{ op: 'set_captions', ...(ct?.id ? { track: ct.id } : {}), segments: next.map((g) => ({ start: Math.max(0, g.start), end: Math.max(g.start + 1 / fps, g.end), text: g.text })) }], note), bad = notes.find((n) => !n.ok); if (bad || !notes.length) setErr(bad?.message ?? useEd.getState().status); return !bad && notes.length > 0; };
+	const make = async () => { if (busy) return; const n = (v: number, least: number, usual: number) => Math.max(least, Number.isFinite(v) ? v : usual), made = subtitles(words, { maxChars: n(o.maxChars, 12, 42), lines: o.lines, minDur: n(o.minDur, 0.2, 1.2), gap: n(o.gap, 0, 0) / Math.max(1, fps) }); if (!made.length) { setErr('There is no transcript yet. Transcribe first.'); return; } setBusy(true); if (await save(made, `${made.length} captions`)) setMaking(false); setBusy(false); };
+	const change = (i: number, by: Partial<Caption>) => void save(plain.map((s, n) => (n === i ? { ...s, ...by } : s)), 'Caption');
+	const look = (by: Record<string, unknown>, done = true) => { const op: SeqOp = { op: 'set_captions', track: ct?.id, style: by as never }; if (done) void useEd.getState().run([op], 'Look of the captions'); else useEd.getState().preview([op]); };
+	const saveFile = () => { const url = URL.createObjectURL(new Blob([segments.map((g, i) => `${i + 1}\n${fmtSrt(g.start)} --> ${fmtSrt(g.end)}\n${g.text}\n`).join('\n')], { type: 'text/plain;charset=utf-8' })), a = document.createElement('a'); a.href = url; a.download = `${seq.name.replace(/[<>:"/\\|?*]+/g, ' ').trim() || 'captions'}.srt`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+	const take = async (f: File | undefined) => { if (!f) return; const got = parseSrt(await f.text()); if (got.length) await save(got, `Captions from ${f.name}`); else setErr(`There are no subtitles in ${f.name}.`); };
+	const field = (label: string, el: React.ReactNode) => <label key={label} className="txt-gen-item"><span>{label}</span>{el}</label>, num = (key: 'maxChars' | 'minDur' | 'gap', min: number, max: number, step = 1) => <input type="number" min={min} max={max} step={step} value={Number.isFinite(o[key]) ? o[key] : ''} onChange={(e) => setO({ ...o, [key]: e.target.valueAsNumber })} />, bg = style?.background?.color;
+	return (
+		<div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+			<div className="txt-bar">
+				<button type="button" className={`btn${segments.length || making ? '' : ' primary'}`} aria-expanded={making} data-testid="captions-new" onClick={() => setMaking(!making)}>From the transcript…</button>
+				<button type="button" className="mbtn" title="Write one at the playhead" onClick={() => void save([...plain, { start: at(), end: at() + 2, text: 'New caption' }].sort((a, b) => a.start - b.start), 'A caption')}><Icon name="plus" size={14} /></button>
+				<span className="grow" />
+				{ct ? <label className="dlg-check"><input type="checkbox" checked={ct.enabled} onChange={(e) => void useEd.getState().run([{ op: 'set_captions', track: ct.id, enabled: e.target.checked }], e.target.checked ? 'Show the captions' : 'Hide the captions')} />Shown</label> : null}
+				<button type="button" className="mbtn" title="More" onClick={(e) => openMenuUnder(e.currentTarget, [{ label: 'Import Subtitles…', run: () => file.current?.click() }, { label: 'Save as a Subtitle File', disabled: !segments.length, run: saveFile }, { sep: true }, { label: 'Remove All', disabled: !segments.length, run: () => void save([], 'Remove all captions') }])}><Icon name="more" size={14} /></button>
+				<input ref={file} type="file" accept=".srt,.vtt,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void take(f); }} />
+			</div>
+			{astray ? <div className="sc-stale">The voice was cut, the captions were not. <button type="button" className="btn mini" data-testid="captions-sync" onClick={() => void syncCaptions()}>Bring them along</button></div> : null}
+			{making ? (
+				<div className="txt-gen">
+					<div className="txt-gen-grid">{field('Letters in a line', num('maxChars', 12, 84))}{field('Lines', <select value={o.lines} onChange={(e) => setO({ ...o, lines: Number(e.target.value) === 1 ? 1 : 2 })}><option value={1}>One</option><option value={2}>Two</option></select>)}{field('At least (s)', num('minDur', 0.3, 10, 0.1))}{field('Gap (frames)', num('gap', 0, 60))}</div>
+					<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}><button type="button" className="btn" onClick={() => setMaking(false)}>Cancel</button><button type="button" className="btn primary" data-testid="captions-make" disabled={!words.length || busy} title={words.length ? undefined : 'There is no transcript yet'} onClick={() => void make()}>{segments.length ? 'Replace the captions' : 'Make captions'}</button></div>
+				</div>
+			) : null}
+			{err ? <div className="txt-confirm" role="alert"><span className="txt-confirm-msg">{err}</span></div> : null}
+			<div className="txt-scroll" style={{ padding: 0 }} ref={list}>
+				{segments.length ? segments.map((g, i) => <CaptionRow key={g.id} i={i} start={g.start} end={g.end} text={g.text} fps={fps} onChange={(by) => change(i, by)} onDelete={() => void save(plain.filter((_, n) => n !== i), 'Remove a caption')} />) : making ? null : <div className="panel-empty">No captions yet. They can be made from the transcript, or come from a subtitle file.</div>}
+			</div>
+			{segments.length ? (
+				<div className="txt-style"><div className="txt-style-row">
+					<Scrub value={style?.size ?? Math.round(seq.height * 0.05)} min={16} max={240} digits={0} unit=" px" title="Size of the letters" onChange={(v, done) => look({ size: v }, done)} />
+					<Swatch value={style?.color ?? '#ffffff'} title="Color of the letters" onChange={(c, done) => look({ color: c }, done)} />
+					<Swatch value={bg?.startsWith('#') ? bg : '#121316'} title="Color behind them" onChange={(c, done) => look({ background: { color: c, padding: style?.background?.padding ?? Math.round(seq.height * 0.008), radius: style?.background?.radius ?? 6 } }, done)} />
+					<select aria-label="Where" value={style?.position ?? 'bottom'} onChange={(e) => look({ position: e.target.value })}><option value="bottom">Bottom</option><option value="middle">Middle</option><option value="top">Top</option></select>
+					<select aria-label="Lines are" value={style?.align ?? 'center'} onChange={(e) => look({ align: e.target.value })}><option value="left">Left</option><option value="center">Centered</option><option value="right">Right</option></select>
+				</div></div>
+			) : null}
+		</div>
+	);
+};
+
+const CaptionRow: React.FC<{ i: number; start: number; end: number; text: string; fps: number; onChange: (by: Partial<Caption>) => void; onDelete: () => void }> = ({ i, start, end, text, fps, onChange, onDelete }) => {
+	const [draft, setDraft] = useState(text);
+	useEffect(() => setDraft(text), [text]);
+	return (
+		<div className="txt-seg" data-i={i}>
+			<div className="txt-seg-top"><TimeField t={start} fps={fps} label="Starts" onSet={(t) => onChange({ start: t })} /><TimeField t={end} fps={fps} label="Ends" onSet={(t) => onChange({ end: t })} /><span className="grow" /><button type="button" className="mbtn" title="Go there" onClick={() => useEd.getState().seek(start)}><Icon name="goIn" size={12} /></button><button type="button" className="mbtn" title="Remove" onClick={onDelete}><Icon name="close" size={12} /></button></div>
+			<textarea aria-label={`Caption ${i + 1}`} value={draft} rows={Math.min(4, draft.split('\n').length)} onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== text) onChange({ text: draft }); }} onKeyDown={(e) => { if (e.key === 'Escape') { setDraft(text); requestAnimationFrame(() => (e.target as HTMLElement).blur()); } if (e.key === 'Enter' && e.ctrlKey) (e.target as HTMLElement).blur(); }} />
+		</div>
+	);
+};
+const TimeField: React.FC<{ t: number; fps: number; label: string; onSet: (t: number) => void }> = ({ t, fps, label, onSet }) => {
+	const [v, setV] = useState<string | null>(null), done = () => { const n = v === null ? null : parseTc(v, fps); setV(null); if (n !== null && Math.abs(n - t) > 1e-3) onSet(n); };
+	return <input className="txt-seg-tc" type="text" aria-label={label} title={label} value={v ?? tc(t, fps)} onChange={(e) => setV(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLElement).blur(); if (e.key === 'Escape') { setV(null); } }} />;
+};
+
+// ------------------------------------------------------------------ texts in graphics
+interface GraphicText { track: Track; clip: Clip; layer: Extract<GraphicLayer, { type: 'text' }> }
+const GraphicsTab: React.FC = () => {
+	const seq = useSavedSeq(), selection = useEd((s) => s.selection), [find, setFind] = useState(''), [by, setBy] = useState(''), [exact, setExact] = useState(false);
+	const items = useMemo<GraphicText[]>(() => (seq?.videoTracks ?? []).flatMap((t) => t.clips.flatMap((clip) => (clip.graphic?.layers ?? []).flatMap((layer) => (layer.type === 'text' ? [{ track: t, clip, layer }] : [])))).sort((a, b) => a.clip.start - b.clip.start), [seq]);
+	if (!seq) return <div className="panel-empty">Open a project to see its texts.</div>;
+	const write = (clip: Clip, id: string, text: string) => void useEd.getState().run([{ op: 'set_clip', id: clip.id, graphic: { layers: clip.graphic!.layers.map((l) => (l.id === id && l.type === 'text' ? { ...l, text } : l)) }, alone: true }], 'Text');
+	const replaceAll = () => {
+		const re = new RegExp(escapeRegExp(find), exact ? 'g' : 'gi'), clips = new Map<string, GraphicLayer[]>();
+		let n = 0;
+		for (const clip of new Set(items.map((i) => i.clip))) { const layers = clip.graphic!.layers.map((l) => { if (l.type !== 'text') return l; const text = l.text.replace(re, () => { n++; return by; }); return text === l.text ? l : { ...l, text }; }); if (layers.some((l, i) => l !== clip.graphic!.layers[i])) clips.set(clip.id, layers); }
+		if (!clips.size) { useEd.setState({ status: `“${find}” is in no text here` }); return; }
+		void useEd.getState().run([...clips].map(([id, layers]) => ({ op: 'set_clip', id, graphic: { layers }, alone: true })), `“${find}” is “${by}” now, ${n === 1 ? 'once' : `${n} times`}`);
+	};
+	return (
+		<div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+			{items.length ? <div className="txt-bar"><input type="text" className="grow" style={{ minWidth: 80 }} placeholder="Find" aria-label="Find" value={find} onChange={(e) => setFind(e.target.value)} /><input type="text" className="grow" style={{ minWidth: 80 }} placeholder="Replace with" aria-label="Replace with" value={by} onChange={(e) => setBy(e.target.value)} /><label className="dlg-check" title="Capital letters count"><input type="checkbox" checked={exact} onChange={(e) => setExact(e.target.checked)} />Aa</label><button type="button" className="btn" disabled={!find} onClick={replaceAll}>Replace all</button></div> : null}
+			<div className="txt-scroll" style={{ padding: 0 }}>{items.length ? items.map((it) => <GraphicRow key={`${it.clip.id}-${it.layer.id}`} item={it} on={selection.includes(it.clip.id)} onSelect={() => { useEd.getState().select([it.clip.id]); useEd.getState().seek(it.clip.start); }} onWrite={(t) => write(it.clip, it.layer.id, t)} />) : <div className="panel-empty">Texts you write into the picture (T) are listed here.</div>}</div>
+		</div>
+	);
+};
+const GraphicRow: React.FC<{ item: GraphicText; on: boolean; onSelect: () => void; onWrite: (t: string) => void }> = ({ item, on, onSelect, onWrite }) => {
+	const own = item.layer.text, [draft, setDraft] = useState(own), save = () => { if (draft !== own) onWrite(draft); };
+	useEffect(() => setDraft(own), [own]);
+	return <div className={`txt-gfx-row${on ? ' sel' : ''}`}><div className="txt-gfx-meta" onClick={onSelect}><span className="info-tbadge">{item.track.name}</span><span className="info-tc">{short(item.clip.start)}</span><span className="grow">{item.clip.name || item.layer.name}</span></div><textarea aria-label="Text" value={draft} rows={Math.min(5, draft.split('\n').length)} onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); save(); } if (e.key === 'Escape') { setDraft(own); requestAnimationFrame(() => (e.target as HTMLElement).blur()); } }} /></div>;
 };

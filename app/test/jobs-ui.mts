@@ -17,11 +17,11 @@ const state = () => page.evaluate(() => { const p = (window as any).__ed.getStat
 const menu = async (item: string) => { await press('text:Sequence'); await press(`text:${item}`); await until('the dialog', () => page.evaluate(() => !!document.querySelector('.modal'))); await sleep(200); };
 
 const raw = await state(); assert.ok(raw.w > raw.h, 'starts from a landscape video');
-await menu('Make a Vertical Version'); await shot('1-shapes'); await press('[data-testid="reframe-tall"]'); await press('[data-testid="reframe-make"]');
+await menu('Make a Version for Phones'); await shot('1-shapes'); await press('[data-testid="reframe-tall"]'); await press('[data-testid="reframe-make"]');
 await until('the vertical version', async () => (await state()).n === raw.n + 1, 120000); await sleep(900); await shot('2-vertical');
 const made = await state(); assert.deepEqual([made.w, made.h], [1080, 1920]); assert.ok(made.clips > raw.clips * 0.6); assert.match(await page.evaluate(() => document.querySelector('[data-testid="reframe-state"]')?.textContent ?? ''), /is open/);
 await page.keyboard.press('Escape'); await sleep(300); await page.evaluate(() => (window as any).__ed.getState().undo()); await until('one undo', async () => (await state()).n === raw.n); assert.equal((await state()).id, raw.id, 'back on the landscape version');
-await menu('Make Music for This Video'); await press('text:Calm'); await shot('3-music'); await press('[data-testid="music-make"]');
+await menu('Make Music'); await press('text:Calm'); await shot('3-music'); await press('[data-testid="music-make"]');
 await until('the music', async () => (await state()).music > raw.music, 120000); await sleep(500); await shot('4-music');
 await page.keyboard.press('Escape'); await page.evaluate(() => (window as any).__ed.getState().undo()); await until('one undo', async () => (await state()).music === raw.music);
 assert.deepEqual(errors, []);

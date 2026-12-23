@@ -7,14 +7,16 @@
  * Plus position / size / rotation of the box. Everything goes through `set_clip {props | box}`, so it's one undo step
  * per change and works for the AI too.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { REGISTRY } from '@cls/engine/src/components/registry';
 import { CLIP_COLORS } from '@cls/engine/src/film/kit';
 import { getLook } from '@cls/engine/src/look/index';
 import type { Clip } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import { useEd } from '../store';
-import { Scrub } from '../ui';
+import { Icon, Twisty } from '../icons';
+import { clipName } from '../kinds';
+import { Scrub, Swatch } from '../ui';
 
 // ------------------------------------------------------------------ schema introspection (zod 4)
 type Z = { _zod: { def: Record<string, unknown> & { type: string } }; description?: string; options?: string[]; minValue?: number | null; maxValue?: number | null; format?: string | null };
@@ -49,22 +51,21 @@ const label = (k: string) => LABELS[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').
 const TOKENS: [string, string][] = [['accent', 'Accent'], ['accent2', 'Accent 2'], ['text', 'Text'], ['white', 'White'], ['black', 'Black']];
 
 // ------------------------------------------------------------------ controls
-const run = (ops: SeqOp[], note: string) => { useEd.getState().preview(null); void useEd.getState().run(ops, note); };
+const run = (ops: SeqOp[], note: string) => void useEd.getState().run(ops, note);
 const live = (ops: SeqOp[]) => useEd.getState().preview(ops);
 
-/** `onChange(v, done)`: chips commit at once; the picker previews while you drag across it and commits when you pause. */
+/** Chips count at once; the picker shows its color while it is open and saves it when it closes. */
 const ColorField: React.FC<{ value: string; look: string; onChange: (v: string, done: boolean) => void }> = ({ value, look, onChange }) => {
-	const timer = useRef<number | undefined>(undefined);
 	const L = getLook(look) as unknown as Record<string, string>;
 	const resolve = (c: string) => ({ text: L.text, accent: L.accent, accent2: L.accent2, ink: L.strokeColor, white: '#ffffff', black: '#000000' } as Record<string, string>)[c] ?? c;
-	const hex = resolve(value);
+	const hex = resolve(value), same = (a: string, c: string) => resolve(a).toLowerCase() === resolve(c).toLowerCase();
+	// In some looks two of them are the same colour: then the chosen one is offered, else the first.
+	const offered = TOKENS.filter(([tok], i) => tok === value || !TOKENS.some(([t], k) => t !== tok && same(t, tok) && (t === value || k < i)));
 	return (
 		<span className="cmp-color">
-			{TOKENS.map(([tok, name]) => <button key={tok} className={`cmp-chip${value === tok ? ' on' : ''}`} style={{ background: resolve(tok) }} title={`${name} (follows the project's look)`} onClick={() => onChange(tok, true)} />)}
+			{offered.map(([tok, name]) => <button key={tok} className={`cmp-chip${value === tok ? ' on' : ''}`} style={{ background: resolve(tok) }} title={`${name} (follows the project's look)`} onClick={() => onChange(tok, true)} />)}
 			{getLook(look).flat ? Object.entries(CLIP_COLORS).filter(([, c]) => c !== L.accent && c !== L.accent2).map(([name, c]) => <button key={name} className={`cmp-chip${value.toUpperCase() === c ? ' on' : ''}`} style={{ background: c }} title={name[0].toUpperCase() + name.slice(1)} onClick={() => onChange(c, true)} />) : null}
-			<label className={`cmp-chip custom${TOKENS.some(([t]) => t === value) || (getLook(look).flat && (Object.values(CLIP_COLORS) as string[]).includes(value.toUpperCase())) ? '' : ' on'}`} style={{ background: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#888' }} title="Any colour">
-				<input type="color" value={/^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ffffff'} onChange={(e) => { const v = e.target.value; onChange(v, false); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => onChange(v, true), 400); }} />
-			</label>
+			<Swatch className={`cmp-chip custom${TOKENS.some(([t]) => t === value) || (getLook(look).flat && (Object.values(CLIP_COLORS) as string[]).includes(value.toUpperCase())) ? '' : ' on'}`} style={{ background: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#888' }} title="Any color" value={/^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ffffff'} onChange={onChange} />
 		</span>
 	);
 };
@@ -86,7 +87,7 @@ export const ComponentEditor: React.FC<{ clip: Clip; look: string; compact?: boo
 	const def = REGISTRY[c.component];
 	const shape = ((def?.props as unknown as { shape?: Record<string, Z> })?.shape) ?? {};
 	const fields = Object.entries(shape).map(([k, s]) => describe(k, s)).filter((f) => f.kind !== 'other');
-	const name = clip.name?.split(' · ')[0] || c.component;
+	const name = clipName({ ...clip, name: clip.name?.split(' · ')[0] || c.component });
 	const setProp = (key: string, value: unknown, done = true) => {
 		const op: SeqOp = { op: 'set_clip', id: clip.id, props: { [key]: value } };
 		if (done) run([op], `${name}: ${label(key)}`); else live([op]);
@@ -129,17 +130,16 @@ export const ComponentEditor: React.FC<{ clip: Clip; look: string; compact?: boo
 	return (
 		<div className={`ec-effect cmp-editor${compact ? ' compact' : ''}`}>
 			<div className="ec-row ec-head">
-				<span className="ec-fx on" title="Quick effect / graphic settings">fx</span>
-				<span className="fx-twisty" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</span>
+				<span onClick={() => setOpen(!open)}><Twisty open={open} /></span>
 				<span className="ec-name" onClick={() => setOpen(!open)}>{name}</span>
 				<span className="grow" />
-				<button className="mbtn" title="Reset to defaults" onClick={reset}>↺</button>
+				<button type="button" className="mbtn" title="Reset" onClick={reset}><Icon name="reset" size={13} /></button>
 			</div>
 			{open ? (
 				<>
 					{fields.map(row)}
 					<div className="ec-row ec-param cmp-row">
-						<span className="ec-label">Position (%)</span>
+						<span className="ec-label">Place (%)</span>
 						<span className="ec-value">X <Scrub value={b.x} step={0.1} digits={1} onChange={(n, d) => setBox('x', n, d)} /> Y <Scrub value={b.y} step={0.1} digits={1} onChange={(n, d) => setBox('y', n, d)} /></span>
 					</div>
 					<div className="ec-row ec-param cmp-row">
@@ -147,10 +147,10 @@ export const ComponentEditor: React.FC<{ clip: Clip; look: string; compact?: boo
 						<span className="ec-value">W <Scrub value={b.w} min={0.5} step={0.1} digits={1} onChange={(n, d) => setBox('w', n, d)} /> H <Scrub value={b.h} min={0.5} step={0.1} digits={1} onChange={(n, d) => setBox('h', n, d)} /></span>
 					</div>
 					<div className="ec-row ec-param cmp-row">
-						<span className="ec-label">Rotation</span>
+						<span className="ec-label">Turned by</span>
 						<span className="ec-value"><Scrub value={b.rotation ?? 0} step={0.5} digits={1} unit="°" onChange={(n, d) => setBox('rotation', n, d)} /></span>
 					</div>
-					<div className="ec-row ec-param cmp-hint">{getLook(look).flat && ['Title', 'KineticWord', 'Header'].includes(c.component) ? 'Put *stars* around a word to colour it. ' : ''}Drag the box on the Program Monitor to move or resize it.</div>
+					<div className="ec-row ec-param cmp-hint">{getLook(look).flat && ['Title', 'KineticWord', 'Header'].includes(c.component) ? 'Put *stars* around a word to color it. ' : ''}You can also drag it in the picture.</div>
 				</>
 			) : null}
 		</div>

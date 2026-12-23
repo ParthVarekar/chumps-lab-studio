@@ -35,7 +35,7 @@ export async function open(dir: string, view = VIEW): Promise<Page> {
 export const close = async () => { await browser?.close(); browser = undefined; };
 
 export const workspace = async (page: Page, name: string) => {
-	await page.evaluate((n) => { (Array.from(document.querySelectorAll('.hd-wtab')) as HTMLElement[]).find((t) => t.innerText.trim() === n)?.click(); }, name);
+	await page.evaluate((n) => { (document.querySelector(`.hd-wtab[data-ws="${n}"]`) as HTMLElement | null)?.click(); }, name);
 	await sleep(700);
 };
 export const seek = (page: Page, t: number) => page.evaluate((x) => { (window as any).__ed.getState().seek(x); }, t);

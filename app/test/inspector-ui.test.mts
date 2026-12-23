@@ -15,7 +15,7 @@ import path from 'node:path';
 import puppeteer, { type Page } from 'puppeteer-core';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
-import { activeSequence, allTracks } from '@cls/engine/src/seq/schema';
+import { activeSequence } from '@cls/engine/src/seq/schema';
 import { buildMaskOps, pickMaskTrack } from '../server/redact';
 import { writeStudio } from '../server/studio';
 import { applySeqOps } from '../shared/seqops';
@@ -238,7 +238,7 @@ try {
 	await page.click('[data-testid="header-inspector-btn"]');
 	await page.waitForSelector('[data-testid="inspector-panel"]', { timeout: 10000 });
 	const disclaimerText = await page.$eval('[data-testid="inspector-disclaimer"]', (el) => el.textContent ?? '');
-	check(/review aid/i.test(disclaimerText) && /not a guarantee/i.test(disclaimerText), `disclaimer shown: "${disclaimerText}"`);
+	check(/can miss things/i.test(disclaimerText) && /yourself/i.test(disclaimerText), `disclaimer shown: "${disclaimerText}"`);
 
 	// Enter custom blocklist term and scan sequence
 	await page.click('[data-testid="inspector-blocklist"]');
@@ -266,7 +266,7 @@ try {
 	check(scanDom.hasLikelyGroup && scanDom.hasPiiGroup, 'proposals grouped under Likely secret and Possible PII');
 	check(scanDom.items.length >= 5, `rendered >= 5 proposals (got ${scanDom.items.length})`);
 	check(scanDom.items.every((it) => it.thumb.startsWith('data:image/jpeg;base64,')), 'every proposal shows a JPEG thumbnail');
-	check(scanDom.items.every((it) => it.tc.includes('–')), 'every proposal displays time span');
+	check(scanDom.items.every((it) => /^\d\d:\d\d, \d/.test(it.tc)), 'every proposal says when, and for how long');
 	for (const secret of [TOK_AWS, TOK_OPENAI, TOK_STRIPE, TOK_EMAIL, BLOCKLIST_TERM]) {
 		check(!scanDom.bodyText.includes(secret), 'no unmasked secret/PII literal appears in rendered DOM text');
 	}

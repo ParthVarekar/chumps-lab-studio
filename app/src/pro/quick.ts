@@ -23,6 +23,7 @@ import { ideaById, ideaProps } from '../../shared/ideas';
 import { boxIn, captionBox, sizeIn } from '../../shared/shape';
 import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import { useEd } from './store';
+import { ask } from './ui';
 
 export type Region = { x: number; y: number; w: number; h: number };
 export type QuickPick = { kind: 'tile'; tile: Tile } | { kind: 'zoom' } | { kind: 'focus'; effect: 'spotlight' | 'hl-box' } | { kind: 'label' } | { kind: 'combo'; combo: Combo } | { kind: 'box'; label: string; done: (region: Region) => void };
@@ -50,12 +51,12 @@ const isAdjClip = (p: Project, c: Clip) => p.items.find((it) => it.id === c.item
 const isScreenClip = (c: Clip) => (c.component ? c.component.space !== 'stage' : !!c.graphic);
 type Placement = { ops: SeqOp[]; track: string; index: number };
 
-/** The id seqops gives the next new video track (`V<n>`, bumped while taken). */
-function nextTrackId(seq: Sequence) {
-	const taken = new Set([...seq.videoTracks, ...seq.audioTracks].map((t) => t.id));
-	let n = seq.videoTracks.length + 1;
-	while (taken.has(`V${n}`)) n++;
-	return `V${n}`;
+/** The id seqops gives the next new track (`V<n>` or `A<n>`, bumped while taken; `more`: ids already promised in the same step). */
+export function nextTrackId(seq: Sequence, kind: 'video' | 'audio' = 'video', more: readonly string[] = []) {
+	const taken = new Set([...seq.videoTracks, ...seq.audioTracks].map((t) => t.id).concat(more)), letter = kind === 'video' ? 'V' : 'A';
+	let n = (kind === 'video' ? seq.videoTracks : seq.audioTracks).length + more.length + 1;
+	while (taken.has(`${letter}${n}`)) n++;
+	return `${letter}${n}`;
 }
 /** A new video track at `index` (0 = V1), or on top. */
 function addTrackAt(seq: Sequence, index: number): Placement {
@@ -335,7 +336,7 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 		const r = toStage(p, seq, region, t);
 		if (pick.kind === 'zoom') { ops = zoomOps(p, seq, t, 2.5, r); note = 'Zoom'; }
 		else if (pick.kind === 'focus') { ops = focusOps(p, seq, pick.effect, t, r); note = pick.effect === 'spotlight' ? 'Zoom + spotlight' : 'Zoom + highlight'; }
-		else if (pick.kind === 'label') { const text = prompt('Label text', 'Label'); if (!text) { useEd.setState({ quickPick: null }); return; } ops = labelOps(p, seq, t, r, text); note = 'Label'; }
+		else if (pick.kind === 'label') { const text = await ask('What should the label say?', '', { ok: 'Add it' }); if (!text) { useEd.setState({ quickPick: null }); return; } ops = labelOps(p, seq, t, r, text); note = 'Label'; }
 	}
 	useEd.setState({ quickPick: null });
 	if (ops) {

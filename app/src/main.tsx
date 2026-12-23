@@ -1,10 +1,9 @@
-import React from 'react';
 import { createRoot } from 'react-dom/client';
 
 // The UI is served over local HTTP, so the engine's staticFile('fonts/…') resolves to /fonts/… (Vite copies
-// engine/public into dist). The UI's own font is registered here.
+// engine/public into dist). Text is in the system's own face; Inter is for the few big lines, as in the launch film.
 const base = new URL('.', document.baseURI).href.replace(/\/$/, '');
-for (const [weight, file] of [['400', 'inter-latin-600-normal.woff2'], ['600', 'inter-latin-600-normal.woff2'], ['800', 'inter-latin-800-normal.woff2']] as const) {
+for (const [weight, file] of [['600', 'inter-latin-600-normal.woff2'], ['700', 'inter-latin-700-normal.woff2']] as const) {
 	const face = new FontFace('Inter', `url(${base}/fonts/${file})`, { weight });
 	(document.fonts as unknown as { add(f: FontFace): void }).add(face);
 	void face.load();

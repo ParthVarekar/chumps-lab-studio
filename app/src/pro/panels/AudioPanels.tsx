@@ -1,347 +1,151 @@
-/**
- * OWNED BY ANTIGRAVITY (see docs/premiere/handoff-antigravity.md, task B).
- * Audio Meters, Audio Track Mixer and Essential Sound.
- */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MusicBox } from '../MusicBox';
+/** What can be heard: the meters, the mixer, and the Sound panel (what a clip is, and what helps it). */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EFFECT_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
-import type { Clip, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
+import type { Clip, Item, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
-import '../panels.css';
-import { Icon } from '../icons';
-import { usePeaks } from './Monitors';
-import { findClip, itemById, useEd, useProject, useSeq } from '../store';
-import { openMenu, Scrub } from '../ui';
+import { KINDS } from '../kinds';
+import { MusicBox } from '../MusicBox';
+import { findClip, get2, itemById, reason, useEd, useProject, useSeq } from '../store';
+import { live, Range, Scrub, Strip } from '../ui';
+import { peaksOf, type PeakData } from './media';
 
-// Peak meter approximation from precomputed media peak envelopes (no Web Audio graph).
+// ------------------------------------------------------------------ meters
+const LOW = -60, share = (db: number) => Math.min(1, Math.max(0, (db - LOW) / -LOW)), dbOf = (amp: number) => (amp <= 1e-3 ? LOW : Math.max(LOW, 20 * Math.log10(amp)));
+type Level = (time: number) => [number, number];
 
-type PeakData = { rate: number; peaks: number[] };
-const MIN_DB = -60;
-const MAX_DB = 0;
-
-function dbFromAmp(amp: number): number {
-	if (amp <= 1e-4) return -Infinity;
-	return Math.max(MIN_DB, 20 * Math.log10(amp));
+/** The loudness curves of every file that can be heard. They arrive one by one; whoever reads them takes what is there. */
+function usePeakMap(seq: Sequence | null, project: Project | null): Map<string, PeakData> {
+	const dir = useEd((s) => s.dir), map = useRef(new Map<string, PeakData>()), files = useMemo(() => [...new Set((seq?.audioTracks ?? []).flatMap((t) => t.clips.map((c) => itemById(project, c.itemId)?.path)).filter((x): x is string => !!x))].join('\n'), [seq, project]);
+	useEffect(() => { map.current = new Map(); }, [dir]);
+	useEffect(() => { if (dir) for (const f of files.split('\n')) if (f && !map.current.has(f)) void peaksOf(dir, f).then((p) => map.current.set(f, p), () => undefined); }, [dir, files]);
+	return map.current;
 }
-
-function dbToPct(db: number): number {
-	if (!Number.isFinite(db) || db <= MIN_DB) return 0;
-	if (db >= MAX_DB) return 100;
-	return ((db - MIN_DB) / (MAX_DB - MIN_DB)) * 100;
-}
-
-const PeakSlot: React.FC<{ dir: string | null; path: string; onLoad: (path: string, pk: PeakData) => void }> = ({ dir, path, onLoad }) => {
-	const pk = usePeaks(dir, path);
-	useEffect(() => { if (pk) onLoad(path, pk); }, [pk, path, onLoad]);
-	return null;
-};
-
-const PeakCollector: React.FC<{ dir: string | null; seq: Sequence | null; project: Project | null; onMap: (map: Record<string, PeakData>) => void }> = ({ dir, seq, project, onMap }) => {
-	const paths = useMemo(() => {
-		if (!seq || !project) return [];
-		const s = new Set<string>();
-		for (const t of seq.audioTracks) {
-			for (const c of t.clips) {
-				const it = itemById(project, c.itemId);
-				if (it?.path) s.add(it.path);
-			}
-		}
-		return [...s];
-	}, [seq, project]);
-	const mapRef = useRef<Record<string, PeakData>>({});
-	const handle = useCallback((p: string, pk: PeakData) => {
-		if (mapRef.current[p] === pk) return;
-		mapRef.current = { ...mapRef.current, [p]: pk };
-		onMap(mapRef.current);
-	}, [onMap]);
-	return <>{paths.map((p) => <PeakSlot key={p} dir={dir} path={p} onLoad={handle} />)}</>;
-};
-
-/** Compute L/R peak dB for a single track at `time` over a 50 ms window. */
-function trackLevelsDb(track: Track, time: number, project: Project, peaksByPath: Record<string, PeakData>): { l: number; r: number } {
-	let lAmp = 0;
-	let rAmp = 0;
+/** How loud a track is at a time, left and right (1 is full scale), from the peaks of what lies there. */
+function trackLevel(track: Track, time: number, items: Map<string, Item>, peaks: Map<string, PeakData>): [number, number] {
+	let l = 0, r = 0;
 	for (const c of track.clips) {
 		if (!c.enabled || time < c.start || time >= c.start + c.duration) continue;
-		const it = itemById(project, c.itemId);
-		const pk = it?.path ? peaksByPath[it.path] : undefined;
-		if (!pk || !pk.peaks.length) continue;
-		const lt = time - c.start;
-		const srcT = Math.max(0, c.srcIn + lt * c.speed);
-		const win = Math.max(1, Math.ceil(0.05 * c.speed * pk.rate));
-		const startIdx = Math.max(0, Math.floor(srcT * pk.rate));
+		const pk = peaks.get(items.get(c.itemId ?? '')?.path ?? '');
+		if (!pk?.peaks.length) continue;
+		const lt = time - c.start, src = c.reverse ? c.srcIn + (c.duration - lt) * c.speed : c.srcIn + lt * c.speed, from = Math.max(0, Math.floor(src * pk.rate)), to = Math.min(pk.peaks.length, from + Math.max(1, Math.ceil(0.05 * c.speed * pk.rate)));
 		let raw = 0;
-		for (let i = startIdx; i < Math.min(pk.peaks.length, startIdx + win); i++) {
-			if (pk.peaks[i] > raw) raw = pk.peaks[i];
-		}
-		const vol = c.effects.find((e) => e.type === 'volume');
-		const bypass = vol?.params.bypass === true;
-		const lvl = !bypass && vol && vol.enabled ? valueAt(vol.params.level, lt, 0 as number) : 0;
-		const gain = !bypass && vol ? Number(vol.params.gain ?? 0) : 0;
-		const db = lvl + gain + track.volume;
-		const amp = raw * Math.pow(10, db / 20);
-		const pan = c.effects.find((e) => e.type === 'panner');
-		const bal = pan && pan.enabled ? valueAt(pan.params.balance, lt, 0 as number) / 100 : 0;
-		lAmp += amp * Math.min(1, 1 - bal);
-		rAmp += amp * Math.min(1, 1 + bal);
+		for (let i = from; i < to; i++) if (pk.peaks[i] > raw) raw = pk.peaks[i];
+		const vol = c.effects.find((e) => e.type === 'volume'), off = vol?.params.bypass === true, db = (!off && vol?.enabled ? valueAt(vol.params.level, lt, 0 as number) : 0) + (off ? 0 : Number(vol?.params.gain ?? 0)) + track.volume, amp = raw * 10 ** (db / 20), pan = c.effects.find((e) => e.type === 'panner'), side = pan?.enabled ? valueAt(pan.params.balance, lt, 0 as number) / 100 : 0;
+		l += amp * Math.min(1, 1 - side); r += amp * Math.min(1, 1 + side);
 	}
-	return { l: dbFromAmp(lAmp), r: dbFromAmp(rAmp) };
+	return [l, r];
 }
+const masterLevel = (seq: Sequence, time: number, items: Map<string, Item>, peaks: Map<string, PeakData>): [number, number] => { const solo = seq.audioTracks.some((t) => t.solo); let l = 0, r = 0; for (const t of seq.audioTracks) { if (t.muted || (solo && !t.solo)) continue; const v = trackLevel(t, time, items, peaks); l += v[0]; r += v[1]; } return [l, r]; };
 
-function masterLevelsDb(seq: Sequence, time: number, project: Project, peaksByPath: Record<string, PeakData>): { l: number; r: number } {
-	const anySolo = seq.audioTracks.some((t) => t.solo);
-	let lLin = 0;
-	let rLin = 0;
-	for (const tr of seq.audioTracks) {
-		if (tr.muted || (anySolo && !tr.solo)) continue;
-		const lv = trackLevelsDb(tr, time, project, peaksByPath);
-		if (Number.isFinite(lv.l)) lLin += Math.pow(10, lv.l / 20);
-		if (Number.isFinite(lv.r)) rLin += Math.pow(10, lv.r / 20);
-	}
-	return { l: dbFromAmp(lLin), r: dbFromAmp(rLin) };
-}
-
-const METER_TICKS = [0, -3, -6, -12, -18, -24, -36, -48, -60];
-
-const StereoMeter: React.FC<{ lDb: number; rDb: number; compact?: boolean; resetSignal?: number; showScale?: boolean }> = ({ lDb, rDb, compact, resetSignal = 0, showScale }) => {
-	const [holdL, setHoldL] = useState<{ db: number; at: number }>({ db: -Infinity, at: 0 });
-	const [holdR, setHoldR] = useState<{ db: number; at: number }>({ db: -Infinity, at: 0 });
-	const [clipL, setClipL] = useState(false);
-	const [clipR, setClipR] = useState(false);
-
+const TICKS = [0, -3, -6, -12, -18, -24, -36, -48, -60];
+/** Two bars that move by themselves while something plays, and sink when it stops. A click clears the red lamp. */
+const Meter: React.FC<{ level: Level; scale?: boolean; readout?: boolean }> = ({ level, scale, readout }) => {
+	const box = useRef<HTMLDivElement>(null), number = useRef<HTMLDivElement>(null), now = useRef(level);
+	now.current = level;
 	useEffect(() => {
-		setHoldL({ db: -Infinity, at: 0 });
-		setHoldR({ db: -Infinity, at: 0 });
-		setClipL(false);
-		setClipR(false);
-	}, [resetSignal]);
-
-	useEffect(() => {
-		const now = performance.now();
-		if (lDb >= -0.1) setClipL(true);
-		if (rDb >= -0.1) setClipR(true);
-		setHoldL((prev) => (lDb >= prev.db || now - prev.at > 1000 ? { db: lDb, at: now } : prev));
-		setHoldR((prev) => (rDb >= prev.db || now - prev.at > 1000 ? { db: rDb, at: now } : prev));
-	}, [lDb, rDb]);
-
-	useEffect(() => {
-		if (!Number.isFinite(holdL.db) && !Number.isFinite(holdR.db)) return;
-		const t = setInterval(() => {
-			const now = performance.now();
-			setHoldL((p) => (now - p.at > 1000 && p.db > lDb ? { db: lDb, at: now } : p));
-			setHoldR((p) => (now - p.at > 1000 && p.db > rDb ? { db: rDb, at: now } : p));
-		}, 120);
-		return () => clearInterval(t);
-	}, [holdL.db, holdR.db, lDb, rDb]);
-
-	const channels = [
-		{ label: 'L', db: lDb, hold: holdL.db, clip: clipL, clear: () => setClipL(false) },
-		{ label: 'R', db: rDb, hold: holdR.db, clip: clipR, clear: () => setClipR(false) },
-	];
-
+		const cols = [...box.current!.querySelectorAll<HTMLElement>('.mtr-col')].map((c) => ({ lamp: c.children[0] as HTMLElement, fill: c.querySelector<HTMLElement>('.mtr-fill')!, hold: c.querySelector<HTMLElement>('.mtr-hold')!, db: LOW, top: LOW, since: 0 }));
+		let raf = 0, last = 0, said = '';
+		const step = (t: number) => {
+			const s = useEd.getState(), dt = Math.min(0.1, Math.max(0, (t - last) / 1000)), want = s.playing ? now.current(s.time) : [0, 0];
+			let moving = s.playing;
+			last = t;
+			cols.forEach((c, i) => {
+				const db = dbOf(want[i]);
+				// Up at once, down slowly, as a real one: the eye has time to read it.
+				c.db = Math.max(db, c.db - 34 * dt);
+				if (c.db >= c.top) { c.top = c.db; c.since = t; } else if (t - c.since > 1100) c.top = Math.max(c.db, c.top - 40 * dt);
+				if (want[i] >= 0.99) c.lamp.classList.add('on');
+				c.fill.style.clipPath = `inset(${((1 - share(c.db)) * 100).toFixed(1)}% 0 0 0)`;
+				c.hold.style.transform = `translateY(${((1 - share(c.top)) * 100).toFixed(1)}%)`;
+				c.hold.style.visibility = c.top <= LOW + 0.5 ? 'hidden' : '';
+				if (c.db > LOW || c.top > LOW) moving = true;
+			});
+			const most = Math.max(...cols.map((c) => c.top)), text = most <= LOW + 0.5 ? '–' : most.toFixed(1);
+			if (number.current && text !== said) number.current.textContent = said = text;
+			raf = moving ? requestAnimationFrame(step) : 0;
+		};
+		const go = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); } };
+		go();
+		const off = useEd.subscribe((s, p) => { if (s.playing && !p.playing) go(); });
+		return () => { off(); cancelAnimationFrame(raf); };
+	}, []);
 	return (
-		<div className="mtr-body">
-			{showScale ? <div className="mtr-scale">{METER_TICKS.map((n) => <span key={n}>{n}</span>)}</div> : null}
-			<div className="mtr-bars">
-				{channels.map((ch) => {
-					const pct = dbToPct(ch.db);
-					const holdPct = dbToPct(ch.hold);
-					return (
-						<div key={ch.label} className="mtr-col">
-							<div className={`mtr-clip${ch.clip ? ' on' : ''}`} title="Clip indicator (click to clear)" onClick={ch.clear} />
-							<div className={`mtr-track${compact ? ' compact' : ''}`}>
-								<div className="mtr-fill" style={{ clipPath: `inset(${(100 - pct).toFixed(1)}% 0 0 0)` }} />
-								{holdPct > 1 ? <div className="mtr-hold" style={{ bottom: `${holdPct.toFixed(1)}%` }} /> : null}
-							</div>
-							{!compact ? <span className="mtr-ch">{ch.label}</span> : null}
-						</div>
-					);
-				})}
+		<>
+			<div className="mtr-body" ref={box} style={{ ['--loud' as string]: `${share(-12) * 100}%`, ['--hot' as string]: `${share(-3) * 100}%` }}>
+				{scale ? <div className="mtr-scale">{TICKS.map((n) => <span key={n} style={{ top: `${(1 - share(n)) * 100}%` }}>{n ? -n : 0}</span>)}</div> : null}
+				<div className="mtr-bars">{['Left', 'Right'].map((n) => <div key={n} className={`mtr-col${scale ? '' : ' compact'}`}><button type="button" className="mtr-clip" title="Too loud when lit. Click to clear." aria-label={`${n} too loud`} onClick={() => box.current?.querySelectorAll('.mtr-clip').forEach((x) => x.classList.remove('on'))} /><div className={`mtr-track${scale ? '' : ' compact'}`}><div className="mtr-fill" /><div className="mtr-hold" /></div></div>)}</div>
 			</div>
-		</div>
+			{readout ? <div className="mtr-readout" ref={number} title="The loudest moment just now, in dB">–</div> : null}
+		</>
 	);
 };
+const useItems = (project: Project | null) => useMemo(() => new Map((project?.items ?? []).map((i) => [i.id, i])), [project?.items]);
 
-// ------------------------------------------------------------------ 1. Audio Meters
-/** Vertical stereo peak meter (0 to −60 dB) with 1 s peak hold driven by active audio clips under the playhead. */
 export const AudioMeters: React.FC = () => {
-	const project = useProject();
-	const seq = useSeq();
-	const dir = useEd((s) => s.dir);
-	const time = useEd((s) => s.time);
-	const [peaksByPath, setPeaksByPath] = useState<Record<string, PeakData>>({});
-	const [resetTick, setResetTick] = useState(0);
-
-	if (!project || !seq) return <div className="panel-empty">No sequence</div>;
-	const { l, r } = masterLevelsDb(seq, time, project, peaksByPath);
-	const maxDb = Math.max(l, r);
-
-	return (
-		<div className="mtr-panel" onPointerDown={() => useEd.setState({ focus: 'meters' })}>
-			<PeakCollector dir={dir} seq={seq} project={project} onMap={setPeaksByPath} />
-			<div className="mtr-head">
-				<span className="dim">dB</span>
-				<button className="mbtn" title="Audio Meters Menu" onClick={(e) => openMenu(e, [{ label: 'Reset Indicators', run: () => setResetTick((x) => x + 1) }])}>
-					<Icon name="list" size={13} />
-				</button>
-			</div>
-			<StereoMeter lDb={l} rDb={r} resetSignal={resetTick} showScale />
-			<div className="mtr-readout">{Number.isFinite(maxDb) ? maxDb.toFixed(1) : '-∞'}</div>
-		</div>
-	);
+	const project = useProject(), seq = useSeq(), peaks = usePeakMap(seq, project), items = useItems(project);
+	if (!project || !seq) return <div className="mtr-panel" />;
+	return <div className="mtr-panel" onPointerDown={() => useEd.setState({ focus: 'meters' })}><Meter level={(t) => masterLevel(seq, t, items, peaks)} scale readout /></div>;
 };
 
-// ------------------------------------------------------------------ 2. Audio Track Mixer
-const FADER_MIN = -96;
-const FADER_MAX = 6;
-
-function dbToFaderFrac(db: number): number {
-	const c = Math.min(FADER_MAX, Math.max(FADER_MIN, db));
-	if (c >= 0) return 0.75 + (c / FADER_MAX) * 0.25;
-	if (c >= -24) return 0.35 + ((c + 24) / 24) * 0.4;
-	return Math.max(0, ((c - FADER_MIN) / (24 + Math.abs(FADER_MIN))) * 0.35);
-}
-
-function faderFracToDb(f: number): number {
-	const c = Math.min(1, Math.max(0, f));
-	let db: number;
-	if (c >= 0.75) db = ((c - 0.75) / 0.25) * FADER_MAX;
-	else if (c >= 0.35) db = -24 + ((c - 0.35) / 0.4) * 24;
-	else db = FADER_MIN + (c / 0.35) * (-24 - FADER_MIN);
-	return Math.round(db * 10) / 10;
-}
-
-const TrackFader: React.FC<{ db: number; onChange: (db: number, done: boolean) => void }> = ({ db, onChange }) => {
-	const railRef = useRef<HTMLDivElement>(null);
-	const dragging = useRef(false);
-
-	const dbFromClientY = (clientY: number) => {
-		const rect = railRef.current!.getBoundingClientRect();
-		const frac = 1 - (clientY - rect.top) / Math.max(1, rect.height);
-		return faderFracToDb(frac);
-	};
-
-	const thumbPct = dbToFaderFrac(db) * 100;
-	const zeroPct = dbToFaderFrac(0) * 100;
-
+// ------------------------------------------------------------------ mixer
+const FADER = [-96, 6] as const;
+/** Most of the way is for what is used most: +6 to −24 dB fill the upper two thirds. */
+const toFader = (db: number) => { const c = Math.min(6, Math.max(-96, db)); return c >= 0 ? 0.75 + c / 24 : c >= -24 ? 0.35 + ((c + 24) / 24) * 0.4 : ((c + 96) / 72) * 0.35; };
+const fromFader = (f: number) => { const c = Math.min(1, Math.max(0, f)), db = c >= 0.75 ? (c - 0.75) * 24 : c >= 0.35 ? -24 + ((c - 0.35) / 0.4) * 24 : -96 + (c / 0.35) * 72; return Math.abs(db) < 0.35 ? 0 : Math.round(db * 10) / 10; };
+const Fader: React.FC<{ db: number; name: string; onChange: (db: number, done: boolean) => void }> = ({ db, name, onChange }) => {
+	const rail = useRef<HTMLDivElement>(null), held = useRef<{ y: number; at: number; now: number } | null>(null);
+	const end = (keep: boolean) => { const h = held.current; held.current = null; if (!h) return; if (keep && Math.abs(h.now - fromFader(h.at)) > 0.05) onChange(h.now, true); else live.cancel(); };
 	return (
-		<div className="mix-fader-wrap"
+		<div className="mix-fader-wrap" role="slider" tabIndex={0} aria-label={`Volume of ${name}`} aria-valuenow={db} aria-valuemin={FADER[0]} aria-valuemax={FADER[1]} aria-orientation="vertical" title="Drag for the volume, double-click for 0 dB"
 			onDoubleClick={() => onChange(0, true)}
-			onPointerDown={(e) => {
-				e.stopPropagation();
-				(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-				dragging.current = true;
-				onChange(dbFromClientY(e.clientY), false);
-			}}
-			onPointerMove={(e) => {
-				if (!dragging.current || !(e.buttons & 1)) return;
-				onChange(dbFromClientY(e.clientY), false);
-			}}
-			onPointerUp={(e) => {
-				if (!dragging.current) return;
-				dragging.current = false;
-				onChange(dbFromClientY(e.clientY), true);
-			}}>
-			<div className="mix-fader-rail" ref={railRef}>
-				<div className="mix-fader-zero" style={{ bottom: `${zeroPct}%` }} title="0 dB" />
-				<div className="mix-fader-thumb" style={{ bottom: `${thumbPct}%` }} title="Drag fader, double-click to reset to 0 dB" />
-			</div>
+			onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); held.current = { y: e.clientY, at: toFader(db), now: db }; }}
+			onPointerMove={(e) => { const h = held.current; if (!h) return; h.now = fromFader(h.at - ((e.clientY - h.y) / Math.max(1, rail.current!.clientHeight)) * (e.shiftKey ? 0.2 : 1)); onChange(h.now, false); }}
+			onPointerUp={() => end(true)} onPointerCancel={() => end(false)}
+			onKeyDown={(e) => { const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0; if (e.key === 'Escape' && held.current) end(false); else if (by) onChange(Math.min(6, Math.max(-96, Math.round((db + by * (e.shiftKey ? 3 : 0.5)) * 10) / 10)), true); else return; e.preventDefault(); e.stopPropagation(); }}>
+			<div className="mix-fader-rail" ref={rail}><div className="mix-fader-zero" style={{ bottom: '75%' }} /><div className="mix-fader-thumb" style={{ bottom: `${toFader(db) * 100}%` }} /></div>
 		</div>
 	);
 };
 
-/** Channel-strip mixer per audio track (volume fader, M/S, per-track meter) plus a Mix strip with LUFS target. */
 export const AudioTrackMixer: React.FC = () => {
-	const project = useProject();
-	const seq = useSeq();
-	const dir = useEd((s) => s.dir);
-	const time = useEd((s) => s.time);
-	const [peaksByPath, setPeaksByPath] = useState<Record<string, PeakData>>({});
-
-	if (!project || !seq) return <div className="panel-empty">Open a project to mix audio tracks.</div>;
-	const master = masterLevelsDb(seq, time, project, peaksByPath);
-
-	const updateTrackVol = (tr: Track, vol: number, done: boolean) => {
-		const op: SeqOp = { op: 'set_track', id: tr.id, volume: vol };
-		if (done) {
-			useEd.getState().preview(null);
-			void useEd.getState().run([op], `${tr.name} volume ${vol.toFixed(1)} dB`);
-		} else {
-			useEd.getState().preview([op]);
-		}
-	};
-
-	const loudnessVal = seq.loudness === null || seq.loudness === undefined ? 'off' : String(seq.loudness);
-
+	const project = useProject(), seq = useSeq(), peaks = usePeakMap(seq, project), items = useItems(project), { run, preview } = useEd.getState();
+	if (!project || !seq) return <div className="panel-empty">Open a project to mix its sound.</div>;
+	const volume = (t: Track, v: number, done: boolean) => { const op: SeqOp = { op: 'set_track', id: t.id, volume: v }; if (done) void run([op], `${t.name} at ${v} dB`); else preview([op]); };
+	const key = (t: Track, what: 'muted' | 'solo', sign: string, title: string) => <button type="button" className={`mix-btn ${what === 'muted' ? 'mute' : 'solo'}${t[what] ? ' on' : ''}`} aria-pressed={t[what]} title={title} onClick={() => void run([{ op: 'set_track', id: t.id, [what]: !t[what] } as SeqOp], `${title}: ${t.name}`)}>{sign}</button>;
 	return (
 		<div className="mix-panel" onPointerDown={() => useEd.setState({ focus: 'mixer' })}>
-			<PeakCollector dir={dir} seq={seq} project={project} onMap={setPeaksByPath} />
-			{seq.audioTracks.map((tr) => {
-				const lv = trackLevelsDb(tr, time, project, peaksByPath);
-				return (
-					<div key={tr.id} className="mix-strip">
-						<div className="mix-name" title={tr.name}>{tr.name}</div>
-						<div className="mix-ms">
-							<button className={`mix-btn mute${tr.muted ? ' on' : ''}`} title="Mute Track"
-								onClick={() => void useEd.getState().run([{ op: 'set_track', id: tr.id, muted: !tr.muted }], `Mute ${tr.name}`)}>M</button>
-							<button className={`mix-btn solo${tr.solo ? ' on' : ''}`} title="Solo Track"
-								onClick={() => void useEd.getState().run([{ op: 'set_track', id: tr.id, solo: !tr.solo }], `Solo ${tr.name}`)}>S</button>
-						</div>
-						<div className="mix-fader-area">
-							<TrackFader db={tr.volume} onChange={(v, done) => updateTrackVol(tr, v, done)} />
-							<StereoMeter lDb={lv.l} rDb={lv.r} compact />
-						</div>
-						<div className="mix-db">
-							<Scrub value={tr.volume} min={FADER_MIN} max={FADER_MAX} step={0.1} digits={1} unit=" dB"
-								onChange={(v, done) => updateTrackVol(tr, v, done)} />
-						</div>
-					</div>
-				);
-			})}
-			<div className="mix-strip master">
-				<div className="mix-name">Mix</div>
-				<div className="mix-loud-lbl">Loudness</div>
-				<select className="mix-loudness" value={loudnessVal} title="Export Loudness Target"
-					onChange={(e) => {
-						const v = e.target.value === 'off' ? null : Number(e.target.value);
-						void useEd.getState().run([{ op: 'set_sequence', seq: seq.id, loudness: v }], `Loudness target ${v === null ? 'Off' : `${v} LUFS`}`);
-					}}>
-					<option value="-14">-14 LUFS</option>
-					<option value="-16">-16 LUFS</option>
-					<option value="-23">-23 LUFS</option>
-					<option value="off">Off</option>
-				</select>
-				<div className="mix-fader-area">
-					<StereoMeter lDb={master.l} rDb={master.r} showScale />
+			{seq.audioTracks.map((t) => (
+				<div key={t.id} className="mix-strip">
+					<div className="mix-name">{t.name}</div>
+					<div className="mix-ms">{key(t, 'muted', 'M', 'Mute')}{key(t, 'solo', 'S', 'Only this one')}</div>
+					<div className="mix-fader-area"><Fader db={t.volume} name={t.name} onChange={(v, done) => volume(t, v, done)} /><Meter level={(at) => trackLevel(t, at, items, peaks)} /></div>
+					<div className="mix-db"><Scrub value={t.volume} min={FADER[0]} max={FADER[1]} step={0.1} unit=" dB" onChange={(v, done) => volume(t, v, done)} /></div>
 				</div>
-				<div className="mix-db">{Number.isFinite(Math.max(master.l, master.r)) ? `${Math.max(master.l, master.r).toFixed(1)} dB` : '-∞'}</div>
+			))}
+			<div className="mix-strip master">
+				<div className="mix-name">All</div>
+				<select className="mix-loudness" aria-label="How loud the export is" title="How loud the export is. −14 is what YouTube plays at." value={seq.loudness ?? 'off'} onChange={(e) => { const v = e.target.value === 'off' ? null : Number(e.target.value); void run([{ op: 'set_sequence', seq: seq.id, loudness: v }], v === null ? 'Leave the loudness alone' : `Export at ${v} LUFS`); }}>
+					<option value="-14">−14 LUFS</option><option value="-16">−16 LUFS</option><option value="-23">−23 LUFS</option><option value="off">As it is</option>
+				</select>
+				<div className="mix-fader-area" style={{ flexDirection: 'column' }}><Meter level={(at) => masterLevel(seq, at, items, peaks)} scale readout /></div>
 			</div>
 		</div>
 	);
 };
 
-// ------------------------------------------------------------------ 3. Essential Sound
+// ------------------------------------------------------------------ the Sound panel
 type AudioTag = 'dialogue' | 'music' | 'sfx' | 'ambience';
-
+const TAGS: Record<AudioTag, { name: string; color: string }> = { dialogue: { name: 'Voice', color: KINDS.voice.color }, music: { name: 'Music', color: KINDS.music.color }, sfx: { name: 'Sound effect', color: KINDS.sounds.color }, ambience: { name: 'Background', color: KINDS.camera.color } };
 const EQ_PRESETS: Record<string, { label: string; low: number; mid: number; high: number }> = {
-	flat: { label: 'Flat', low: 0, mid: 0, high: 0 },
-	podcast: { label: 'Podcast Voice', low: -2, mid: 2.5, high: 3 },
-	male: { label: 'Balanced Male', low: -1.5, mid: 2, high: 2.5 },
-	female: { label: 'Balanced Female', low: 1, mid: 2, high: 1.5 },
-	presence: { label: 'Vocal Presence', low: -4, mid: 3, high: 4 },
-	warm: { label: 'Warmth', low: 3.5, mid: -1, high: -1.5 },
+	flat: { label: 'Even', low: 0, mid: 0, high: 0 },
+	podcast: { label: 'Podcast', low: -2, mid: 2.5, high: 3 },
+	male: { label: 'Low voice', low: -1.5, mid: 2, high: 2.5 },
+	female: { label: 'High voice', low: 1, mid: 2, high: 1.5 },
+	presence: { label: 'Clearer', low: -4, mid: 3, high: 4 },
+	warm: { label: 'Warmer', low: 3.5, mid: -1, high: -1.5 },
 	phone: { label: 'Telephone', low: -16, mid: 6, high: -14 },
 };
-
-const esPeakCache = new Map<string, Promise<PeakData>>();
-async function fetchPeaksDirect(dir: string, path: string): Promise<PeakData> {
-	const key = `${dir}|${path}`;
-	if (!esPeakCache.has(key)) {
-		esPeakCache.set(key, fetch(`/api/v2/peaks?dir=${encodeURIComponent(dir)}&path=${encodeURIComponent(path)}`, { headers: { 'X-Studio': '1' } }).then((r) => r.json() as Promise<PeakData>));
-	}
-	return esPeakCache.get(key)!;
-}
 
 function fxParamNum(c: Clip, type: string, param: string, fallback: number): number {
 	const e = c.effects.find((x) => x.type === type);
@@ -409,370 +213,96 @@ function buildDuckKeyframes(clip: Clip, seqSpans: [number, number][], duckDb: nu
 	return kfs;
 }
 
-/** Essential Sound panel: Dialogue/Music/SFX/Ambience tagging, Loudness Auto-Match, Repair, Clarity, Creative, and Auto-Ducking. */
+/** One thing that helps the sound: on or off, and how much. */
+const Help: React.FC<{ label: string; on: boolean; value: number; max?: number; step?: number; onToggle: () => void; onChange: (v: number, done: boolean) => void }> = ({ label, on, value, max = 10, step = 0.5, onToggle, onChange }) => (
+	<div className="es-row"><label className="es-chk"><input type="checkbox" checked={on} onChange={onToggle} />{label}</label><Range className="es-range" label={label} min={0} max={max} step={step} value={value} disabled={!on} onChange={onChange} /><span className="es-num">{on ? value.toFixed(step < 1 ? 1 : 0) : ''}</span></div>
+);
+
 export const EssentialSound: React.FC = () => {
-	const project = useProject();
-	const seq = useSeq();
-	const dir = useEd((s) => s.dir);
-	const selection = useEd((s) => s.selection);
+	const project = useProject(), seq = useSeq(), dir = useEd((s) => s.dir), selection = useEd((s) => s.selection), { preview } = useEd.getState();
+	const clips = useMemo(() => (seq ? selection.map((id) => findClip(seq, id)).filter((x) => x?.track.kind === 'audio').map((x) => x!.clip) : []), [seq, selection]);
+	const [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null), [duck, setDuck] = useState<DuckParams>({ targetType: 'dialogue', sensitivity: 6, duckDb: -15, fadeMs: 400 });
+	useEffect(() => setSaid(null), [selection]);
+	if (!project || !seq) return <div className="panel-empty">Open a project to work on its sound.</div>;
+	if (!clips.length) return <div className="es-none" onPointerDown={() => useEd.setState({ focus: 'essentialSound' })}><MusicBox /><div className="panel-empty">Click a sound on the timeline to clean it, match its loudness, or let it make room for the voice.</div></div>;
 
-	const audioClips = useMemo(() => {
-		if (!seq) return [];
-		return selection.map((id) => findClip(seq, id)).filter((x): x is { track: Track; clip: Clip } => !!x && x.track.kind === 'audio').map((x) => x.clip);
-	}, [seq, selection]);
-
-	const [busyMsg, setBusyMsg] = useState<string | null>(null);
-	const [errMsg, setErrMsg] = useState<string | null>(null);
-	const savedVolRef = useRef<Record<string, number>>({});
-	const [duck, setDuck] = useState<DuckParams>({ targetType: 'dialogue', sensitivity: 6, duckDb: -15, fadeMs: 400 });
-
-	if (!project || !seq) return <div className="panel-empty">Open a project to use Essential Sound.</div>;
-	if (!audioClips.length) return <div className="es-none"><MusicBox /><div className="panel-empty">Select one or more audio clips in the Timeline to tag them.</div></div>;
-
-	const primary = audioClips[0];
-	const tag = primary.meta.audioType as AudioTag | undefined;
-	const ids = audioClips.map((c) => c.id);
-
-	const runOps = async (ops: SeqOp[], label: string) => {
-		setErrMsg(null);
-		useEd.getState().preview(null);
-		const notes = await useEd.getState().run(ops, label);
-		const bad = notes.find((n) => !n.ok);
-		if (bad) setErrMsg(bad.message);
-	};
-
-	const setTag = (next: AudioTag | null) => {
-		void runOps(audioClips.map((c) => ({ op: 'set_clip', id: c.id, audioType: next, alone: true })), next ? `Audio Type: ${next}` : 'Clear Audio Type');
-	};
-
-	const hasFx = (type: string) => primary.effects.some((e) => e.type === type);
-
-	const toggleFx = (type: string, params?: Record<string, number | string | boolean>) => {
-		if (hasFx(type)) {
-			const ops: SeqOp[] = audioClips.filter((c) => c.effects.some((e) => e.type === type)).map((c) => ({ op: 'remove_effect', id: c.id, effect: type }));
-			void runOps(ops, `Disable ${EFFECT_BY_TYPE[type]?.name ?? type}`);
-		} else {
-			const missingIds = audioClips.filter((c) => !c.effects.some((e) => e.type === type)).map((c) => c.id);
-			if (missingIds.length) void runOps([{ op: 'add_effect', ids: missingIds, type, params }], `Enable ${EFFECT_BY_TYPE[type]?.name ?? type}`);
-		}
-	};
-
-	const setFxParam = (type: string, param: string, value: number | string | boolean, commit: boolean) => {
-		const ops: SeqOp[] = [];
-		const needAdd = audioClips.filter((c) => !c.effects.some((e) => e.type === type)).map((c) => c.id);
-		if (needAdd.length) ops.push({ op: 'add_effect', ids: needAdd, type });
-		for (const c of audioClips) ops.push({ op: 'set_param', id: c.id, effect: type, param, value });
-		if (commit) void runOps(ops, `${EFFECT_BY_TYPE[type]?.name ?? type}`);
-		else useEd.getState().preview(ops);
-	};
-
-	const autoMatchLoudness = async () => {
-		if (!dir) return;
-		setErrMsg(null);
-		setBusyMsg('Measuring LUFS…');
+	const one = clips[0], tag = one.meta.audioType as AudioTag | undefined, ids = clips.map((c) => c.id);
+	const run = async (ops: SeqOp[], note: string) => { if (!ops.length) return false; const bad = (await useEd.getState().run(ops, note)).find((n) => !n.ok); setSaid(bad ? { text: bad.message, bad: true } : null); return !bad; };
+	const has = (type: string) => one.effects.some((e) => e.type === type), nameOf = (type: string) => EFFECT_BY_TYPE[type]?.name ?? type;
+	const toggle = (type: string, params?: Record<string, number | string | boolean>) => void (has(type) ? run(clips.filter((c) => c.effects.some((e) => e.type === type)).map((c) => ({ op: 'remove_effect', id: c.id, effect: type })), `${nameOf(type)} off`) : run([{ op: 'add_effect', ids: clips.filter((c) => !c.effects.some((e) => e.type === type)).map((c) => c.id), type, params }], `${nameOf(type)} on`));
+	const put = (type: string, param: string, value: number | string | boolean, done: boolean) => { const without = clips.filter((c) => !c.effects.some((e) => e.type === type)).map((c) => c.id), ops: SeqOp[] = [...(without.length ? [{ op: 'add_effect', ids: without, type } as SeqOp] : []), ...ids.map((id) => ({ op: 'set_param', id, effect: type, param, value }) as SeqOp)]; if (done) void run(ops, nameOf(type)); else preview(ops); };
+	const match = async () => {
+		if (!dir || busy) return;
+		setBusy('Listening'); setSaid(null);
 		try {
 			const ops: SeqOp[] = [];
-			let lastMeasured = '';
-			for (const c of audioClips) {
+			let last = '';
+			for (const c of clips) {
 				const it = itemById(project, c.itemId);
 				if (!it?.path) continue;
-				const from = c.srcIn;
-				const to = c.srcIn + c.duration * c.speed;
-				const r = await fetch(`/api/v2/loudness?dir=${encodeURIComponent(dir)}&path=${encodeURIComponent(it.path)}&from=${from.toFixed(3)}&to=${to.toFixed(3)}`, { headers: { 'X-Studio': '1' } });
-				const data = (await r.json()) as { lufs: number | null };
-				if (data.lufs === null || !Number.isFinite(data.lufs)) continue;
-				const gain = Math.round(Math.min(96, Math.max(-96, -23 - data.lufs)) * 10) / 10;
-				lastMeasured = `${data.lufs.toFixed(1)} LUFS → ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB`;
+				const { lufs } = await get2<{ lufs: number | null }>(`/api/v2/loudness?${new URLSearchParams({ dir, path: it.path, from: c.srcIn.toFixed(3), to: (c.srcIn + c.duration * c.speed).toFixed(3) })}`);
+				if (lufs === null || !Number.isFinite(lufs)) continue;
+				const gain = Math.round(Math.min(96, Math.max(-96, -23 - lufs)) * 10) / 10;
+				last = `It was at ${lufs.toFixed(1)} LUFS and is ${Math.abs(gain).toFixed(1)} dB ${gain >= 0 ? 'louder' : 'quieter'} now.`;
 				ops.push({ op: 'set_param', id: c.id, effect: 'volume', param: 'gain', value: gain });
 			}
-			if (!ops.length) setErrMsg('Could not measure integrated loudness for selected clip(s).');
-			else {
-				await runOps(ops, 'Auto-Match Loudness (-23 LUFS)');
-				setBusyMsg(lastMeasured);
-				return;
-			}
-		} catch (e) {
-			setErrMsg(e instanceof Error ? e.message : String(e));
-		}
-		setBusyMsg(null);
+			if (!ops.length) setSaid({ text: 'There is nothing to hear in this clip.', bad: true });
+			else if (await run(ops, 'Match the loudness')) setSaid({ text: ops.length > 1 ? `${ops.length} clips are equally loud now.` : last });
+		} catch (e) { setSaid({ text: reason(e), bad: true }); }
+		setBusy(null);
 	};
-
-	const generateDucking = async () => {
-		if (!dir) return;
-		setErrMsg(null);
-		setBusyMsg('Analyzing speech regions…');
+	const makeRoom = async () => {
+		if (!dir || busy) return;
+		setBusy('Listening for the voice'); setSaid(null);
 		try {
-			const anySolo = seq.audioTracks.some((t) => t.solo);
-			const targetClips: Clip[] = [];
-			for (const tr of seq.audioTracks) {
-				if (tr.muted || (anySolo && !tr.solo)) continue;
-				for (const c of tr.clips) {
-					if (!c.enabled || ids.includes(c.id)) continue;
-					if (duck.targetType === 'all' || c.meta.audioType === duck.targetType) targetClips.push(c);
-				}
-			}
-			if (!targetClips.length) {
-				setErrMsg(`No clips tagged as "${duck.targetType}" found on audible tracks.`);
-				setBusyMsg(null);
-				return;
-			}
-			const threshold = 0.25 - (duck.sensitivity - 1) * 0.023;
-			const rawSpans: [number, number][] = [];
-			for (const tc2 of targetClips) {
-				const it = itemById(project, tc2.itemId);
+			const solo = seq.audioTracks.some((t) => t.solo), others = seq.audioTracks.filter((t) => !t.muted && (!solo || t.solo)).flatMap((t) => t.clips).filter((c) => c.enabled && !ids.includes(c.id) && (duck.targetType === 'all' || c.meta.audioType === duck.targetType)), floor = 0.25 - (duck.sensitivity - 1) * 0.023, spans: [number, number][] = [];
+			if (!others.length) { setSaid({ text: `No clip is marked as ${duck.targetType === 'all' ? 'sound' : TAGS[duck.targetType].name.toLowerCase()} yet. Click the voice on the timeline and say what it is.`, bad: true }); return; }
+			for (const c of others) {
+				const it = itemById(project, c.itemId);
 				if (!it?.path) continue;
-				const pk = await fetchPeaksDirect(dir, it.path);
-				const step = 1 / pk.rate;
-				const i0 = Math.max(0, Math.floor(tc2.srcIn * pk.rate));
-				const i1 = Math.min(pk.peaks.length, Math.ceil((tc2.srcIn + tc2.duration * tc2.speed) * pk.rate));
-				let activeStart: number | null = null;
-				for (let i = i0; i < i1; i++) {
-					const seqT = tc2.start + (i * step - tc2.srcIn) / tc2.speed;
-					const loud = pk.peaks[i] >= threshold;
-					if (loud && activeStart === null) activeStart = seqT;
-					else if (!loud && activeStart !== null) {
-						rawSpans.push([activeStart, seqT]);
-						activeStart = null;
-					}
-				}
-				if (activeStart !== null) rawSpans.push([activeStart, tc2.start + tc2.duration]);
+				const pk = await peaksOf(dir, it.path), to = Math.min(pk.peaks.length, Math.ceil((c.srcIn + c.duration * c.speed) * pk.rate));
+				let from: number | null = null;
+				for (let i = Math.max(0, Math.floor(c.srcIn * pk.rate)); i < to; i++) { const t = c.start + (i / pk.rate - c.srcIn) / c.speed, loud = pk.peaks[i] >= floor; if (loud && from === null) from = t; else if (!loud && from !== null) { spans.push([from, t]); from = null; } }
+				if (from !== null) spans.push([from, c.start + c.duration]);
 			}
-			const speechRegions = mergeIntervals(rawSpans, 0.3);
-			if (!speechRegions.length) {
-				setErrMsg('No dialogue activity above threshold. Lower sensitivity or check target clips.');
-				setBusyMsg(null);
-				return;
-			}
-			const fadeSec = duck.fadeMs / 1000;
-			const ops: SeqOp[] = audioClips.map((c) => ({
-				op: 'set_keyframes', id: c.id, effect: 'volume', param: 'level',
-				keyframes: buildDuckKeyframes(c, speechRegions, duck.duckDb, fadeSec),
-			}));
-			await runOps(ops, 'Auto-Duck Music');
-			setBusyMsg(`Generated ducking around ${speechRegions.length} speech region${speechRegions.length === 1 ? '' : 's'}.`);
-		} catch (e) {
-			setErrMsg(e instanceof Error ? e.message : String(e));
-			setBusyMsg(null);
-		}
+			const speech = mergeIntervals(spans, 0.3);
+			if (!speech.length) { setSaid({ text: 'Nothing loud enough was found. Raise “Listens for”.', bad: true }); return; }
+			if (await run(clips.map((c) => ({ op: 'set_keyframes', id: c.id, effect: 'volume', param: 'level', keyframes: buildDuckKeyframes(c, speech, duck.duckDb, duck.fadeMs / 1000) })), 'Make room for the voice')) setSaid({ text: `It goes down ${speech.length === 1 ? 'once' : `${speech.length} times`} now, whenever somebody speaks.` });
+		} catch (e) { setSaid({ text: reason(e), bad: true }); } finally { setBusy(null); }
 	};
 
-	const volFx = primary.effects.find((e) => e.type === 'volume');
-	const clipLevel = volFx ? valueAt(volFx.params.level, primary.duration / 2, 0 as number) : 0;
-	const clipGain = Number(volFx?.params.gain ?? 0);
-	const isMuted = clipLevel <= -90;
-
-	const toggleClipMute = () => {
-		if (isMuted) {
-			const ops = audioClips.map((c) => ({ op: 'set_param' as const, id: c.id, effect: 'volume', param: 'level', value: savedVolRef.current[c.id] ?? 0 }));
-			void runOps(ops, 'Unmute Clip');
-		} else {
-			for (const c of audioClips) savedVolRef.current[c.id] = fxParamNum(c, 'volume', 'level', 0);
-			const ops = audioClips.map((c) => ({ op: 'set_param' as const, id: c.id, effect: 'volume', param: 'level', value: -96 }));
-			void runOps(ops, 'Mute Clip');
-		}
-	};
-
+	const vol = one.effects.find((e) => e.type === 'volume'), level = vol ? valueAt(vol.params.level, one.duration / 2, 0 as number) : 0, gain = Number(vol?.params.gain ?? 0), off = clips.every((c) => !c.enabled), moving = !!vol && isAnimated(vol.params.level);
+	const setLevel = (v: number, done: boolean) => { const ops = ids.map((id) => ({ op: 'set_param', id, effect: 'volume', param: 'level', value: v }) as SeqOp); if (done) void run(ops, `Volume ${v} dB`); else preview(ops); };
+	const section = (title: string, more: React.ReactNode, children: React.ReactNode) => <div className="es-sec"><div className="es-sec-title"><span>{title}</span>{more}</div>{children}</div>, slide = (label: string, key: 'sensitivity' | 'duckDb' | 'fadeMs', min: number, max: number, step: number, unit: string) => <div className="es-row"><span className="dim">{label}</span><Range className="es-range" label={label} min={min} max={max} step={step} value={duck[key]} onChange={(v) => setDuck((d) => ({ ...d, [key]: v }))} /><span className="es-num">{duck[key]}{unit}</span></div>;
 	return (
 		<div className="es-panel" onPointerDown={() => useEd.setState({ focus: 'essentialSound' })}>
-			<div className="es-head">
-				<span className="dim">{audioClips.length > 1 ? `${audioClips.length} audio clips` : (primary.name || primary.id)}</span>
-				{tag ? (
-					<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-						<span className="es-tag-badge">{tag}</span>
-						<button type="button" className="es-clear" onClick={() => setTag(null)}>Clear Audio Type</button>
-					</div>
-				) : null}
-			</div>
-
-			{!tag ? (
-				<div className="es-types">
-					{(['dialogue', 'music', 'sfx', 'ambience'] as const).map((t) => (
-						<button key={t} type="button" className="es-type-btn" onClick={() => setTag(t)}>
-							<Icon name="audio" size={18} />
-							<span>{t === 'sfx' ? 'SFX' : t[0].toUpperCase() + t.slice(1)}</span>
-						</button>
-					))}
-				</div>
-			) : (
-				<>
-					{/* Loudness (all tags) */}
-					<div className="es-sec">
-						<div className="es-sec-title">
-							<span>Loudness</span>
-							<span className="es-num" style={{ width: 'auto' }}>Gain {clipGain >= 0 ? '+' : ''}{clipGain.toFixed(1)} dB</span>
-						</div>
-						<div className="es-row">
-							<button type="button" className="btn primary" onClick={() => void autoMatchLoudness()}>Auto-Match (−23 LUFS)</button>
-							<button type="button" className="btn" onClick={() => void runOps(ids.map((id) => ({ op: 'set_param', id, effect: 'volume', param: 'gain', value: 0 })), 'Reset Gain')}>Reset</button>
-						</div>
-						{busyMsg ? <div className="es-msg">{busyMsg}</div> : null}
-					</div>
-
-					{/* Dialogue controls */}
-					{tag === 'dialogue' ? (
-						<>
-							<div className="es-sec">
-								<div className="es-sec-title">Repair</div>
-								<EsSliderRow label="Reduce Noise" checked={hasFx('denoise')} min={0} max={10} step={0.5}
-									value={Math.round((fxParamNum(primary, 'denoise', 'amount', 40) / 10) * 2) / 2}
-									onToggle={() => toggleFx('denoise', { amount: 40 })}
-									onChange={(v, commit) => setFxParam('denoise', 'amount', Math.round(v * 10), commit)} />
-								<EsSliderRow label="Reduce Rumble" checked={hasFx('highpass')} min={0} max={10} step={1}
-									value={Math.round((fxParamNum(primary, 'highpass', 'cutoff', 80) - 80) / 7)}
-									onToggle={() => toggleFx('highpass', { cutoff: 100 })}
-									onChange={(v, commit) => setFxParam('highpass', 'cutoff', Math.round(80 + v * 7), commit)} />
-								<div className="es-row">
-									<label className="es-chk">
-										<input type="checkbox" checked={hasFx('dehum')} onChange={() => toggleFx('dehum', { frequency: '60 Hz' })} />
-										<span>DeHum</span>
-									</label>
-									<select value={fxParamStr(primary, 'dehum', 'frequency', '60 Hz')} disabled={!hasFx('dehum')}
-										onChange={(e) => setFxParam('dehum', 'frequency', e.target.value, true)}>
-										<option value="50 Hz">50 Hz</option>
-										<option value="60 Hz">60 Hz</option>
-									</select>
-								</div>
-								<EsSliderRow label="DeEss" checked={hasFx('deesser')} min={0} max={10} step={0.5}
-									value={Math.round((fxParamNum(primary, 'deesser', 'amount', 50) / 10) * 2) / 2}
-									onToggle={() => toggleFx('deesser', { amount: 50 })}
-									onChange={(v, commit) => setFxParam('deesser', 'amount', Math.round(v * 10), commit)} />
-							</div>
-
-							<div className="es-sec">
-								<div className="es-sec-title">Clarity</div>
-								<EsSliderRow label="Dynamics" checked={hasFx('compressor')} min={0} max={10} step={0.5}
-									value={Math.max(0, Math.min(10, Math.round(((-6 - fxParamNum(primary, 'compressor', 'threshold', -20)) / 3) * 2) / 2))}
-									onToggle={() => toggleFx('compressor', { threshold: -20, ratio: 3 })}
-									onChange={(v, commit) => setFxParam('compressor', 'threshold', Math.round((-6 - v * 3) * 10) / 10, commit)} />
-								<div className="es-row">
-									<label className="es-chk">
-										<input type="checkbox" checked={hasFx('parametric_eq')} onChange={() => toggleFx('parametric_eq', { low: -2, mid: 2.5, high: 3 })} />
-										<span>EQ Preset</span>
-									</label>
-									<select className="grow" value={detectEqPreset(primary)} disabled={!hasFx('parametric_eq')}
-										onChange={(e) => {
-											const p = EQ_PRESETS[e.target.value];
-											if (!p) return;
-											const ops: SeqOp[] = audioClips.flatMap((c) => [
-												{ op: 'set_param' as const, id: c.id, effect: 'parametric_eq', param: 'low', value: p.low },
-												{ op: 'set_param' as const, id: c.id, effect: 'parametric_eq', param: 'mid', value: p.mid },
-												{ op: 'set_param' as const, id: c.id, effect: 'parametric_eq', param: 'high', value: p.high },
-											]);
-											void runOps(ops, `EQ: ${p.label}`);
-										}}>
-										{Object.entries(EQ_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
-										<option value="custom" disabled>Custom</option>
-									</select>
-								</div>
-								<div className="es-row">
-									<label className="es-chk">
-										<input type="checkbox" checked={hasFx('vocal_enhancer')} onChange={() => toggleFx('vocal_enhancer', { mode: 'Low Tone' })} />
-										<span>Vocal Enhancer</span>
-									</label>
-									<select className="grow" value={fxParamStr(primary, 'vocal_enhancer', 'mode', 'Low Tone')} disabled={!hasFx('vocal_enhancer')}
-										onChange={(e) => setFxParam('vocal_enhancer', 'mode', e.target.value, true)}>
-										<option value="Low Tone">Male (Low Tone)</option>
-										<option value="High Tone">Female (High Tone)</option>
-										<option value="Music">Music</option>
-									</select>
-								</div>
-							</div>
-						</>
-					) : null}
-
-					{/* Music Ducking */}
-					{tag === 'music' ? (
-						<div className="es-sec">
-							<div className="es-sec-title">
-								<span>Ducking</span>
-								{volFx && isAnimated(volFx.params.level) ? <span className="dim">{volFx.params.level.kf.length} kf</span> : null}
-							</div>
-							<div className="es-row">
-								<span className="dim" style={{ width: 92 }}>Duck Against</span>
-								<select className="grow" value={duck.targetType} onChange={(e) => setDuck((d) => ({ ...d, targetType: e.target.value as DuckParams['targetType'] }))}>
-									<option value="dialogue">Dialogue</option>
-									<option value="sfx">SFX</option>
-									<option value="ambience">Ambience</option>
-									<option value="all">All Other Audio</option>
-								</select>
-							</div>
-							<div className="es-row">
-								<span className="dim" style={{ width: 92 }}>Sensitivity</span>
-								<input className="es-range" type="range" min={1} max={10} step={1} value={duck.sensitivity} onChange={(e) => setDuck((d) => ({ ...d, sensitivity: Number(e.target.value) }))} />
-								<span className="es-num">{duck.sensitivity}</span>
-							</div>
-							<div className="es-row">
-								<span className="dim" style={{ width: 92 }}>Duck Amount</span>
-								<input className="es-range" type="range" min={-30} max={-3} step={1} value={duck.duckDb} onChange={(e) => setDuck((d) => ({ ...d, duckDb: Number(e.target.value) }))} />
-								<span className="es-num">{duck.duckDb} dB</span>
-							</div>
-							<div className="es-row">
-								<span className="dim" style={{ width: 92 }}>Fades</span>
-								<input className="es-range" type="range" min={100} max={1000} step={50} value={duck.fadeMs} onChange={(e) => setDuck((d) => ({ ...d, fadeMs: Number(e.target.value) }))} />
-								<span className="es-num">{duck.fadeMs} ms</span>
-							</div>
-							<div className="es-row">
-								<button type="button" className="btn primary" onClick={() => void generateDucking()}>Generate Keyframes</button>
-								<button type="button" className="btn" onClick={() => void runOps(ids.map((id) => ({ op: 'set_keyframes', id, effect: 'volume', param: 'level', keyframes: [{ t: 0, v: 0 }] })), 'Clear Ducking Keyframes')}>Clear</button>
-							</div>
-						</div>
-					) : null}
-
-					{/* Creative Reverb (Dialogue, SFX, Ambience) */}
-					{tag !== 'music' ? (
-						<div className="es-sec">
-							<div className="es-sec-title">Creative</div>
-							<EsSliderRow label="Reverb" checked={hasFx('reverb')} min={0} max={10} step={0.5}
-								value={Math.round((fxParamNum(primary, 'reverb', 'mix', 25) / 10) * 2) / 2}
-								onToggle={() => toggleFx('reverb', { mix: 25, decay: 40 })}
-								onChange={(v, commit) => setFxParam('reverb', 'mix', Math.round(v * 10), commit)} />
-						</div>
-					) : null}
-
-					{/* Clip Volume (all tags) */}
-					<div className="es-sec">
-						<div className="es-sec-title">
-							<span>Clip Volume</span>
-							<button type="button" className={`mix-btn mute${isMuted ? ' on' : ''}`} title="Mute Clip" onClick={toggleClipMute}>M</button>
-						</div>
-						<div className="es-row">
-							<span className="dim" style={{ width: 42 }}>Level</span>
-							<input className="es-range" type="range" min={-48} max={15} step={0.5} value={Math.max(-48, clipLevel)}
-								onChange={(e) => {
-									const val = Number(e.target.value);
-									useEd.getState().preview(ids.map((id) => ({ op: 'set_param', id, effect: 'volume', param: 'level', value: val })));
-								}}
-								onPointerUp={(e) => {
-									const val = Number((e.target as HTMLInputElement).value);
-									void runOps(ids.map((id) => ({ op: 'set_param', id, effect: 'volume', param: 'level', value: val })), `Clip Level ${val} dB`);
-								}}
-								onKeyUp={(e) => {
-									const val = Number((e.target as HTMLInputElement).value);
-									void runOps(ids.map((id) => ({ op: 'set_param', id, effect: 'volume', param: 'level', value: val })), `Clip Level ${val} dB`);
-								}} />
-							<span className="es-num">{clipLevel <= -90 ? '-∞' : `${clipLevel.toFixed(1)} dB`}</span>
-						</div>
-					</div>
-				</>
-			)}
-			{errMsg ? <div className="es-sec"><div className="es-err">{errMsg}</div></div> : null}
+			<div className="es-head"><span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clips.length > 1 ? `${clips.length} sounds` : one.name || itemById(project, one.itemId)?.name}</span>{tag ? <><span className="es-tag-badge" style={{ ['--k' as string]: TAGS[tag].color }}>{TAGS[tag].name}</span><button type="button" className="es-clear" onClick={() => void run(ids.map((id) => ({ op: 'set_clip', id, audioType: null, alone: true })), 'Say what this sound is')}>Change</button></> : null}</div>
+			{section('Volume', <button type="button" className={`mix-btn mute${off ? ' on' : ''}`} title={off ? 'Let it be heard again' : 'Mute it'} aria-pressed={off} onClick={() => void run(ids.map((id) => ({ op: 'set_clip', id, enabled: off, alone: true })), off ? 'Sound on' : 'Mute')}>M</button>, <>
+				<div className="es-row"><Range className="es-range" label="Volume" min={-48} max={15} step={0.5} value={Math.max(-48, level)} onChange={setLevel} /><span className="es-num" style={{ width: 62 }}>{level <= -90 ? 'silent' : `${level > 0 ? '+' : ''}${level.toFixed(1)} dB`}</span></div>
+				{moving ? <div className="dim">It has keyframes: moving this changes the one at the playhead.</div> : null}
+			</>)}
+			{tag ? null : <><div className="es-sec" style={{ borderBottom: 0, paddingBottom: 0 }}><div className="es-sec-title">What is it?</div></div><div className="es-types">{(Object.keys(TAGS) as AudioTag[]).map((t) => <button key={t} type="button" className="es-type-btn" data-testid={`sound-${t}`} style={{ ['--k' as string]: TAGS[t].color }} onClick={() => void run(ids.map((id) => ({ op: 'set_clip', id, audioType: t, alone: true })), `This is ${t === 'sfx' ? 'a sound effect' : TAGS[t].name.toLowerCase()}`)}>{TAGS[t].name}</button>)}</div></>}
+			{tag ? section('Loudness', gain ? <span className="es-num" style={{ width: 'auto' }}>{gain > 0 ? '+' : ''}{gain.toFixed(1)} dB</span> : null, <div className="es-row"><button type="button" className="btn" disabled={!!busy} onClick={() => void match()}>As loud as the others</button>{gain ? <button type="button" className="btn" onClick={() => void run(ids.map((id) => ({ op: 'set_param', id, effect: 'volume', param: 'gain', value: 0 })), 'Loudness as recorded')}>As recorded</button> : null}</div>) : null}
+			{tag === 'dialogue' ? <>
+				{section('Cleaner', null, <>
+					<Help label="Less noise" on={has('denoise')} value={Math.round((fxParamNum(one, 'denoise', 'amount', 40) / 10) * 2) / 2} onToggle={() => toggle('denoise', { amount: 40 })} onChange={(v, d) => put('denoise', 'amount', Math.round(v * 10), d)} />
+					<Help label="Less rumble" step={1} on={has('highpass')} value={Math.min(10, Math.max(0, Math.round((fxParamNum(one, 'highpass', 'cutoff', 80) - 80) / 7)))} onToggle={() => toggle('highpass', { cutoff: 100 })} onChange={(v, d) => put('highpass', 'cutoff', Math.round(80 + v * 7), d)} />
+					<Help label="Softer S" on={has('deesser')} value={Math.round((fxParamNum(one, 'deesser', 'amount', 50) / 10) * 2) / 2} onToggle={() => toggle('deesser', { amount: 50 })} onChange={(v, d) => put('deesser', 'amount', Math.round(v * 10), d)} />
+					<div className="es-row"><label className="es-chk"><input type="checkbox" checked={has('dehum')} onChange={() => toggle('dehum', { frequency: '50 Hz' })} />No mains hum</label><select className="grow" aria-label="Mains frequency" value={fxParamStr(one, 'dehum', 'frequency', '50 Hz')} disabled={!has('dehum')} onChange={(e) => put('dehum', 'frequency', e.target.value, true)}><option value="50 Hz">50 Hz (Europe, India)</option><option value="60 Hz">60 Hz (America)</option></select></div>
+				</>)}
+				{section('Clearer', null, <>
+					<Help label="More even" on={has('compressor')} value={Math.max(0, Math.min(10, Math.round(((-6 - fxParamNum(one, 'compressor', 'threshold', -20)) / 3) * 2) / 2))} onToggle={() => toggle('compressor', { threshold: -20, ratio: 3 })} onChange={(v, d) => put('compressor', 'threshold', Math.round((-6 - v * 3) * 10) / 10, d)} />
+					<div className="es-row"><label className="es-chk"><input type="checkbox" checked={has('parametric_eq')} onChange={() => toggle('parametric_eq', { low: -2, mid: 2.5, high: 3 })} />Tone</label><select className="grow" aria-label="Tone" value={detectEqPreset(one)} disabled={!has('parametric_eq')} onChange={(e) => { const p = EQ_PRESETS[e.target.value]; if (p) void run(ids.flatMap((id) => (['low', 'mid', 'high'] as const).map((param) => ({ op: 'set_param' as const, id, effect: 'parametric_eq', param, value: p[param] }))), `Tone: ${p.label}`); }}>{Object.entries(EQ_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}<option value="custom" disabled>Your own</option></select></div>
+					<div className="es-row"><label className="es-chk"><input type="checkbox" checked={has('vocal_enhancer')} onChange={() => toggle('vocal_enhancer', { mode: 'Low Tone' })} />Fuller voice</label><select className="grow" aria-label="Kind of voice" value={fxParamStr(one, 'vocal_enhancer', 'mode', 'Low Tone')} disabled={!has('vocal_enhancer')} onChange={(e) => put('vocal_enhancer', 'mode', e.target.value, true)}><option value="Low Tone">Low voice</option><option value="High Tone">High voice</option><option value="Music">Music</option></select></div>
+				</>)}
+			</> : null}
+			{tag === 'music' ? section('Room for the voice', null, <>
+				<div className="es-row"><span className="dim">Goes down for</span><select className="grow" value={duck.targetType} aria-label="Goes down for" onChange={(e) => setDuck((d) => ({ ...d, targetType: e.target.value as DuckParams['targetType'] }))}><option value="dialogue">Voice</option><option value="sfx">Sound effects</option><option value="ambience">Background</option><option value="all">Everything else</option></select></div>
+				{slide('Listens for', 'sensitivity', 1, 10, 1, '')}{slide('Goes down by', 'duckDb', -30, -3, 1, ' dB')}{slide('Fades in', 'fadeMs', 100, 1000, 50, ' ms')}
+				<div className="es-row"><button type="button" className="btn" data-testid="duck-make" disabled={!!busy} onClick={() => void makeRoom()}>Make room</button>{moving ? <button type="button" className="btn" onClick={() => void run(ids.map((id) => ({ op: 'set_keyframes', id, effect: 'volume', param: 'level', keyframes: [{ t: 0, v: 0 }] })), 'Even volume again')}>Even again</button> : null}</div>
+			</>) : null}
+			{tag && tag !== 'music' ? section('Room', null, <Help label="Echo of a room" on={has('reverb')} value={Math.round((fxParamNum(one, 'reverb', 'mix', 25) / 10) * 2) / 2} onToggle={() => toggle('reverb', { mix: 25, decay: 40 })} onChange={(v, d) => put('reverb', 'mix', Math.round(v * 10), d)} />) : null}
+			{busy ? <div className="es-sec"><div className="es-msg">{busy}…<Strip label={busy} /></div></div> : said ? <div className="es-sec"><div className={said.bad ? 'es-err' : 'es-msg'} role="status">{said.text}</div></div> : null}
 		</div>
 	);
 };
-
-const EsSliderRow: React.FC<{
-	label: string; checked: boolean; value: number; min: number; max: number; step: number;
-	onToggle: () => void; onChange: (v: number, commit: boolean) => void;
-}> = ({ label, checked, value, min, max, step, onToggle, onChange }) => (
-	<div className="es-row">
-		<label className="es-chk">
-			<input type="checkbox" checked={checked} onChange={onToggle} />
-			<span>{label}</span>
-		</label>
-		<input className="es-range" type="range" min={min} max={max} step={step} value={value} disabled={!checked}
-			onChange={(e) => onChange(Number(e.target.value), false)}
-			onPointerUp={(e) => onChange(Number((e.target as HTMLInputElement).value), true)}
-			onKeyUp={(e) => onChange(Number((e.target as HTMLInputElement).value), true)} />
-		<span className="es-num">{checked ? value.toFixed(step < 1 ? 1 : 0) : '—'}</span>
-	</div>
-);

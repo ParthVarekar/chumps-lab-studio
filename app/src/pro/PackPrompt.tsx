@@ -1,10 +1,8 @@
-/**
- * Shared opt-in AI Pack installer & status card (T-0067).
- * Shows download size, free disk space, SHA-256 verification status, SPDX licence attribution,
- * explicit user consent checkbox, live progress + cancel, and Strict Offline Mode notice.
- */
-import React, { useEffect, useState } from 'react';
-import { useEd } from './store';
+/** An add-on that is not here yet: what it does, how large it is, its licence, and one button that installs it after a yes. */
+import React, { useEffect, useRef, useState } from 'react';
+import { openSettings } from './Settings';
+import { post2, get2 } from './store';
+import { Strip } from './ui';
 
 export type PackIdUi = 'speech' | 'ocr' | 'cuda' | 'kokoro-creator';
 
@@ -70,187 +68,68 @@ export function fmtPackBytes(bytes: number | null | undefined): string {
 	return `${bytes} B`;
 }
 
-export async function fetchPacksSnapshot(): Promise<PacksSnapshotUi> {
-	const r = await fetch('/api/v2/packs', { headers: { 'X-Studio': '1' } });
-	if (!r.ok) throw new Error(`Could not check AI packs (${r.status}).`);
-	return (await r.json()) as PacksSnapshotUi;
-}
+export const fetchPacksSnapshot = () => get2<PacksSnapshotUi>('/api/v2/packs');
 
 export const PackPrompt: React.FC<{
 	packId: PackIdUi;
+	/** why it is needed right now */
 	initialMessage?: string;
-	compact?: boolean;
 	secondaryLabel?: string;
 	onSecondary?: () => void;
 	onInstalled?: () => void;
 	onClose?: () => void;
-}> = ({ packId, initialMessage, compact, secondaryLabel, onSecondary, onInstalled, onClose }) => {
-	const [snap, setSnap] = useState<PacksSnapshotUi | null>(null);
-	const [accepted, setAccepted] = useState(false);
-	const [busy, setBusy] = useState(false);
-	const [err, setErr] = useState<string | null>(null);
+	inSettings?: boolean;
+}> = ({ packId, initialMessage, secondaryLabel, onSecondary, onInstalled, onClose, inSettings }) => {
+	const [snap, setSnap] = useState<PacksSnapshotUi | null>(null), [agreed, setAgreed] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+	const here = useRef(true), told = useRef(false);
+	const load = () => fetchPacksSnapshot().then((next) => { if (here.current) setSnap(next); return next; }, (e) => { if (here.current) setErr(e instanceof Error ? e.message : String(e)); return null; });
+	useEffect(() => { here.current = true; void load(); return () => { here.current = false; }; }, [packId]);
 
-	const load = async () => {
-		try {
-			const next = await fetchPacksSnapshot();
-			setSnap(next);
-			return next;
-		} catch (e) {
-			setErr(e instanceof Error ? e.message : String(e));
-			return null;
-		}
-	};
-
+	const entry = snap?.packs.find((p) => p.packId === packId), def = entry?.pack, job = entry?.job, doing = job && ['downloading', 'verifying', 'extracting'].includes(job.state) ? job.state : '';
+	const out = entry?.status === 'excluded' || def?.commercialAllowed === false;
+	// Nobody hosts the add-ons yet; a button that can only fail helps nobody.
+	const nowhere = !!snap && !snap.manifestConfigured && !entry?.ready && !out, can = !!entry && !entry.ready && !out && !doing && !nowhere;
+	const done = () => { if (!told.current) { told.current = true; onInstalled?.(); } };
 	useEffect(() => {
-		void load();
-	}, [packId]);
+		if (!doing) return;
+		const t = window.setInterval(() => void load().then((next) => { if (next?.packs.find((p) => p.packId === packId)?.ready) done(); }), 400);
+		return () => clearInterval(t);
+	}, [doing, packId]);
 
-	const entry = snap?.packs.find((p) => p.packId === packId);
-	const activeState = entry?.job.state;
-	const inProgress = activeState === 'downloading' || activeState === 'verifying' || activeState === 'extracting';
-
-	useEffect(() => {
-		if (!inProgress) return;
-		const timer = setInterval(() => {
-			void load().then((next) => {
-				const updated = next?.packs.find((p) => p.packId === packId);
-				if (updated?.ready) onInstalled?.();
-			});
-		}, 400);
-		return () => clearInterval(timer);
-	}, [inProgress, packId]);
-
-	const startInstall = async () => {
-		if (!accepted || busy || inProgress) return;
-		setBusy(true);
-		setErr(null);
-		try {
-			const r = await fetch('/api/v2/packs/install', {
-				method: 'POST',
-				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
-				body: JSON.stringify({ packId, acceptedLicense: true }),
-			});
-			const j = (await r.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-			await load();
-			if (!r.ok || j?.ok === false) {
-				setErr(j?.error ?? `Install could not start (${r.status}).`);
-			} else {
-				onInstalled?.();
-			}
-		} catch (e) {
-			setErr(e instanceof Error ? e.message : String(e));
-		} finally {
-			setBusy(false);
-		}
+	const install = async () => {
+		if (!agreed || busy || doing) return;
+		setBusy(true); setErr('');
+		// The answer comes when everything is there, so the card is read again at once and shows how far it is.
+		const all = post2<{ ok?: boolean; error?: string }>('/api/v2/packs/install', { packId, acceptedLicense: true });
+		window.setTimeout(() => void load(), 250);
+		const r = await all.catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+		await load();
+		if (!here.current) return;
+		setBusy(false);
+		if (r.ok === false) setErr(r.error ?? 'It could not be installed.'); else done();
 	};
-
-	const cancelInstall = async () => {
-		try {
-			await fetch('/api/v2/packs/cancel', {
-				method: 'POST',
-				headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
-				body: JSON.stringify({ packId }),
-			});
-			await load();
-		} catch {
-			// Ignore cancel errors
-		}
-	};
-
-	const def = entry?.pack;
-	const excluded = entry?.status === 'excluded' || def?.commercialAllowed === false;
-	const offlineBlocked = !!snap?.offlineMode;
-	const displayError = err || entry?.job.error;
-	/** Nobody hosts the packs yet; then a button that can only fail helps nobody. */
-	const nowhere = !!snap && !snap.manifestConfigured && !entry?.ready && !excluded;
 
 	return (
-		<div className={`pack-card${compact ? ' compact' : ''}`} data-testid={`pack-prompt-${packId}`}>
-			<div className="pack-head">
-				<b>{def?.name ?? `AI Pack (${packId})`}</b>
-				<span className={`pack-badge ${entry?.status ?? 'missing'}`}>
-					{entry?.ready
-						? 'Installed'
-						: inProgress
-							? activeState === 'verifying'
-								? 'Verifying SHA-256…'
-								: activeState === 'extracting'
-									? 'Extracting…'
-									: `Downloading ${entry?.job.pct ?? 0}%`
-							: excluded
-								? 'Not in core build'
-								: 'Not installed'}
-				</span>
-			</div>
-
-			<div className="pack-desc">
-				{initialMessage || entry?.message || def?.tagline || 'This feature needs an optional local AI pack.'}
-			</div>
-
-			{def ? (
-				<div className="pack-meta">
-					<span>Download: <b>{fmtPackBytes(def.downloadBytes)}</b></span>
-					<span>Disk needed: <b>{fmtPackBytes(def.diskBytes)}</b></span>
-					<span>Free space: <b>{fmtPackBytes(snap?.freeDiskBytes)}</b></span>
-					<span>Integrity: <b>SHA-256 verified</b></span>
-					<span>Licence: <b>{def.license.spdx}</b></span>
-				</div>
-			) : null}
-
-			{def?.license.summary ? (
-				<div className="pack-lic">{def.license.summary}</div>
-			) : null}
-
-			{inProgress && entry ? (
-				<div className="pack-prog-wrap">
-					<div className="pack-prog">
-						<div className="pack-prog-fill" style={{ width: `${Math.max(4, entry.job.pct)}%` }} />
-					</div>
-					<div className="pack-prog-lbl">
-						<span>{fmtPackBytes(entry.job.downloadedBytes)} / {fmtPackBytes(entry.job.totalBytes)}</span>
-						<button type="button" className="btn" onClick={() => void cancelInstall()}>Cancel</button>
-					</div>
-				</div>
-			) : null}
-
-			{offlineBlocked ? (
-				<div className="pack-warn">
-					Strict Offline Mode is on, so external downloads are blocked. Disable Strict Offline Mode in Settings (Ctrl+,) when you want to download AI packs.
-				</div>
-			) : null}
-
-			{displayError ? <div className="dlg-error" style={{ marginTop: 4 }}>{displayError}</div> : null}
-
-			{nowhere ? <div className="pack-warn" data-testid="pack-nowhere">{packId === 'speech' ? 'This pack cannot be downloaded yet. Whisper listens without it: Settings, Speech Recognition.' : 'This pack cannot be downloaded yet.'}</div> : null}
-
-			{!entry?.ready && !excluded && !inProgress && !nowhere ? (
-				<label className="pack-consent">
-					<input
-						type="checkbox"
-						checked={accepted}
-						onChange={(e) => setAccepted(e.target.checked)}
-					/>
-					<span>I understand this downloads ~{fmtPackBytes(def?.downloadBytes)} under <b>{def?.license.spdx ?? 'open'}</b> terms.</span>
-				</label>
-			) : null}
-
+		<div className="pack-card" data-testid={`pack-prompt-${packId}`}>
+			<div className="pack-head"><b>{def?.name ?? 'An add-on is needed'}</b><span className={`pack-badge ${entry?.status ?? ''}`}>{!entry ? '' : entry.ready ? 'Installed' : out ? 'Not part of this version' : 'Not installed'}</span></div>
+			<div className="pack-desc">{initialMessage || entry?.message || def?.tagline}</div>
+			{def ? <div className="pack-meta">
+				<span>Download <b>{fmtPackBytes(def.downloadBytes)}</b></span><span>On the disk <b>{fmtPackBytes(def.diskBytes)}</b></span><span>Free <b>{fmtPackBytes(snap?.freeDiskBytes)}</b></span><span>Licence <b>{def.license.spdx}</b></span>
+			</div> : null}
+			{def && !out ? <div className="pack-lic">{def.license.summary} Every download is checked against its SHA-256 sum before it is used.</div> : null}
+			{doing && job ? <div className="pack-prog-wrap">
+				<Strip value={doing === 'downloading' ? job.pct / 100 : undefined} label="Installing" />
+				<div className="pack-prog-lbl"><span>{doing === 'downloading' ? `${fmtPackBytes(job.downloadedBytes)} of ${fmtPackBytes(job.totalBytes)}` : doing === 'verifying' ? 'Checking the download' : 'Unpacking'}</span><button type="button" className="btn mini" onClick={() => void post2('/api/v2/packs/cancel', { packId }).then(load, () => undefined)}>Cancel</button></div>
+			</div> : null}
+			{snap?.offlineMode && !entry?.ready ? <div className="pack-warn">Strict Offline Mode is on, so nothing can be downloaded. You can switch it off in the settings, under Privacy.</div> : null}
+			{err || job?.error ? <div className="dlg-error">{err || job?.error}</div> : null}
+			{nowhere ? <div className="pack-warn" data-testid="pack-nowhere">{packId === 'speech' ? 'It can not be downloaded yet. Whisper listens without it: see the settings, under Speech.' : 'It can not be downloaded yet.'}</div> : null}
+			{can ? <label className="pack-consent"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>I agree to the licence ({def?.license.spdx}). Download {fmtPackBytes(def?.downloadBytes)}.</span></label> : null}
 			<div className="pack-actions">
-				{!entry?.ready && !excluded && !inProgress && !nowhere ? (
-					<button
-						type="button"
-						className="btn primary"
-						data-testid={`pack-install-${packId}`}
-						disabled={!accepted || busy}
-						onClick={() => void startInstall()}
-					>
-						{busy ? 'Starting…' : `Install ${def ? fmtPackBytes(def.downloadBytes) : 'Pack'}`}
-					</button>
-				) : null}
-				{secondaryLabel && onSecondary ? (
-					<button type="button" className="btn" onClick={onSecondary}>{secondaryLabel}</button>
-				) : null}
-				<button type="button" className="btn" onClick={() => useEd.setState({ dialog: 'settings' })}>Settings…</button>
-				{onClose ? <button type="button" className="btn" onClick={onClose}>Dismiss</button> : null}
+				{can ? <button type="button" className="btn primary" data-testid={`pack-install-${packId}`} disabled={!agreed || busy} onClick={() => void install()}>{busy ? 'Starting…' : 'Install'}</button> : null}
+				{secondaryLabel && onSecondary ? <button type="button" className="btn" onClick={onSecondary}>{secondaryLabel}</button> : null}
+				{inSettings ? null : <button type="button" className="btn" onClick={() => openSettings('packs')}>Settings…</button>}
+				{onClose ? <button type="button" className="btn" onClick={onClose}>Close</button> : null}
 			</div>
 		</div>
 	);

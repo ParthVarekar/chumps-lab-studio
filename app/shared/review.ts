@@ -11,7 +11,7 @@ import { EFFECT_BY_TYPE, TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { isAnimated } from '@cls/engine/src/seq/keyframes';
 import { activeSequence, allTracks, type Clip, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import { refreshOps, rewriteOps, sourceOf, type SaidWord } from './scenes';
-import { applySeqOps, type SeqOp } from './seqops';
+import { applySeqOps, ownCopy, type SeqOp } from './seqops';
 import { placeWords, type TWord } from './transcript';
 
 export const REVIEW_KINDS = {
@@ -365,7 +365,7 @@ export function keep(r: Review, rejected: ReadonlySet<string>, o: KeepOptions = 
 	const put = (c: Clip, id: string) => {
 		const kind = was.get(from.get(c.id) ?? '')?.track.kind ?? 'video', list = kind === 'video' ? s.videoTracks : s.audioTracks, room = (t: Track) => !t.clips.some((x) => x.start < end(c) - 0.5 / fps && end(x) > c.start + 0.5 / fps), home = list.findIndex((t) => t.id === id);
 		let t = list[home] && room(list[home]) ? list[home] : list.slice(Math.max(0, home)).find(room);
-		if (!t) { p = applySeqOps(p, [{ op: 'add_track', kind } as SeqOp]).project; s = activeSequence(p); t = (kind === 'video' ? s.videoTracks : s.audioTracks).at(-1)!; }
+		if (!t) { p = ownCopy(applySeqOps(p, [{ op: 'add_track', kind } as SeqOp]).project); s = activeSequence(p); t = (kind === 'video' ? s.videoTracks : s.audioTracks).at(-1)!; }
 		t.clips.push(c); t.clips.sort((x, y) => x.start - y.start);
 	};
 	const seams: number[] = gone.flatMap((i) => (i.does.split !== undefined ? [place(i.does.split, 'start')] : []));
@@ -426,7 +426,7 @@ export function keep(r: Review, rejected: ReadonlySet<string>, o: KeepOptions = 
 
 	for (const i of r.items) if (o.locked?.has(i.id) && !rejected.has(i.id)) for (const id of i.clips) { const c = locate(s, id)?.clip; if (c) c.meta.locked = true; }
 	// Tracks and files that only the turned down edits needed.
-	for (const t of allTracks(s)) if (!t.clips.length && !allTracks(B).some((x) => x.id === t.id)) { p = applySeqOps(p, [{ op: 'remove_track', id: t.id } as SeqOp]).project; s = activeSequence(p); }
+	for (const t of allTracks(s)) if (!t.clips.length && !allTracks(B).some((x) => x.id === t.id)) { p = ownCopy(applySeqOps(p, [{ op: 'remove_track', id: t.id } as SeqOp]).project); s = activeSequence(p); }
 	const kept = JSON.stringify(p.sequences);
 	p.items = p.items.filter((i) => r.before.items.some((x) => x.id === i.id) || kept.includes(`"${i.id}"`));
 
@@ -438,7 +438,7 @@ export function keep(r: Review, rejected: ReadonlySet<string>, o: KeepOptions = 
 			if (own && own.length === then.length) { clip.component!.props.words = said.map((w) => ({ text: w.text, start: w.start, end: w.end })); const stop = Math.max(...said.map((w) => w.end)) + 0.35; if (said.length > own.length && end(clip) < stop) clip.duration = sn(stop - clip.start); }
 		}
 		const follow = clipsOf(s).filter(({ clip }) => over.has(clip.id) && sourceOf(clip)).flatMap(({ clip }) => rewriteOps(p, s, clip, sourceOf(clip)!, said).map((x) => ({ ...x, name: clip.name }) as SeqOp));
-		for (const ops of [follow, refreshOps(p, s, said)]) if (ops.length) { const done = applySeqOps(p, ops); p = done.project; s = activeSequence(p); }
+		for (const ops of [follow, refreshOps(p, s, said)]) if (ops.length) { p = ownCopy(applySeqOps(p, ops).project); s = activeSequence(p); }
 	}
 	const places = Object.fromEntries(r.items.map((i) => {
 		const own = i.clips.map((id) => locate(s, id)?.clip).filter((c): c is Clip => !!c), n = r.axis.indexOf(i.does.span as Stretch);

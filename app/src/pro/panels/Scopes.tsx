@@ -1,5 +1,5 @@
 /**
- * Lumetri Scopes (Waveform, RGB Parade, Vectorscope YUV, Histogram) and Color Mode Clip Grid.
+ * The scopes (waveform, parade, vectorscope, histogram) and the grid of clips to grade.
  * Samples the active frame at the playhead onto a compact 192×108 analysis buffer and applies the exact same
  * `lumetriTables` LUT + basic color effects used by the renderer, so scopes update live as sliders/curves move.
  */
@@ -10,8 +10,9 @@ import { EFFECT_BY_TYPE } from '@cls/engine/src/seq/defs';
 import type { Clip, Effect, Item, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import { Icon } from '../icons';
-import { findClip, itemById, tc, useEd, useProject, useSeq } from '../store';
-import { useStrip } from './Monitors';
+import { tc, useEd, useProject, useSaved, useSavedSeq, useSeq } from '../store';
+import { itemColor } from '../kinds';
+import { pictureAt, useStrip } from './media';
 
 type ScopeKind = 'waveform' | 'parade' | 'vectorscope' | 'histogram';
 const SW = 192;
@@ -26,7 +27,7 @@ function evalParam(e: Effect, key: string, lt: number, W: number, H: number): un
 	return valueAt(e.params[key], lt, fb as never);
 }
 
-/** Apply a clip's color effects (Lumetri, Brightness/Contrast, Hue/Sat, B&W, Invert) to RGBA pixels in-place. */
+/** Apply a clip's color effects (grade, brightness, hue, black and white, invert) to RGBA pixels in-place. */
 function applyColorEffectsToPixels(data: Uint8ClampedArray, effects: Effect[], lt: number, W: number, H: number) {
 	for (const e of effects) {
 		if (!e.enabled) continue;
@@ -290,7 +291,8 @@ const frameReady = (v: HTMLVideoElement, ms: number) => new Promise<boolean>((re
 export const ScopesPanel: React.FC = () => {
 	const project = useProject();
 	const seq = useSeq();
-	const time = useEd((s) => s.time);
+	// Ten times a second is as much as an eye reads from a scope; the rest of the time belongs to the picture.
+	const time = useEd((s) => (s.playing ? Math.floor(s.time * 10) / 10 : s.time));
 	const assetBase = useEd((s) => s.assetBase);
 	const [enabled, setEnabled] = useState<Record<ScopeKind, boolean>>({ waveform: true, parade: true, vectorscope: true, histogram: false });
 	const [waveRgb, setWaveRgb] = useState(true);
@@ -332,7 +334,8 @@ export const ScopesPanel: React.FC = () => {
 				if (y > maxY) maxY = y;
 				sumY += y;
 			}
-			setStats({ minIre: Math.round((minY / 255) * 100), avgIre: Math.round((sumY / count / 255) * 100), maxIre: Math.round((maxY / 255) * 100) });
+			const now = { minIre: Math.round((minY / 255) * 100), avgIre: Math.round((sumY / count / 255) * 100), maxIre: Math.round((maxY / 255) * 100) };
+			setStats((was) => (was.minIre === now.minIre && was.avgIre === now.avgIre && was.maxIre === now.maxIre ? was : now));
 
 			const drawOne = (kind: ScopeKind, fn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) => {
 				if (!enabled[kind]) return;
@@ -413,159 +416,63 @@ export const ScopesPanel: React.FC = () => {
 		return () => { alive = false; clearTimeout(timer); };
 	}, [seq, active, fxSig, assetBase, enabled, waveRgb]);
 
-	if (!seq) return <div className="panel-empty">No active sequence</div>;
-	const toggle = (k: ScopeKind) => setEnabled((s) => ({ ...s, [k]: !s[k] }));
-	const activeList = (['waveform', 'parade', 'vectorscope', 'histogram'] as ScopeKind[]).filter((k) => enabled[k]);
+	if (!seq) return <div className="panel-empty">Open a project to measure its colors.</div>;
+	const NAMES: Record<ScopeKind, string> = { waveform: 'Waveform', parade: 'Parade', vectorscope: 'Vectorscope', histogram: 'Histogram' }, shown = (Object.keys(NAMES) as ScopeKind[]).filter((k) => enabled[k]);
 	return (
 		<div className="scopes-panel" onPointerDown={() => useEd.setState({ focus: 'scopes' })}>
 			<div className="sc-top">
-				<button className={`sc-chip${enabled.waveform ? ' on' : ''}`} onClick={() => toggle('waveform')}>Waveform</button>
-				<button className={`sc-chip${enabled.parade ? ' on' : ''}`} onClick={() => toggle('parade')}>RGB Parade</button>
-				<button className={`sc-chip${enabled.vectorscope ? ' on' : ''}`} onClick={() => toggle('vectorscope')}>Vectorscope</button>
-				<button className={`sc-chip${enabled.histogram ? ' on' : ''}`} onClick={() => toggle('histogram')}>Histogram</button>
+				{(Object.keys(NAMES) as ScopeKind[]).map((k) => <button key={k} type="button" className={`sc-chip${enabled[k] ? ' on' : ''}`} aria-pressed={enabled[k]} onClick={() => setEnabled((s) => ({ ...s, [k]: !s[k] }))}>{NAMES[k]}</button>)}
 				<span className="grow" />
-				{enabled.waveform ? <button className={`sc-chip${waveRgb ? ' on' : ''}`} title="Toggle Waveform RGB / Luma" onClick={() => setWaveRgb((v) => !v)}>{waveRgb ? 'RGB' : 'Luma'}</button> : null}
+				{enabled.waveform ? <div className="pc-seg" role="radiogroup" aria-label="Waveform of">{[true, false].map((rgb) => <button key={String(rgb)} type="button" role="radio" aria-checked={waveRgb === rgb} className={waveRgb === rgb ? 'on' : ''} title={rgb ? 'Red, green and blue on their own' : 'Only how bright it is'} onClick={() => setWaveRgb(rgb)}>{rgb ? 'RGB' : 'Light'}</button>)}</div> : null}
 			</div>
-			<div className={`sc-grid n-${Math.max(1, activeList.length)}`}>
-				{activeList.map((k) => (
-					<div key={k} className="sc-card">
-						<div className="sc-label">{k === 'waveform' ? `Waveform (${waveRgb ? 'RGB' : 'Luma'})` : k === 'parade' ? 'RGB Parade' : k === 'vectorscope' ? 'Vectorscope YUV' : 'Histogram'}</div>
-						<canvas ref={refs[k]} className="sc-canvas" />
-					</div>
-				))}
-				{activeList.length === 0 ? <div className="panel-empty">Enable one or more scopes above.</div> : null}
+			<div className={`sc-grid n-${Math.max(1, shown.length)}`}>
+				{shown.map((k) => <div key={k} className="sc-card"><div className="sc-label">{NAMES[k]}</div><canvas ref={refs[k]} className="sc-canvas" /></div>)}
+				{shown.length ? null : <div className="panel-empty">Choose a scope above.</div>}
 			</div>
-			<div className="sc-foot">
-				<span>Min <b>{stats.minIre}</b> IRE</span>
-				<span>Avg <b>{stats.avgIre}</b> IRE</span>
-				<span className={stats.maxIre >= 99 ? 'warn' : ''}>Peak <b>{stats.maxIre}</b> IRE</span>
-				<span className="grow" />
-				<span className="dim">{active?.clip.name ?? 'Black'}</span>
-			</div>
+			<div className="sc-foot"><span>Darkest <b>{stats.minIre}</b></span><span>Average <b>{stats.avgIre}</b></span><span className={stats.maxIre >= 99 ? 'warn' : ''}>Brightest <b>{stats.maxIre}</b></span><span className="grow" /><span>{active?.clip.name ?? ''}</span></div>
 		</div>
 	);
 };
 
-// ------------------------------------------------------------------ Color Mode Clip Grid
+// ------------------------------------------------------------------ the clips that can be graded
 let copiedGrade: Effect['params'] | null = null;
+/** Footage and pictures; words and drawings have their own colors. */
+const GRADED = new Set<Item['kind']>(['video', 'image', 'sequence']);
 
 export const ColorClipGrid: React.FC = () => {
-	const project = useProject();
-	const seq = useSeq();
-	const selection = useEd((s) => s.selection);
-	const dir = useEd((s) => s.dir);
-	const assetBase = useEd((s) => s.assetBase);
-	const [filter, setFilter] = useState<'all' | 'graded' | 'ungraded'>('all');
-	const [q, setQ] = useState('');
-	const [, bump] = useState(0);
-
-	const clips = useMemo(() => {
-		if (!seq) return [];
-		const list: { track: Track; clip: Clip; lumetri?: Effect }[] = [];
-		for (const tr of seq.videoTracks) {
-			for (const c of tr.clips) {
-				const it = itemById(project, c.itemId);
-				if (it?.kind === 'adjustment') continue;
-				const lumetri = c.effects.find((e) => e.type === 'lumetri');
-				list.push({ track: tr, clip: c, lumetri });
-			}
-		}
-		return list.sort((a, b) => a.clip.start - b.clip.start);
-	}, [seq, project]);
-
-	if (!seq || !project) return <div className="panel-empty">No sequence</div>;
-	const ql = q.trim().toLowerCase();
-	const shown = clips.filter(({ clip, lumetri }) => {
-		if (filter === 'graded' && !lumetri) return false;
-		if (filter === 'ungraded' && lumetri) return false;
-		if (ql && !(clip.name || clip.id).toLowerCase().includes(ql)) return false;
-		return true;
-	});
-
-	const selClip = selection.map((id) => findClip(seq, id)).find((f) => f && f.track.kind === 'video')?.clip ?? null;
-	const selLum = selClip?.effects.find((e) => e.type === 'lumetri');
-
-	const addLumetri = (clipId: string) => void useEd.getState().run([{ op: 'add_effect', ids: [clipId], type: 'lumetri' }], 'Add Lumetri Color');
-	const copyGrade = () => {
-		if (!selLum) { useEd.setState({ status: 'Selected clip has no Lumetri Color effect' }); return; }
-		copiedGrade = structuredClone(selLum.params);
-		bump((n) => n + 1);
-		useEd.setState({ status: `Copied Lumetri grade from ${selClip?.name ?? selClip?.id}` });
-	};
-	const pasteGrade = () => {
-		if (!copiedGrade || !selection.length) return;
-		const ops: SeqOp[] = [];
-		for (const id of selection) {
-			const f = findClip(seq, id);
-			if (!f || f.track.kind !== 'video') continue;
-			const existing = f.clip.effects.find((e) => e.type === 'lumetri');
-			if (existing) {
-				ops.push({ op: 'set_effect', id, effect: existing.id, reset: true, enabled: true });
-				for (const [param, raw] of Object.entries(copiedGrade)) {
-					ops.push({ op: 'set_param', id, effect: existing.id, param, value: structuredClone(raw) as never });
-				}
-			} else {
-				ops.push({ op: 'add_effect', ids: [id], type: 'lumetri', params: structuredClone(copiedGrade) });
-			}
-		}
-		if (ops.length) void useEd.getState().run(ops, 'Paste Lumetri Grade');
-	};
-
+	const project = useSaved(), seq = useSavedSeq(), selection = useEd((s) => s.selection), dir = useEd((s) => s.dir), base = useEd((s) => s.assetBase), [only, setOnly] = useState<'all' | 'graded' | 'plain'>('all'), [q, setQ] = useState(''), [, again] = useState(0);
+	const clips = useMemo(() => { const items = new Map((project?.items ?? []).map((i) => [i.id, i])); return (seq?.videoTracks ?? []).flatMap((track) => track.clips.flatMap((clip) => { const item = items.get(clip.itemId ?? ''); return item && GRADED.has(item.kind) ? [{ track, clip, item, grade: clip.effects.find((e) => e.type === 'lumetri') }] : []; })).sort((a, b) => a.clip.start - b.clip.start); }, [seq, project?.items]);
+	if (!seq || !project) return <div className="panel-empty">Open a project to grade its clips.</div>;
+	const t = q.trim().toLowerCase(), shown = clips.filter((c) => (only === 'all' || (only === 'graded') === !!c.grade) && (!t || (c.clip.name || c.item.name).toLowerCase().includes(t))), chosen = clips.filter((c) => selection.includes(c.clip.id)), one = chosen[0], run = useEd.getState().run;
+	const copy = () => { if (!one?.grade) return; copiedGrade = structuredClone(one.grade.params); again((n) => n + 1); useEd.setState({ status: `The grade of ${one.clip.name || one.item.name} is copied` }); };
+	const paste = () => { const from = copiedGrade; if (!from || !chosen.length) return; void run(chosen.flatMap(({ clip, grade }): SeqOp[] => (grade ? [{ op: 'set_effect', id: clip.id, effect: grade.id, reset: true, enabled: true }, ...Object.entries(from).map(([param, raw]) => ({ op: 'set_param', id: clip.id, effect: grade.id, param, value: structuredClone(raw) as never }) as SeqOp)] : [{ op: 'add_effect', ids: [clip.id], type: 'lumetri', params: structuredClone(from) }])), 'Paste a grade'); };
 	return (
 		<div className="color-grid-panel" onPointerDown={() => useEd.setState({ focus: 'colorGrid' })}>
 			<div className="cg-top">
-				<div className="cg-filters">
-					{(['all', 'graded', 'ungraded'] as const).map((f) => (
-						<button key={f} className={`sc-chip${filter === f ? ' on' : ''}`} onClick={() => setFilter(f)}>{f === 'all' ? `All (${clips.length})` : f === 'graded' ? 'Graded' : 'Ungraded'}</button>
-					))}
-				</div>
-				<input className="cg-search" placeholder="Filter clips…" value={q} onChange={(e) => setQ(e.target.value)} />
+				<div className="cg-filters">{([['all', 'All'], ['graded', 'Graded'], ['plain', 'Not yet']] as const).map(([id, name]) => <button key={id} type="button" className={`sc-chip${only === id ? ' on' : ''}`} aria-pressed={only === id} onClick={() => setOnly(id)}>{name}</button>)}</div>
+				{clips.length > 8 ? <input type="search" className="cg-search" placeholder="Find a clip" aria-label="Find a clip" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
 				<span className="grow" />
-				<button className="btn" disabled={!selClip || !!selLum} onClick={() => selClip && addLumetri(selClip.id)}>+ Lumetri</button>
-				<button className="btn" disabled={!selLum} onClick={copyGrade}>Copy Grade</button>
-				<button className="btn primary" disabled={!copiedGrade || !selection.length} onClick={pasteGrade}>Paste Grade</button>
+				{chosen.some((c) => !c.grade) ? <button type="button" className="btn mini" onClick={() => { void run([{ op: 'add_effect', ids: chosen.filter((c) => !c.grade).map((c) => c.clip.id), type: 'lumetri' }], 'Grade'); useEd.getState().show('effectControls'); }}>Grade {chosen.length > 1 ? 'them' : 'it'}</button> : null}
+				<button type="button" className="btn mini" disabled={!one?.grade} onClick={copy}>Copy grade</button>
+				<button type="button" className="btn mini" disabled={!copiedGrade || !chosen.length} onClick={paste}>Paste</button>
 			</div>
-			<div className="cg-cards">
-				{shown.map(({ track, clip, lumetri }) => (
-					<ColorClipCard key={clip.id} clip={clip} track={track} lumetri={lumetri} item={itemById(project, clip.itemId)} seq={seq} dir={dir} assetBase={assetBase} selected={selection.includes(clip.id)} />
-				))}
-				{shown.length === 0 ? <div className="panel-empty">No clips match this filter.</div> : null}
-			</div>
+			<div className="cg-cards">{shown.map((c) => <ColorClipCard key={c.clip.id} {...c} fps={seq.fps} dir={dir} base={base} on={selection.includes(c.clip.id)} />)}</div>
+			{shown.length ? null : <div className="panel-empty">{clips.length ? 'No clip fits.' : 'There is no footage on the timeline yet.'}</div>}
 		</div>
 	);
 };
 
-const ColorClipCard: React.FC<{ clip: Clip; track: Track; lumetri?: Effect; item?: Item; seq: Sequence; dir: string | null; assetBase: string; selected: boolean }> = ({ clip, track, lumetri, item, seq, dir, assetBase, selected }) => {
-	const strip = useStrip(dir, item?.kind === 'video' ? item.path : undefined);
-	const thumbStyle: React.CSSProperties = {};
-	if (item?.kind === 'image' && item.path) {
-		thumbStyle.backgroundImage = `url("${assetBase}${item.path.split('/').map(encodeURIComponent).join('/')}")`;
-	} else if (strip?.url && item?.duration) {
-		const frac = clamp((clip.srcIn + (clip.duration * clip.speed) / 2) / item.duration, 0, 0.99);
-		const k = Math.min(strip.n - 1, Math.floor(frac * strip.n));
-		thumbStyle.backgroundImage = `url("${assetBase}${strip.url.split('/').map(encodeURIComponent).join('/')}")`;
-		thumbStyle.backgroundSize = `${strip.n * 100}% 100%`;
-		thumbStyle.backgroundPosition = `${(k / Math.max(1, strip.n - 1)) * 100}% 0`;
-	} else if (item?.kind === 'color') {
-		thumbStyle.background = item.color;
-	}
-	const look = lumetri ? String(lumetri.params.look ?? 'None') : null;
-	const onClick = (e: React.MouseEvent) => {
-		useEd.getState().select([clip.id], e.shiftKey || e.ctrlKey, true);
-		useEd.getState().seek(clip.start + Math.min(clip.duration / 2, 0.5));
-	};
+const ColorClipCard: React.FC<{ clip: Clip; track: Track; grade?: Effect; item: Item; fps: number; dir: string | null; base: string; on: boolean }> = ({ clip, track, grade, item, fps, dir, base, on }) => {
+	const strip = useStrip(dir, item.kind === 'video' ? item.path : undefined), look = grade ? String(grade.params.look ?? 'None') : null, name = clip.name || item.name;
+	const shot: React.CSSProperties = item.kind === 'image' && item.path ? { backgroundImage: `url("${base}${item.path.split('/').map(encodeURIComponent).join('/')}")` } : (item.duration ? pictureAt(base, strip, clamp((clip.srcIn + (clip.duration * clip.speed) / 2) / item.duration, 0, 0.99)) : null) ?? {};
 	return (
-		<div className={`cg-card${selected ? ' sel' : ''}`} onClick={onClick} title={`${clip.name || item?.name} (${track.name} · ${tc(clip.start, seq.fps)})`}>
-			<div className="cg-thumb" style={thumbStyle}>
-				<span className="cg-track">{track.name}</span>
-				<span className="cg-tc">{tc(clip.start, seq.fps)}</span>
-				{lumetri ? (
-					<button className={`cg-fx${lumetri.enabled ? ' on' : ''}`} title="Toggle Lumetri Color" onClick={(e) => { e.stopPropagation(); void useEd.getState().run([{ op: 'set_effect', id: clip.id, effect: lumetri.id, enabled: !lumetri.enabled }], 'Toggle Lumetri'); }}>
-						{look && look !== 'None' ? look : 'Lumetri'}
-					</button>
-				) : null}
+		<div className={`cg-card${on ? ' sel' : ''}`} title={name} onClick={(e) => { useEd.getState().select([clip.id], e.shiftKey || e.ctrlKey, true); useEd.getState().seek(clip.start + Math.min(clip.duration / 2, 0.5)); }}>
+			<div className="cg-thumb" style={{ color: itemColor(item), display: 'grid', placeItems: 'center', ...shot }}>
+				{shot.backgroundImage ? null : <Icon name={item.kind === 'sequence' ? 'sequence' : 'video'} size={26} />}
+				<span className="cg-track">{track.name}</span><span className="cg-tc">{tc(clip.start, fps).slice(3, 8)}</span>
+				{grade ? <button type="button" className={`cg-fx${grade.enabled ? ' on' : ''}`} title={grade.enabled ? 'Look at it without the grade' : 'The grade is off'} aria-pressed={grade.enabled} onClick={(e) => { e.stopPropagation(); void useEd.getState().run([{ op: 'set_effect', id: clip.id, effect: grade.id, enabled: !grade.enabled }], grade.enabled ? 'Grade off' : 'Grade on'); }}>{look && look !== 'None' ? look : 'Graded'}</button> : null}
 			</div>
-			<div className="cg-name"><Icon name={item?.kind === 'image' ? 'image' : 'video'} size={11} /> {clip.name || item?.name || clip.id}</div>
+			<div className="cg-name">{name}</div>
 		</div>
 	);
 };

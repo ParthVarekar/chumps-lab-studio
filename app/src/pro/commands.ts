@@ -11,6 +11,7 @@ import { activeSequence, allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../shared/seqops';
 import * as A from './actions';
 import { savePref, seqNow, useEd, type PanelId, type Tool } from './store';
+import { ask } from './ui';
 
 export interface Command {
 	id: string;
@@ -35,10 +36,10 @@ export const TOOL_NAMES: Record<Tool, string> = { select: 'Selection', 'track-fw
 /** Panels reachable with Shift+number (Premiere's Window shortcuts) and the Window menu. */
 export const PANELS: { id: PanelId; title: string; key?: string }[] = [
 	{ id: 'project', title: 'Project', key: 'Shift+1' }, { id: 'source', title: 'Source', key: 'Shift+2' }, { id: 'timeline', title: 'Timeline', key: 'Shift+3' },
-	{ id: 'program', title: 'Program', key: 'Shift+4' }, { id: 'effectControls', title: 'Effect Controls', key: 'Shift+5' }, { id: 'mixer', title: 'Audio Track Mixer', key: 'Shift+6' },
-	{ id: 'effects', title: 'Effects', key: 'Shift+7' }, { id: 'media', title: 'Media Browser', key: 'Shift+8' }, { id: 'essentialSound', title: 'Essential Sound', key: 'Shift+9' },
+	{ id: 'program', title: 'Program', key: 'Shift+4' }, { id: 'effectControls', title: 'Effect Controls', key: 'Shift+5' }, { id: 'mixer', title: 'Mixer', key: 'Shift+6' },
+	{ id: 'effects', title: 'Effects', key: 'Shift+7' }, { id: 'text', title: 'Text', key: 'Shift+8' }, { id: 'essentialSound', title: 'Sound', key: 'Shift+9' },
 	{ id: 'properties', title: 'Properties' }, { id: 'tools', title: 'Tools' }, { id: 'history', title: 'History' }, { id: 'pacing', title: 'Pacing' }, { id: 'style', title: 'Style' }, { id: 'review', title: 'Review' }, { id: 'info', title: 'Info' }, { id: 'markers', title: 'Markers' },
-	{ id: 'meters', title: 'Audio Meters' }, { id: 'text', title: 'Text' }, { id: 'graphics', title: 'Graphics Templates' }, { id: 'scopes', title: 'Lumetri Scopes' }, { id: 'colorGrid', title: 'Color Clip Grid' }, { id: 'assistant', title: 'AI Assistant' },
+	{ id: 'meters', title: 'Meters' }, { id: 'graphics', title: 'Graphics' }, { id: 'scopes', title: 'Scopes' }, { id: 'colorGrid', title: 'Clips' }, { id: 'assistant', title: 'Assistant' },
 ];
 
 /** Shuttle (J K L): each press of J or L doubles the speed in that direction, K stops. Drives Source when focused. */
@@ -87,24 +88,27 @@ const openFilePicker = () => {
 	inp.click();
 };
 
+const newMatte = async () => { const c = await ask('Color matte', '#1E88E5', { ok: 'Make it', kind: 'color', label: 'Color' }); if (c && /^#[0-9a-f]{6}$/i.test(c)) await A.newSyntheticItem('color', c); };
+const closeProject = () => { S().playPause(false); S().preview(null); useEd.setState({ project: null, dir: null, review: null, selection: [], itemSelection: [], sourceItem: null, quickPick: null, trimMode: false, exportOpen: false, status: '' }); history.replaceState(null, '', location.pathname); };
+
 export const COMMANDS: Command[] = [
 	// ---- File
 	{ id: 'file.newProject', label: 'New Project…', menu: 'File/New', keys: ['Ctrl+Alt+N'], run: () => useEd.setState({ dialog: 'new-project' }) },
 	{ id: 'file.newSequence', label: 'Sequence…', menu: 'File/New', keys: ['Ctrl+N'], enabled: hasProject, run: () => useEd.setState({ dialog: 'new-sequence' }) },
-	{ id: 'file.newBin', label: 'Bin', menu: 'File/New', keys: ['Ctrl+B'], enabled: hasProject, run: () => useEd.setState({ dialog: 'new-bin' }) },
+	{ id: 'file.newBin', label: 'Folder…', menu: 'File/New', keys: ['Ctrl+B'], enabled: hasProject, run: () => useEd.setState({ dialog: 'new-bin' }) },
 	{ id: 'file.newAdj', label: 'Adjustment Layer', menu: 'File/New', sep: true, enabled: hasProject, run: () => A.newSyntheticItem('adjustment') },
-	{ id: 'file.newMatte', label: 'Color Matte…', menu: 'File/New', enabled: hasProject, run: () => A.newSyntheticItem('color', '#1E88E5') },
-	{ id: 'file.newBlack', label: 'Black Video', menu: 'File/New', enabled: hasProject, run: () => A.newSyntheticItem('black') },
-	{ id: 'file.newTransparent', label: 'Transparent Video', menu: 'File/New', enabled: hasProject, run: () => A.newSyntheticItem('transparent') },
+	{ id: 'file.newMatte', label: 'Color Matte…', menu: 'File/New', enabled: hasProject, run: newMatte },
+	{ id: 'file.newBlack', label: 'Black', menu: 'File/New', enabled: hasProject, run: () => A.newSyntheticItem('black') },
+	{ id: 'file.newTransparent', label: 'Transparent', menu: 'File/New', enabled: hasProject, run: () => A.newSyntheticItem('transparent') },
 	{ id: 'file.open', label: 'Open Project…', menu: 'File', keys: ['Ctrl+O'], run: () => useEd.setState({ dialog: 'open-project' }) },
-	{ id: 'file.close', label: 'Close Project', menu: 'File', keys: ['Ctrl+Shift+W'], enabled: hasProject, run: () => { useEd.setState({ project: null, dir: null, selection: [] }); history.replaceState(null, '', location.pathname); } },
-	{ id: 'file.save', label: 'Save', menu: 'File', keys: ['Ctrl+S'], sep: true, enabled: hasProject, run: () => useEd.setState({ status: 'Saved (every change is saved as you make it)' }) },
+	{ id: 'file.close', label: 'Close Project', menu: 'File', keys: ['Ctrl+Shift+W'], enabled: hasProject, run: closeProject },
+	{ id: 'file.save', label: 'Save', menu: 'File', keys: ['Ctrl+S'], sep: true, enabled: hasProject, run: () => useEd.setState({ status: 'Saved. Every change is saved as you make it.' }) },
 	{ id: 'file.import', label: 'Import…', menu: 'File', keys: ['Ctrl+I'], sep: true, enabled: hasProject, run: openFilePicker },
-	{ id: 'file.export', label: 'Export Media…', menu: 'File/Export', keys: ['Ctrl+M'], enabled: hasProject, run: () => useEd.setState({ exportOpen: true }) },
+	{ id: 'file.export', label: 'Export…', menu: 'File', keys: ['Ctrl+M'], enabled: hasProject, run: () => useEd.setState({ exportOpen: true }) },
 	{ id: 'file.auto', label: 'Auto Edit…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'auto-edit' }) },
-	{ id: 'file.film', label: 'Direct a Film with AI…', menu: 'File', enabled: hasProject, run: () => useEd.setState({ dialog: 'film' }) },
-	{ id: 'file.settings', label: 'Project Settings…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'sequence-settings' }) },
-	{ id: 'file.preferences', label: 'Settings & Preferences…', menu: 'File', keys: ['Ctrl+,'], run: () => useEd.setState({ dialog: 'settings' }) },
+	{ id: 'file.film', label: 'Make a Film…', menu: 'File', enabled: hasProject, run: () => useEd.setState({ dialog: 'film' }) },
+	{ id: 'file.settings', label: 'Sequence Settings…', hidden: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'sequence-settings' }) },
+	{ id: 'file.preferences', label: 'Settings…', menu: 'File', keys: ['Ctrl+,'], sep: true, run: () => useEd.setState({ dialog: 'settings' }) },
 
 	// ---- Edit
 	{ id: 'edit.undo', label: 'Undo', menu: 'Edit', keys: ['Ctrl+Z'], enabled: () => S().canUndo, run: () => S().undo() },
@@ -115,26 +119,26 @@ export const COMMANDS: Command[] = [
 	{ id: 'edit.paste', label: 'Paste', menu: 'Edit', keys: ['Ctrl+V'], enabled: () => !!S().clipboard, run: () => A.paste() },
 	{ id: 'edit.pasteInsert', label: 'Paste Insert', menu: 'Edit', keys: ['Ctrl+Shift+V'], enabled: () => !!S().clipboard, run: () => A.paste(true) },
 	{ id: 'edit.pasteAttr', label: 'Paste Attributes…', menu: 'Edit', keys: ['Ctrl+Alt+V'], enabled: () => !!S().clipboard && hasSel(), run: A.pasteAttributes },
-	{ id: 'edit.clear', label: 'Clear', menu: 'Edit', keys: ['Delete', 'Backspace'], sep: true, panels: ['timeline', 'program', 'effectControls', 'markers'], run: () => A.deleteSelection(false) },
+	{ id: 'edit.clear', label: 'Delete', menu: 'Edit', keys: ['Delete', 'Backspace'], sep: true, panels: ['timeline', 'program', 'effectControls', 'markers'], run: () => A.deleteSelection(false) },
 	{ id: 'edit.rippleDelete', label: 'Ripple Delete', menu: 'Edit', keys: ['Shift+Delete', 'Alt+Backspace'], panels: ['timeline', 'program'], run: () => A.deleteSelection(true) },
 	{ id: 'edit.duplicate', label: 'Duplicate', menu: 'Edit', keys: ['Ctrl+Shift+/'], enabled: hasSel, run: A.duplicate },
 	{ id: 'edit.selectAll', label: 'Select All', menu: 'Edit', keys: ['Ctrl+A'], sep: true, panels: ['timeline', 'program'], run: A.selectAll },
 	{ id: 'edit.deselect', label: 'Deselect All', menu: 'Edit', keys: ['Ctrl+Shift+A'], run: () => useEd.setState({ selection: [], edits: [], selectedTransition: null }) },
-	{ id: 'edit.find', label: 'Find…', menu: 'Edit', keys: ['Ctrl+F'], run: () => { useEd.setState({ focus: 'project' }); (document.querySelector('.pp-search input') as HTMLInputElement | null)?.focus(); } },
+	{ id: 'edit.find', label: 'Find…', menu: 'Edit', keys: ['Ctrl+F'], run: () => { extraKeys.get('Shift+1')?.(); setTimeout(() => (document.querySelector('.pp-search input') as HTMLInputElement | null)?.focus(), 60); } },
 	{ id: 'edit.shortcuts', label: 'Keyboard Shortcuts…', menu: 'Edit', keys: ['Ctrl+Alt+K'], sep: true, run: () => useEd.setState({ dialog: 'shortcuts' }) },
 
 	// ---- Clip
-	{ id: 'clip.rename', label: 'Rename…', menu: 'Clip', enabled: () => S().selection.length === 1, run: () => { const seq = seqNow(); const id = S().selection[0]; const c = seq && allTracks(seq).flatMap((t) => t.clips).find((k) => k.id === id); const name = c && prompt('Clip name', c.name); if (c && name) void S().run([{ op: 'set_clip', id, name, alone: true }], 'Rename'); } },
-	{ id: 'clip.gain', label: 'Audio Gain…', menu: 'Clip', keys: ['G'], enabled: hasSel, run: () => useEd.setState({ dialog: 'gain' }) },
-	{ id: 'clip.speed', label: 'Speed/Duration…', menu: 'Clip', keys: ['Ctrl+R'], enabled: hasSel, run: () => useEd.setState({ dialog: 'speed' }) },
+	{ id: 'clip.rename', label: 'Rename…', menu: 'Clip', enabled: () => S().selection.length === 1, run: () => A.renameClip(S().selection[0]) },
+	{ id: 'clip.gain', label: 'Gain…', menu: 'Clip', keys: ['G'], enabled: hasSel, run: () => useEd.setState({ dialog: 'gain' }) },
+	{ id: 'clip.speed', label: 'Speed and Length…', menu: 'Clip', keys: ['Ctrl+R'], enabled: hasSel, run: () => useEd.setState({ dialog: 'speed' }) },
 	{ id: 'clip.insert', label: 'Insert', menu: 'Clip', keys: [','], sep: true, run: () => A.editFromSource('insert') },
 	{ id: 'clip.overwrite', label: 'Overwrite', menu: 'Clip', keys: ['.'], run: () => A.editFromSource('overwrite') },
-	{ id: 'clip.replace', label: 'Replace With Clip › From Source Monitor', menu: 'Clip', enabled: () => hasSel() && !!S().sourceItem, run: () => { const st = S(); void st.run(st.selection.map((id) => ({ op: 'replace', id, itemId: st.sourceItem! } as SeqOp)), 'Replace With Clip'); } },
+	{ id: 'clip.replace', label: 'Replace With the Source Clip', menu: 'Clip', enabled: () => hasSel() && !!S().sourceItem, run: () => { const st = S(); void st.run(st.selection.map((id) => ({ op: 'replace', id, itemId: st.sourceItem! } as SeqOp)), 'Replace With Clip'); } },
 	{ id: 'clip.enable', label: 'Enable', menu: 'Clip', keys: ['Shift+E'], sep: true, enabled: hasSel, run: A.toggleEnable, checked: () => { const seq = seqNow(); const id = S().selection[0]; const c = seq && id ? allTracks(seq).flatMap((t) => t.clips).find((k) => k.id === id) : null; return !!c?.enabled; } },
 	{ id: 'clip.link', label: 'Link / Unlink', menu: 'Clip', keys: ['Ctrl+L'], panels: ['timeline', 'program', 'project', 'effectControls', 'properties', 'source', 'effects', 'tools', 'info', 'history', 'markers', 'text', 'graphics'], enabled: hasSel, run: A.linkToggle },
 	{ id: 'clip.group', label: 'Group', menu: 'Clip', keys: ['Ctrl+G'], enabled: () => S().selection.length > 1, run: () => A.group(true) },
 	{ id: 'clip.ungroup', label: 'Ungroup', menu: 'Clip', keys: ['Ctrl+Shift+G'], enabled: hasSel, run: () => A.group(false) },
-	{ id: 'clip.nest', label: 'Nest…', menu: 'Clip', sep: true, enabled: hasSel, run: A.nest },
+	{ id: 'clip.nest', label: 'Nest', menu: 'Clip', sep: true, enabled: hasSel, run: A.nest },
 	{ id: 'clip.hold', label: 'Add Frame Hold', menu: 'Clip/Video Options', enabled: () => S().selection.length >= 1, run: () => { const st = S(); void st.run([{ op: 'frame_hold', id: st.selection[0], at: st.time, mode: 'add' }], 'Add Frame Hold'); } },
 	{ id: 'clip.holdSeg', label: 'Insert Frame Hold Segment', menu: 'Clip/Video Options', enabled: () => S().selection.length >= 1, run: () => { const st = S(); void st.run([{ op: 'frame_hold', id: st.selection[0], at: st.time, mode: 'segment' }], 'Insert Frame Hold Segment'); } },
 	{ id: 'clip.setFrame', label: 'Set to Frame Size', menu: 'Clip/Video Options', enabled: hasSel, run: () => { const st = S(); void st.run(st.selection.map((id) => ({ op: 'set_clip', id, fit: 'fit', alone: true } as SeqOp)), 'Set to Frame Size'); } },
@@ -162,9 +166,9 @@ export const COMMANDS: Command[] = [
 	{ id: 'seq.zoomFit', label: 'Zoom to Sequence', menu: 'Sequence', keys: ['\\'], panels: ['timeline', 'tools', 'program'], run: () => A.zoomTimeline('fit', (document.querySelector('.tl-lanes') as HTMLElement | null)?.clientWidth) },
 	{ id: 'seq.snap', label: 'Snap in Timeline', menu: 'Sequence', keys: ['S'], sep: true, run: () => { const v = !S().snap; useEd.setState({ snap: v, status: `Snapping ${v ? 'on' : 'off'}` }); savePref('snap', v); }, checked: () => S().snap },
 	{ id: 'seq.linked', label: 'Linked Selection', menu: 'Sequence', run: () => { const v = !S().linkedSelection; useEd.setState({ linkedSelection: v }); savePref('linked', v); }, checked: () => S().linkedSelection },
-	{ id: 'seq.reframe', label: 'Make a Vertical Version…', menu: 'Sequence', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'reframe' }) },
-	{ id: 'seq.music', label: 'Make Music for This Video…', menu: 'Sequence', enabled: hasProject, run: () => useEd.setState({ dialog: 'music' }) },
-	{ id: 'seq.syncScenes', label: 'Sync Scenes and Captions to the Voice', menu: 'Sequence', enabled: hasProject, run: () => void syncScenes() },
+	{ id: 'seq.reframe', label: 'Make a Version for Phones…', menu: 'Sequence', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'reframe' }) },
+	{ id: 'seq.music', label: 'Make Music…', menu: 'Sequence', enabled: hasProject, run: () => useEd.setState({ dialog: 'music' }) },
+	{ id: 'seq.syncScenes', label: 'Bring Scenes and Captions Back to the Voice', menu: 'Sequence', enabled: hasProject, run: () => void syncScenes() },
 	{ id: 'seq.addTracks', label: 'Add Tracks…', menu: 'Sequence', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'add-tracks' }) },
 	{ id: 'seq.delEmpty', label: 'Delete Empty Tracks', menu: 'Sequence', enabled: hasProject, run: () => { const seq = seqNow(); if (!seq) return; const empty = allTracks(seq).filter((t) => !t.clips.length); const keepV = seq.videoTracks.filter((t) => t.clips.length).length ? 0 : 1, keepA = seq.audioTracks.filter((t) => t.clips.length).length ? 0 : 1; const ops = [...empty.filter((t) => t.kind === 'video').slice(keepV), ...empty.filter((t) => t.kind === 'audio').slice(keepA)].reverse().map((t) => ({ op: 'remove_track', id: t.id } as SeqOp)); if (ops.length) void S().run(ops, 'Delete Empty Tracks'); } },
 	{ id: 'seq.selectAt', label: 'Select Clip at Playhead', keys: ['D'], hidden: true, panels: ['timeline', 'program'], run: A.selectAtPlayhead },
@@ -181,20 +185,20 @@ export const COMMANDS: Command[] = [
 	{ id: 'mk.add', label: 'Add Marker', menu: 'Markers', keys: ['M'], sep: true, run: A.addMarker },
 	{ id: 'mk.next', label: 'Go to Next Marker', menu: 'Markers', keys: ['Shift+M'], run: () => A.goToMarker(1) },
 	{ id: 'mk.prev', label: 'Go to Previous Marker', menu: 'Markers', keys: ['Ctrl+Shift+M'], run: () => A.goToMarker(-1) },
-	{ id: 'mk.clear', label: 'Clear Selected Marker', menu: 'Markers', keys: ['Ctrl+Alt+M'], run: () => A.clearMarker() },
-	{ id: 'mk.clearAll', label: 'Clear All Markers', menu: 'Markers', keys: ['Ctrl+Alt+Shift+M'], run: () => A.clearMarker(true) },
+	{ id: 'mk.clear', label: 'Remove the Selected Marker', menu: 'Markers', keys: ['Ctrl+Alt+M'], run: () => A.clearMarker() },
+	{ id: 'mk.clearAll', label: 'Remove All Markers', menu: 'Markers', keys: ['Ctrl+Alt+Shift+M'], run: () => A.clearMarker(true) },
 	{ id: 'mk.edit', label: 'Edit Marker…', menu: 'Markers', enabled: () => !!S().selectedMarker, run: () => useEd.setState({ dialog: 'marker' }) },
 
 	// ---- Graphics and Titles
-	{ id: 'gfx.text', label: 'Text', menu: 'Graphics and Titles/New Layer', keys: ['Ctrl+T'], enabled: hasProject, run: () => insertGraphic('text') },
-	{ id: 'gfx.rect', label: 'Rectangle', menu: 'Graphics and Titles/New Layer', keys: ['Ctrl+Alt+R'], enabled: hasProject, run: () => insertGraphic('rect') },
-	{ id: 'gfx.ellipse', label: 'Ellipse', menu: 'Graphics and Titles/New Layer', keys: ['Ctrl+Alt+E'], enabled: hasProject, run: () => insertGraphic('ellipse') },
+	{ id: 'gfx.text', label: 'Text', menu: 'Graphics', keys: ['Ctrl+T'], enabled: hasProject, run: () => insertGraphic('text') },
+	{ id: 'gfx.rect', label: 'Rectangle', menu: 'Graphics', keys: ['Ctrl+Alt+R'], enabled: hasProject, run: () => insertGraphic('rect') },
+	{ id: 'gfx.ellipse', label: 'Ellipse', menu: 'Graphics', keys: ['Ctrl+Alt+E'], enabled: hasProject, run: () => insertGraphic('ellipse') },
 
 	// ---- View
 	{ id: 'view.safe', label: 'Show Safe Margins', menu: 'View', run: () => useEd.setState((s) => ({ safeMargins: !s.safeMargins })), checked: () => S().safeMargins },
-	{ id: 'view.resFull', label: 'Full', menu: 'View/Playback Resolution', run: () => { useEd.setState({ playbackRes: 1, status: 'Playback resolution: Full' }); savePref('playRes', 1); }, checked: () => S().playbackRes === 1 },
-	{ id: 'view.resHalf', label: '1/2', menu: 'View/Playback Resolution', run: () => { useEd.setState({ playbackRes: 0.5, status: 'Playback resolution: 1/2' }); savePref('playRes', 0.5); }, checked: () => S().playbackRes === 0.5 },
-	{ id: 'view.resQuarter', label: '1/4', menu: 'View/Playback Resolution', run: () => { useEd.setState({ playbackRes: 0.25, status: 'Playback resolution: 1/4' }); savePref('playRes', 0.25); }, checked: () => S().playbackRes === 0.25 },
+	{ id: 'view.resFull', label: 'Full', menu: 'View/Sharpness of the Preview', run: () => { useEd.setState({ playbackRes: 1, status: 'The preview is sharp' }); savePref('playRes', 1); }, checked: () => S().playbackRes === 1 },
+	{ id: 'view.resHalf', label: '1/2', menu: 'View/Sharpness of the Preview', run: () => { useEd.setState({ playbackRes: 0.5, status: 'The preview has half the detail; the export is not affected' }); savePref('playRes', 0.5); }, checked: () => S().playbackRes === 0.5 },
+	{ id: 'view.resQuarter', label: '1/4', menu: 'View/Sharpness of the Preview', run: () => { useEd.setState({ playbackRes: 0.25, status: 'The preview has a quarter of the detail; the export is not affected' }); savePref('playRes', 0.25); }, checked: () => S().playbackRes === 0.25 },
 
 	// ---- Tools
 	{ id: 'tool.v', label: 'Selection Tool', keys: ['V'], hidden: true, run: tool('select') },
@@ -253,7 +257,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'help.keys', label: 'Keyboard Shortcuts', menu: 'Help', keys: ['F1'], run: () => useEd.setState({ dialog: 'shortcuts' }) },
 	{ id: 'help.example', label: 'Open the Example', menu: 'Help', run: () => void openExample().catch((e: Error) => useEd.setState({ status: e.message })) },
 	{ id: 'help.licence', label: 'Licence…', menu: 'Help', sep: true, when: () => !!S().licence && S().licence!.state !== 'off', run: () => useEd.setState({ dialog: 'licence' }) },
-	{ id: 'help.notices', label: 'Third-Party Notices & Licences…', menu: 'Help', sep: true, run: () => useEd.setState({ dialog: 'notices' }) },
+	{ id: 'help.notices', label: 'Licences of Others…', menu: 'Help', sep: true, run: () => useEd.setState({ dialog: 'notices' }) },
 	{ id: 'help.about', label: 'About Chumps Lab Studio', menu: 'Help', run: () => useEd.setState({ dialog: 'about' }) },
 ];
 
@@ -266,16 +270,28 @@ function trackHeights(kind: 'video' | 'audio', d: number) {
 }
 
 // ------------------------------------------------------------------ keyboard
-const CODE_KEYS: Record<string, string> = { Comma: ',', Period: '.', Semicolon: ';', Quote: "'", Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-', Backquote: '`', Space: 'Space', Enter: 'Enter', NumpadEnter: 'Enter', Backspace: 'Backspace', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Escape: 'Esc', Tab: 'Tab', NumpadAdd: '+', NumpadSubtract: '-' };
+const CODE_KEYS: Record<string, string> = { Comma: ',', Period: '.', Semicolon: ';', Quote: "'", Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-', Backquote: '`', Space: 'Space', Enter: 'Enter', NumpadEnter: 'Enter', Backspace: 'Backspace', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Escape: 'Esc', Tab: 'Tab', NumpadAdd: '=', NumpadSubtract: '-' };
+/**
+ * The key as it is printed on this keyboard: Ctrl+Z is the key with the Z on it, wherever that is on a German or French
+ * one. Digits, and keys of alphabets without A to Z, go by their place.
+ */
 export function keyName(e: KeyboardEvent): string | null {
-	let k: string | null = null;
-	if (/^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
+	let k: string | null = null, shift = e.shiftKey;
+	if (/^[a-z]$/i.test(e.key)) k = e.key.toUpperCase();
+	else if (e.key === '+') { k = '='; shift = false; }
 	else if (/^Digit\d$/.test(e.code)) k = e.code.slice(5);
+	else if (/^Numpad\d$/.test(e.code) && /^\d$/.test(e.key)) k = e.key;
 	else if (/^F\d+$/.test(e.code)) k = e.code;
-	else k = CODE_KEYS[e.code] ?? null;
+	else if (/^[,.;'/\\[\]=\-`]$/.test(e.key)) k = e.key;
+	else if (e.code in CODE_KEYS) k = CODE_KEYS[e.code];
+	else if (/^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
+	// A sign that needs Shift on this keyboard and stands somewhere else than on an American one: Shift only makes the sign.
+	if (k === e.key && !/^[A-Z]$/.test(k) && shift && CODE_KEYS[e.code] !== k) shift = false;
 	if (!k) return null;
-	return `${e.ctrlKey || e.metaKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${k}`;
+	return `${e.ctrlKey || e.metaKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${shift ? 'Shift+' : ''}${k}`;
 }
+/** Somebody is writing here. A checkbox, a slider or a colour is an input too, but nobody writes into it. */
+export const isWriting = (el: Element | null) => !!el && ((el as HTMLElement).isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|color|file|button)$/.test((el as HTMLInputElement).type)));
 const norm = (k: string) => { const parts = k.split('+'); const key = parts.pop()!; const mods = new Set(parts); return `${mods.has('Ctrl') ? 'Ctrl+' : ''}${mods.has('Alt') ? 'Alt+' : ''}${mods.has('Shift') ? 'Shift+' : ''}${key}`; };
 const BY_KEY = new Map<string, Command[]>();
 for (const c of COMMANDS) for (const k of c.keys ?? []) { const n = norm(k); BY_KEY.set(n, [...(BY_KEY.get(n) ?? []), c]); }
@@ -297,24 +313,26 @@ export function useKeyboard() {
 			const wsFn = workspaceKeys.get(k);
 			if (!wsFn) return;
 			const el = e.target as HTMLElement | null;
-			if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) el.blur();
+			if (isWriting(el)) el!.blur();
 			e.preventDefault();
 			e.stopPropagation();
 			wsFn();
 		};
 		const onKey = (e: KeyboardEvent) => {
 			const el = e.target as HTMLElement | null;
-			if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
-				if (e.key === 'Escape') el.blur();
-				return;
-			}
+			if (e.defaultPrevented) return;
+			if (isWriting(el) || el?.tagName === 'SELECT') { if (e.key === 'Escape') el!.blur(); return; }
 			const k = keyName(e);
 			if (!k) return;
+			// The export screen covers everything: only what it says itself may happen behind it.
+			if (useEd.getState().exportOpen && k !== 'Esc') { if (k !== 'Space' || el?.tagName !== 'BUTTON') return; }
 			// Held keys auto-repeat: only stepping, nudging, zooming and undo may repeat. A held Space or K must not
 			// toggle playback over and over.
 			if (e.repeat && !REPEATABLE.has(k)) { if (BY_KEY.has(k) || extraKeys.has(k)) e.preventDefault(); return; }
-			// A button keeps focus after a click; the browser would "press" it again on Space/Enter (a second toggle).
-			if (el && (el.tagName === 'BUTTON' || el.getAttribute?.('role') === 'button' || el.getAttribute?.('role') === 'tab') && (k === 'Space' || k === 'Enter')) el.blur();
+			// A button (or a checkbox) keeps focus after a click; the browser would "press" it again on Space/Enter. Somebody who
+			// went there with Tab means the button.
+			// (Space does nothing in a slider or a color, so there it plays.)
+			if (el && (k === 'Space' || k === 'Enter')) { const pressed = el.tagName === 'BUTTON' || el.tagName === 'SUMMARY' || /^(button|tab|radio)$/.test(el.getAttribute?.('role') ?? '') || (el.tagName === 'INPUT' && /^(checkbox|radio)$/.test((el as HTMLInputElement).type)); if (pressed && el.matches(':focus-visible')) return; if (pressed || el.tagName === 'INPUT') el.blur(); }
 			const extra = extraKeys.get(k);
 			if (extra) { e.preventDefault(); extra(); return; }
 			const list = BY_KEY.get(k);
@@ -326,9 +344,18 @@ export function useKeyboard() {
 			e.preventDefault();
 			void cmd.run();
 		};
+		// After choosing from a list or ticking a box with the mouse, the keys belong to the editor again.
+		let mouse = false;
+		const byMouse = () => { mouse = true; }, byKeys = () => { mouse = false; }, onPicked = (e: Event) => { const el = e.target as HTMLElement; if (mouse && !isWriting(el) && !el.closest('.modal, .export-mode')) el.blur(); };
+		window.addEventListener('pointerdown', byMouse, true);
+		window.addEventListener('keydown', byKeys, true);
+		window.addEventListener('change', onPicked);
 		window.addEventListener('keydown', onWorkspaceCapture, true);
 		window.addEventListener('keydown', onKey);
 		return () => {
+			window.removeEventListener('pointerdown', byMouse, true);
+			window.removeEventListener('keydown', byKeys, true);
+			window.removeEventListener('change', onPicked);
 			window.removeEventListener('keydown', onWorkspaceCapture, true);
 			window.removeEventListener('keydown', onKey);
 		};

@@ -17,7 +17,7 @@ export interface ParamDef {
 	options?: string[];
 	/** false: no stopwatch (Premiere has a few of these, e.g. blend mode) */
 	animatable?: boolean;
-	/** UI grouping inside the effect (Lumetri sections) */
+	/** UI grouping inside the effect (the sections of Color Grade) */
 	group?: string;
 	hidden?: boolean;
 }
@@ -74,7 +74,7 @@ export const EFFECTS: EffectDef[] = [
 	{ type: 'sharpen', name: 'Sharpen', kind: 'video', category: 'Blur & Sharpen', description: 'Sharpens edges.', params: [num('amount', 'Sharpen Amount', 25, 0, 100)] },
 	{ type: 'brightness_contrast', name: 'Brightness & Contrast', kind: 'video', category: 'Color Correction', description: 'Simple brightness and contrast.', params: [num('brightness', 'Brightness', 0, -100, 100), num('contrast', 'Contrast', 0, -100, 100)] },
 	{
-		type: 'lumetri', name: 'Lumetri Color', kind: 'video', category: 'Color Correction', description: 'Color correction and grading: basic correction, creative look, curves, color wheels, vignette.',
+		type: 'lumetri', name: 'Color Grade', kind: 'video', category: 'Color Correction', description: 'Color correction and grading: basic correction, creative look, curves, color wheels, vignette.',
 		params: [
 			num('temperature', 'Temperature', 0, -100, 100, 0.1, undefined, 'Basic Correction'), num('tint', 'Tint', 0, -100, 100, 0.1, undefined, 'Basic Correction'),
 			num('exposure', 'Exposure', 0, -4, 4, 0.01, undefined, 'Basic Correction'), num('contrast', 'Contrast', 0, -100, 100, 0.1, undefined, 'Basic Correction'),

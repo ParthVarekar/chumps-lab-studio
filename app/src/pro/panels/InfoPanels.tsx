@@ -1,388 +1,88 @@
-/**
- * OWNED BY ANTIGRAVITY (see docs/premiere/handoff-antigravity.md, task A).
- * History, Info and Markers panels.
- */
+/** History (go back to any moment), Info (what is selected and what lies at the playhead) and Markers. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { Clip, Marker, Sequence, Track } from '@cls/engine/src/seq/schema';
-import '../panels.css';
+import type { Clip, Marker, Track } from '@cls/engine/src/seq/schema';
+import * as A from '../actions';
 import { Icon } from '../icons';
-import { findClip, itemById, LABELS, tc, useEd, useProject, useSeq } from '../store';
-import { openMenu } from '../ui';
+import { clipColor, clipName, itemColor, KINDS, clipKind, MARKER_COLORS, MARKER_NAMES } from '../kinds';
+import { findClip, itemById, tc, useEd, useProject, useSavedSeq, useSeq } from '../store';
+import { ask, confirmBox, openMenu } from '../ui';
 
-const MARKER_COLORS: Record<Marker['color'], string> = {
-	green: '#4caf50', red: '#e53935', purple: '#8e24aa', orange: '#fb8c00',
-	yellow: '#fdd835', white: '#eeeeee', blue: '#1e88e5', cyan: '#00acc1',
-};
-const MARKER_ORDER: Marker['color'][] = ['green', 'red', 'purple', 'orange', 'yellow', 'white', 'blue', 'cyan'];
-
-// ------------------------------------------------------------------ 1. History Panel
-/** Lists every undoable action in this session, oldest at top; click or Left/Right steps undo/redo. */
+// ------------------------------------------------------------------ history
 export const HistoryPanel: React.FC = () => {
-	const entries = useEd((s) => s.historyAll);
-	const cursor = useEd((s) => s.historyIndex);
-	const canUndo = useEd((s) => s.canUndo);
-	const canRedo = useEd((s) => s.canRedo);
-	const busyRef = useRef(false);
-	const listRef = useRef<HTMLDivElement>(null);
-
-	const stepTo = async (target: number) => {
-		if (busyRef.current) return;
-		const cur = useEd.getState().historyIndex;
-		if (target === cur) return;
-		busyRef.current = true;
-		try {
-			if (target < cur) {
-				for (let i = 0; i < cur - target; i++) await useEd.getState().undo();
-			} else {
-				for (let i = 0; i < target - cur; i++) await useEd.getState().redo();
-			}
-		} finally {
-			busyRef.current = false;
-		}
+	const entries = useEd((s) => s.historyAll), at = useEd((s) => s.historyIndex), busy = useRef(false), wish = useRef<number | null>(null), list = useRef<HTMLDivElement>(null);
+	/** Steps there one by one; a click on another line meanwhile changes where it ends. */
+	const go = async (to: number) => {
+		wish.current = to;
+		if (busy.current) return;
+		busy.current = true;
+		try { for (let last = NaN; ;) { const now = useEd.getState().historyIndex, goal = wish.current ?? now; if (now === goal || now === last) break; last = now; await (goal < now ? useEd.getState().undo() : useEd.getState().redo()); } } finally { busy.current = false; }
 	};
-
-	const clearHistory = () => {
-		useEd.setState({ history: [], historyAll: [], historyIndex: -1 });
-	};
-
-	const onKeyDown = (e: React.KeyboardEvent) => {
-		if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-			e.preventDefault();
-			e.stopPropagation();
-			if (cursor >= 0) void stepTo(cursor - 1);
-		} else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-			e.preventDefault();
-			e.stopPropagation();
-			if (cursor < entries.length - 1) void stepTo(cursor + 1);
-		}
-	};
-
-	useEffect(() => {
-		const el = listRef.current?.querySelector('.hist-row.current');
-		el?.scrollIntoView({ block: 'nearest' });
-	}, [cursor, entries.length]);
-
+	useEffect(() => { list.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' }); }, [at, entries.length]);
 	return (
-		<div className="hist-panel" tabIndex={0} onPointerDown={() => useEd.setState({ focus: 'history' })} onKeyDown={onKeyDown}>
-			<div className="hist-head">
-				<span className="hist-title">History</span>
-				<button className="mbtn" title="History Panel Menu" onClick={(e) => openMenu(e, [{ label: 'Clear History', disabled: entries.length === 0, run: clearHistory }])}>
-					<Icon name="list" size={14} />
-				</button>
-			</div>
-			<div className="hist-list" ref={listRef}>
-				<div className={`hist-row${cursor === -1 ? ' current' : ''}`} onClick={() => void stepTo(-1)}>
-					<span className="hist-icon"><Icon name="home" size={12} /></span>
-					<span className="hist-note">Open</span>
-				</div>
-				{entries.map((entry, idx) => {
-					const isCurrent = idx === cursor;
-					const isUndone = idx > cursor;
-					return (
-						<div key={`${entry.rev}-${idx}`} className={`hist-row${isCurrent ? ' current' : ''}${isUndone ? ' undone' : ''}`}
-							title={`${entry.note} (${entry.by === 'ai' ? 'AI Assistant' : 'User'})`}
-							onClick={() => void stepTo(idx)}>
-							<span className={`hist-icon${entry.by === 'ai' ? ' ai' : ''}`}>
-								{entry.by === 'ai' ? <Icon name="sparkle" size={12} /> : <UserGlyph />}
-							</span>
-							<span className="hist-note">{entry.note}</span>
-							<span className="hist-rev">#{entry.rev}</span>
-						</div>
-					);
-				})}
-				{entries.length === 0 ? <div className="panel-empty">No edits recorded in this session yet.</div> : null}
-			</div>
-			<div className="hist-foot">
-				<span>{canUndo ? '← Undo ready' : 'At start'}</span>
-				<span>{canRedo || cursor < entries.length - 1 ? 'Redo ready →' : `${entries.length} states`}</span>
+		<div className="hist-panel" tabIndex={0} onPointerDown={() => useEd.setState({ focus: 'history' })} onKeyDown={(e) => { const by = /^Arrow(Left|Up)$/.test(e.key) ? -1 : /^Arrow(Right|Down)$/.test(e.key) ? 1 : 0, to = at + by; if (!by) return; e.preventDefault(); e.stopPropagation(); if (to >= -1 && to < entries.length) void go(to); }}>
+			<div className="hist-list" ref={list}>
+				<div className={`hist-row${at === -1 ? ' current' : ''}`} onClick={() => void go(-1)}><span className="hist-icon"><Icon name="folder" size={12} /></span><span className="hist-note">As you opened it</span></div>
+				{entries.map((e, i) => <div key={`${e.rev}-${i}`} className={`hist-row${i === at ? ' current' : ''}${i > at ? ' undone' : ''}`} onClick={() => void go(i)}><span className={`hist-icon${e.by === 'ai' ? ' ai' : ''}`} title={e.by === 'ai' ? 'By the assistant' : undefined}>{e.by === 'ai' ? <Icon name="ask" size={12} /> : null}</span><span className="hist-note">{e.note}</span><span className="hist-rev" title="When">{new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>)}
+				{entries.length ? null : <div className="panel-empty">Every change you make is listed here. A click takes you back to it.</div>}
 			</div>
 		</div>
 	);
 };
 
-const UserGlyph: React.FC = () => (
-	<svg width={12} height={12} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} aria-hidden>
-		<circle cx="8" cy="5.5" r="2.7" />
-		<path d="M3 13.5c.8-2.5 2.7-3.5 5-3.5s4.2 1 5 3.5" />
-	</svg>
-);
-
-// ------------------------------------------------------------------ 2. Info Panel
-/** Displays metadata for the current selection (clip, multi-clip, marker) and clips under the playhead across all tracks. */
+// ------------------------------------------------------------------ info
+const Rows: React.FC<{ rows: [string, React.ReactNode, boolean?][] }> = ({ rows }) => <div className="info-kv">{rows.map(([k, v, time]) => <React.Fragment key={k}><span className="info-k">{k}</span><span className={`info-v${time ? ' info-tc' : ''}`}>{v}</span></React.Fragment>)}</div>;
 export const InfoPanel: React.FC = () => {
-	const project = useProject();
-	const seq = useSeq();
-	const time = useEd((s) => s.time);
-	const selection = useEd((s) => s.selection);
-	const itemSelection = useEd((s) => s.itemSelection);
-	const selectedMarker = useEd((s) => s.selectedMarker);
-
-	if (!project || !seq) return <div className="panel-empty">Open a project to inspect selection details.</div>;
-	const fps = seq.fps;
-	const marker = selectedMarker ? seq.markers.find((m) => m.id === selectedMarker) : undefined;
-	const selectedClips = selection.map((id) => findClip(seq, id)).filter((x): x is { track: Track; clip: Clip } => !!x);
-
-	const tracksTopToBottom = [...[...seq.videoTracks].reverse(), null, ...seq.audioTracks] as (Track | null)[];
-
+	const project = useProject(), seq = useSeq(), time = useEd((s) => (s.playing ? Math.floor(s.time * 4) / 4 : s.time)), selection = useEd((s) => s.selection), files = useEd((s) => s.itemSelection), marked = useEd((s) => s.selectedMarker);
+	if (!project || !seq) return <div className="panel-empty">Open a project to see the details of what you select.</div>;
+	const fps = seq.fps, span = (a: number, b: number) => `${tc(a, fps)} – ${tc(b, fps)}`, chip = (color: string, text: React.ReactNode) => <><span className="info-swatch" style={{ background: color }} />{text}</>, clips = selection.map((id) => findClip(seq, id)).filter((x): x is { track: Track; clip: Clip } => !!x), marker = seq.markers.find((m) => m.id === marked), file = files.length === 1 ? itemById(project, files[0]) : undefined;
+	let title = seq.name, rows: [string, React.ReactNode, boolean?][];
+	if (marker) { title = marker.name || 'Marker'; rows = [['Color', chip(MARKER_COLORS[marker.color], MARKER_NAMES[marker.color])], ['At', tc(marker.at, fps), true], ...(marker.duration ? [['Until', tc(marker.at + marker.duration, fps), true] as [string, string, boolean]] : []), ...(marker.comment ? [['Note', marker.comment] as [string, string]] : [])]; }
+	else if (clips.length === 1) {
+		const { track, clip: c } = clips[0], it = itemById(project, c.itemId);
+		title = clipName(c, it);
+		rows = [['Kind', chip(clipColor(c, project, track.kind), KINDS[clipKind(c, it, track.kind)].name)], ['On', track.name], ['From, to', span(c.start, c.start + c.duration), true], ['Lasts', tc(c.duration, fps), true], ...(it?.path ? [['In the file', span(c.srcIn, c.srcIn + c.duration * c.speed), true], ['Speed', `${Math.round(c.speed * 1000) / 10} %${c.reverse ? ', backwards' : ''}`]] as [string, string, boolean?][] : []), ...(it?.width && it.height ? [['Picture', `${it.width} × ${it.height}${it.fps ? `, ${Math.round(it.fps * 100) / 100} a second` : ''}`]] as [string, string][] : [])];
+	} else if (clips.length > 1) { const a = Math.min(...clips.map((c) => c.clip.start)), b = Math.max(...clips.map((c) => c.clip.start + c.clip.duration)); title = `${clips.length} clips`; rows = [['From, to', span(a, b), true], ['Together', tc(b - a, fps), true]]; }
+	else if (file) { title = file.name; rows = [['Kind', chip(itemColor(file), { video: 'Recording', audio: 'Sound', image: 'Picture', sequence: 'Sequence', color: 'Color', adjustment: 'Layer', black: 'Black', transparent: 'Transparent' }[file.kind])], ...(file.width && file.height ? [['Picture', `${file.width} × ${file.height}`]] as [string, string][] : []), ...(file.fps ? [['Speed', `${Math.round(file.fps * 100) / 100} pictures a second`]] as [string, string][] : []), ...(file.duration ? [['Lasts', tc(file.duration, fps), true]] as [string, string, boolean][] : []), ...(file.kind === 'video' ? [['Sound', file.hasAudio ? 'Yes' : 'None']] as [string, string][] : [])]; }
+	else if (files.length > 1) { title = `${files.length} files`; rows = []; }
+	else rows = [['Picture', `${seq.width} × ${seq.height}, ${fps} a second`], ['Sound', `${seq.sampleRate / 1000} kHz`], ['Tracks', `${seq.videoTracks.length} for pictures, ${seq.audioTracks.length} for sound`]];
 	return (
 		<div className="info-panel" onPointerDown={() => useEd.setState({ focus: 'info' })}>
+			<div className="info-sec"><div className="info-sec-title">{title}</div><Rows rows={rows} /></div>
 			<div className="info-sec">
-				<div className="info-sec-title">Selection</div>
-				{marker ? (
-					<MarkerInfo marker={marker} fps={fps} />
-				) : selectedClips.length === 1 ? (
-					<SingleClipInfo found={selectedClips[0]} seq={seq} fps={fps} />
-				) : selectedClips.length > 1 ? (
-					<MultiClipInfo clips={selectedClips} fps={fps} />
-				) : itemSelection.length >= 1 ? (
-					<ItemSelectionInfo ids={itemSelection} fps={fps} />
-				) : (
-					<div className="info-kv">
-						<span className="info-k">Sequence</span><span className="info-v">{seq.name}</span>
-						<span className="info-k">Frame Size</span><span className="info-v">{seq.width} × {seq.height}</span>
-						<span className="info-k">Frame Rate</span><span className="info-v">{fps} fps</span>
-						<span className="info-k">Audio</span><span className="info-v">{seq.sampleRate} Hz · {seq.audioTracks.length} tracks</span>
-					</div>
-				)}
-			</div>
-
-			<div className="info-sec">
-				<div className="info-sec-title">
-					<span>Playhead</span>
-					<span className="info-tc">{tc(time, fps)}</span>
-				</div>
-				{seq.inPoint !== null || seq.outPoint !== null ? (
-					<div className="info-kv" style={{ marginBottom: 4 }}>
-						<span className="info-k">In / Out</span>
-						<span className="info-v info-tc">
-							{seq.inPoint !== null ? tc(seq.inPoint, fps) : '—'} – {seq.outPoint !== null ? tc(seq.outPoint, fps) : '—'}
-						</span>
-					</div>
-				) : null}
-				<div className="info-tracks">
-					{tracksTopToBottom.map((tr, i) => {
-						if (!tr) return <div key={`sep-${i}`} className="info-tsep" />;
-						const c = tr.clips.find((k) => time >= k.start - 1e-4 && time < k.start + k.duration - 1e-4);
-						const srcT = c ? c.srcIn + (time - c.start) * c.speed : 0;
-						const sel = !!c && selection.includes(c.id);
-						return (
-							<div key={tr.id} className={`info-trow${c ? ' hit' : ''}${sel ? ' sel' : ''}`}
-								onClick={() => c && useEd.getState().select([c.id])}>
-								<span className={`info-tbadge${tr.kind === 'audio' ? ' a' : ''}`}>{tr.name}</span>
-								<span className="info-tname">{c ? (c.name || c.id) : <span className="dim">—</span>}</span>
-								{c ? <span className="info-tc" style={{ fontSize: 10.5 }}>{tc(srcT, fps)}</span> : null}
-							</div>
-						);
-					})}
-				</div>
+				<div className="info-sec-title">At the playhead<span className="info-tc">{tc(time, fps)}</span></div>
+				<div className="info-tracks">{[...[...seq.videoTracks].reverse(), null, ...seq.audioTracks].map((t) => { if (!t) return <div key="sep" className="info-tsep" />; const c = t.clips.find((k) => time >= k.start - 1e-4 && time < k.start + k.duration - 1e-4); return <div key={t.id} className={`info-trow${c ? ' hit' : ''}${c && selection.includes(c.id) ? ' sel' : ''}`} onClick={() => c && useEd.getState().select([c.id])}><span className="info-tbadge">{t.name}</span>{c ? <span className="info-swatch" style={{ background: clipColor(c, project, t.kind) }} /> : null}<span className="info-tname">{c ? clipName(c, itemById(project, c.itemId)) : ''}</span></div>; })}</div>
 			</div>
 		</div>
 	);
 };
 
-const MarkerInfo: React.FC<{ marker: Marker; fps: number }> = ({ marker, fps }) => (
-	<div className="info-kv">
-		<span className="info-k">Type</span><span className="info-v"><span className="info-swatch" style={{ background: MARKER_COLORS[marker.color] }} /> Sequence Marker</span>
-		<span className="info-k">Name</span><span className="info-v">{marker.name || '(unnamed)'}</span>
-		<span className="info-k">In</span><span className="info-v info-tc">{tc(marker.at, fps)}</span>
-		<span className="info-k">Out</span><span className="info-v info-tc">{tc(marker.at + marker.duration, fps)}</span>
-		<span className="info-k">Duration</span><span className="info-v info-tc">{tc(marker.duration, fps)}</span>
-		<span className="info-k">Comment</span><span className="info-v">{marker.comment || '—'}</span>
-	</div>
-);
-
-const SingleClipInfo: React.FC<{ found: { track: Track; clip: Clip }; seq: Sequence; fps: number }> = ({ found, seq, fps }) => {
-	const project = useProject();
-	const { track, clip } = found;
-	const item = itemById(project, clip.itemId);
-	const labelHex = clip.label ? LABELS[clip.label] : item?.label ? LABELS[item.label] : undefined;
-	const hasAudio = track.kind === 'audio' || Boolean(item?.hasAudio) || Boolean(clip.linkId);
-	const sizeText = item?.width && item?.height ? `${item.width} × ${item.height}` : `${seq.width} × ${seq.height}`;
-	const typeText = clip.graphic ? 'Graphic' : clip.component ? `Component (${clip.component.component})` : item?.kind ?? track.kind;
-	const srcOut = clip.srcIn + clip.duration * clip.speed;
-	return (
-		<div className="info-kv">
-			<span className="info-k">Name</span><span className="info-v">{clip.name || item?.name || clip.id}</span>
-			<span className="info-k">Track</span><span className="info-v">{track.name} ({track.kind})</span>
-			<span className="info-k">Start / End</span><span className="info-v info-tc">{tc(clip.start, fps)} – {tc(clip.start + clip.duration, fps)}</span>
-			<span className="info-k">Duration</span><span className="info-v info-tc">{tc(clip.duration, fps)}</span>
-			<span className="info-k">Source In/Out</span><span className="info-v info-tc">{tc(clip.srcIn, fps)} – {tc(srcOut, fps)}</span>
-			<span className="info-k">Speed</span><span className="info-v">{(clip.speed * 100).toFixed(1)}%{clip.reverse ? ' (Reversed)' : ''}</span>
-			<span className="info-k">Item Type</span><span className="info-v">{typeText}</span>
-			<span className="info-k">Size</span><span className="info-v">{sizeText}</span>
-			<span className="info-k">Frame Rate</span><span className="info-v">{item?.fps ?? fps} fps</span>
-			<span className="info-k">Audio</span><span className="info-v">{hasAudio ? 'Yes' : 'No'}</span>
-			<span className="info-k">Label</span>
-			<span className="info-v">
-				{labelHex ? <><span className="info-swatch" style={{ background: labelHex }} /> {clip.label ?? item?.label}</> : 'Default'}
-			</span>
-		</div>
-	);
-};
-
-const MultiClipInfo: React.FC<{ clips: { track: Track; clip: Clip }[]; fps: number }> = ({ clips, fps }) => {
-	const vCount = clips.filter((c) => c.track.kind === 'video').length;
-	const aCount = clips.filter((c) => c.track.kind === 'audio').length;
-	const start = Math.min(...clips.map((c) => c.clip.start));
-	const end = Math.max(...clips.map((c) => c.clip.start + c.clip.duration));
-	return (
-		<div className="info-kv">
-			<span className="info-k">Count</span><span className="info-v">{clips.length} clips selected ({vCount}V, {aCount}A)</span>
-			<span className="info-k">Span Start</span><span className="info-v info-tc">{tc(start, fps)}</span>
-			<span className="info-k">Span End</span><span className="info-v info-tc">{tc(end, fps)}</span>
-			<span className="info-k">Span Duration</span><span className="info-v info-tc">{tc(end - start, fps)}</span>
-		</div>
-	);
-};
-
-const ItemSelectionInfo: React.FC<{ ids: string[]; fps: number }> = ({ ids, fps }) => {
-	const project = useProject();
-	if (ids.length > 1) {
-		return <div className="info-kv"><span className="info-k">Project Items</span><span className="info-v">{ids.length} items selected</span></div>;
-	}
-	const it = itemById(project, ids[0]);
-	if (!it) return null;
-	return (
-		<div className="info-kv">
-			<span className="info-k">Item</span><span className="info-v">{it.name}</span>
-			<span className="info-k">Type</span><span className="info-v">{it.kind}</span>
-			<span className="info-k">Size</span><span className="info-v">{it.width && it.height ? `${it.width} × ${it.height}` : '—'}</span>
-			<span className="info-k">Frame Rate</span><span className="info-v">{it.fps ? `${it.fps} fps` : '—'}</span>
-			<span className="info-k">Duration</span><span className="info-v info-tc">{it.duration ? tc(it.duration, fps) : '—'}</span>
-			<span className="info-k">Audio</span><span className="info-v">{it.hasAudio ? 'Yes' : 'No'}</span>
-		</div>
-	);
-};
-
-// ------------------------------------------------------------------ 3. Markers Panel
-/** Searchable, colour-filterable table of sequence markers with click-to-seek, inline editing, and Delete support. */
+// ------------------------------------------------------------------ markers
+const COLORS = Object.keys(MARKER_COLORS) as Marker['color'][];
 export const MarkersPanel: React.FC = () => {
-	const seq = useSeq();
-	const selectedMarker = useEd((s) => s.selectedMarker);
-	const time = useEd((s) => s.time);
-	const [query, setQuery] = useState('');
-	const [colorFilter, setColorFilter] = useState<Set<Marker['color']>>(() => new Set());
-	const [editing, setEditing] = useState<{ id: string; name: string; comment: string } | null>(null);
-
-	const markers = seq?.markers ?? [];
-	const fps = seq?.fps ?? 30;
-
-	const filtered = useMemo(() => {
-		const q = query.trim().toLowerCase();
-		return markers.filter((m) => {
-			if (colorFilter.size > 0 && !colorFilter.has(m.color)) return false;
-			if (!q) return true;
-			return m.name.toLowerCase().includes(q) || m.comment.toLowerCase().includes(q) || m.color.toLowerCase().includes(q);
-		});
-	}, [markers, query, colorFilter]);
-
-	const toggleColor = (c: Marker['color']) => {
-		setColorFilter((prev) => {
-			const next = new Set(prev);
-			if (next.has(c)) next.delete(c); else next.add(c);
-			return next;
-		});
-	};
-
-	const commitEdit = async () => {
-		if (!editing) return;
-		const { id, name, comment } = editing;
-		setEditing(null);
-		await useEd.getState().run([{ op: 'set_marker', id, name, comment }], 'Edit Marker');
-	};
-
-	const removeSelected = () => {
-		if (!selectedMarker) return;
-		const id = selectedMarker;
-		useEd.setState({ selectedMarker: null });
-		void useEd.getState().run([{ op: 'remove_marker', id }], 'Delete Marker');
-	};
-
-	const addAtPlayhead = async () => {
-		const notes = await useEd.getState().run([{ op: 'add_marker', at: time }], 'Add Marker');
-		if (notes[0]?.ok && notes[0].id) useEd.setState({ selectedMarker: notes[0].id });
-	};
-
-	const onPanelKey = (e: React.KeyboardEvent) => {
-		const target = e.target as HTMLElement;
-		if (target.tagName === 'INPUT') return;
-		if ((e.key === 'Delete' || e.key === 'Backspace') && selectedMarker) {
-			e.preventDefault();
-			e.stopPropagation();
-			removeSelected();
-		}
-	};
-
+	const seq = useSavedSeq(), marked = useEd((s) => s.selectedMarker), [q, setQ] = useState(''), [only, setOnly] = useState<Set<string>>(new Set()), { run } = useEd.getState(), markers = seq?.markers ?? [], fps = seq?.fps ?? 30, used = useMemo(() => COLORS.filter((c) => markers.some((m) => m.color === c)), [markers]);
+	const shown = useMemo(() => { const t = q.trim().toLowerCase(); return markers.filter((m) => (!only.size || only.has(m.color)) && (!t || `${m.name} ${m.comment}`.toLowerCase().includes(t))).sort((a, b) => a.at - b.at); }, [markers, q, only]);
+	const open = (m: Marker) => { useEd.getState().seek(m.at); useEd.setState({ selectedMarker: m.id, selection: [], edits: [] }); }, remove = (id: string) => { useEd.setState({ selectedMarker: null }); void run([{ op: 'remove_marker', id }], 'Remove a marker'); };
+	const rename = async (m: Marker) => { const name = await ask('Name of the marker', m.name, { ok: 'Rename', empty: true }); if (name !== null && name !== m.name) void run([{ op: 'set_marker', id: m.id, name }], 'Rename a marker'); };
+	const clear = async () => { if (await confirmBox('Remove all markers?', `${markers.length} markers of this sequence go. Undo brings them back.`, 'Remove them')) void run([{ op: 'remove_marker', id: 'all' }], 'Remove all markers'); };
 	return (
-		<div className="mk-panel" tabIndex={0} onPointerDown={() => useEd.setState({ focus: 'markers' })} onKeyDown={onPanelKey}>
+		<div className="mk-panel" tabIndex={0} onPointerDown={() => useEd.setState({ focus: 'markers' })} onKeyDown={(e) => {
+			if ((e.target as HTMLElement).tagName === 'INPUT') return;
+			const i = shown.findIndex((m) => m.id === marked), m = shown[i];
+			if ((e.key === 'Delete' || e.key === 'Backspace') && m) remove(m.id); else if (e.key === 'F2' && m) void rename(m); else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) open(shown[Math.min(shown.length - 1, Math.max(0, i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)))]); else return;
+			e.preventDefault(); e.stopPropagation();
+		}}>
 			<div className="mk-top">
-				<div className="mk-bar">
-					<div className="mk-search">
-						<Icon name="search" size={13} />
-						<input type="text" placeholder="Filter markers…" value={query} onChange={(e) => setQuery(e.target.value)} />
-					</div>
-					<button className="mbtn" title="Add Marker at Playhead (M)" onClick={() => void addAtPlayhead()}><Icon name="plus" size={14} /></button>
-					<button className="mbtn" title="Delete Selected Marker" disabled={!selectedMarker} onClick={removeSelected}><Icon name="trash" size={14} /></button>
-				</div>
-				<div className="mk-chips">
-					<button className={`mk-chip-all${colorFilter.size === 0 ? ' on' : ''}`} onClick={() => setColorFilter(new Set())}>All</button>
-					{MARKER_ORDER.map((c) => (
-						<button key={c} title={`Filter ${c}`} className={`mk-chip${colorFilter.has(c) ? ' on' : ''}`}
-							style={{ background: MARKER_COLORS[c] }} onClick={() => toggleColor(c)} />
-					))}
-				</div>
+				<div className="mk-bar"><div className="mk-search"><Icon name="search" size={13} /><input type="search" placeholder="Find a marker" aria-label="Find a marker" value={q} onChange={(e) => setQ(e.target.value)} /></div><button type="button" className="mbtn" title="Add one at the playhead (M)" onClick={() => void A.addMarker()}><Icon name="plus" size={14} /></button><button type="button" className="mbtn" title="Remove the selected one (Delete)" disabled={!marked} onClick={() => marked && remove(marked)}><Icon name="trash" size={14} /></button></div>
+				{used.length > 1 ? <div className="mk-chips"><button type="button" className={`mk-chip-all${only.size ? '' : ' on'}`} onClick={() => setOnly(new Set())}>All</button>{used.map((c) => <button key={c} type="button" title={`Only ${MARKER_NAMES[c].toLowerCase()} ones`} aria-pressed={only.has(c)} className={`mk-chip${only.has(c) ? ' on' : ''}`} style={{ background: MARKER_COLORS[c] }} onClick={() => setOnly((s) => { const n = new Set(s); if (!n.delete(c)) n.add(c); return n; })} />)}</div> : null}
 			</div>
 			<div className="mk-body">
-				{filtered.length === 0 ? (
-					<div className="panel-empty">{markers.length === 0 ? 'No markers in this sequence. Press M to add one.' : 'No markers match the filter.'}</div>
-				) : (
-					<table className="mk-table">
-						<thead>
-							<tr><th>Color</th><th>Name</th><th>In</th><th>Out</th><th>Duration</th><th>Comment</th></tr>
-						</thead>
-						<tbody>
-							{filtered.map((m) => {
-								const isEd = editing?.id === m.id;
-								const isSel = selectedMarker === m.id;
-								return (
-									<tr key={m.id} className={`mk-row${isSel ? ' sel' : ''}`}
-										onBlur={(e) => { if (isEd && !e.currentTarget.contains(e.relatedTarget as Node | null)) void commitEdit(); }}
-										onClick={() => { useEd.getState().seek(m.at); useEd.setState({ selectedMarker: m.id, selection: [] }); }}
-										onDoubleClick={() => setEditing({ id: m.id, name: m.name, comment: m.comment })}
-										onContextMenu={(e) => openMenu(e, [
-											{ label: 'Go to Marker', run: () => { useEd.getState().seek(m.at); useEd.setState({ selectedMarker: m.id }); } },
-											{ label: 'Marker Settings…', run: () => { useEd.setState({ selectedMarker: m.id, dialog: 'marker' }); } },
-											{ label: 'Edit Inline', run: () => setEditing({ id: m.id, name: m.name, comment: m.comment }) },
-											{ sep: true },
-											{ label: 'Delete Marker', keys: 'Delete', run: () => void useEd.getState().run([{ op: 'remove_marker', id: m.id }], 'Delete Marker') },
-											{ label: 'Clear All Markers', run: () => void useEd.getState().run([{ op: 'remove_marker', id: 'all' }], 'Clear All Markers') },
-										])}>
-										<td><span className="mk-dot" style={{ background: MARKER_COLORS[m.color] }} title={m.color} /></td>
-										<td>
-											{isEd ? (
-												<input className="mk-edit" autoFocus value={editing.name}
-													onClick={(e) => e.stopPropagation()}
-													onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-													onKeyDown={(e) => { if (e.key === 'Enter') void commitEdit(); if (e.key === 'Escape') setEditing(null); e.stopPropagation(); }} />
-											) : (m.name || <span className="dim">Marker</span>)}
-										</td>
-										<td className="info-tc">{tc(m.at, fps)}</td>
-										<td className="info-tc">{tc(m.at + m.duration, fps)}</td>
-										<td className="info-tc">{tc(m.duration, fps)}</td>
-										<td>
-											{isEd ? (
-												<input className="mk-edit" value={editing.comment}
-													onClick={(e) => e.stopPropagation()}
-													onChange={(e) => setEditing({ ...editing, comment: e.target.value })}
-													onKeyDown={(e) => { if (e.key === 'Enter') void commitEdit(); if (e.key === 'Escape') setEditing(null); e.stopPropagation(); }} />
-											) : (m.comment || <span className="dim">—</span>)}
-										</td>
-									</tr>
-								);
-							})}
-						</tbody>
-					</table>
-				)}
+				{shown.length ? (
+					<table className="mk-table"><thead><tr><th>At</th><th>Name</th><th>Note</th></tr></thead><tbody>{shown.map((m) => (
+						<tr key={m.id} className={`mk-row${marked === m.id ? ' sel' : ''}`} onClick={() => open(m)} onDoubleClick={() => { open(m); useEd.setState({ dialog: 'marker' }); }} onContextMenu={(e) => openMenu(e, [{ label: 'Rename…', keys: 'F2', run: () => void rename(m) }, { label: 'Settings…', run: () => useEd.setState({ selectedMarker: m.id, dialog: 'marker' }) }, { label: 'Color', sub: COLORS.map((c) => ({ label: MARKER_NAMES[c], color: MARKER_COLORS[c], checked: m.color === c, run: () => void run([{ op: 'set_marker', id: m.id, color: c }], 'Color of a marker') })) }, { sep: true }, { label: 'Remove', keys: 'Delete', run: () => remove(m.id) }, { label: 'Remove All…', run: () => void clear() }])}>
+							<td className="info-tc"><span className="mk-dot" style={{ background: MARKER_COLORS[m.color], marginRight: 8 }} />{tc(m.at, fps)}</td><td>{m.name || <span className="dim">Marker</span>}</td><td className="dim">{m.comment}</td>
+						</tr>
+					))}</tbody></table>
+				) : <div className="panel-empty">{markers.length ? 'No marker looks like that.' : 'Press M to mark a moment. Music made here changes where your markers are.'}</div>}
 			</div>
 		</div>
 	);

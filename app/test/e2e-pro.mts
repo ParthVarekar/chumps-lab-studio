@@ -39,7 +39,7 @@ try {
 	page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push(m.text().slice(0, 200)); });
 	page.on('requestfailed', (r) => { if (!/aborted/i.test(r.failure()?.errorText ?? '')) errors.push(`request failed: ${r.url().slice(0, 90)} (${r.failure()?.errorText})`); });
 
-	const loaded = await fetch('http://localhost:4173/api/v2/open', {
+	const loaded = await fetch(`http://localhost:${process.env.CLS_WEB_PORT ?? 4173}/api/v2/open`, {
 		method: 'POST',
 		headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
 		body: JSON.stringify({ dir: DIR, reload: true }),
@@ -47,7 +47,7 @@ try {
 	if (!loaded.ok) throw new Error(`Failed to open copy: ${loaded.status}`);
 
 	const tNav = performance.now();
-	await page.goto(`http://localhost:4173/index.html?project=${encodeURIComponent(DIR)}`, { waitUntil: 'load' });
+	await page.goto(`http://localhost:${process.env.CLS_WEB_PORT ?? 4173}/index.html?project=${encodeURIComponent(DIR)}`, { waitUntil: 'load' });
 	await page.waitForSelector('.pro-app .tl-clip', { timeout: 25000 });
 	await page.waitForFunction(() => {
 		const vids = Array.from(document.querySelectorAll('[data-panel="program"] video')) as HTMLVideoElement[];
@@ -104,7 +104,7 @@ try {
 	// 1. Editing workspace shows Project, Source, Program, Timeline, Tools
 	const hasEditingPanels = await page.evaluate(() => Boolean(
 		document.querySelector('[data-panel="project"] .project-panel')
-		&& document.querySelector('[data-panel="source"] .monitor')
+		&& Array.from(document.querySelectorAll('.dv-tab')).some((t) => (t as HTMLElement).innerText.trim() === 'Source')
 		&& document.querySelector('[data-panel="program"] .monitor')
 		&& document.querySelector('[data-panel="timeline"] .timeline')
 		&& document.querySelector('[data-panel="tools"] .tools-panel'),
@@ -206,6 +206,7 @@ try {
 
 	// 4. Dragging a project item to the timeline creates a clip
 	const clipsBeforeDrop = afterLift.totalClips;
+	await clickDockTab('Project', '1');
 	const dropped = await page.evaluate(() => {
 		const row = Array.from(document.querySelectorAll('[data-panel="project"] .pp-item'))[0] as HTMLElement | undefined;
 		const lanes = document.querySelector('.tl-lanes') as HTMLElement | null;
@@ -296,7 +297,7 @@ try {
 	ok('InfoPanel renders', infoOk);
 
 	await clickDockTab('Markers');
-	await page.click('[data-panel="markers"] button[title*="Add Marker"]').catch(() => undefined);
+	await page.click('[data-panel="markers"] button[title*="playhead"]').catch(() => undefined);
 	await sleep(500);
 	const markersOk = await page.evaluate(() => Boolean(document.querySelector('[data-panel="markers"] .mk-panel .mk-row')));
 	ok('MarkersPanel renders and adds markers', markersOk);
@@ -313,13 +314,11 @@ try {
 	});
 	await sleep(300);
 	await page.evaluate(() => {
-		const btns = Array.from(document.querySelectorAll('[data-panel="text"] button')) as HTMLElement[];
-		btns.find((b) => b.innerText.includes('Create captions'))?.click();
+		(document.querySelector('[data-testid="captions-new"]') as HTMLElement | null)?.click();
 	});
 	await sleep(250);
 	await page.evaluate(() => {
-		const btns = Array.from(document.querySelectorAll('[data-panel="text"] button')) as HTMLElement[];
-		btns.find((b) => b.innerText.startsWith('Generate'))?.click();
+		(document.querySelector('[data-testid="captions-make"]') as HTMLElement | null)?.click();
 	});
 	await sleep(700);
 	const capSegs = await page.$$eval('[data-panel="text"] .txt-seg', (els) => els.length).catch(() => 0);
@@ -328,7 +327,9 @@ try {
 		tabs.find((t) => t.innerText.trim() === 'Transcript')?.click();
 	});
 	await sleep(200);
-	const hasTranscribeBtn = await page.evaluate(() => Array.from(document.querySelectorAll('[data-panel="text"] button')).some((b) => (b as HTMLElement).innerText.includes('Transcribe')));
+	await page.click('[data-panel="text"] .txt-bar button[title="More"]').catch(() => undefined); await sleep(150);
+	const hasTranscribeBtn = await page.evaluate(() => Array.from(document.querySelectorAll('.ctx-label')).some((b) => (b as HTMLElement).innerText.includes('Transcribe')));
+	await page.keyboard.press('Escape'); await sleep(100);
 	ok('TextPanel renders Transcript, Transcribe button, and generates Captions', wordsCount > 0 && capSegs > 0 && hasTranscribeBtn, `${wordsCount} words, ${capSegs} captions`);
 
 	// 8b. Speed/Duration dialog (Ctrl+R): Reverse, Maintain Pitch, Time Interpolation
@@ -340,17 +341,16 @@ try {
 	await blurAndPress('r', true);
 	await sleep(300);
 	const speedDlg = await page.evaluate(() => {
-		const txt = (document.querySelector('.modal') as HTMLElement | null)?.innerText ?? '';
-		return { open: txt.includes('Speed / Duration'), reverse: txt.includes('Reverse Speed'), pitch: txt.includes('Maintain Audio Pitch'), interp: txt.includes('Optical Flow') };
+		const txt = document.querySelector('.modal')?.textContent ?? '';
+		return { open: txt.includes('Speed and length'), reverse: txt.includes('Backwards'), pitch: txt.includes('keeps its pitch'), interp: !!document.querySelector('.modal option[value="optical_flow"]') };
 	});
 	await page.keyboard.press('Escape');
 	await sleep(250);
 	ok('Speed/Duration dialog renders Reverse, Maintain Pitch, and Time Interpolation', speedDlg.open && speedDlg.reverse && speedDlg.pitch && speedDlg.interp, JSON.stringify(speedDlg));
 
-	// 8c. Color workspace: Live Lumetri Scopes (non-blank canvas) & Color Clip Grid
+	// 8c. Color workspace: Live scopes (non-blank canvas) & Color Clip Grid
 	await page.evaluate(() => {
-		const modes = Array.from(document.querySelectorAll('.hd-mode')) as HTMLElement[];
-		modes.find((m) => m.innerText.trim() === 'Color')?.click();
+		(document.querySelector('.hd-wtab[data-ws="Color"]') as HTMLElement | null)?.click();
 	});
 	await sleep(1100);
 	const scopesCheck = await page.evaluate(() => {
@@ -367,12 +367,11 @@ try {
 		return { hasCanvas: Boolean(canvas), nonZero, hasGrid: Boolean(document.querySelector('[data-panel="colorGrid"]')), cgRows };
 	});
 	if (SHOTS) await page.screenshot({ path: `${SHOTS}/02-color-scopes.png` });
-	ok('Color workspace renders live Lumetri Scopes and Color Clip Grid', scopesCheck.hasCanvas && scopesCheck.nonZero > 20 && scopesCheck.hasGrid, JSON.stringify(scopesCheck));
+	ok('Color workspace renders live scopes and Color Clip Grid', scopesCheck.hasCanvas && scopesCheck.nonZero > 20 && scopesCheck.hasGrid, JSON.stringify(scopesCheck));
 
 	// Switch back to Edit mode (Editing workspace)
 	await page.evaluate(() => {
-		const modes = Array.from(document.querySelectorAll('.hd-mode')) as HTMLElement[];
-		modes.find((m) => m.innerText.trim() === 'Edit')?.click();
+		(document.querySelector('.hd-wtab[data-ws="Editing"]') as HTMLElement | null)?.click();
 	});
 	await sleep(700);
 
@@ -430,9 +429,8 @@ try {
 	await sleep(450);
 	const exportUi = await page.evaluate(() => {
 		const el = document.querySelector('.export-mode') as HTMLElement | null;
-		const txt = el?.innerText ?? '';
 		const encSel = el?.querySelector('select option[value="auto"]')?.textContent ?? '';
-		return { open: Boolean(el), hasHw: txt.includes('Hardware') && txt.includes('Encoder:'), encAuto: encSel };
+		return { open: Boolean(el), hasHw: Boolean(el?.querySelector('.ex-hw-box')), encAuto: encSel };
 	});
 	if (SHOTS) await page.screenshot({ path: `${SHOTS}/04-export-mode.png` });
 	await page.keyboard.press('Escape');
@@ -475,8 +473,7 @@ try {
 
 	// Audio workspace: Mixer & Essential Sound
 	await page.evaluate(() => {
-		const tabs = Array.from(document.querySelectorAll('.hd-wtab')) as HTMLElement[];
-		tabs.find((t) => t.innerText.trim() === 'Audio')?.click();
+		(document.querySelector('.hd-wtab[data-ws="Audio"]') as HTMLElement | null)?.click();
 	});
 	await sleep(600);
 	const audioClipId = (await getState()).audioClipId;

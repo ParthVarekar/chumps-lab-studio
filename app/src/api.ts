@@ -3,7 +3,7 @@ import type { Edd } from '@cls/engine/src/edd/schema';
 import type { Op, ApplyNote } from '../shared/ops';
 
 export interface Word { text: string; start: number; end: number }
-export interface ProjectInfo { name: string; dir: string; modified: number }
+export interface ProjectInfo { name: string; dir: string; modified: number; /** how long its sequence is */ seconds?: number }
 export interface Opened {
 	dir: string; edd: Edd; rev: number; report: any | null; assetBase: string; history: number;
 	words: Word[]; canUndo: number; canRedo: number;
@@ -51,11 +51,11 @@ const call = async <T,>(method: string, path: string, body?: unknown): Promise<T
 };
 
 export const api = {
-	projects: () => call<ProjectInfo[]>('GET', '/api/projects'),
+	projects: () => call<ProjectInfo[]>('GET', '/api/v2/projects'),
 	newProject: (a: NewProjectArgs) => call<{ dir: string }>('POST', '/api/projects/new', a),
 	media: (dir: string) => call<{ items: MediaItem[] }>('GET', `/api/media?dir=${encodeURIComponent(dir)}`),
 	deleteMedia: (dir: string, name: string) => call<{ ok: true }>('POST', '/api/media/delete', { dir, name }),
-	uploadMedia: upload,
+	uploadMedia: async (dir: string, file: File, onProgress: (pct: number) => void) => { await call('POST', '/api/media/room', { dir, name: file.name, bytes: file.size }); return upload(dir, file, onProgress); },
 	open: (dir: string) => call<Opened>('POST', '/api/open', { dir }),
 	ops: (dir: string, ops: Op[], o: { author?: 'user' | 'ai'; dryRun?: boolean; note?: string } = {}) => call<OpsResult>('POST', '/api/ops', { dir, ops, ...o }),
 	undo: (dir: string) => call<{ ok: boolean; rev: number }>('POST', '/api/undo', { dir }),
@@ -74,16 +74,19 @@ export const api = {
 	assistant: (b: { dir: string; message: string; time: number; selection: string[]; region?: unknown }) => call<AssistantReply>('POST', '/api/assistant', b),
 };
 
-/** Server-sent events: document changes (from any client, including the AI) and job logs. */
-export function subscribe(onEvent: (e: any) => void): () => void {
+/** Server-sent events: document changes (from any client, including the AI) and job logs. `onLine` hears when the server stops or starts answering. */
+/** This window: the server does not send it its own edits a second time. */
+export const CLIENT = Math.random().toString(36).slice(2, 12);
+export function subscribe(onEvent: (e: any) => void, onLine: (online: boolean) => void = () => {}): () => void {
 	const ctl = new AbortController();
 	void (async () => {
-		for (;;) {
+		for (let missed = 0; ;) {
 			try {
-				const r = await fetch('/api/events', { headers: { 'X-Studio': '1' }, signal: ctl.signal });
-				const reader = r.body!.getReader();
-				const dec = new TextDecoder();
+				const r = await fetch(`/api/events?client=${CLIENT}`, { headers: { 'X-Studio': '1' }, signal: ctl.signal });
+				if (!r.ok || !r.body) throw new Error(`${r.status}`);
+				const reader = r.body.getReader(), dec = new TextDecoder();
 				let buf = '';
+				missed = 0; onLine(true);
 				for (;;) {
 					const { value, done } = await reader.read();
 					if (done) break;
@@ -92,13 +95,15 @@ export function subscribe(onEvent: (e: any) => void): () => void {
 					while ((i = buf.indexOf('\n\n')) >= 0) {
 						const line = buf.slice(0, i).split('\n').find((l) => l.startsWith('data: '));
 						buf = buf.slice(i + 2);
-						if (line) onEvent(JSON.parse(line.slice(6)));
+						// One event that cannot be shown must not end the listening.
+						if (line) try { onEvent(JSON.parse(line.slice(6))); } catch (e) { console.error('event', e); }
 					}
 				}
 			} catch {
 				if (ctl.signal.aborted) return;
 			}
-			await new Promise((r) => setTimeout(r, 1500)); // server restarted: reconnect
+			if (++missed >= 2) onLine(false);
+			await new Promise((r) => setTimeout(r, missed < 3 ? 600 : 1500)); // server restarted: reconnect
 		}
 	})();
 	return () => ctl.abort();

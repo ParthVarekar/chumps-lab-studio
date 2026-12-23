@@ -5,6 +5,8 @@
 import { activeSequence, allTracks, type Clip, type Item, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import { clipsAt, editPoints, seqDuration, type SeqOp } from '../../shared/seqops';
 import { findClip, itemById, seqNow, useEd } from './store';
+import { ask } from './ui';
+import { nextTrackId } from './quick';
 
 const S = () => useEd.getState();
 const fpsOf = (s: Sequence) => s.fps;
@@ -160,14 +162,15 @@ export async function paste(insert = false) {
 	const lowA = seq.audioTracks.findIndex((t) => st.targets.includes(t.id));
 	const minV = Math.min(...cb.clips.filter((c) => c.kind === 'video').map((c) => c.trackIndex), Infinity);
 	const minA = Math.min(...cb.clips.filter((c) => c.kind === 'audio').map((c) => c.trackIndex), Infinity);
+	// Clips that would need tracks above the last one get them: put onto the same track they would overwrite each other.
+	const more: SeqOp[] = [], made: Record<'video' | 'audio', string[]> = { video: [], audio: [] };
 	const clips = cb.clips.map((c) => {
-		const list = c.kind === 'video' ? seq.videoTracks : seq.audioTracks;
-		const base = c.kind === 'video' ? (lowV >= 0 ? lowV : 0) - minV : (lowA >= 0 ? lowA : 0) - minA;
-		const idx = Math.min(list.length - 1, Math.max(0, c.trackIndex + base));
-		return { track: list[idx].id, clip: { ...c.clip, start: st.time + (c.clip.start - cb.t0) } as unknown as Record<string, unknown> };
+		const list = c.kind === 'video' ? seq.videoTracks : seq.audioTracks, base = c.kind === 'video' ? (lowV >= 0 ? lowV : 0) - minV : (lowA >= 0 ? lowA : 0) - minA, idx = Math.max(0, c.trackIndex + base);
+		while (idx >= list.length + made[c.kind].length) { made[c.kind].push(nextTrackId(seq, c.kind, made[c.kind])); more.push({ op: 'add_track', kind: c.kind }); }
+		return { track: list[idx]?.id ?? made[c.kind][idx - list.length], clip: { ...c.clip, start: st.time + (c.clip.start - cb.t0) } as unknown as Record<string, unknown> };
 	});
-	const notes = await st.run([{ op: 'add_clips', clips, mode: insert ? 'insert' : 'overwrite' }], insert ? 'Paste Insert' : 'Paste');
-	const ids = notes[0]?.ids ?? [];
+	const notes = await st.run([...more, { op: 'add_clips', clips, mode: insert ? 'insert' : 'overwrite' }], insert ? 'Paste Insert' : 'Paste');
+	const ids = notes.at(-1)?.ids ?? [];
 	if (ids.length) { useEd.setState({ selection: ids }); const end = Math.max(...cb.clips.map((c) => c.clip.start + c.clip.duration)) - cb.t0; st.seek(st.time + end); }
 }
 
@@ -280,28 +283,34 @@ export function selectAtPlayhead() {
 	const ids = clipsAt(seq, st.time, targetTracks(seq).map((t) => t.id)).map((c) => c.clip.id);
 	st.select(ids);
 }
-export function selectAll() { const seq = seqNow(); if (seq) useEd.setState({ selection: allTracks(seq).flatMap((t) => t.clips.map((c) => c.id)) }); }
+export function selectAll() { const seq = seqNow(); if (seq) useEd.setState({ selection: allTracks(seq).filter((t) => !t.locked).flatMap((t) => t.clips.map((c) => c.id)) }); }
 export function trackSelectFrom(trackId: string | null, t: number, backward = false) {
 	const seq = seqNow();
 	if (!seq) return;
-	const tracks = trackId ? allTracks(seq).filter((x) => x.id === trackId) : allTracks(seq);
+	const tracks = allTracks(seq).filter((x) => !x.locked && (!trackId || x.id === trackId));
 	const ids = tracks.flatMap((tr) => tr.clips.filter((c) => (backward ? c.start < t : c.start + c.duration > t)).map((c) => c.id));
 	useEd.getState().select(ids);
 }
 
 // ------------------------------------------------------------------ clip commands
+export async function renameClip(id: string) {
+	const seq = seqNow(), c = seq && findClip(seq, id)?.clip, name = c ? await ask('Rename the clip', c.name, { ok: 'Rename' }) : null;
+	if (c && name && name !== c.name) await S().run([{ op: 'set_clip', id, name, alone: true }], 'Rename');
+}
 export async function toggleEnable() {
 	const st = S();
 	const seq = seqNow();
 	if (!seq || !st.selection.length) return;
-	const first = findClip(seq, st.selection[0])!.clip;
+	const first = findClip(seq, st.selection[0])?.clip;
+	if (!first) return;
 	await st.run(st.selection.map((id) => ({ op: 'set_clip', id, enabled: !first.enabled, alone: true } as SeqOp)), first.enabled ? 'Disable' : 'Enable');
 }
 export async function linkToggle() {
 	const st = S();
 	const seq = seqNow();
 	if (!seq || !st.selection.length) return;
-	const cs = st.selection.map((id) => findClip(seq, id)!.clip);
+	const cs = st.selection.map((id) => findClip(seq, id)?.clip).filter((c) => !!c);
+	if (!cs.length) return;
 	const linked = cs.every((c) => c.linkId && c.linkId === cs[0].linkId);
 	await st.run([linked ? { op: 'unlink', ids: st.selection } : { op: 'link', ids: st.selection }], linked ? 'Unlink' : 'Link');
 }
@@ -381,9 +390,8 @@ export function matchFrame() {
 	if (!seq) return;
 	const under = clipsAt(seq, st.time, targetTracks(seq).map((t) => t.id)).find((c) => c.clip.itemId);
 	if (!under) return say('No clip with media under the playhead');
-	st.openSource(under.clip.itemId!);
-	const srcT = under.clip.srcIn + (st.time - under.clip.start) * under.clip.speed;
-	setTimeout(() => S().seekSource(srcT), 50);
+	const { clip } = under, into = (st.time - clip.start) * clip.speed;
+	st.openSource(clip.itemId!, clip.reverse ? clip.srcIn + clip.duration * clip.speed - into : clip.srcIn + into);
 }
 export function reverseMatchFrame() {
 	const st = S();
@@ -397,12 +405,14 @@ export function reverseMatchFrame() {
 }
 
 // ------------------------------------------------------------------ zoom
+/** Pixels a second: from hours in one view to single frames. */
+export const clampZoom = (z: number) => Math.min(2000, Math.max(0.05, z));
 export function zoomTimeline(f: number | 'fit', width?: number) {
 	const st = S();
 	const seq = seqNow();
 	if (!seq) return;
-	if (f === 'fit') { const d = Math.max(5, seqDuration(seq)); useEd.setState({ zoom: Math.max(2, ((width ?? 900) - 40) / d), scrollX: 0 }); return; }
-	const z = Math.min(2000, Math.max(1, st.zoom * f));
+	if (f === 'fit') { useEd.setState({ zoom: clampZoom(((width ?? 900) - 40) / Math.max(5, seqDuration(seq))), scrollX: 0 }); return; }
+	const z = clampZoom(st.zoom * f);
 	const anchorPx = st.time * st.zoom - st.scrollX;
 	useEd.setState({ zoom: z, scrollX: Math.max(0, st.time * z - anchorPx) });
 }
