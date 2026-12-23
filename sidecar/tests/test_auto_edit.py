@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 from cls_sidecar import gateway, planner, prototype
 from cls_sidecar.compiler import auto_edit_steps
 from cls_sidecar.qa import review_v2_frames
+from cls_sidecar.style import default_profile
 
 
 SNAPSHOT = {
@@ -49,8 +50,15 @@ def test_prepare_repairs_before_persisting(tmp_path):
     gw.__enter__ = Mock(return_value=gw)
     gw.__exit__ = Mock(return_value=False)
     gw.local_model = "qwen"
+    devices = ["title", "zoom_hold", "ui_label"]
+    chosen = {"sections": {"body": {"band": "regular", "devices": devices}}, "music": "none", "captions": "none"}
+    style_plan = {
+        "sections": [{"kind": "body", "startSec": 0, "endSec": 8, "visualsPerMin": [12, 18], "devices": devices}],
+        "music": "none", "captions": "none", "transitions": "whip", "summary": ["Chumps Lab", "12–18 visuals/min", "Captions off"],
+    }
     gw.call_tool_json.side_effect = [
         (BEATS, {}),
+        (chosen, {}),
         ({"steps": [
             {"intent": "title", "word": "w0", "text": "Loops"},
             {"intent": "zoom_on", "word": "w0", "target": "oCode"},
@@ -64,8 +72,19 @@ def test_prepare_repairs_before_persisting(tmp_path):
         studio_calls.append(action)
         assert project == tmp_path
         if action == "snapshot":
-            return SNAPSHOT
-        assert payload["version"] == "loaded" and payload["evidence"] == "analysis"
+            return {**SNAPSHOT, "styleProfile": default_profile(), "styleBindings": {
+                "title": {"intents": ["title"], "recipes": []},
+                "zoom_hold": {"intents": ["zoom_on"], "recipes": []},
+                "ui_label": {"intents": ["label"], "recipes": []},
+            }}
+        assert payload["version"] == "loaded"
+        if action == "style-draft":
+            return {"bands": ["sparse", "regular", "busy"], "music": ["none", "sections"], "captions": ["none"],
+                    "sections": [{"kind": "body", "devices": [{"id": device} for device in devices], "traits": []}]}
+        if action == "style-plan":
+            assert payload["picks"] == chosen
+            return style_plan
+        assert payload["evidence"] == "analysis" and payload["stylePlan"] == style_plan
         accepted, issues = [], []
         for item in payload["steps"]:
             if item["id"] == "plan-2":
@@ -81,7 +100,7 @@ def test_prepare_repairs_before_persisting(tmp_path):
 
     with patch.object(gateway, "OpenRouterGateway", return_value=gw), patch.object(prototype, "_studio", side_effect=studio):
         report = prototype._prepare_v2(tmp_path, use_vl=True)
-    assert studio_calls == ["snapshot", "preview", "preview", "preview", "commit"]
+    assert studio_calls == ["snapshot", "style-draft", "style-plan", "preview", "preview", "preview", "commit"]
     feedback = gw.call_tool_json.call_args.args[1][-1]["content"]
     assert all(term in feedback for term in ("oCode is off screen", "shortfalls", "plan-1"))
     assert report["qa_before"]["events_per_minute"] == 7.5
@@ -89,6 +108,7 @@ def test_prepare_repairs_before_persisting(tmp_path):
     assert report["qa_after"]["shortfalls"] == []
     assert report["repair"]["accepted"] == 1
     assert (tmp_path / "plan.intents.json").exists()
+    assert (tmp_path / "plan.style.json").exists()
 
 
 def test_actual_preview_frame_finding_names_the_visual():

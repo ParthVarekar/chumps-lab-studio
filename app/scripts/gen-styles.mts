@@ -28,12 +28,14 @@ function index(name: string, dir: string, validator: z.ZodType<{ id?: string; na
 }
 
 export function generateStyles(check: boolean) {
+	const defaultStyle = StyleProfile.parse(JSON.parse(readFileSync(join(root, 'app/shared/styles/presets/chumps-lab.json'), 'utf8')));
 	const outputs = {
 		'app/shared/styles/index.gen.ts': banner +
 			index('PRESET_DATA', 'app/shared/styles/presets', StyleProfile, 'presets', 'id') +
 			index('TRAIT_DATA', 'app/shared/styles/traits', StyleTrait, 'traits', 'id'),
 		'engine/src/look/index.gen.ts': banner + index('LOOK_DATA', 'engine/src/look/looks', LookTokens, 'looks', 'name'),
 		'sidecar/src/cls_sidecar/style.schema.json': JSON.stringify(z.toJSONSchema(schema, { io: 'input', reused: 'ref' }), null, 2) + '\n',
+		'sidecar/src/cls_sidecar/default-style.json': JSON.stringify(defaultStyle, null, '\t') + '\n',
 	};
 	for (const [file, content] of Object.entries(outputs)) {
 		const output = join(root, file);

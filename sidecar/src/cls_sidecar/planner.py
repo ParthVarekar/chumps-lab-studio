@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 
 from cls_sidecar.gateway import PLANNER_FREE, GatewayError, OpenRouterGateway
 from cls_sidecar.ocr import elements_between
+from cls_sidecar.style import default_profile, legacy_profile
 
 # ----------------------------------------------------------------------------- schemas
 
@@ -83,41 +84,7 @@ class AutoIntentPlan(BaseModel):
 
 # ----------------------------------------------------------------------------- prompts
 
-STYLE = """You plan edits for "Chumps Lab", a faceless tech YouTube channel. The base footage is a screen
-recording. Your decisions become motion graphics placed on top of it.
-
-How this editor works (measured from his best-paced footage):
-- The most frequent device is a LITERAL WORD ILLUSTRATION: when a product, brand or concept is spoken,
-  its logo pops in (VMware logo on "VMware", GIMP's logo on "GIMP"). Only real brands/software have logos.
-- ZOOM-AND-HOLD into the exact UI element being talked about, held for the explanation.
-- UI LABEL: a short label placed on the UI element it explains, with an outline around it.
-- KINETIC CAPTION: a single key word as big type. Use sparingly (max ~1 per 10 s), only for emphasis.
-- SECTION HEADER: small persistent step header, e.g. "1. Install an app", when a new step starts.
-- TITLE: big title when a new topic starts (max 1 per 30 s).
-- COLOR CHIP when a colour is named. MEME (max 1 per 45 s) on a punchline or a strong emotion: set text
-  to exactly ONE id from the MEME LIBRARY at the end of this prompt. MOOD effects
-  (anger/sad/happy/shock/confusion) at most once per 45 s, only when the tone clearly calls for it.
-- Pacing "standard": 12-18 visual changes per minute. "screen-carries": 5-8 per minute when the
-  screen recording itself is the content (typing, demos). "dense": 35+ per minute (intros, jokes).
-- Every visual is tied to one spoken word. Never repeat the same device three times in a row.
-- The footage is the FINISHED edit: it already contains the creator's own overlays (big single words,
-  logos). Those are filtered out of the on-screen text lists; never illustrate what is already shown.
-- The transcript comes from speech recognition and MISHEARS NAMES. If a spoken name looks odd or
-  out of place, prefer the matching name in "names seen on screen" (e.g. transcript "Zoom" while the
-  screen says "Zorin" means Zorin). Never put up a logo for a misheard word.
-- ui_label and zoom_hold targets must be on screen AT the anchor word's time: check each element's
-  [from-to] time span against the word's timestamp.
-- TECHNICAL VISUALS (use when they explain better than a logo):
-  terminal  - a command typed in a terminal, when a command is spoken or shown (put it in `code`).
-  code      - a short code snippet (max ~10 lines) that is on screen or read out (put it in `code`).
-  neural_net- an animated neural network, only when the narration is about AI models/networks/layers.
-  stat_chart- animated bars comparing numbers, gauge - a speedometer for one value. NEVER invent numbers:
-              every value must be spoken in the narration of that beat, or don't use these devices.
-- Section headers name the step in a few words. Only number them ("1. ...") when the narration itself
-  numbers the step ("first one", "step two"). Never zoom into window chrome (title bars, tabs, menus).
-"""
-
-RATE = {"standard": 15, "screen-carries": 7, "dense": 35}  # visual events per minute
+BASELINE = default_profile()["baseline"]["planner"]
 
 AUTO_STYLE = """Plan readable overlays for a screen-recorded tutorial. Use zoom_on or highlight to point at relevant
 content already visible. Use label to name an on-screen item. Use title at a real topic change, or lower_third to
@@ -197,10 +164,30 @@ def plan_auto_intents(gw: OpenRouterGateway, snapshot: dict, sheet: BeatSheet,
     words = snapshot["words"]
     targets, beats = _auto_catalogue(snapshot, sheet)
     word_ids = tuple(dict.fromkeys(word["id"] for word in words))
-    recipe_ids = tuple(recipe["id"] for recipe in snapshot["recipes"])
+    style_plan = snapshot.get("stylePlan")
+    recipes = snapshot["recipes"]
+    intent_ids = get_args(AutoIntentChoice.model_fields["intent"].annotation)
+    if style_plan:
+        devices = {device for section in style_plan["sections"] for device in section["devices"]}
+        bindings = [snapshot["styleBindings"][key] for key in sorted(devices)]
+        intents = {name for device in bindings for name in device["intents"]}
+        recipe_set = {name for device in bindings for name in device["recipes"]}
+        recipes = [recipe for recipe in recipes if recipe["id"] in recipe_set]
+        if recipes:
+            intents.add("combo")
+        if not intents:
+            return AutoIntentPlan(steps=[]), {}
+        intent_ids = tuple(name for name in intent_ids if name in intents)
+        for beat in beats:
+            section = next((section for section in style_plan["sections"] if section["startSec"] <= beat["from"] < section["endSec"]), None)
+            if section:
+                beat["target_count"] = style_target(beat["to"] - beat["from"], section["visualsPerMin"])
+                beat["devices"] = section["devices"]
+    recipe_ids = tuple(recipe["id"] for recipe in recipes)
     recipe_type = Literal.__getitem__(recipe_ids) | None if recipe_ids else type(None)
     choice = create_model(
         "GroundedAutoIntent", __base__=AutoIntentChoice,
+        intent=(Literal.__getitem__(intent_ids), ...),
         word=(Literal.__getitem__(word_ids), ...),
         target=(Literal.__getitem__(tuple(targets)) | None, None),
         recipe=(recipe_type, None),
@@ -209,7 +196,7 @@ def plan_auto_intents(gw: OpenRouterGateway, snapshot: dict, sheet: BeatSheet,
     result = create_model("GroundedAutoPlan", __base__=AutoIntentPlan,
                           steps=(list[choice], Field(max_length=limit)))
     transcripts = "\n".join(f"{word['id']} {word['text']} @{word['start']:.2f}" for word in words)
-    catalogue = json.dumps({"beats": beats, "regions": snapshot["regions"], "recipes": snapshot["recipes"]}, ensure_ascii=False)
+    catalogue = json.dumps({"beats": beats, "regions": snapshot["regions"], "recipes": recipes}, ensure_ascii=False)
     task = f"Plan up to {limit} visual steps. Use the supplied word and target IDs. Catalogue:\n{catalogue}"
     if feedback:
         task = (
@@ -217,8 +204,12 @@ def plan_auto_intents(gw: OpenRouterGateway, snapshot: dict, sheet: BeatSheet,
             f"Use new anchors separated from accepted camera holds. Add only visuals that fit the narrated topic. "
             f"Catalogue:\n{catalogue}\nChecks and accepted timings:\n{json.dumps(feedback, ensure_ascii=False)}"
         )
+    system = AUTO_STYLE
+    if style_plan:
+        profile = snapshot["styleProfile"]
+        system += "\n\n" + profile_prompt(profile, tuple(sorted(devices)))
     messages = [
-        {"role": "system", "content": AUTO_STYLE},
+        {"role": "system", "content": system},
         {"role": "user", "content": "Narration (ID, text and sequence seconds):\n" + transcripts},
         {"role": "assistant", "content": "I have the word IDs and their sequence timing."},
         {"role": "user", "content": task},
@@ -226,6 +217,34 @@ def plan_auto_intents(gw: OpenRouterGateway, snapshot: dict, sheet: BeatSheet,
     return _planner_tool(gw, messages, "repair_v2_intents" if feedback else "plan_v2_intents", result,
                          "Choose checked editing intents anchored to the supplied IDs.",
                          reasoning_budget=1500, max_tokens=6500, local_tokens=3200 if not feedback else 1600)
+
+
+def plan_style_choices(gw: OpenRouterGateway, draft: dict) -> tuple[dict, dict]:
+    """The model picks only codes; the editor supplies section bounds and computes the actual intervals."""
+    reserved = ConfigDict(extra="forbid")
+    models = {}
+    for section in draft["sections"]:
+        ids = tuple(device["id"] for device in section["devices"])
+        traits = tuple(trait["id"] for trait in section["traits"])
+        fields = {
+            "band": (Literal.__getitem__(tuple(draft["bands"])), ...),
+            "devices": (list[Literal.__getitem__(ids)], Field(max_length=4)) if ids else (list[str], Field(max_length=0)),
+        }
+        if traits:
+            fields["trait"] = (Literal.__getitem__(traits) | None, None)
+        models[section["kind"]] = (create_model(f"{section['kind'].title()}StyleChoices", __config__=reserved, **fields), ...)
+    sections = create_model("SectionStyleChoices", __config__=reserved, **models)
+    response = create_model("VideoStyleChoices", __config__=reserved,
+                            sections=(sections, ...),
+                            music=(Literal.__getitem__(tuple(draft["music"])), ...),
+                            captions=(Literal.__getitem__(tuple(draft["captions"])), ...))
+    messages = [
+        {"role": "system", "content": "Choose a video editing plan from the supplied style options. Choose one band and up to four device IDs per section. Preserve the same look and captions across the video. Return only the tool call."},
+        {"role": "user", "content": json.dumps(draft, ensure_ascii=False)},
+    ]
+    picked, raw = _planner_tool(gw, messages, "choose_style_plan", response, "Pick the allowed style choices for this video.",
+                               reasoning_budget=1000, max_tokens=1400, local_tokens=700)
+    return picked.model_dump(exclude_none=True), raw
 
 
 
@@ -241,8 +260,39 @@ def _meme_menu() -> str:
     return header + "\n".join(lines)
 
 
-def _system_prompt() -> str:
-    return STYLE + _meme_menu()
+def profile_prompt(profile: dict, allowed: tuple[str, ...]) -> str:
+    devices = profile["devices"]
+    rows = []
+    for key in allowed:
+        policy = devices.get(key) or (devices.get("code_block") if key == "code" else None)
+        if policy:
+            caps = ", ".join(f"{policy[field]:g} {label}" for field, label in (("maxPerMin", "/min max"), ("minGapSec", "s gap")) if field in policy)
+            rows.append(f"{key}: {caps}" if caps else key)
+    return (f"Editing style: {profile['name']}. Copy tone: {profile['copy']['tone']}. "
+            f"Humour: {profile['copy']['humor']:g}.\nAllowed device IDs: " + "; ".join(rows)
+            + "\nVisuals per minute: " + ", ".join(f"{kind} {lo:g}–{hi:g}" for kind, (lo, hi) in profile["pacing"]["visualsPerMin"].items())
+            + "\n" + "\n".join(profile["rules"]))
+
+
+def legacy_devices(profile: dict) -> tuple[str, ...]:
+    if legacy_profile(profile):
+        return get_args(Device)
+    configured = profile["devices"]
+    allowed = []
+    for key in get_args(Device):
+        policy = configured.get(key, configured.get("code_block", {}) if key == "code" else {})
+        if policy.get("weight") and policy.get("maxPerMin") != 0 and (key != "meme" or profile["copy"]["memes"]):
+            allowed.append(key)
+    return tuple(allowed)
+
+
+def _system_prompt(profile: dict | None = None) -> str:
+    profile = profile or default_profile()
+    if legacy_profile(profile):
+        return BASELINE["prompt"] + _meme_menu()
+    devices = legacy_devices(profile)
+    prompt = profile_prompt(profile, devices) + "\nUse only the supplied word indices and visible screen IDs. Never invent data."
+    return prompt + (_meme_menu() if "meme" in devices and profile["copy"]["memes"] else "")
 
 
 def _names_on_screen(ocr: dict, start: float, end: float) -> str:
@@ -310,9 +360,9 @@ def _planner_tool(gw: OpenRouterGateway, messages: list[dict], name: str, model_
         return ask(messages, {"enabled": False}, max_tokens)
 
 
-def _messages(words: list[dict], task: str) -> list[dict]:
+def _messages(words: list[dict], task: str, profile: dict | None = None) -> list[dict]:
     return [
-        {"role": "system", "content": _system_prompt()},
+        {"role": "system", "content": _system_prompt(profile)},
         {"role": "user", "content": "Narration words (`index word @start_seconds`):\n" + _words_block(words)},
         {"role": "assistant", "content": "I have the numbered narration. I will use these word indices."},
         {"role": "user", "content": task},
@@ -339,24 +389,38 @@ def _normalize_beats(sheet: BeatSheet, n_words: int) -> BeatSheet:
     return BeatSheet(beats=dedup)
 
 
-def plan_beats(gw: OpenRouterGateway, words: list[dict]) -> tuple[BeatSheet, dict]:
+def plan_beats(gw: OpenRouterGateway, words: list[dict], profile: dict | None = None) -> tuple[BeatSheet, dict]:
     if not words:
         raise ValueError("cannot plan beats for empty transcript")
     messages = _messages(words, "Split the narration into beats of one idea each (typically 5-15 s). Beat 0 starts at word 0. "
-                         "Give each beat's first word index, intent, pacing and tone.")
+                         "Give each beat's first word index, intent, pacing and tone.", profile)
     parsed, raw = _planner_tool(gw, messages, "submit_beat_sheet", BeatSheet, "Submit the beat sheet.",
                                 reasoning_budget=6000, max_tokens=16000, local_tokens=max(1600, len(words) * 6))
     return _normalize_beats(parsed, len(words)), raw
 
 
-def plan_visuals(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: dict) -> tuple[VisualPlan, dict]:
+def _visual_response(profile: dict) -> type[VisualPlan] | None:
+    devices = legacy_devices(profile)
+    if not devices:
+        return None
+    if legacy_profile(profile):
+        return VisualPlan
+    visual = create_model("StyledVisual", __base__=PlannedVisual, device=(Literal.__getitem__(devices), ...))
+    return create_model("StyledVisualPlan", __base__=VisualPlan, visuals=(list[visual], ...))
+
+
+def plan_visuals(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: dict, profile: dict | None = None) -> tuple[VisualPlan, dict]:
+    profile = profile or default_profile()
+    response = _visual_response(profile)
+    if response is None:
+        return VisualPlan(visuals=[]), {}
     sheet = _normalize_beats(sheet, len(words))
     parts = []
     target_total = 0
     for i, b in enumerate(sheet.beats):
         last = max(b.first_word, (sheet.beats[i + 1].first_word - 1) if i + 1 < len(sheet.beats) else len(words) - 1)
         start, end = words[b.first_word]["start"], words[last]["start"] + 0.5
-        target = beat_target(end - start, b.pacing)
+        target = beat_target(end - start, b.pacing, profile)
         target_total += target
         parts.append(
             f"BEAT {i} words {b.first_word}-{last} ({start:.1f}-{end:.1f}s, {b.pacing}, {b.tone}, need {target}): {b.intent}\n"
@@ -368,15 +432,22 @@ def plan_visuals(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr
         "\n\n".join(parts)
         + "\n\nPlan all beats meeting `need` targets. Use only screen IDs listed in that beat (never window chrome, tabs, or breadcrumbs). "
         "For word_illustration set `brand`. Use code/terminal only when snippet is visible/spoken and non-empty. "
-        "Keep `reason` <= 8 words and omit null/unused fields.",
+        "Keep `reason` <= 8 words and omit null/unused fields.", profile,
     )
-    parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the visual plan.",
+    parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", response, "Submit the visual plan.",
                                 reasoning_budget=8000, max_tokens=32000, local_tokens=min(6500, max(4000, target_total * 140)))
     return parsed, raw
 
 
-def beat_target(duration_s: float, pacing: str) -> int:
-    return max(1, round(duration_s * RATE[pacing] / 60))
+def style_target(duration_s: float, band: list[float]) -> int:
+    return round(max(0, duration_s) * (band[0] + band[1]) / 120)
+
+
+def beat_target(duration_s: float, pacing: str, profile: dict | None = None) -> int:
+    if profile is None or legacy_profile(profile):
+        return max(1, round(duration_s * BASELINE["rates"][pacing] / 60))
+    section = {"dense": "intro", "standard": "body", "screen-carries": "demo"}[pacing]
+    return style_target(duration_s, profile["pacing"]["visualsPerMin"][section])
 
 
 def _room_line(room: float | None) -> str:
@@ -390,11 +461,15 @@ def _room_line(room: float | None) -> str:
 
 
 def plan_topup(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: dict,
-               shortfalls: list[dict]) -> tuple[VisualPlan, dict]:
+               shortfalls: list[dict], profile: dict | None = None) -> tuple[VisualPlan, dict]:
     """One extra request: more visuals for beats that came out short after compiling.
 
     `shortfalls` items: {beat, start, end, have, need, planned: [str], dropped: [str], room: float | None}.
     """
+    profile = profile or default_profile()
+    response = _visual_response(profile)
+    if response is None:
+        return VisualPlan(visuals=[]), {}
     parts = []
     for s in shortfalls:
         b = sheet.beats[s["beat"]]
@@ -411,10 +486,10 @@ def plan_topup(gw: OpenRouterGateway, words: list[dict], sheet: BeatSheet, ocr: 
     messages = _messages(
         words,
         "Add only the missing visuals for these short beats. Pick new word indices from the transcript above, prefer software logos or listed UI content targets, "
-        "keep reasons <= 8 words, and omit null/unused fields.\n\n" + "\n\n".join(parts),
+        "keep reasons <= 8 words, and omit null/unused fields.\n\n" + "\n\n".join(parts), profile,
     )
     missing = sum(s["need"] - s["have"] for s in shortfalls)
-    parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", VisualPlan, "Submit the additional visuals.",
+    parsed, raw = _planner_tool(gw, messages, "submit_visual_plan", response, "Submit the additional visuals.",
                                 reasoning_budget=8000, max_tokens=32000, local_tokens=min(4500, max(2000, missing * 150)))
     return parsed, raw
 

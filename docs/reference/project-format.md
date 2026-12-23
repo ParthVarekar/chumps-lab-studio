@@ -122,7 +122,7 @@ A clip shows one of: a project item (`itemId`), a motion component (`component`)
 | `effects` | [Effect](#effect)[] | `[]` |  |
 | `tIn` | [Transition](#transition) | optional | transition at the head: with the clip before it on the track (two-sided) or from black |
 | `tOut` | [Transition](#transition) | optional | single-sided transition at the tail (to black) |
-| `meta` | { origin?: `ai` \| `user` \| `template`, reason?: string, locked?: boolean, audioType?: `dialogue` \| `music` \| `sfx` \| `ambience`, comboStep?: string, sync?: { step: string, beat: string, offsetFrames?: integer, trimTo?: string, align?: `start` \| `end` } } | `{"origin":"user"}` |  |
+| `meta` | { origin?: `ai` \| `user` \| `template`, reason?: string, locked?: boolean, audioType?: `dialogue` \| `music` \| `sfx` \| `ambience`, comboStep?: string, sync?: { step: string, beat: string, offsetFrames?: integer, trimTo?: string, align?: `start` \| `end` }, device?: `word_illustration` \| `kinetic_caption` \| `captions` \| `title` \| `section_header` \| `zoom_hold` \| `ui_label` \| `color_chip` \| `meme` \| `mood` \| `terminal` \| `code_block` \| `code` \| `neural_net` \| `stat_chart` \| `gauge` \| `arrow` \| `before_after` \| `blur_region` \| `bracket_callout` \| `broll_pip` \| `chapter_card` \| `counter_roll` \| `cursor_glide` \| `diagram_flow` \| `evidence_card` \| `generated_element` \| `highlight` \| `lower_third` \| `progress_bar` \| `step_badge` \| `spotlight` \| `stamp` \| `strike_replace` \| `tilted_label` \| `toast_card` \| `typewriter_title` \| `jump_cut` \| `silence_trim` \| `face_punch_in` \| `broll_cutaway`, intent?: record<string, any>, intentGroup?: string, intentAt?: number ≥ 0 } | `{"origin":"user"}` |  |
 
 ## Effect
 
@@ -167,6 +167,7 @@ A motion component (see components.md) placed on the timeline: Quick Effects, ti
 | `enter` | { preset: string, direction?: string, durationFrames?: integer } | required |  |
 | `exit` | { preset: string, durationFrames?: integer } | optional |  |
 | `motion` | { dx?: number, dy?: number, scale?: number, rotate?: number, opacity?: number, ease?: string } | optional |  |
+| `look` | string \| { name: string, background: string, text: string, textStroke: number 0–1, strokeColor: string, accent: string, accent2: string, fontDisplay: string, fontBody: string, titleSize: number 0–1, labelSize: number 0–1, cardRadius: number 0–1, shadow: string, flat?: boolean, tracking?: number -0.2–0.5 } | optional |  |
 
 ## TextStyle
 

@@ -6,14 +6,15 @@ import type { Probe } from '@cls/engine/src/seq/migrate';
 import { activeSequence, allTracks, type Clip, type Project, type Track } from '@cls/engine/src/seq/schema';
 import { Intent, type IntentName } from '../shared/intents';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
-import { COMBOS } from '../src/pro/combos';
+import { projectStyleProfile, StylePlan, type DeviceId } from '../shared/style';
+import { captionWordsOps } from '../src/pro/quick';
 import { invalidateContext, loadContext, type Ctx } from './context';
 import { makeIntentContext, regions } from './intent-context';
 import { previewIntentStep } from './intent-compiler';
 import { loadStudio, probeFor, saveStudio, studioHistoryEntries, updateStudioHistory, type StudioHistory } from './studio';
+import { assertStyleSpacing, autoRecipes, deviceForIntent, planProject, styleBindings, styleForSection, styleSectionAt, verifyStylePlan } from './style-plan';
 
 const visualActions: readonly IntentName[] = ['zoom_on', 'highlight', 'spotlight', 'label', 'title', 'lower_third', 'combo'];
-const autoRecipes = COMBOS.filter((recipe) => recipe.steps.some((part) => part.kind === 'component' && 'text' in part.props));
 const reasonPrefix = 'Auto edit';
 
 export const AutoEditInput = z.strictObject({
@@ -21,6 +22,7 @@ export const AutoEditInput = z.strictObject({
 	evidence: z.string(),
 	steps: z.array(z.strictObject({ id: z.string().min(1), edit: Intent })).max(180),
 	review: z.boolean().optional(),
+	stylePlan: StylePlan.optional(),
 });
 export type AutoEditInput = z.infer<typeof AutoEditInput>;
 
@@ -68,7 +70,7 @@ function foundation(project: Project, dir: string) {
 }
 
 /** A user can change an AI clip's properties without changing its origin label. */
-function userEditedClips(dir: string, project: Project) {
+export function userEditedClips(dir: string, project: Project, includeTemplates = false) {
 	const sequenceId = project.activeSequence;
 	const clipsOf = (value: Project) => {
 		const sequence = value.sequences.find((candidate) => candidate.id === sequenceId);
@@ -88,7 +90,7 @@ function userEditedClips(dir: string, project: Project) {
 	}
 	const protectedIds = new Set<string>();
 	let newer = clipsOf(project);
-	const candidates = new Set([...newer.values()].filter(({ clip }) => clip.meta.origin === 'ai').map(({ clip }) => clip.id));
+	const candidates = new Set([...newer.values()].filter(({ clip }) => clip.meta.origin === 'ai' || (includeTemplates && clip.meta.origin === 'template')).map(({ clip }) => clip.id));
 	for (const entry of entries.reverse()) {
 		if (!candidates.size) break;
 		if (!entry.inverse) {
@@ -155,6 +157,7 @@ export function autoEditSnapshot(dir: string) {
 		screen: context.screen.filter((element) => element.rect.y >= 6),
 		regions: Object.keys(regions),
 		recipes: autoRecipes.map(({ id, label }) => ({ id, label })),
+		styleProfile: projectStyleProfile(project), styleBindings,
 	};
 }
 
@@ -188,29 +191,60 @@ export async function compileAutoEdit(dir: string, body: unknown, commit = false
 	if (input.steps.length !== new Set(input.steps.map(({ id }) => id)).size) throw new Error('Auto-edit steps need unique IDs.');
 	const plan = discardGenerated(foundation(loaded.project, dir), userEditedClips(dir, loaded.project));
 	let project = plan.project;
+	const grounded = makeIntentContext(project, context);
+	const stylePlan = input.stylePlan;
+	if (stylePlan) {
+		verifyStylePlan(project, stylePlan, grounded.duration);
+		project = planProject(project, stylePlan);
+	}
 	const generation = createHash('sha256').update(loaded.version).digest('hex').slice(0, 10);
-	const accepted: { id: string; intent: IntentName; at: number; end: number; summary: string; clips: string[] }[] = [];
+	const accepted: { id: string; intent: IntentName; at: number; end: number; summary: string; clips: string[]; device?: DeviceId; anchor?: number }[] = [];
 	const issues: { id: string; message: string }[] = [];
 	for (const { id, edit } of input.steps) {
 		try {
 			if (!visualActions.includes(edit.intent)) throw new Error('Auto-edit accepts visual intents only.');
 			if (edit.intent === 'combo' && !autoRecipes.some((recipe) => recipe.id === edit.recipe)) throw new Error('Select a recipe from the auto-edit catalogue.');
-			const change = await previewIntentStep(project, edit, { dir, context });
+			const ref = 'from' in edit ? edit.from : 'at' in edit ? edit.at : undefined;
+			const anchor = typeof ref === 'number' ? ref : grounded.words.find(({ id: word }) => word === ref)?.start;
+			const section = anchor === undefined ? undefined : styleSectionAt(stylePlan, anchor);
+			const profile = stylePlan ? styleForSection(project, section) : undefined;
+			const device = deviceForIntent(edit, section?.devices, profile);
+			if (stylePlan && (!section || !device || !section.devices.includes(device))) throw new Error('The selected device or anchor is outside the section style.');
+			const change = await previewIntentStep(project, edit, { dir, context, style: profile, device, sectionStart: section?.startSec });
 			const newIds = change.notes.flatMap((note) => note.op.op === 'add_clip' && note.id ? [note.id] : []);
 			const after = allTracks(activeSequence(change.project));
 			const added = after.flatMap((track) => track.clips.filter((clip) => newIds.includes(clip.id)));
 			if (!added.length) throw new Error('This visual did not add a rendered clip.');
+			const visuals = added.filter((clip) => clip.meta.audioType !== 'sfx');
+			if (!visuals.length) throw new Error('This visual did not add a picture clip.');
+			const at = Math.min(...visuals.map((clip) => clip.start));
+			if (section && profile && device) assertStyleSpacing(profile, section, device, at, accepted);
 			const hit = collision(added, activeSequence(project).videoTracks);
 			if (hit) throw new Error('This visual overlaps ' + hit.name + ' (' + hit.id + '). Use a different spoken anchor or effect.');
 			for (const clip of added) clip.meta.reason = reasonPrefix + ' · ' + generation + ' · ' + id;
 			project = change.project;
 			accepted.push({
-				id, intent: edit.intent, at: Math.min(...added.map((clip) => clip.start)), end: Math.max(...added.map(clipEnd)),
+				id, intent: edit.intent, at, anchor, device, end: Math.max(...added.map(clipEnd)),
 				summary: change.summaries[0], clips: newIds,
 			});
 		} catch (error) {
 			issues.push({ id, message: error instanceof Error ? error.message : String(error) });
 		}
+	}
+	if (stylePlan && !accepted.length) project = planProject(foundation(loaded.project, dir), stylePlan);
+	const seq = activeSequence(project);
+	if (stylePlan && stylePlan.captions !== 'none' && grounded.words.length &&
+		!seq.captionTracks.some((track) => track.segments.length) && !seq.videoTracks.some((track) => track.clips.some((clip) => clip.component?.component === 'Captions'))) {
+		const style = projectStyleProfile(project);
+		const config = style.text.captions;
+		const words = grounded.words.map((word) => ({ ...word, text: config.case === 'lower' ? word.text.toLowerCase() : word.text }));
+		const ops = captionWordsOps(project, seq, words, { style: stylePlan.captions, position: config.position, uppercase: config.case === 'upper', maxWords: Math.min(10, config.maxWords), color: config.highlight ? 'accent' : 'text' }, grounded.duration);
+		for (const op of ops) if (op.op === 'add_clip' && op.component) {
+			op.component.look = style.look;
+			op.why = reasonPrefix + ' · captions';
+			op.provenance = { device: 'captions', intent: { intent: 'captions' }, intentGroup: `${seq.id}:generated-captions`, intentAt: op.at };
+		}
+		project = apply(project, ops);
 	}
 	const currentClips = new Map(allTracks(activeSequence(project)).flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
 	for (const [id, previous] of plan.protectedClips) {
@@ -218,7 +252,8 @@ export async function compileAutoEdit(dir: string, body: unknown, commit = false
 	}
 	if (commit && issues.length) throw new Error('The checked plan could not be reproduced. ' + issues[0].message);
 	if (commit && evidenceKey(readEvidence(dir)) !== input.evidence) throw new Error('The analysis changed during auto-edit. Run it again.');
-	const version = commit && accepted.length
+	const changed = accepted.length > 0 || !!stylePlan;
+	const version = commit && changed
 		? saveStudio(dir, project, loaded.project, loaded.version, 'ai', 'Auto edit · ' + accepted.length + ' checked visuals').version
 		: loaded.version;
 	const frames: { id: string; at: number; dataUri: string }[] = [];
@@ -231,5 +266,5 @@ export async function compileAutoEdit(dir: string, body: unknown, commit = false
 			frames.push({ id: visual.id, at, dataUri: await intentFrame(dir, project, at) });
 		}
 	}
-	return { version, accepted, issues, frames, removed: accepted.length ? plan.removed : [], preserved: plan.protectedClips.size, committed: commit && accepted.length > 0 };
+	return { version, accepted, issues, frames, removed: accepted.length ? plan.removed : [], preserved: plan.protectedClips.size, committed: commit && changed };
 }

@@ -265,9 +265,16 @@ export function captionOps(p: Project, seq: Sequence, style: Record<string, unkn
 	const [a, b] = range === 'all' ? [0, total] : range === 'here' ? [time, total] : [time, Math.min(total, time + 10)];
 	const ws = words.filter((w) => w.end > a && w.start < b).map((w) => ({ text: w.text, start: +w.start.toFixed(2), end: +w.end.toFixed(2) }));
 	if (!ws.length) return 'No spoken words in that range';
+	return captionWordsOps(p, seq, ws, style);
+}
+
+export function captionWordsOps(p: Project, seq: Sequence, ws: readonly { text: string; start: number; end: number }[], style: Record<string, unknown>, until = Infinity): SeqOp[] {
+	if (!ws.length) return [];
 	const at = Math.max(0, ws[0].start - 0.05), len = Math.max(0.5, ws[ws.length - 1].end + 0.3 - at);
-	const tr = pickTrack(p, seq, at, len, 'screen');
-	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: 'Captions', component: componentContent('Captions', { ...style, words: ws }, LAYER_DEFAULTS.Captions.box, 'screen'), why: 'captions (quick effect)' }];
+	const duration = Math.min(len, until - at);
+	if (duration <= 0) return [];
+	const tr = pickTrack(p, seq, at, duration, 'screen');
+	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration, name: 'Captions', component: componentContent('Captions', { ...style, words: ws }, LAYER_DEFAULTS.Captions.box, 'screen'), why: 'captions (quick effect)' }];
 }
 
 /** Stage-space boxes are drawn in the zoomed view: convert them to the unzoomed frame, like v1. */

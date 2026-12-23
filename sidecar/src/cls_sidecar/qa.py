@@ -256,19 +256,24 @@ def load_reference_changes(events_json: Path, offset: float, duration: float, th
 
 def v2_findings(snapshot: dict, sheet, evaluation: dict, conversion_issues: list[dict] | None = None) -> dict:
     """Report rejected steps and beats with fewer actual placements than their pacing target."""
-    from cls_sidecar.planner import beat_target
+    from cls_sidecar.planner import beat_target, style_target
 
     words = snapshot["words"]
     starts = [words[min(beat.first_word, len(words) - 1)]["start"] for beat in sheet.beats]
     if starts:
         starts[0] = 0
     report = []
-    for index, (beat, start) in enumerate(zip(sheet.beats, starts)):
-        end = starts[index + 1] if index + 1 < len(starts) else snapshot["duration"]
-        target = beat_target(end - start, beat.pacing)
-        have = sum(start <= event["at"] < end for event in evaluation["accepted"])
+    sections = snapshot.get("stylePlan", {}).get("sections")
+    spans = [(section["startSec"], section["endSec"], style_target(section["endSec"] - section["startSec"], section["visualsPerMin"]))
+             for section in sections] if sections else [
+        (start, end, beat_target(end - start, beat.pacing))
+        for beat, start, end in zip(sheet.beats, starts, [*starts[1:], snapshot["duration"]])
+    ]
+    for index, (start, end, target) in enumerate(spans):
+        have = sum(start <= event.get("anchor", event["at"]) < end for event in evaluation["accepted"])
         if have < target:
-            report.append({"beat": index, "at": round(start, 2), "end": round(end, 2), "have": have, "want": target})
+            report.append({"section" if sections else "beat": sections[index]["kind"] if sections else index,
+                           "at": round(start, 2), "end": round(end, 2), "have": have, "want": target})
     accepted = [{"id": x["id"], "intent": x["intent"], "from": round(x["at"], 2), "to": round(x["end"], 2)}
                 for x in evaluation["accepted"]]
     times = sorted([0, snapshot["duration"], *(event["at"] for event in evaluation["accepted"])])

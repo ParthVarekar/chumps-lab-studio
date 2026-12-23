@@ -1,21 +1,26 @@
 import { isDeepStrictEqual } from 'node:util';
+import { createHash } from 'node:crypto';
+import { REGISTRY } from '@cls/engine/src/components/registry';
+import { EnterPreset } from '@cls/engine/src/edd/schema';
 import { TRANSITIONS } from '@cls/engine/src/seq/defs';
 import { isAnimated } from '@cls/engine/src/seq/keyframes';
 import { cameraViewAt } from '@cls/engine/src/seq/render';
 import { activeSequence, allTracks, type Clip, type Project } from '@cls/engine/src/seq/schema';
 import { Intent, IntentPlan, type IntentRegion } from '../shared/intents';
 import { applySeqOps, seqDuration, type SeqNote, type SeqOp } from '../shared/seqops';
-import { ADD_TILES, EFFECT_TILES, labelOps, pickTrack, tileOps, zoomOps } from '../src/pro/quick';
+import { type DeviceId, type StyleProfile } from '../shared/style';
+import { ADD_TILES, defaultBoxFor, EFFECT_TILES, labelOps, pickTrack, sfxClipOps, tileOps, zoomOps } from '../src/pro/quick';
 import { COMBOS, compileComboOps } from '../src/pro/combos';
 import { loadContext, type Ctx } from './context';
 import { designElement, type DesignArgs } from './elements';
 import { makeIntentContext, regions, type IntentContext } from './intent-context';
+import { deviceForIntent } from './style-plan';
 
 type Time = number | string;
 type Window = { at: number; end: number };
-type Target = { box: IntentRegion; label: string; until?: number };
+type Target = { box: IntentRegion; label: string; since?: number; until?: number };
 type Span = [number, number];
-type Settings = { dir: string; time?: number; context?: Ctx; route?: DesignArgs['route'] };
+type Settings = { dir: string; time?: number; context?: Ctx; route?: DesignArgs['route']; style?: StyleProfile; device?: DeviceId; sectionStart?: number };
 type StepChange = { ops: SeqOp[]; summary: string; target?: Target; window?: Window };
 
 export class IntentError extends Error {
@@ -59,11 +64,11 @@ function resolveTarget(ctx: IntentContext, ref: string | IntentRegion, refTime: 
 	const found = ctx.clips.find(({ clip }) => clip.id === ref);
 	if (found) {
 		if (found.track.kind !== 'video' || found.track.hidden || !found.clip.enabled || refTime < found.clip.start || refTime >= clipEnd(found.clip)) throw new Error(`Clip ${ref} is off screen at ${refTime.toFixed(2)} s.`);
-		return { box: found.clip.component?.box ?? regions['region:center'], label: found.clip.name || ref, until: clipEnd(found.clip) };
+		return { box: found.clip.component?.box ?? regions['region:center'], label: found.clip.name || ref, since: found.clip.start, until: clipEnd(found.clip) };
 	}
 	const text = ctx.screen.find((el) => el.id === ref && el.from <= refTime && refTime < el.to);
 	if (!text) throw new Error(`Target ${ref} is off screen at ${refTime.toFixed(2)} s. Choose a visible OCR id or a frame region.`);
-	return { box: text.rect, label: text.text, until: text.to };
+	return { box: text.rect, label: text.text, since: Math.min(refTime, text.observedFrom ?? text.from), until: text.to };
 }
 
 function clipFor(ctx: IntentContext, id: string) {
@@ -122,8 +127,18 @@ function mergedSpans(spans: Span[]): Span[] {
 	return result;
 }
 
+function projectSound(project: Project, role: string) {
+	const normalized = role.replaceAll('_', ' ');
+	const item = project.items.find((entry) => entry.kind === 'audio' && entry.path && entry.duration && entry.name.toLowerCase().replaceAll('_', ' ').includes(normalized));
+	return item?.path && item.duration ? { path: item.path, duration: item.duration, name: item.name, role } : null;
+}
+
 async function stepOps(project: Project, ctx: IntentContext, step: Intent, settings: Settings): Promise<StepChange> {
 	const s = ctx.sequence;
+	const style = settings.style ?? project.style?.profile;
+	const lead = (anchor: number, target?: Target) => settings.style
+		? atFrame(Math.max(0, settings.sectionStart ?? 0, target?.since ?? 0, anchor - settings.style.pacing.leadSec), s.fps) : anchor;
+	const hold = (requested: number) => settings.style ? Math.min(requested, settings.style.pacing.maxHoldSec) : requested;
 	switch (step.intent) {
 		case 'zoom_on': case 'highlight': case 'spotlight': case 'label': case 'blur': {
 			if (step.intent === 'blur' && typeof step.target === 'string' && step.until === undefined && step.duration === undefined && ctx.clips.some(({ clip }) => clip.id === step.target)) {
@@ -131,10 +146,15 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 				if (track.kind !== 'video') throw new Error(`Clip ${clip.id} has no picture to blur.`);
 				return { ops: [{ op: 'add_effect', ids: [clip.id], type: 'gaussian_blur', params: { blurriness: 12 } }], summary: `Blurred ${clip.name || clip.id}` };
 			}
-			const at = resolveTime(ctx, step.from);
-			const target = resolveTarget(ctx, step.target, at);
+			const anchor = resolveTime(ctx, step.from);
+			const target = resolveTarget(ctx, step.target, anchor);
+			const at = lead(anchor, target);
 			const explicitEnd = step.until === undefined ? undefined : resolveTime(ctx, step.until);
-			const window = windowAt(ctx, at, explicitEnd !== undefined ? explicitEnd - at : step.duration ?? 2.5, target.until, step.intent === 'zoom_on' ? 0.65 : 0.2);
+			const requested = explicitEnd !== undefined ? explicitEnd - at : step.duration ?? 2.5;
+			const zoomHold = style?.camera.zoom.holdSec;
+			const duration = step.intent === 'zoom_on' && zoomHold && settings.style
+				? Math.min(requested, zoomHold[1] + (style!.camera.zoom.inFrames + style!.camera.zoom.outFrames) / s.fps) : requested;
+			const window = windowAt(ctx, at, hold(duration), target.until, step.intent === 'zoom_on' ? 0.65 : 0.2);
 			const len = window.end - at;
 			let ops: SeqOp[];
 			if (step.intent === 'zoom_on') {
@@ -146,21 +166,24 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 				const placement = pickTrack(project, s, at, len, 'stage');
 				const label = labelOps(project, s, at, target.box, step.text ?? target.label).at(-1);
 				if (label?.op !== 'add_clip') throw new Error('Could not place a label.');
-				ops = [...placement.ops, { ...label, track: placement.track, duration: len }];
+				ops = [...placement.ops, { ...label, track: placement.track, duration: len,
+					component: { ...label.component, props: { ...(label.component?.props as object), ...(style ? { outline: style.text.labels.outline } : {}) } },
+				}];
 			} else {
 				const tileId = step.intent === 'highlight' ? `hl-${step.style === 'circle' ? 'ellipse' : step.style ?? 'box'}` : step.intent;
 				const tile = EFFECT_TILES.find((entry) => entry.id === tileId);
 				if (!tile) throw new Error(`Unknown visual style ${tileId}.`);
-				ops = tileOps(project, s, { ...tile, len }, { time: at, region: target.box });
+				const recipe = step.intent === 'highlight' ? style?.devices.highlight?.recipe : step.intent === 'spotlight' ? style?.devices.spotlight?.recipe : style?.devices.blur_region?.recipe;
+				ops = tileOps(project, s, { ...tile, len, props: { ...tile.props, ...recipe } }, { time: at, region: target.box });
 			}
 			const action = { zoom_on: 'Zoomed on', highlight: 'Highlighted', spotlight: 'Spotlit', label: 'Labelled', blur: 'Blurred' }[step.intent];
 			return { ops, target, window, summary: `${action} ${target.label} at ${at.toFixed(2)} s for ${len.toFixed(2)} s` };
 		}
 		case 'title': case 'lower_third': case 'element': {
-			const at = resolveTime(ctx, step.at);
+			const at = step.intent === 'element' ? resolveTime(ctx, step.at) : lead(resolveTime(ctx, step.at));
 			const text = step.intent === 'title' ? step.text : step.intent === 'lower_third' ? `${step.title} ${step.subtitle ?? ''}`.trim() : step.brief;
 			const readable = step.intent === 'element' ? 1 : text.split(/\s+/).length / 3;
-			const window = windowAt(ctx, at, step.duration ?? Math.max(2.5, readable + 0.4), undefined, readable);
+			const window = windowAt(ctx, at, hold(step.duration ?? Math.max(2.5, readable + 0.4)), undefined, readable);
 			const len = window.end - at;
 			if (step.intent === 'element') {
 				const result = await designElement({ dir: settings.dir, brief: step.brief, time: at, duration: len, route: settings.route });
@@ -171,9 +194,18 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 			}
 			const lower = step.intent === 'lower_third';
 			const tile = ADD_TILES.find((entry) => entry.id === (lower ? 'lower-third' : 'title'))!;
-			const props = step.intent === 'title' ? { text: step.text } : { title: step.title, subtitle: step.subtitle ?? '' };
-			const size = tile.size!;
-			return { ops: tileOps(project, s, { ...tile, props, len }, { time: at, point: titlePoint(ctx, window, size, lower) }), window, summary: `Placed “${text}” at ${at.toFixed(2)} s for ${len.toFixed(2)} s` };
+			const title = style?.text.titles;
+			const titleRecipe = style?.devices.title?.recipe;
+			const component = lower ? tile.component! : titleRecipe?.component ?? title?.component ?? tile.component!;
+			const copy = (value: string) => title?.case === 'upper' ? value.toUpperCase() : title?.case === 'lower' ? value.toLowerCase() : value;
+			const content = lower ? { title: step.title, subtitle: step.subtitle ?? '' } : style ? { text: copy(step.text), title: copy(step.text) } : { text: step.text };
+			const { w, h } = component === tile.component ? tile.size! : defaultBoxFor(component);
+			const size = { w, h };
+			const result = tileOps(project, s, { ...tile, component, size, props: { ...content, ...titleRecipe }, len }, { time: at, point: titlePoint(ctx, window, size, lower) });
+			const entrance = EnterPreset.safeParse(title?.enter);
+			const ops = result.map((op) => !lower && entrance.success && op.op === 'add_clip' && op.component
+				? { ...op, component: { ...op.component, enter: { ...(op.component.enter as object), preset: entrance.data } } } : op);
+			return { ops, window, summary: `Placed “${text}” at ${at.toFixed(2)} s for ${len.toFixed(2)} s` };
 		}
 		case 'cut': {
 			const at = resolveTime(ctx, step.at);
@@ -306,15 +338,15 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 		case 'combo': {
 			const recipe = COMBOS.find((entry) => entry.id === step.recipe);
 			if (!recipe) throw new Error(`Unknown Quick Effect combo ${step.recipe}.`);
-			const at = resolveTime(ctx, step.at);
-			const target = step.target ? resolveTarget(ctx, step.target, at) : undefined;
+			const anchor = resolveTime(ctx, step.at);
+			const target = step.target ? resolveTarget(ctx, step.target, anchor) : undefined;
+			const at = lead(anchor, target);
 			const steps = recipe.steps.map((part) => part.kind === 'component' && step.text && 'text' in part.props ? { ...part, props: { ...part.props, text: step.text } } : part);
 			const missing = new Set<string>();
 			const resolved = compileComboOps(project, s, { ...recipe, steps }, { time: at, region: target?.box }, (role) => {
-				const normalized = role.replaceAll('_', ' ');
-				const item = project.items.find((entry) => entry.kind === 'audio' && entry.path && entry.duration && entry.name.toLowerCase().replaceAll('_', ' ').includes(normalized));
-				if (!item) missing.add(normalized);
-				return item?.path && item.duration ? { path: item.path, duration: item.duration, name: item.name, role } : null;
+				const sound = projectSound(project, role);
+				if (!sound) missing.add(role.replaceAll('_', ' '));
+				return sound;
 			});
 			const end = Math.min(ctx.duration, target?.until ?? ctx.duration);
 			if (resolved.ops.some((op) => op.op === 'add_clip' && op.at + op.duration > end + 0.001)) throw new Error('The combo needs a longer visible interval.');
@@ -406,7 +438,36 @@ function checkedChange(before: Project, after: Project, change: StepChange, step
 
 export async function previewIntentStep(project: Project, step: Intent, settings: Settings): Promise<IntentPreview> {
 	const context = makeIntentContext(project, settings.context ?? loadContext(settings.dir), settings.time);
-	const edit = await stepOps(project, context, Intent.parse(step), settings);
+	const style = settings.style;
+	const recipeProject = style ? { ...project, style: { ...project.style, inputs: project.style?.inputs ?? { preset: style.id, traits: [], knobs: [] }, profile: style, reasons: project.style?.reasons ?? [] } } : project;
+	const edit = await stepOps(recipeProject, context, Intent.parse(step), settings);
+	const device = settings.device ?? deviceForIntent(step);
+	if (device && recipeProject.style) {
+		for (const op of edit.ops) {
+			if (op.op !== 'add_clip' || !op.component) continue;
+			if (typeof op.component.component !== 'string' || !Object.hasOwn(REGISTRY, op.component.component)) throw new Error('The style refers to an unavailable graphics component.');
+			op.component.look = recipeProject.style.profile.look;
+		}
+	}
+	if (style && edit.window && (device === 'zoom_hold' && step.intent === 'zoom_on' || device === 'title' && step.intent === 'title')) {
+		const { density, onZoom, onTitle, levelDb } = style.sound.sfx;
+		const role = device === 'zoom_hold' ? onZoom : onTitle;
+		const { at, end } = edit.window;
+		const frame = Math.round(at * context.sequence.fps);
+		const sample = (Math.imul(frame + 1, 0x9e3779b1) >>> 0) / 0x100000000;
+		const sound = role && role !== 'none' && sample < density ? projectSound(project, role) : null;
+		if (sound) edit.ops.push(...sfxClipOps(project, context.sequence, sound, at, { duration: Math.min(0.5, end - at), volumeDb: levelDb }).ops);
+	}
+	const visualOps = edit.ops.filter((op) => op.op === 'add_clip');
+	if (device && visualOps.length) {
+		const ref = 'from' in step ? step.from : 'at' in step ? step.at : undefined;
+		const anchor = resolveTime(context, ref);
+		const hash = createHash('sha256').update(JSON.stringify([context.sequence.id, anchor, step])).digest('hex').slice(0, 14);
+		const groups = new Set(context.clips.map(({ clip }) => clip.meta.intentGroup));
+		let intentGroup = hash;
+		for (let index = 2; groups.has(intentGroup); index++) intentGroup = `${hash}-${index}`;
+		for (const op of visualOps) op.provenance = { device, intent: step, intentGroup, intentAt: anchor };
+	}
 	const dry = applySeqOps(project, edit.ops, 'ai');
 	const failures = dry.notes.filter((entry) => !entry.ok).map((entry) => entry.message);
 	if (failures.length) throw new Error(failures.join('. '));

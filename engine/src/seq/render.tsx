@@ -10,7 +10,7 @@ import { AbsoluteFill, Audio, Easing, Freeze, getRemotionEnvironment, Img, Offth
 import { REGISTRY } from '../components/registry';
 import { SPEAKS_FOR_ITSELF } from '../film/index';
 import { CLIP_COLORS, INK, PAPER } from '../film/kit';
-import { getLook, type Look } from '../look/looks';
+import { getLook } from '../look/looks';
 import { CameraScaleContext, StudioProvider, useAsset, useFontsReady, useStudio } from '../context';
 import type { Layer, Mood } from '../edd/schema';
 import { easeBy } from '../element/motion';
@@ -795,7 +795,7 @@ const ComponentClip: React.FC<{ clip: Clip; lt: number }> = ({ clip, lt }) => {
 	const { fps, width: W, height: H } = useVideoConfig();
 	const studio = useStudio();
 	const c = clip.component!;
-	const own = (c as { look?: string | Look }).look, drawnIn = own === undefined ? studio.look : typeof own === 'string' ? getLook(own) : own;
+	const drawnIn = c.look === undefined ? studio.look : typeof c.look === 'string' ? getLook(c.look) : c.look;
 	const def = REGISTRY[c.component];
 	if (!def) return <div style={{ position: 'absolute', left: `${c.box.x}%`, top: `${c.box.y}%`, width: `${c.box.w}%`, height: `${c.box.h}%`, border: '4px dashed #ff2d55', color: '#ff2d55', font: '600 20px Inter' }}>{c.component}: unknown component</div>;
 	const parsed = def.props.safeParse(c.props);
@@ -817,10 +817,11 @@ const ComponentClip: React.FC<{ clip: Clip; lt: number }> = ({ clip, lt }) => {
 	const blur = m.blurX > 0.5 || m.blurY > 0.5;
 	const fid = `mb-${clip.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 	const Comp = def.Component;
+	const graphic = <Comp props={parsed.data} layer={layer} motion={m} frame={frame} time={clip.start + lt} elapsed={lt} length={clip.duration} />;
 	return (
 		<div style={{ position: 'absolute', left: `${c.box.x}%`, top: `${c.box.y}%`, width: `${c.box.w}%`, height: `${c.box.h}%`, opacity: m.opacity * mo, transform: `translate(${m.tx + mx}px, ${m.ty + my}px) rotate(${(c.box.rotation ?? 0) + m.rotate + mr}deg) scale(${m.scale * ms})`, filter: blur ? `url(#${fid})` : undefined }}>
 			{blur ? <svg width={0} height={0} style={{ position: 'absolute' }}><filter id={fid} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation={`${m.blurX} ${m.blurY}`} /></filter></svg> : null}
-			<Comp props={parsed.data} layer={layer} motion={m} frame={frame} time={clip.start + lt} elapsed={lt} length={clip.duration} />
+			{c.look ? <StudioProvider look={drawnIn} assetBase={studio.assetBase}>{graphic}</StudioProvider> : graphic}
 		</div>
 	);
 };

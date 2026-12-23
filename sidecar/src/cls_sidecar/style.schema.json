@@ -93,6 +93,15 @@
             "devices.kinetic_caption.minGapSec": {
               "$ref": "#/$defs/__schema14"
             },
+            "devices.captions.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.captions.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.captions.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
             "devices.title.weight": {
               "$ref": "#/$defs/__schema4"
             },
@@ -918,6 +927,29 @@
                       "$ref": "#/$defs/__schema1"
                     }
                   },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "captions": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               },
@@ -2975,6 +3007,7 @@
         "enum": [
           "word_illustration",
           "kinetic_caption",
+          "captions",
           "title",
           "section_header",
           "zoom_hold",

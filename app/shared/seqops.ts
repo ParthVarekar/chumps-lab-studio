@@ -13,7 +13,7 @@ import { EFFECT_BY_TYPE, TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { isAnimated, setKey, valueAt } from '@cls/engine/src/seq/keyframes';
 import { audioFixed, newTrack, videoFixed } from '@cls/engine/src/seq/migrate';
 import {
-	Clip as ClipZ, ClipSync, Effect as EffectZ, GraphicLayer, Interp, Item as ItemZ, LabelColor, MarkerColor, ParamValue, Project, TextStyle, Transition as TransitionZ,
+	Clip as ClipZ, ClipProvenance, ClipSync, Effect as EffectZ, GraphicLayer, Interp, Item as ItemZ, LabelColor, MarkerColor, ParamValue, Project, TextStyle, Transition as TransitionZ,
 	activeSequence, allTracks, type CaptionTrack, type Clip, type Effect, type Item, type Sequence, type Track,
 } from '@cls/engine/src/seq/schema';
 import { composeStyle, StyleChange } from './style';
@@ -27,7 +27,9 @@ export const SeqOp = z.discriminatedUnion('op', [
 	z.strictObject({ op: z.literal('set_style'), style: z.union([StyleChange, z.null()]).describe('Use null to restore the default style. Studio composes the saved profile from inputs.') }),
 	// ---- putting clips into a sequence
 	z.object({ op: z.literal('place'), ...seqRef, itemId: Id, at: Sec.describe('sequence time where the clip starts'), mode: z.enum(['overwrite', 'insert']).default('overwrite'), srcIn: Sec.optional(), srcOut: Sec.optional(), duration: Sec.optional().describe('for stills and synthetic items (default 5 s)'), video: z.string().nullable().optional().describe('video track id (e.g. V1); null = no video'), audio: z.string().nullable().optional().describe('audio track id (e.g. A1); null = no audio'), speed: z.number().positive().optional(), targetsOnly: z.boolean().optional().describe('insert: shift only the destination tracks') }),
-	z.object({ op: z.literal('add_clip'), ...seqRef, track: Id, at: Sec, duration: Sec.positive(), label: LabelColor.optional(), srcIn: Sec.optional(), mode: z.enum(['overwrite', 'insert']).default('overwrite'), name: z.string().optional(), itemId: z.string().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), component: z.record(z.string(), z.unknown()).optional(), effects: z.array(z.object({ type: z.string(), params: z.record(z.string(), ParamValue).optional() })).optional(), group: z.string().optional().describe('group tag: clips created with the same tag select and move together'), audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag for audio clips'), comboStep: z.string().optional().describe('step key of this clip within its combo group'), sync: ClipSync.optional().describe('sync link tying this clip to a source step inside the same group'), why: z.string().optional() }),
+	z.object({ op: z.literal('add_clip'), ...seqRef, track: Id, at: Sec, duration: Sec.positive(), label: LabelColor.optional(), srcIn: Sec.optional(), mode: z.enum(['overwrite', 'insert']).default('overwrite'), name: z.string().optional(), itemId: z.string().optional(), graphic: z.object({ layers: z.array(GraphicLayer) }).optional(), component: z.record(z.string(), z.unknown()).optional(), effects: z.array(z.object({ type: z.string(), params: z.record(z.string(), ParamValue).optional() })).optional(), group: z.string().optional().describe('group tag: clips created with the same tag select and move together'), audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag for audio clips'), comboStep: z.string().optional().describe('step key of this clip within its combo group'), sync: ClipSync.optional().describe('sync link tying this clip to a source step inside the same group'), why: z.string().optional(),
+		provenance: ClipProvenance.optional().describe('Checked visual intent recorded for restyling AI-authored clips'),
+	}),
 	z.object({ op: z.literal('add_clips'), ...seqRef, mode: z.enum(['overwrite', 'insert']).default('overwrite'), clips: z.array(z.object({ track: Id, clip: z.record(z.string(), z.unknown()) })).min(1).describe('pasted / duplicated clips (new ids are assigned)') }),
 	z.object({ op: z.literal('replace'), ...seqRef, id: Id, itemId: Id, srcIn: Sec.optional() }),
 	// ---- arranging
@@ -604,7 +606,11 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			}
 			const c = ClipZ.parse({
 				id: newId(x), name: op.name ?? it?.name ?? (op.graphic ? 'Graphic' : op.component ? String(op.component.component ?? 'Component') : 'Clip'), start: at, duration: sn(x, op.duration), srcIn: Math.max(0, op.srcIn ?? 0), speed: 1,
-				itemId: it?.id, graphic: op.graphic, component: op.component, enabled: true, fit: 'fit', effects, groupId: op.group, label: op.label, meta: { origin: x.author, reason: op.why, ...(op.audioType ? { audioType: op.audioType } : {}), ...(op.comboStep ? { comboStep: op.comboStep } : {}), ...(op.sync ? { sync: op.sync } : {}) },
+				itemId: it?.id, graphic: op.graphic, component: op.component, enabled: true, fit: 'fit', effects, groupId: op.group, label: op.label,
+				meta: { origin: x.author, reason: op.why, ...(op.audioType ? { audioType: op.audioType } : {}),
+					...(op.comboStep ? { comboStep: op.comboStep } : {}), ...(op.sync ? { sync: op.sync } : {}),
+					...(x.author === 'ai' ? op.provenance : undefined),
+				},
 			});
 			const cs = placeClip(x, t, c, op.mode, op.mode === 'insert' ? rippleTracks(s, [t]) : []);
 			return { message: `Added ${c.name} on ${t.name}${formatClearWarning(t.name, cs)}`, id: c.id, ids: [c.id] };
@@ -1119,7 +1125,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 		case 'set_sequence': {
 			for (const k of ['name', 'width', 'height', 'fps', 'look', 'loudness'] as const) if (op[k] !== undefined) Object.assign(s, { [k]: op[k] });
 			// A new look is for everything in the sequence: graphics that were given a look of their own let go of it.
-			if (op.look !== undefined) for (const c of s.videoTracks.flatMap((t) => t.clips)) if (c.component && 'look' in c.component) delete (c.component as { look?: unknown }).look;
+			if (op.look !== undefined) for (const c of s.videoTracks.flatMap((t) => t.clips)) if (c.component) delete c.component.look;
 			const it = x.p.items.find((i) => i.kind === 'sequence' && i.sequenceId === s.id);
 			if (it && op.name) it.name = op.name;
 			return { message: 'Sequence settings changed' };

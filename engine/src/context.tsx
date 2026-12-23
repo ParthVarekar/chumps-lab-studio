@@ -16,8 +16,8 @@ interface StudioCtx {
 
 const Ctx = createContext<StudioCtx>({ look: getLook('footage-first'), assetBase: DEFAULT_ASSET_BASE });
 
-export const StudioProvider: React.FC<{ look: string; assetBase: string; children: React.ReactNode }> = ({ look, assetBase, children }) => (
-	<Ctx.Provider value={{ look: getLook(look), assetBase }}>{children}</Ctx.Provider>
+export const StudioProvider: React.FC<{ look: string | Look; assetBase: string; children: React.ReactNode }> = ({ look, assetBase, children }) => (
+	<Ctx.Provider value={{ look: typeof look === 'string' ? getLook(look) : look, assetBase }}>{children}</Ctx.Provider>
 );
 
 export const useStudio = () => useContext(Ctx);

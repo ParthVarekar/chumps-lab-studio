@@ -203,6 +203,16 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { ...preview, rev: d.rev, version: d.diskVersion, dryRun: input.dryRun, applied: input.dryRun ? 0 : preview.ops.length, ...counts(d) };
 		},
 		'POST /api/v2/undo': (b) => historyStep(b, 'undo'),
+		'POST /api/v2/style/restyle': async (b) => {
+			const { RestyleOptions, restyleProject } = await import('./style-restyle');
+			const input = RestyleOptions.extend({ dir: z.string(), dryRun: z.boolean().default(true), expectedRev: z.number().int().optional() }).parse(b);
+			const d = openDoc2(safeDir(input.dir)), rev = d.rev;
+			if (input.expectedRev !== undefined && input.expectedRev !== rev) throw new Error('The project changed after this preview. Create a new preview.');
+			const result = await restyleProject(d.dir, d.project, input);
+			if (d.rev !== rev) throw new Error('The project changed during restyling. Try again.');
+			if (!input.dryRun) commit(d, result.project, 'ai', `Restyle · ${result.style}`);
+			return { ...result, rev: d.rev, version: d.diskVersion, dryRun: input.dryRun, ...counts(d) };
+		},
 		'POST /api/v2/redo': (b) => historyStep(b, 'redo'),
 		'POST /api/v2/history': (b) => {
 			const d = openDoc2(safeDir(b.dir));

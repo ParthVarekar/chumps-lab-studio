@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import copy
 import difflib
+import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,12 +23,14 @@ from cls_sidecar.memelib import MemeLib
 from cls_sidecar.ocr import is_overlay, locate, read_region
 from cls_sidecar.planner import AutoIntentPlan, BeatSheet, PlannedVisual, VisualPlan, is_window_chrome
 from cls_sidecar.sfxlib import Sfx
+from cls_sidecar.style import default_profile, legacy_profile, validate_style
 from cls_sidecar.vocab import load_project_context
 
-SAFE_PCT = 5.5  # keep graphics this far from the frame edge (qa.SAFE is 5)
+DEFAULT = default_profile()
+BASELINE = DEFAULT["baseline"]["compiler"]
+SAFE_PCT = BASELINE["safePct"]
 CAPTION_SAFE_BOTTOM_Y = 75.0  # keep text graphics above bottom burned-in caption band (y = 75-100%)
 MIN_ZOOM_GAP_S = 1.5  # minimum gap between consecutive distinct zooms
-LEAD = 0.5  # measured: visuals land ~0.5 s before their word
 COMPONENT_LIBRARY = "cls-motion@0.3.0"
 ICONS_JSON = Path(__file__).resolve().parents[3] / "node_modules" / "@iconify-json" / "simple-icons" / "icons.json"
 
@@ -54,7 +58,7 @@ CAPTION_SLOTS = {
 CAPTION_PREFER = ["middle", "lower", "upper", "corner-mr", "corner-ml", "corner-tr", "corner-tl"]
 TITLE_SLOTS = {"middle": (8, 36, 84, 22), "upper": (8, 10, 84, 18), "lower": (8, 54, 84, 18), "compact": (22, 42, 56, 13)}
 # A box may cover at most this share of on-screen text, and this much edge density (UI graphics OCR can't read).
-MAX_TEXT_COVER, MAX_BUSY = 0.08, 0.10
+MAX_TEXT_COVER, MAX_BUSY = BASELINE["maxTextCover"], BASELINE["maxBusy"]
 
 
 def _has_visible_text(s: str | None) -> bool:
@@ -239,9 +243,14 @@ def _ocr_at(ocr: dict, t: float) -> list[tuple]:
 
 
 class Composer:
-    def __init__(self, words: list[dict], sheet: BeatSheet, plan: VisualPlan, ocr: dict, duration: float, project: Path, *, caption_safe: bool = True):
+    def __init__(self, words: list[dict], sheet: BeatSheet, plan: VisualPlan, ocr: dict, duration: float, project: Path, *,
+                 caption_safe: bool = True, profile: dict | None = None):
         self.words, self.sheet, self.plan, self.ocr, self.duration, self.project = words, sheet, plan, ocr, duration, project
         self.caption_safe = caption_safe
+        self.profile = validate_style(profile) if profile is not None else DEFAULT
+        self.legacy = legacy_profile(self.profile)
+        self.lead = self.profile["pacing"]["leadSec"]
+        self.style_placements: list[tuple[str, float]] = []
         self.icons = IconLibrary()
         self.recent_entrances: list[tuple[str, str]] = []
         self.active: list[tuple[float, float, tuple]] = []  # (start, end, box) of placed screen layers, global time
@@ -454,6 +463,12 @@ class Composer:
         return f"{rel_dir}/{src.name}"
 
     def _add_sfx(self, role: str, at: float, volume: float, key: str, meta_reason: str, file: str | None = None) -> None:
+        if not self.legacy:
+            sound = self.profile["sound"]["sfx"]
+            sample = int.from_bytes(hashlib.blake2s(key.encode(), digest_size=4).digest(), "big") / 2**32
+            if not role or role == "none" or sample >= sound["density"]:
+                return
+            volume = min(2, 10 ** (sound["levelDb"] / 20))
         recent = {c["_clip"] for c in self.sfx[-6:]}
         clip = None
         if file is None:
@@ -462,47 +477,47 @@ class Composer:
                 return
             file = self._copy_asset(self.sfxlib.path(clip), "media/sfx")
         # Don't stack the same kind of sound on top of itself (two whooshes 80 ms apart read as one smeared sound).
-        if any(c["role"] == role and abs(c["at"] - at) < 0.25 for c in self.sfx):
+        if any(c["role"] == role and abs(c["at"] - at) < BASELINE["sfx"]["dedupSec"] for c in self.sfx):
             return
         self.sfx.append({"id": f"sfx{len(self.sfx) + 1}", "src": file, "at": round(max(0.0, at), 3), "volume": volume, "role": role,
                          "meta": {"origin": "ai", "locked": False, "reason": meta_reason}, "_clip": clip["id"] if clip else file})
         self.result.sfx_count[role] = self.result.sfx_count.get(role, 0) + 1
 
-    # component → (role, volume, delay after the layer starts). Volumes are relative to the narration (-14 LUFS).
-    LAYER_SFX = {"Title": ("whoosh", 0.30, 0.0), "KineticWord": ("pop", 0.38, 0.05), "PopImage": ("pop", 0.38, 0.05),
-                 "Header": ("whoosh_short", 0.22, 0.0), "UILabel": ("select", 0.30, 0.05), "ColorChip": ("drop", 0.32, 0.05),
-                 "Terminal": ("typing_fast", 0.26, 0.2), "CodeBlock": ("typing", 0.24, 0.2), "BarChart": ("ui_open", 0.3, 0.1),
-                 "Gauge": ("sparkle", 0.3, 0.1), "NeuralNet": ("force", 0.22, 0.0)}
-    MOOD_SFX = {"anger": "impact", "shock": "boom", "sad": "thud", "happy": "sparkle", "confusion": "question", "shake": "impact"}
-
     def add_sfx(self, beats: list[dict]) -> None:
         """Sound for what's on screen, at the moment it appears: quick swipe on a zoom in, a softer whoosh on the zoom
         out, pops and whooshes on graphics, a paired sound on a meme."""
+        baseline = BASELINE["sfx"]
+        styled = self.profile["sound"]["sfx"]
         for b in beats:
             for z in b["camera"]:
                 zs = b["start"] + z["at"]
-                self._add_sfx("whoosh_short", zs, 0.34, f"{b['id']}in{z['at']}", "zoom in")
-                z_out = zs + z["inFrames"] / 30 + z["hold"]
-                if z.get("outFrames", 10) > 0 and z_out < b["end"]:
-                    self._add_sfx("whoosh", z_out, 0.26, f"{b['id']}out{z['at']}", "zoom out")
+                cue = baseline["zoomIn"]
+                self._add_sfx(cue["role"] if self.legacy else styled.get("onZoom", "none"), zs + cue["delaySec"], cue["volume"], f"{b['id']}in{z['at']}", "zoom in")
+                z_out = zs + z["inFrames"] / baseline["zoomCueFps"] + z["hold"]
+                if self.legacy and z.get("outFrames", DEFAULT["camera"]["zoom"]["outFrames"]) > 0 and z_out < b["end"]:
+                    cue = baseline["zoomOut"]
+                    self._add_sfx(cue["role"], z_out + cue["delaySec"], cue["volume"], f"{b['id']}out{z['at']}", "zoom out")
             for l in b["layers"]:
                 if str(l.get("meta", {}).get("reason", "")).startswith("continues header"):
                     continue
                 t = b["start"] + l["enter"]["at"]
                 if l["component"] == "MemeSticker":
                     if l["id"] in self._meme_sound:
-                        self._add_sfx("meme", t + 0.05, 0.55, l["id"], f"meme sound for {l['props'].get('credit', '')[:30]}", file=self._meme_sound[l["id"]])
+                        cue = baseline["memeClip"]
+                        self._add_sfx(cue["role"], t + cue["delaySec"], cue["volume"], l["id"], f"meme sound for {l['props'].get('credit', '')[:30]}", file=self._meme_sound[l["id"]])
                     else:
-                        self._add_sfx(getattr(self, "_meme_role", {}).get(l["id"], "pop"), t + 0.05, 0.5, l["id"], "meme sound")
+                        cue = baseline["memeFallback"]
+                        self._add_sfx(getattr(self, "_meme_role", {}).get(l["id"], cue["role"]), t + cue["delaySec"], cue["volume"], l["id"], "meme sound")
                     continue
-                spec = self.LAYER_SFX.get(l["component"])
-                if spec:
-                    role, vol, delay = spec
-                    self._add_sfx(role, t + delay, vol, l["id"], f"{l['component']} appears")
+                cue = baseline["layer"].get(l["component"])
+                title = l.get("meta", {}).get("device") == "title"
+                if cue or (title and not self.legacy):
+                    role = styled.get("onTitle", "none") if title and not self.legacy else cue["role"]
+                    self._add_sfx(role, t + (cue or {}).get("delaySec", 0), (cue or {}).get("volume", 0), l["id"], f"{l['component']} appears")
             for m in b["moods"]:
-                role = self.MOOD_SFX.get(m["kind"])
+                role = baseline["moodRoles"].get(m["kind"])
                 if role:
-                    self._add_sfx(role, b["start"] + m["at"], 0.4, f"{b['id']}mood{m['at']}", f"{m['kind']} mood")
+                    self._add_sfx(role, b["start"] + m["at"], baseline["moodVolume"], f"{b['id']}mood{m['at']}", f"{m['kind']} mood")
         self.sfx.sort(key=lambda c: c["at"])
         for c in self.sfx:
             c.pop("_clip", None)
@@ -594,13 +609,27 @@ class Composer:
                 ids = {id(v): f"b{bi + 1}v{n + 1}" for n, v in enumerate(ordered)}
                 # Zooms first, so labels know where the camera will be looking (ids stay in word order).
                 for v in sorted(ordered, key=lambda v: (v.device != "zoom_hold", v.anchor_word)):
+                    anchor = max(b0, self.t(v.anchor_word) - self.lead)
+                    if not self.legacy:
+                        problem = self.style_limit(v.device, anchor, b0, b1, b.pacing)
+                        if problem:
+                            self.result.dropped.append({"id": ids[id(v)], "device": v.device, "why": problem})
+                            continue
+                    prior = {id(item) for key in ("layers", "camera", "moods") for item in beat[key]} if not self.legacy else set()
                     self.add_visual(beat, v, ids[id(v)], b0, b1)
+                    if not self.legacy and any(id(item) not in prior for key in ("layers", "camera", "moods") for item in beat[key]):
+                        self.style_placements.append((v.device, anchor))
                 beat["camera"].sort(key=lambda c: c["at"])
                 samples = [b0 + 0.5 + k for k in range(max(1, int(b1 - b0 - 0.5)))]
                 self.result.room[bi] = round(sum(
                     any(self.text_cover(box, t) <= MAX_TEXT_COVER and self.busyness(box, t) <= MAX_BUSY for box in CAPTION_SLOTS.values())
                     for t in samples) / len(samples), 2)
-                self.place_punches(beat, b0, b1)
+                if self.legacy:
+                    self.place_punches(beat, b0, b1)
+                else:
+                    for lid, visual, _, reason in self._punches:
+                        self.result.dropped.append({"id": lid, "device": visual.device, "why": reason})
+                    self._punches.clear()
                 beats_out.append(beat)
 
             self.carry_headers(beats_out)
@@ -610,11 +639,32 @@ class Composer:
             self._cap.release()
         self.result.edd = {
             "version": 1, "componentLibrary": COMPONENT_LIBRARY,
-            "format": {"width": 1920, "height": 1080, "fps": 30}, "look": "footage-first",
+            "format": {"width": 1920, "height": 1080, "fps": 30}, "look": self.profile["look"] if isinstance(self.profile["look"], str) else self.profile["look"]["name"],
             "audio": {"voice": {"src": "media/narration.m4a", "start": 0, "from": 0, "volume": 1}, "music": [], "sfx": self.sfx},
             "beats": beats_out,
         }
         return self.result
+
+    def recipe(self, device: str) -> dict:
+        return self.profile["devices"].get(device, self.profile["devices"].get("code_block", {}) if device == "code" else {})
+
+    def style_limit(self, device: str, at: float, start: float, end: float, pacing: str) -> str | None:
+        config = self.recipe(device)
+        if not config.get("weight") or config.get("maxPerMin") == 0 or (device == "meme" and not self.profile["copy"]["memes"]):
+            return "the style disables this device"
+        rules = self.profile["pacing"]
+        section = {"dense": "intro", "standard": "body", "screen-carries": "demo"}[pacing]
+        budget = math.ceil(rules["visualsPerMin"][section][1] * (end - start) / 60)
+        if sum(start <= t < end for _, t in self.style_placements) >= budget:
+            return "the beat reached its style pacing cap"
+        if any(abs(t - at) < rules["minGapSec"] for _, t in self.style_placements):
+            return "too close to another style placement"
+        same = [t for key, t in self.style_placements if key == device]
+        if any(abs(t - at) < config.get("minGapSec", 0) for t in same):
+            return "the device needs more space between placements"
+        if "maxPerMin" in config and sum(abs(t - at) < 60 for t in same) >= math.ceil(config["maxPerMin"]):
+            return "the device reached its per-minute cap"
+        return None
 
     def shown_big(self, text: str, t: float) -> dict | None:
         """Big on-screen text (the creator's overlays, title cards) already saying `text` around t: adding it
@@ -664,7 +714,7 @@ class Composer:
         """On-screen UI text (not window chrome, not the creator's overlays) sharing words with the
         narration around `at`, best match first."""
         heard = _tokens(" ".join(w["text"] for w in self.words if at - 2.0 <= w["start"] <= at + 2.5))
-        step, t = self.ocr.get("step", 1.5), at + LEAD
+        step, t = self.ocr.get("step", 1.5), at + self.lead
         scored = []
         for e in self.ocr["elements"]:
             if not (e["from"] - step <= t <= e["to"]) or is_overlay(e) or is_window_chrome(e):
@@ -683,7 +733,7 @@ class Composer:
             return s, s + c["inFrames"] / 30 + c["hold"] + c["outFrames"] / 30
         for lid, v, at, failed in self._punches:
             word = (v.text or self._word(v.anchor_word)["text"]).strip()
-            zat = max(b0, at + LEAD - 0.2)
+            zat = max(b0, at + self.lead - 0.2)
             mv = self.motion.moving_at(zat + 0.2, pad=0.1)
             if mv:  # land after the scroll / switch settles
                 zat = mv[1] + 0.1 - 0.2
@@ -693,7 +743,7 @@ class Composer:
             busy = (
                 z1 > b1 - 0.1
                 or hold < 0.8
-                or zat > at + LEAD + 1.2
+                or zat > at + self.lead + 1.2
                 or any(s < z1 + MIN_ZOOM_GAP_S and e > z0 - MIN_ZOOM_GAP_S for s, e in map(span, beat["camera"]))
             )
             el, loc = None, None
@@ -810,7 +860,7 @@ class Composer:
             })
 
     def add_visual(self, beat: dict, v: PlannedVisual, lid: str, b0: float, b1: float) -> None:
-        at = max(b0, self.t(v.anchor_word) - LEAD)
+        at = max(b0, self.t(v.anchor_word) - self.lead)
         local = round(at - b0, 3)
         if b1 - at < 0.4:
             self.result.dropped.append({"id": lid, "device": v.device, "why": "too close to beat end"})
@@ -818,6 +868,26 @@ class Composer:
         meta = {"origin": "ai", "locked": False, "reason": v.reason}
 
         def layer(component, props, box, preset, direction, dur, exit_after, space="screen", z=10, exit_preset="fade"):
+            if not self.legacy:
+                recipe = self.recipe(d).get("recipe", {})
+                meta.update(device=d, intent=v.model_dump(exclude_none=True))
+                exit_after = min(exit_after, self.profile["pacing"]["maxHoldSec"], recipe.get("maxDurationSec", float("inf")))
+                props.update({key: value for key, value in recipe.items() if key in {
+                    "shadow", "uppercase", "variant", "color", "outline", "charsPerSecond", "prompt", "reveal", "blurAmount",
+                }})
+                if d == "ui_label":
+                    props.setdefault("outline", self.profile["text"]["labels"]["outline"])
+                if d == "title":
+                    title = self.profile["text"]["titles"]
+                    component = recipe.get("component", title["component"])
+                    preset = title["enter"]
+                    dur = recipe.get("inFrames", dur)
+                    text = props.get("text", "")
+                    if title["case"] == "upper":
+                        text = text.upper()
+                    elif title["case"] == "lower":
+                        text = text.lower()
+                    props.update(text=text, title=text)
             end = min(b1 - 0.05, at + exit_after)
             item = {"id": lid, "component": component, "props": props,
                     "box": {"x": box[0], "y": box[1], "w": box[2], "h": box[3], "rotation": 0},
@@ -837,7 +907,7 @@ class Composer:
             s_norm = re.sub(r"[^a-z0-9]+", " ", text_for_dup.lower()).strip()
             if not s_norm or dev == "zoom_hold":
                 return False
-            if any(pd == dev and ps == s_norm and abs(pt - at) < 2.5 for pd, ps, pt in self._seen):
+            if any(pd == dev and ps == s_norm and abs(pt - at) < BASELINE["duplicateGapSec"] for pd, ps, pt in self._seen):
                 self.result.dropped.append({"id": lid, "device": dev, "why": f"duplicate of an earlier {dev} ({s_norm!r}) a moment ago"})
                 return True
             return False
@@ -862,6 +932,8 @@ class Composer:
                 self.result.asset_misses.append({"id": lid, "brand": v.brand, "word": anchor_txt})
                 if v.brand:  # fall back to the word as type, so the beat still gets its visual
                     d, v = "kinetic_caption", v.model_copy(update={"text": v.brand})
+                    if not self.legacy and self.style_limit(d, at, b0, b1, beat["pacing"]):
+                        return
                     if _is_dup(d, v.text or ""):
                         return
                 else:
@@ -870,7 +942,11 @@ class Composer:
                 _mark_seen(d, v.brand or slug)
                 src = self.icons.write_svg(slug, self.project / "media" / "icons")
                 self.result.asset_hits.append({"id": lid, "brand": v.brand, "icon": slug, "licence": "CC0-1.0 (Simple Icons)"})
-                slot = self.pick_slot(LOGO_SLOTS, at, at + 2.2, ["center", "right", "left", "top-right", "top-left"])
+                choices = ["center", "right", "left", "top-right", "top-left"]
+                desired = self.recipe(d).get("recipe", {}).get("slot") if not self.legacy else None
+                if desired in LOGO_SLOTS:
+                    choices = [desired, *[slot for slot in choices if slot != desired]]
+                slot = self.pick_slot(LOGO_SLOTS, at, at + 2.2, choices)
                 box = LOGO_SLOTS[slot]
                 if self.busyness(box, at + 0.3) > 0.12 or self.text_cover(box, at + 0.3) > MAX_TEXT_COVER:
                     # Every big slot covers dense content (e.g. a full-screen document): go small, into a corner.
@@ -883,13 +959,13 @@ class Composer:
                 return
         if d in ("kinetic_caption", "title", "ui_label"):
             said = (v.text or "").strip() or anchor_txt
-            dup = self.shown_big(said, at + LEAD)
+            dup = self.shown_big(said, at + self.lead)
             if dup:
                 self.result.dropped.append({"id": lid, "device": d, "why": f"footage already shows {dup['text'][:30]!r} in big text"})
                 return
         if d == "kinetic_caption":
             raw_kw = (v.text or "").strip() or anchor_txt.strip()
-            kw_text = self.restore_display_text(raw_kw, at + LEAD)
+            kw_text = self.restore_display_text(raw_kw, at + self.lead)
             if not _has_visible_text(kw_text):
                 self.result.dropped.append({"id": lid, "device": d, "why": "empty kinetic caption"})
                 return
@@ -903,7 +979,7 @@ class Composer:
                   CAPTION_SLOTS[slot], preset, direction, 7, self.span(at, self.word_end(v.anchor_word) + 0.2, 0.9, 1.6), z=15, exit_preset="scale-out")
         elif d == "title":
             raw_title = (v.text or "").strip() or anchor_txt.strip()
-            t_text = self.restore_display_text(raw_title, at + LEAD)
+            t_text = self.restore_display_text(raw_title, at + self.lead)
             if not _has_visible_text(t_text):
                 self.result.dropped.append({"id": lid, "device": d, "why": "empty title"})
                 return
@@ -930,7 +1006,7 @@ class Composer:
             narration = " ".join(w["text"].lower() for w in self.words if b0 <= w["start"] < b1)
             if not re.search(r"\b(first|second|third|fourth|fifth|step (one|two|three|four|five|\d))\b", narration):
                 text = re.sub(r"^\s*\d+[.)]\s*", "", text).strip()  # numbering only when the narration numbers the step
-            text = self.restore_display_text(text, at + LEAD)
+            text = self.restore_display_text(text, at + self.lead)
             if not _has_visible_text(text):
                 self.result.dropped.append({"id": lid, "device": d, "why": "empty section header"})
                 return
@@ -997,7 +1073,7 @@ class Composer:
                 return
             _mark_seen(d, snippet)
             if d == "terminal":
-                cmd = self.restore_display_text(snippet.splitlines()[0][:70], at + LEAD)
+                cmd = self.restore_display_text(snippet.splitlines()[0][:70], at + self.lead)
                 cmd_clean = re.sub(r"^[$>#\s]+", "", cmd)
                 if not _has_visible_text(cmd_clean):
                     self.result.dropped.append({"id": lid, "device": d, "why": "empty terminal command"})
@@ -1041,11 +1117,14 @@ class Composer:
                 layer("Gauge", props, (36, 14, 28, 72), "pop", "center", 8, 3.0, z=22)
         elif d == "mood" and v.mood:
             _mark_seen(d, v.mood)
-            beat["moods"].append({"kind": v.mood, "at": local, "duration": round(max(0.05, min(1.6, b1 - at - 0.05)), 3), "intensity": 0.6, "meta": meta})
+            intensity = 0.6 if self.legacy else self.recipe(d).get("recipe", {}).get("intensity", self.profile["camera"]["shake"]["intensity"])
+            if not self.legacy and v.mood == "shake" and not self.profile["camera"]["shake"]["allowed"]:
+                return
+            beat["moods"].append({"kind": v.mood, "at": local, "duration": round(max(0.05, min(1.6, b1 - at - 0.05)), 3), "intensity": intensity, "meta": meta})
         elif d in ("zoom_hold", "ui_label"):
-            el = self.target_at(v.ocr_target, at + LEAD)
+            el = self.target_at(v.ocr_target, at + self.lead)
             if not el:
-                self.result.dropped.append({"id": lid, "device": d, "why": f"target {v.ocr_target!r} is window chrome or not on screen at {at + LEAD:.1f}s"})
+                self.result.dropped.append({"id": lid, "device": d, "why": f"target {v.ocr_target!r} is window chrome or not on screen at {at + self.lead:.1f}s"})
                 return
             if is_window_chrome(el):
                 self.result.dropped.append({"id": lid, "device": d, "why": f"target {el['text'][:30]!r} is window chrome"})
@@ -1061,12 +1140,12 @@ class Composer:
             seen0, seen1 = span0 - step / 2, span1 - step / 2
             if d == "zoom_hold":
                 end_i = v.end_word if v.end_word is not None else v.anchor_word
-                zat = max(b0, at + LEAD - 0.3)
+                zat = max(b0, at + self.lead - 0.3)
                 # 1. Don't land while the footage is scrolling or switching: wait for it to settle.
                 mv = self.motion.moving_at(zat + 0.2, pad=0.1)
                 if mv:
                     zat = mv[1] + 0.1 - 0.2
-                    if zat > at + LEAD + 1.2:
+                    if zat > at + self.lead + 1.2:
                         self._punches.append((lid, v, at, "the footage is still moving when the zoom would land"))
                         return
                 # 2. Find the target where it really is on that frame (a scroll moves it between OCR samples).
@@ -1080,14 +1159,21 @@ class Composer:
                     self._punches.append((lid, v, at, f"{el['text'][:30]!r} isn't readable when the zoom would land"))
                     return
                 r = loc
-                size = min(80.0, max(32.0, max(r["w"], r["h"] * 16 / 9) * 2.0))
+                camera = self.profile["camera"]["zoom"]
+                recipe = self.recipe(d).get("recipe", {}) if not self.legacy else {}
+                enter = recipe.get("inFrames", camera["inFrames"])
+                leave = recipe.get("outFrames", camera["outFrames"])
+                maximum = 32.0 if self.legacy else 100 / recipe.get("scale", camera["scale"])[1]
+                size = min(100.0 if not self.legacy else 80.0, max(maximum, max(r["w"], r["h"] * 16 / 9) * 2.0))
                 cx, cy = r["x"] + r["w"] / 2, r["y"] + r["h"] / 2
                 x = min(max(cx - size / 2, 0), 100 - size)
                 y = min(max(cy - size / 2, 0), 100 - size)
                 # 3. Zoom out when the narrated phrase ends, or just before the footage moves again.
                 nxt = self.motion.next_start(zat + 0.4)
-                stop = min(self.clause_end(end_i) + 0.15, (nxt - 0.12) if nxt else 1e9, b1 - 0.4, zat + 6.0)
-                if stop - zat < 1.2:
+                hold_cap = BASELINE["maxZoomHoldSec"] if self.legacy else min(self.profile["pacing"]["maxHoldSec"], camera["holdSec"][1] + enter / 30)
+                stop = min(self.clause_end(end_i) + 0.15, (nxt - 0.12) if nxt else 1e9, b1 - 0.4, zat + hold_cap)
+                min_hold = 1.2 if self.legacy else max(0.35, camera["holdSec"][0] + enter / 30)
+                if stop - zat < min_hold:
                     self._punches.append((lid, v, at, "the footage moves again right after the zoom would land"))
                     return
                 for c in beat["camera"]:
@@ -1101,8 +1187,8 @@ class Composer:
                 # No pixel-change check inside the zoomed region: in a screen recording it usually changes *because*
                 # of what the zoom is about (a menu opening, a search filling in); Linux run 4 lost its best zooms.
                 beat["camera"].append({"at": round(zat - b0, 3), "to": {"x": round(x, 2), "y": round(y, 2), "w": round(size, 2), "h": round(size, 2)},
-                                       "inFrames": 6, "hold": round(stop - zat - 0.2, 3), "outFrames": 10,
-                                       "tiltDeg": 0, "meta": meta})
+                                       "inFrames": enter, "hold": round(stop - zat - enter / 30, 3), "outFrames": leave,
+                                       "tiltDeg": recipe.get("tiltDeg", camera["tiltDeg"]), "meta": meta})
             else:
                 # Start once the target is surely there, end before it leaves.
                 at0 = at = max(at, seen0)
@@ -1125,12 +1211,13 @@ class Composer:
                 local = round(at - b0, 3)
                 pad = 1.0
                 target = {"x": max(0, r["x"] - pad), "y": max(0, r["y"] - pad), "w": r["w"] + 2 * pad, "h": r["h"] + 2 * pad}
-                text = self.restore_display_text((v.text or el["text"])[:32], at + LEAD)
+                text = self.restore_display_text((v.text or el["text"])[:32], at + self.lead)
                 if not _has_visible_text(text):
                     self.result.dropped.append({"id": lid, "device": d, "why": "empty label"})
                     return
                 w, h = min(40.0, max(14.0, len(text) * 1.35 + 6)), 6.0
-                hold = round(min(2.6, seen1 - at, b1 - 0.05 - at), 3)
+                max_label = BASELINE["maxLabelHoldSec"] if self.legacy else self.profile["pacing"]["maxHoldSec"]
+                hold = round(min(max_label, seen1 - at, b1 - 0.05 - at), 3)
                 if hold < 1.0:
                     self._punches.append((lid, v, at, f"label target {el['text'][:30]!r} leaves the screen too soon"))
                     return
@@ -1171,7 +1258,7 @@ class Composer:
                         screen_bottom = ((py + eh - vy) / vh) * 100.0 if cam else (py + eh)
                         if screen_bottom > CAPTION_SAFE_BOTTOM_Y:
                             return 1e9
-                    return self.text_cover((ex, py, ew, eh), at + LEAD, exclude=el["id"]) + k * 0.02
+                    return self.text_cover((ex, py, ew, eh), at + self.lead, exclude=el["id"]) + k * 0.02
                 best = min(range(len(spots)), key=spot_cost)
                 if spot_cost(best) >= 1e9:
                     self.result.dropped.append({"id": lid, "device": d, "why": "no caption-safe room for the label inside the frame/zoomed view"})
@@ -1193,5 +1280,5 @@ class Composer:
                 self._last_label = (beat, beat["layers"][-1], b0)
 
 
-def compile_plan(words, sheet, plan, ocr, duration, project: Path, *, caption_safe: bool = True) -> Compiled:
-    return Composer(words, sheet, plan, ocr, duration, project, caption_safe=caption_safe).compile()
+def compile_plan(words, sheet, plan, ocr, duration, project: Path, *, caption_safe: bool = True, profile: dict | None = None) -> Compiled:
+    return Composer(words, sheet, plan, ocr, duration, project, caption_safe=caption_safe, profile=profile).compile()

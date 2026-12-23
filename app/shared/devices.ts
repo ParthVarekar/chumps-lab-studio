@@ -17,6 +17,7 @@ const planned = (description: string): DeviceRenderer => ({ description, status:
 const renderers: Record<DeviceId, DeviceRenderer> = {
 	word_illustration: ready('Pop in a real logo or image for a spoken word.', { components: ['PopImage'] }),
 	kinetic_caption: ready('Emphasize one spoken word in large type.', { components: ['KineticWord'] }),
+	captions: ready('Display styled captions from the timed narration.', { intents: ['captions'], components: ['Captions'] }),
 	title: ready('Introduce the next topic with a prominent title.', { intents: ['title'], components: ['Title', 'SlideTitle'], combos: ['section-slide-sfx', 'title-slam'] }),
 	section_header: ready('Keep the name of the current step visible.', { components: ['Header'] }),
 	zoom_hold: ready('Frame a visible target and hold while it is explained.', { intents: ['zoom_on'], combos: ['zoom-whoosh', 'zoom-spot-sfx', 'zoom-hl-sfx', 'zoom-3d-tilt', 'type-then-push'] }),

@@ -483,6 +483,12 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - Added canonical domain-separated Ed25519 manifest signing and verification (`PACK_MANIFEST_DOMAIN`, `PACK_MANIFEST_PUBLIC_KEY_PEM`, `canonicalizePackManifest()`, `signPackManifest()`, `verifyPackManifest()` using `node:crypto`), refusing unsigned or tampered manifests in packaged builds, plus release signing documentation in [docs/product/pack-signing.md](../product/pack-signing.md) linked from [docs/README.md](../README.md).
 - Expanded `app/test/packs.test.mts` covering `../`, POSIX/Windows root, and Windows drive-letter zip-slip entries, `http://` and redirect-to-`http://` refusals, packaged caller-URL ignore checks, unsigned/tampered/wrong-key manifest rejections, and signed built-in manifest installs, alongside `engine`/`app` `tsc`, `vite build`, `build:dist`, `offline.test.mts`, and `seq.test.mts`.
 
+## 36. 5:39 YouTube product-launch & explainer video + 3 CTR thumbnails (`T-0079`, 10 Dec 2026, Antigravity)
+
+- Produced a fresh `339.03 s` (`5:39`, `10,171` frames) YouTube product-launch and explainer cut (`Launch YouTube 5m` in `D:\ChumpsLabStudio\projects\launch-youtube-5m`) pairing deterministic `POST /api/v2/ops` editing (`80%`), `7` Obsidian Studio `Generated` 2D/3D graphics (`app/scripts/launch-yt-elements.mts`, `7/7`, `0 errors, 0 warnings`), a 5-movement CC0 underscore (`app/scripts/launch-yt-music.mts`), offline Kokoro `am_onyx` VO + Parakeet CPU ASR (`app/scripts/launch-yt-edit.mts`), fresh headless Chrome `1920×1080` captures for offline Smart Zoom and Pre-Export Secret Inspector (`app/scripts/launch-yt-record.mts`), and two live local `Qwen4-35B-A3B` (`:8081`) sessions for Assistant (`Apply` + live zoom) and Element Designer (`3D Layer Stack` + Effect Controls, `app/scripts/launch-yt-qwen.mts`), finished with interactive UI Flash + `224`-keyframe (`213` speech region) Essential Sound auto-ducking (`app/scripts/launch-yt-ui-pass.mts`).
+- Exported GPU (`h264_nvenc`, `692.8 s`, `107.62 MiB`, `2662.8 kbps`) and uncached CPU (`h264_mf`, `688.9 s`, `138.25 MiB`, `3420.7 kbps`) 1080p renders matching at `-14.7 LUFS` / `-2.7 dBFS` peak and **`49.76 dB`** full-stream PSNR (`46.85–53.62 dB` across 8 spot checks), verified end-to-end with Parakeet CPU ASR (`729` words, `RTF 0.061`), rendered `3` `1280×720` Test & Compare thumbnails (`docs/assets/launch-yt-thumb-{a,b,c}.jpg`, `launch-yt-thumbnails.mts`), extracted `6` `1080p` feature stills (`docs/assets/launch-yt-still-*.jpg`), and documented the full SEO/reach kit and human-VO cue-sheet handoff in [launch/launch-video-youtube.md](../launch/launch-video-youtube.md).
+- Checked: `node board/board.mjs conflicts` (`no overlapping file claims`), `app` `npx tsc --noEmit` (`0` errors), strict `tsc --noEmit` on all `8` `app/scripts/launch-yt-*.mts` files (`0` errors), `launch-yt-elements.mts` (`7/7`, `0 errors, 0 warnings`), and `app/test/seq.test.mts` (`54 checks passed`).
+
 ## 37. The launch film's look for every tile, cuts with sound, pictures on words (23 Dec 2026, Claude)
 
 - **Launch look** (`engine/src/look/looks/launch.json`, `flat.tsx`): one flag, `flat`, makes the 40 older tiles draw like the
@@ -499,3 +505,17 @@ At the user's request, the style system grows from about 12 presets to **about 4
 - Checked: `cuts`, `film`, `seq`, `ops`, `transcript`, `element-formulas`, `agent-api`, `auto-edit`, `style-core` and
   `restyle` tests; `effects-render`; `scenes-ui` and `cuts-ui` with a real mouse in the running editor; the 40 Classic tiles
   compared before and after (no change); every tile and cut on contact sheets.
+
+## 38. Auto Edit follows the project's style; an edit can be restyled (`T-0016`, 23 Dec 2026, Codex, finished by Claude)
+
+- The planner's prompt, pacing and device list come from the style profile, and the compiler takes lead time, gaps, caps and
+  recipes from it. Chumps Lab still compiles the recorded plans to the same bytes as before.
+- **Style plan per video** (`app/server/style-plan.ts`): code splits the narration into intro, body, demo and outro; the model
+  picks a pacing band, devices, captions and music from short lists; the summary is printed before any editing.
+- **Restyle** (`app/server/style-restyle.ts`, `POST /api/v2/style/restyle`): AI clips keep the device and intent they came from
+  (`meta.device`, `meta.intent`), so a new style can redraw them in one undo step. Clips you made, locked or changed stay.
+- Clips can carry their own look (`component.look`). `set_sequence {look}` clears it, so the Look buttons still reach everything.
+- Checked: both typechecks; `style-core`, `restyle`, `auto-edit`, `seq` (64); all sidecar tests (84 passed, 1 skipped).
+
+**How work is organised from now on:** Claude does all of it (`CLAUDE.md`, `board/PROTOCOL.md`). Codex and Antigravity left the
+project on 23 Dec 2026.

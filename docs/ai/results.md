@@ -218,3 +218,17 @@ The original assistant suite passed 22/22 at a 6.8 s median, with a follow-up na
 The deterministic suite covers the 60-second request budget using a shortened deadline, rejection of a time cut generated for a named clip, move collision and off-frame checks, and placement of a valid screen-space element above the camera track. Node's shared JSONL log records assistant planning, image review, and designer calls with local model, HTTP status, token counts, and latency.
 
 The encoder ladder passed 12/12 two-second exports with 0.0 ms measured flash-to-beep offset. Its fixtures now live under `cache/encoder-ladder` outside the project list. App typecheck and all 39 QA sequence checks passed.
+
+## T-0016 style-driven native auto-edit
+
+The native `prototype.py --edit-only --no-vl` ran on three 60.00-second QA copies cut from the same C++ footage and timed narration. Every model request used the existing local `qwen4-35b-a3b`. The calm and high-retention profiles were resolved research drafts in those copies. Each measured event is a checked visual placement. Caption overlays are counted separately.
+
+| Style | New visuals/min | Device histogram | Actual zoom-in | Captions | Sections meeting target | Style choice |
+|---|---:|---|---|---|---:|---:|
+| Chumps Lab | 4 | 3 highlights, 1 zoom | 6 frames, motion blur | Off | 0/4 | 25.3 s |
+| Calm educator | 5 | 2 highlights, 3 zooms | 24, 24 and 15 frames, no motion blur | Line | 2/4 | 10.7 s |
+| High-retention short | 6 | 3 highlights, 3 zooms | 4 frames each, motion blur | Pop | 0/4 | 14.0 s |
+
+The calm run shortened one ramp to fit the available OCR window. Repair added two checked visuals for Chumps Lab and one for high-retention. The tested footage offered few safe placements for the densest bands. The three outputs differed in pacing, camera timing and captions. Their checked visuals still concentrated on highlights and zooms. Music presence and section transitions were stored as plan choices. These QA copies supplied no music bed and contained one continuous source clip.
+
+The archived `_qa-plan` input compiled into byte-identical EDD JSON for the original 39-visual plan and the two cumulative top-ups of 48 and 64 proposals. The prompt and all three original pacing rates matched the packaged Chumps Lab baseline. The restyle regression preserved the manual clip, the locked AI clip and the user-edited template, then restored the entire prior project in one undo.

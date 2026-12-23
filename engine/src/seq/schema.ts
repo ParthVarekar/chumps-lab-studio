@@ -9,7 +9,7 @@
  * Saved as `studio.json` in the project folder (the v1 `edd.json` is kept and migrated on first open).
  */
 import { z } from 'zod';
-import { StoredStyle } from '../look/style-schema';
+import { DeviceId, LookTokens, StoredStyle } from '../look/style-schema';
 
 export const PROJECT_VERSION = 2 as const;
 
@@ -56,6 +56,7 @@ export const ComponentContent = z.object({
 	enter: z.object({ preset: z.string(), direction: z.string().default('center'), durationFrames: z.number().int().default(8) }),
 	exit: z.object({ preset: z.string(), durationFrames: z.number().int().default(5) }).optional(),
 	motion: z.object({ dx: z.number(), dy: z.number(), scale: z.number(), rotate: z.number(), opacity: z.number(), ease: z.string() }).partial().optional(),
+	look: z.union([z.string(), LookTokens]).optional(),
 });
 export type ComponentContent = z.infer<typeof ComponentContent>;
 
@@ -99,6 +100,13 @@ export const ClipSync = z.object({
 });
 export type ClipSync = z.infer<typeof ClipSync>;
 
+export const ClipProvenance = z.strictObject({
+	device: DeviceId,
+	intent: z.record(z.string(), z.unknown()),
+	intentGroup: z.string().min(1),
+	intentAt: z.number().nonnegative(),
+});
+
 export const ClipMeta = z.object({
 	origin: z.enum(['ai', 'user', 'template']).default('user'),
 	reason: z.string().optional(),
@@ -106,7 +114,7 @@ export const ClipMeta = z.object({
 	audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag of an audio clip'),
 	comboStep: z.string().optional().describe('step key of this clip within its combo group'),
 	sync: ClipSync.optional().describe('keeps this clip anchored to another step inside the same groupId'),
-});
+}).extend(ClipProvenance.partial().shape);
 
 export const TimeInterp = z.enum(['frame_sampling', 'frame_blending', 'optical_flow']);
 export type TimeInterp = z.infer<typeof TimeInterp>;

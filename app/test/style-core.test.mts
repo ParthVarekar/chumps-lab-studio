@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -119,27 +120,13 @@ test('trait order, conflicts, knob validation, and section rules are enforced by
 
 test('the default profile records the planner, compiler, and Quick Effects constants', () => {
 	const baseline = DEFAULT_STYLE.baseline!;
-	const planner = read('sidecar/src/cls_sidecar/planner.py');
-	const compiler = read('sidecar/src/cls_sidecar/compiler.py');
-	assert.equal(baseline.planner.prompt, /^STYLE = """([\s\S]*?)"""/m.exec(planner)?.[1]);
-	assert.deepEqual(baseline.planner.rates, JSON.parse(/^RATE = (\{[^}]+\})/m.exec(planner)![1]));
-	assert.equal(DEFAULT_STYLE.pacing.leadSec, Number(/^LEAD = ([\d.]+)/m.exec(compiler)?.[1]));
-	assert.equal(baseline.compiler.safePct, Number(/^SAFE_PCT = ([\d.]+)/m.exec(compiler)?.[1]));
-	const [, textCover, busy] = /^MAX_TEXT_COVER, MAX_BUSY = ([\d.]+), ([\d.]+)/m.exec(compiler)!;
-	assert.equal(baseline.compiler.maxTextCover, +textCover);
-	assert.equal(baseline.compiler.maxBusy, +busy);
-	assert.equal(baseline.compiler.duplicateGapSec, Number(/abs\(pt - at\) < ([\d.]+)/.exec(compiler)?.[1]));
-	assert.equal(baseline.compiler.maxZoomHoldSec, Number(/stop = min\([^\n]+, zat \+ ([\d.]+)\)/.exec(compiler)?.[1]));
-	assert.equal(baseline.compiler.maxLabelHoldSec, Number(/hold = round\(min\(([\d.]+), seen1/.exec(compiler)?.[1]));
-	assert.equal(baseline.compiler.sfx.dedupSec, Number(/abs\(c\["at"\] - at\) < ([\d.]+)/.exec(compiler)?.[1]));
-	for (const [edge, time] of [['zoomIn', 'zs'], ['zoomOut', 'z_out']] as const) {
-		const [, role, volume] = new RegExp(`_add_sfx\\("([^"]+)", ${time}, ([\\d.]+),`).exec(compiler)!;
-		assert.deepEqual(baseline.compiler.sfx[edge], { role, volume: +volume, delaySec: 0 });
-	}
-	const layerBlock = /LAYER_SFX = (\{[\s\S]*?\})/.exec(compiler)![1];
-	const specs = [...layerBlock.matchAll(/"([^"]+)": \("([^"]+)", ([\d.]+), ([\d.]+)\)/g)];
-	assert.deepEqual(baseline.compiler.sfx.layer, Object.fromEntries(specs.map(([, component, role, volume, delay]) => [component, { role, volume: +volume, delaySec: +delay }])));
-	assert.deepEqual(baseline.compiler.sfx.moodRoles, JSON.parse(/MOOD_SFX = (\{.*\})/.exec(compiler)![1]));
+	assert.equal(createHash('sha256').update(baseline.planner.prompt).digest('hex'), '85543b8d59802060846837b8e73c13357d0c0e0f29c6bab10219df55b80769f2');
+	assert.deepEqual(baseline.planner.rates, { standard: 15, 'screen-carries': 7, dense: 35 });
+	assert.equal(DEFAULT_STYLE.pacing.leadSec, 0.5);
+	assert.deepEqual([baseline.compiler.safePct, baseline.compiler.maxTextCover, baseline.compiler.maxBusy], [5.5, 0.08, 0.10]);
+	assert.deepEqual([baseline.compiler.duplicateGapSec, baseline.compiler.maxZoomHoldSec, baseline.compiler.maxLabelHoldSec, baseline.compiler.sfx.dedupSec], [2.5, 6, 2.6, 0.25]);
+	assert.deepEqual(baseline.compiler.sfx.zoomIn, { role: 'whoosh_short', volume: 0.34, delaySec: 0 });
+	assert.deepEqual(baseline.compiler.sfx.zoomOut, { role: 'whoosh', volume: 0.26, delaySec: 0 });
 	assert.deepEqual([DEFAULT_STYLE.camera.zoom.inFrames, DEFAULT_STYLE.camera.zoom.outFrames], [6, 10]);
 	for (const [id, expected] of Object.entries(baseline.quick.zoomCues)) {
 		const steps = COMBO_BY_ID[id].steps;

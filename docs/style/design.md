@@ -180,7 +180,13 @@ The render checks (1 and 2) run on **8 styles from 8 different families**, not 5
 - `composeStyle(inputs)` starts from the preset, accepts a second preset at 10–40% when the two share supported footage, applies traits in order, and clamps the named knobs last. A mix keeps the base preset's categorical values. Pass the section kind as the third argument to apply that section's additional traits. Section traits keep text, color, and look consistent across the video.
 - `set_style` takes `{ op: "set_style", style: { inputs, brief?, plan?, reasons? } }`. Studio computes the saved profile and records the change as one undo step. Pass `style: null` to return to Chumps Lab defaults. Projects opened before style storage was added keep their existing Quick Effects behavior. The CLI exposes the op through `cls ops schema set_style` and `cls ops apply`.
 - After adding data under the preset, trait, or look directories, run `node --import tsx app/scripts/gen-styles.mts`. Run it with `--check` to verify the committed indexes and Python schema. The sidecar's `validate_style` accepts one style document and its kind (`profile`, `trait`, `inputs`, `brief`, `plan`, or `project`).
-- The 39 research preset drafts and 52 trait drafts validate and compose. The preset build tasks will add the 26 additional named looks referenced by the drafts. Creator names in `fit.references` are used for matching. The native style planner, conversation resolver, and restyle are tracked in the tasks below.
+- The 39 research preset drafts and 52 trait drafts validate and compose. The preset build tasks supply the additional named looks referenced by the drafts. Creator names in `fit.references` are used for matching.
+
+## Style-driven auto-edit and restyle (T-0016)
+
+- Native auto-edit groups transcript beats into sections, resolves enum choices before requesting visual intents, and stores the plan with the applied edit. The check pass uses the relevant section's profile and the selected devices to enforce spacing, caps and target visibility.
+- The classic compiler loads the packaged Chumps Lab profile for the original pacing and timing. The native compiler saves the device and grounded intent with new visual clips, then uses those records for deterministic redraw. The restyle route protects user-authored, user-edited and locked material.
+- The conversation director and remaining catalogue assets are handled in the tasks below. [Auto-edit workflow](../ai/auto-edit.md) · [Local Qwen measurements](../ai/results.md#t-0016-style-driven-native-auto-edit)
 
 ## Work split (board epic T-0013)
 

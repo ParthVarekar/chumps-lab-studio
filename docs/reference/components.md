@@ -108,6 +108,7 @@ Label placed on the UI element being explained, with an outline around it. Space
 | `text` | string | required |  |
 | `target` | { x: number -50–150, y: number -50–150, w: number 0–200, h: number 0–200 } | required | the UI element being explained, in stage % |
 | `color` | string | `"text"` |  |
+| `outline` | boolean | `true` |  |
 
 ## ColorChip
 

@@ -55,3 +55,14 @@ def validate_style(data: dict, kind: StyleKind = "profile") -> dict:
     _validator().validate({kind: data})
     _ordered_ranges(kind, data)
     return data
+
+
+@lru_cache(maxsize=1)
+def default_profile() -> dict:
+    """The packaged copy of the editor's Chumps Lab baseline."""
+    return validate_style(json.loads(files(__package__).joinpath("default-style.json").read_text(encoding="utf-8")))
+
+
+def legacy_profile(profile: dict) -> bool:
+    """Keep the legacy compiler's recorded plans reproducible for the original profile."""
+    return {key: value for key, value in profile.items() if key != "basedOn"} == default_profile()

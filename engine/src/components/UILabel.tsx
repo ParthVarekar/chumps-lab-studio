@@ -12,6 +12,7 @@ export const UILabelProps = z.object({
 	// White by default: yellow is the step-header colour in this style, and a yellow label next to a
 	// yellow header reads as one more header (run 3 finding).
 	color: z.string().default('text'),
+	outline: z.boolean().default(true),
 });
 
 /**
@@ -58,7 +59,7 @@ export const UILabel: React.FC<ComponentProps<z.infer<typeof UILabelProps>>> = (
 	}
 	return (
 		<div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'visible' }}>
-			<div style={outline} />
+			{props.outline ? <div style={outline} /> : null}
 			<div
 				style={{
 					width: '100%',

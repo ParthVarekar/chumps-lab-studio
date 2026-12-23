@@ -29,7 +29,7 @@ APP = ENGINE.parent / "app"
 TSX = ENGINE.parent / "node_modules" / "tsx" / "dist" / "cli.mjs"
 
 
-def find_shortfalls(compiled, sheet: BeatSheet, plan: VisualPlan) -> list[dict]:
+def find_shortfalls(compiled, sheet: BeatSheet, plan: VisualPlan, profile: dict | None = None) -> list[dict]:
     """Beats whose compiled visual events (new layers + camera moves) fall short of their pacing target."""
     from cls_sidecar.planner import beat_target
 
@@ -38,7 +38,7 @@ def find_shortfalls(compiled, sheet: BeatSheet, plan: VisualPlan) -> list[dict]:
     for bi, (b, pb) in enumerate(zip(compiled.edd["beats"], sheet.beats)):
         layers = [l for l in b["layers"] if not str(l["meta"].get("reason", "")).startswith("continues header")]
         have = len(layers) + len(b["camera"])
-        need = beat_target(b["end"] - b["start"], pb.pacing)
+        need = beat_target(b["end"] - b["start"], pb.pacing, profile)
         if have < need:
             planned = [
                 f"{v.device} on word {v.anchor_word}"
@@ -125,6 +125,7 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
     from cls_sidecar.gateway import OpenRouterGateway
     from cls_sidecar.merge import preserve_user_edits
     from cls_sidecar.planner import BeatSheet, VisualPlan, plan_beats, plan_topup, plan_visuals, usage_of
+    from cls_sidecar.style import default_profile, validate_style
     from cls_sidecar.vocab import restore_asr_result
 
     timings: dict[str, float] = {}
@@ -141,6 +142,9 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
     words = [{**w, "text": w["text"].replace("<unk>", "")} for w in words_doc["words"]]
     words = [w for w in words if w["text"].strip()]
     duration = round(ocr_doc["duration"], 3)
+    studio = project / "studio.json"
+    stored = json.loads(studio.read_text(encoding="utf-8-sig")).get("style") if studio.exists() else None
+    profile = validate_style(stored["profile"]) if stored else default_profile()
 
     measured_tok_s: float | None = None
 
@@ -157,7 +161,7 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
     if replan or not sheet_path.exists():
         started = time.perf_counter()
         with OpenRouterGateway() as gw:
-            sheet, raw = plan_beats(gw, words)
+            sheet, raw = plan_beats(gw, words, profile)
         lat = time.perf_counter() - started
         _update_tok_speed(raw, lat)
         sheet_path.write_text(sheet.model_dump_json(indent=1), encoding="utf-8")
@@ -166,22 +170,22 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
     if replan or not plan_path.exists():
         started = time.perf_counter()
         with OpenRouterGateway() as gw:
-            plan, raw = plan_visuals(gw, words, sheet, ocr_doc)
+            plan, raw = plan_visuals(gw, words, sheet, ocr_doc, profile)
         lat = time.perf_counter() - started
         _update_tok_speed(raw, lat)
         plan_path.write_text(plan.model_dump_json(indent=1), encoding="utf-8")
         requests.append({"call": "visual plan", "latency_s": round(lat, 2), **usage_of(raw)})
     plan = VisualPlan.model_validate_json(plan_path.read_text(encoding="utf-8"))
 
-    compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project)
+    compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project, profile=profile)
 
     # Pacing top-up: request extra visuals for short beats, sized from decode rate; keep late workers instead of discarding.
-    shortfalls = find_shortfalls(compiled, sheet, plan)
+    shortfalls = find_shortfalls(compiled, sheet, plan, profile)
     first_shortfalls = shortfalls
     pending_handles: list[TopupHandle] = []
     for round_no, name in enumerate(["plan.topup.json", "plan.topup2.json"], start=1):
         if round_no == 2:
-            shortfalls = [s_ for s_ in find_shortfalls(compiled, sheet, plan) if s_["have"] < s_["need"] / 2]
+            shortfalls = [s_ for s_ in find_shortfalls(compiled, sheet, plan, profile) if s_["have"] < s_["need"] / 2]
         if not shortfalls:
             break
         topup_path = project / name
@@ -195,7 +199,7 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
 
             def _call(sf=shortfalls, http_timeout=timeout_budget):
                 with OpenRouterGateway(timeout_s=http_timeout, max_retries=1) as topup_gateway:
-                    return plan_topup(topup_gateway, words, sheet, ocr_doc, sf)
+                    return plan_topup(topup_gateway, words, sheet, ocr_doc, sf, profile)
 
             label = f"pacing top-up round {round_no} for {len(shortfalls)} beats"
             handle = TopupHandle(_call, label, topup_path)
@@ -217,7 +221,7 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
         if topup_path.exists():
             extra = VisualPlan.model_validate_json(topup_path.read_text(encoding="utf-8"))
             plan = VisualPlan(visuals=plan.visuals + extra.visuals)
-            compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project)
+            compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project, profile=profile)
 
     for handle in pending_handles:
         ok, elapsed = handle.collect(grace_timeout_s=120.0)
@@ -226,7 +230,7 @@ def _prepare_edit(project: Path, replan: bool) -> dict:
             handle.out_path.write_text(extra.model_dump_json(indent=1), encoding="utf-8")
             handle.merged = True
             plan = VisualPlan(visuals=plan.visuals + extra.visuals)
-            compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project)
+            compiled = compile_plan(words, sheet, plan, ocr_doc, duration, project, profile=profile)
             requests.append({"call": f"{handle.label} (kept late)", "latency_s": elapsed, **usage_of(raw)})
         else:
             why = str(handle.box.get("error", "no answer after grace period"))[:120]
@@ -321,13 +325,14 @@ def _save_json(path: Path, value: dict) -> None:
     temp.replace(path)
 
 
-def _prepare_v2(project: Path, use_vl: bool) -> dict:
+def _prepare_v2(project: Path, use_vl: bool, style_only: bool = False) -> dict:
     from pydantic import ValidationError
     from cls_sidecar import asr, ocr
     from cls_sidecar.compiler import auto_edit_steps
     from cls_sidecar.gateway import GatewayError, OpenRouterGateway
-    from cls_sidecar.planner import plan_auto_intents, plan_beats, usage_of
+    from cls_sidecar.planner import plan_auto_intents, plan_beats, plan_style_choices, usage_of
     from cls_sidecar.qa import review_v2_frames, v2_findings
+    from cls_sidecar.style import validate_style
     from cls_sidecar.vocab import restore_asr_result
 
     started = time.perf_counter()
@@ -350,10 +355,28 @@ def _prepare_v2(project: Path, use_vl: bool) -> dict:
         return value
 
     def payload(steps, **extra):
-        return {"version": snapshot["version"], "evidence": snapshot["evidence"], "steps": steps, **extra}
+        return {"version": snapshot["version"], "evidence": snapshot["evidence"], "steps": steps, "stylePlan": style_plan, **extra}
 
     with OpenRouterGateway() as gw:
-        sheet = timed("v2 beat sheet", lambda: plan_beats(gw, words))
+        profile = validate_style(snapshot["styleProfile"])
+        sheet = timed("v2 beat sheet", lambda: plan_beats(gw, words, profile))
+        facts = {"duration": snapshot["duration"], "beats": [
+            {"at": words[beat.first_word]["start"] if i else 0, "topic": beat.intent[:240], "pacing": beat.pacing}
+            for i, beat in enumerate(sheet.beats)
+        ]}
+        style_input = {"version": snapshot["version"], "facts": facts}
+        draft = _studio("style-draft", project, style_input)
+        try:
+            picks = timed("v2 style choices", lambda: plan_style_choices(gw, draft))
+        except (GatewayError, ValidationError) as exc:
+            requests.append({"call": "v2 style choices · deterministic defaults", "reason": str(exc)[:140]})
+            picks = None
+        style_plan = validate_style(_studio("style-plan", project, {**style_input, "picks": picks}), "plan")
+        snapshot["stylePlan"] = style_plan
+        _save_json(project / "plan.style.json", style_plan)
+        print("\n".join(style_plan["summary"]), flush=True)
+        if style_only:
+            return style_plan
         plan = timed("v2 intent plan", lambda: plan_auto_intents(gw, snapshot, sheet))
     steps, conversion = auto_edit_steps(plan, snapshot)
     initial = _studio("preview", project, payload(steps))
@@ -393,7 +416,7 @@ def _prepare_v2(project: Path, use_vl: bool) -> dict:
         except (GatewayError, RuntimeError, ValidationError) as exc:
             repair_info["error"] = str(exc)[:240]
 
-    if not final_steps:
+    if not final_steps and any(section["devices"] and section["visualsPerMin"][1] for section in style_plan["sections"]):
         raise RuntimeError("Auto edit could not place a checked visual. Existing edits were kept.")
     result = _studio("commit", project, payload(final_steps))
     if not result["committed"]:
@@ -402,7 +425,7 @@ def _prepare_v2(project: Path, use_vl: bool) -> dict:
     _save_json(project / "plan.beats.v2.json", sheet.model_dump())
     _save_json(project / "plan.intents.json", {"steps": final_steps})
     return {
-        "format": "v2", "duration_s": snapshot["duration"], "beats": len(sheet.beats),
+        "format": "v2", "duration_s": snapshot["duration"], "beats": len(sheet.beats), "style_plan": style_plan,
         "planned_visuals": len(plan.steps), "placed": result["accepted"], "removed": result["removed"],
         "preserved_clips": result["preserved"], "version": result["version"], "requests": requests,
         "qa_before": before, "qa_after": after, "repair": repair_info,
@@ -419,9 +442,10 @@ def _write_v2_markdown(project: Path, report: dict) -> Path:
         f"Placed {len(report['placed'])} checked visuals, preserved {report['preserved_clips']} protected clips.", "",
         f"QA rejected {len(report['qa_before']['rejected'])} initial steps. "
         f"Repair placed {report['repair'].get('accepted', 0)} additional visuals. "
-        f"The pacing target was met in {report['beats'] - len(qa['shortfalls'])} of {report['beats']} beats.", "",
+        f"The pacing target was met in {len(report['style_plan']['sections']) - len(qa['shortfalls'])} of {len(report['style_plan']['sections'])} style sections.", "",
+        "## Style plan", "", *(f"- {line}" for line in report["style_plan"]["summary"]), "",
         "## Applied visuals", "", "| Time | Intent | Placement |", "|---:|---|---|",
-        *(f"| {step['at']:.2f} s | {step['intent']} | {step['summary'].replace('|', '/')} |" for step in report["placed"]),
+        *(f"| {step['at']:.2f} s | {step.get('device', step['intent'])} | {step['summary'].replace('|', '/')} |" for step in report["placed"]),
     ]
     if report.get("render"):
         rows += ["", f"Render at {report['render']}."]
@@ -515,12 +539,18 @@ def main() -> None:
     ap.add_argument("--no-vl", action="store_true")
     ap.add_argument("--legacy-v1", action="store_true")
     ap.add_argument("--edit-only", action="store_true")
+    ap.add_argument("--style-plan-only", action="store_true", help="Show and save the native StylePlan before timeline editing")
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--prepare-report", type=Path, help=argparse.SUPPRESS)
     args = ap.parse_args()
     # The report has characters like "≥"; a Windows console (cp1252) would crash on them at the very end
     # and the app's AI re-plan button would report a failed run.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if args.style_plan_only:
+        if args.legacy_v1:
+            ap.error("--style-plan-only requires the native sequence workflow")
+        _prepare_v2(args.project.resolve(), False, style_only=True)
+        return
     if args.prepare_report:
         report = _prepare_edit(args.project, args.replan) if args.legacy_v1 else _prepare_v2(args.project, not args.no_vl)
         args.prepare_report.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
