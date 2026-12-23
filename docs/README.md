@@ -19,6 +19,12 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | [guide/otio.md](guide/otio.md) | Hand an edit to Premiere Pro or DaVinci Resolve (OpenTimelineIO) |
 | [guide/offline-mode.md](guide/offline-mode.md) | Strict Offline Mode: nothing leaves your computer |
 
+## For customers
+
+| Doc | What's in it |
+|---|---|
+| [buyer/README.md](buyer/README.md) | What a buyer reads: requirements, questions and answers, troubleshooting. With the guides above, these are *Help > User Guide* in the app (`app/server/help.ts`) |
+
 ## For developers (changing the app)
 
 | Doc | What's in it |

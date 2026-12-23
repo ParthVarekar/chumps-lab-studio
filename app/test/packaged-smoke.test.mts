@@ -62,6 +62,8 @@ try {
 	// ------------------------------------------------------------------ what it stands on
 	const settings = await api('/api/v2/settings');
 	eq([path.resolve(settings.paths.studioRoot), settings.paths.packaged], [path.resolve(data), true], 'its data goes into the folder of this user');
+	const guide = await fetch(`${origin}/help`).then((r) => r.text()), shown = await fetch(`${origin}/help/assets/review.jpg`);
+	ok(/Getting started/.test(guide) && shown.ok, 'the user guide opens, with its pictures');
 	const notices = await api('/api/v2/notices').catch(() => null);
 	ok(notices && JSON.stringify(notices).length > 5000, 'the notices are there');
 	const packs = await api('/api/v2/packs'), by = (id: string) => packs.packs.find((p: any) => p.packId === id);

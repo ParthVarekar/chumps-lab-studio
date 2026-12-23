@@ -30,6 +30,7 @@ import { BRAND_ALIASES, LIB, icons, libraryOp, memeCatalog, sfxCatalog } from '.
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { autoRoutes } from './auto-jobs';
 import { filmRoutes } from './film-jobs';
+import { help } from './help';
 import { watchLicence } from './licence';
 import { reframeRoutes } from './reframe';
 import { run } from './run';
@@ -395,6 +396,11 @@ http
 				'Cache-Control': 'max-age=3600',
 			});
 			res.end(readFileSync(chrFile));
+			return;
+		}
+		if (url.pathname === '/help' || url.pathname.startsWith('/help/')) {
+			const page = help(url.pathname);
+			res.writeHead(page ? 200 : 404, { 'Content-Type': page?.type ?? 'text/plain', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" }).end(page?.body ?? 'There is no such page.');
 			return;
 		}
 		// The bare address (what startup.bat and a typed URL open) is the editor.

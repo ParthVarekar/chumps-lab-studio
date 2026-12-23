@@ -249,6 +249,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'esc', label: 'Cancel', keys: ['Esc'], hidden: true, run: () => { const st = S(); if (st.quickPick) useEd.setState({ quickPick: null, status: 'Cancelled' }); else if (st.exportOpen) useEd.setState({ exportOpen: false }); else if (st.dialog) useEd.setState({ dialog: null }); else if (st.trimMode) useEd.setState({ trimMode: false }); else if (st.tool !== 'select') useEd.setState({ tool: 'select' }); else useEd.setState({ selection: [], edits: [], selectedTransition: null }); } },
 
 	// ---- Help
+	{ id: 'help.guide', label: 'User Guide', menu: 'Help', run: () => { window.open(new URL('/help', location.origin).href, '_blank', 'noreferrer'); } },
 	{ id: 'help.keys', label: 'Keyboard Shortcuts', menu: 'Help', keys: ['F1'], run: () => useEd.setState({ dialog: 'shortcuts' }) },
 	{ id: 'help.example', label: 'Open the Example', menu: 'Help', run: () => void openExample().catch((e: Error) => useEd.setState({ status: e.message })) },
 	{ id: 'help.licence', label: 'Licence…', menu: 'Help', sep: true, when: () => !!S().licence && S().licence!.state !== 'off', run: () => useEd.setState({ dialog: 'licence' }) },

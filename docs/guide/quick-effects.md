@@ -59,15 +59,14 @@ Like the original editor, quick effects keep two layers apart, using track order
   caption it overlaps. It reuses the existing zoom track when that track is free.
 - **Zooms that overlap share one camera.** The top-most zoom is in charge while it lasts. It eases in from what the
   zoom below it shows, and back out to it, never via full frame. Two zooms never multiply into an extreme close-up.
-  What you see on the Program Monitor, where your drawn boxes land, and the export all agree
-  (`resolveCamera` in `engine/src/seq/render.tsx`, tested by `app/test/camera-stack.mts`).
+  What you see on the Program Monitor, where your drawn boxes land, and the export all agree.
 - Quick effects never land on a hidden or locked track.
 
 ## The tiles
 
 ### Combos (Motion + Sound)
 
-One-click declarative recipes (`app/src/pro/combos.ts`) combining visual components, camera moves, moods, and synchronized sound effects (placed on a free audio track `A2+` tagged `sfx`, at dialogue-safe dB levels) inside one shared `groupId` and **one undo step**:
+One-click declarative recipes combining visual components, camera moves, moods, and synchronized sound effects (placed on a free audio track `A2+` tagged `sfx`, at dialogue-safe dB levels) inside one shared `groupId` and **one undo step**:
 
 - Drag a combo onto a clip/time, or click to arm the Program Monitor (`point`, `region`, or immediate `moment`). Openers (**Chapter + Riser Hit**, **Before / After + Swish**) start at the playhead (`anchor: 'start'`), while cut accents (**Meme Impact + Boom**, **Glitch + Stutter SFX**) stay centred on it (`anchor: 'center'`). Risers end-align (`align: 'end'`) so their peak lands right on the impact frame.
 - After placing, the primary component (or zoom layer) is automatically selected so you can immediately tweak text, colours, or speed in **Effect Controls** — every linked SFX, push-in, and toast follows automatically. Press `Ctrl+Shift+G` if you want to ungroup and edit parts independently.

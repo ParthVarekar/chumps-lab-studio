@@ -671,3 +671,9 @@ project on 23 Dec 2026.
 - **Online keys work.** The built-in Claude model had been retired in June; it is `claude-opus-5-6` now, and it gets the pictures too. Newer OpenAI
   models with other names for their settings are fine.
 - **Honest words** for somebody without a model, a wrong key or a used up limit. The two old fallback models of this PC (Bonsai, qwen3:8b) are gone.
+
+## 52. Documents for buyers, and a guide inside the app (`T-0075`, 23 Dec 2026, Claude)
+
+- **`docs/buyer/`**: what a PC needs, questions and answers, troubleshooting. Only measured numbers, and what was not tested is said.
+- **Help > User Guide** shows these and all user guides, without internet. It is made from the same files in `docs/`; what is for developers is left out.
+- **`test/help.test.mts`** compares every message the troubleshooting page quotes with the source code, so the two can't drift apart.

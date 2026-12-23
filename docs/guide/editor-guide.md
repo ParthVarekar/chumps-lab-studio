@@ -2,7 +2,7 @@
 
 The editor works like Adobe Premiere (version 27): the same panels, tools, keys and editing model. If you know
 Premiere, you already know most of it. This guide is the tour; the complete key list is
-[reference/shortcuts.md](../reference/shortcuts.md), and how Premiere itself behaves is in [premiere/](../premiere/).
+[Keyboard shortcuts](../reference/shortcuts.md).
 
 ![The Editing workspace](../assets/pro-editing.jpg)
 
@@ -129,8 +129,8 @@ Premiere, you already know most of it. This guide is the tour; the complete key 
 Type a request ("zoom on the code at 0:12 for 2 seconds", "add a cross dissolve between every clip on V1", "make the
 music duck under the voice"). The assistant sees the sequence, the playhead, your selection, the transcript nearby
 and the current frame, and answers with the same commands the editor uses, previewed live. Nothing changes until you
-press **Apply**. It uses your local Qwen model first, with free cloud models only as an optional fallback, and says which one
-answered ([local model](../ai/local-model.md)).
+press **Apply**. It needs an AI model: a program on this PC (LM Studio, Ollama, llama.cpp) or an online one with your key, both in
+*File > Settings*. Under every answer stands which one gave it.
 
 ## Export
 

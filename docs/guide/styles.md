@@ -49,7 +49,9 @@ What you changed stands at the top of the panel; a click takes it out. Every cha
   editor's own type takes over: the video still works, but looks a little different.
 - Restrictions you name ("no memes", "no flashes", "captions off") are enforced by the program itself. No model can overrule them.
 
-## From the command line
+## For developers
+
+### From the command line
 
 ```powershell
 node app/cli/cls.mts style describe "It is for Shorts, make it fun, no memes" --yes
@@ -58,7 +60,7 @@ node app/cli/cls.mts style describe "It is for Shorts, make it fun, no memes" --
 `style list` shows all styles and switches, `style set doc-documentary --traits humor-no-memes` sets one, and
 `style refine "calmer, fewer zooms" --yes` changes the one there is. Without `--yes` nothing is saved.
 
-## How it works
+### How it works
 
 | Step | File |
 |---|---|

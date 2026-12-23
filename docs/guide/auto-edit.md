@@ -48,7 +48,9 @@ each. Read [the film scenes guide](film-scenes.md) to change a shot.
 - It works on screen recordings. Talking-head footage gets big lines, pictures and tidying, but no framing of the face.
 - Text on the screen is read by software and can be misread. Look at the outlines before you publish.
 
-## From the command line
+## For developers
+
+### From the command line
 
 ```powershell
 node app/cli/cls.mts auto-edit --project D:\ChumpsLabStudio\projects\my-video --style launch-film --pace normal
@@ -57,7 +59,7 @@ node app/cli/cls.mts auto-edit --project D:\ChumpsLabStudio\projects\my-video --
 `--captions line`, `--music calm`, `--model off`, `--keep-pauses`, `--keep-retakes`, `--keep-speed` and `--dry-run` do what they say. The editor has to
 be running.
 
-## How it works
+### How it works
 
 | Step | File |
 |---|---|

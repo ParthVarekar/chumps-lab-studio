@@ -44,11 +44,6 @@ Notes:
 - **No camera.** The other editor's footage isn't zoomed, so graphics are drawn where they sit on the unzoomed picture. Re-create the zooms in the NLE; each one is listed with its keyframes in the manifest.
 - **No captions in the overlays.** Captions go in the `.srt`, so you can style them in the NLE.
 - **Speed.** This renders frames, so it takes about as long as exporting that much video. Showcase has about 43 s of overlays.
-- **Tests.** `app/test/overlays.test.mts` checks it end to end:
-  - frames with no graphics are fully transparent;
-  - each overlay, laid over the plain footage, lines up exactly with the full render;
-  - graphics under a zoom match the unzoomed picture.
-
-## Tests
+## For developers
 
 `app/test/otio.test.mts` builds a timeline that exercises every rule above and checks it against OpenTimelineIO's schemas and timing rules, then exports the showcase edit. Opening the result in real Premiere or Resolve is a hand check (board task T-0038).
