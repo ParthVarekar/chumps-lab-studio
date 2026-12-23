@@ -140,6 +140,9 @@ export function findOfflineItems(dir: string, project: Project): string[] {
 	return missing;
 }
 
+/** Saves a whole project as one undo step, for jobs that build an edit on a copy. Set when the routes are made. */
+export const whole: { commit: (dir: string, next: Project, note: string) => void } = { commit: () => { throw new Error('The editor is still starting.'); } };
+
 export function routes2(deps: Deps): Record<string, Handler> {
 	const { safeDir, emit } = deps;
 	// Warm the hardware probe once at server startup so GET /api/v2/system and AI/export routes answer immediately.
@@ -154,6 +157,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		emit({ type: 'doc2', dir: d.dir, rev: d.rev, project: next, by: author, note });
 		void import('./assistant2').then((m) => m.warmAssistant(d.dir, next)).catch(() => undefined); // re-cache the project for the local AI
 	};
+	whole.commit = (dir, next, note) => { commit(openDoc2(dir), next, 'ai', note); };
 	const step = (d: Doc2, which: 'undo' | 'redo') => {
 		const target = stepStudioHistory(d.project, d.history, which);
 		if (!target) return false;

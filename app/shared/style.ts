@@ -20,7 +20,12 @@ export const STYLE_CATALOGUE: StyleCatalogue = {
 };
 export const DEFAULT_STYLE_ID = 'chumps-lab';
 export const DEFAULT_STYLE = StyleProfile.parse(STYLE_CATALOGUE.presets[DEFAULT_STYLE_ID]);
-export const projectStyleProfile = (project: { style?: StoredStyle }): StyleProfile => project.style?.profile ?? DEFAULT_STYLE;
+/** The style of a project. One that has not chosen a style yet follows its look: new projects start in the launch film's. */
+export const projectStyleProfile = (project: { style?: StoredStyle; activeSequence?: string; sequences?: { id: string; look: string }[] }): StyleProfile => {
+	if (project.style) return project.style.profile;
+	const look = project.sequences?.find((s) => s.id === project.activeSequence)?.look;
+	return (look === 'launch' ? STYLE_CATALOGUE.presets['launch-film'] : undefined) ?? DEFAULT_STYLE;
+};
 export const StyleChange = StoredStyle.omit({ profile: true }).extend({ reasons: StoredStyle.shape.reasons.optional() });
 
 function blend(value: unknown, other: unknown, weight: number, path = ''): unknown {

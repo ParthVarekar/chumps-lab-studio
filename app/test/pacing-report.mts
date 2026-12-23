@@ -4,8 +4,8 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { icons } from '../server/library';
 import { brandsIn } from '../shared/brands';
-import { footageActivity, type Activity } from '../server/activity';
-import { flatStretches, pacingOf, planFixes, targetById } from '../shared/pacing';
+import { footageActivity } from '../server/activity';
+import { flatStretches, pacingOf, planFixes, targetById, type Activity } from '../shared/pacing';
 import { placeWords } from '../shared/transcript';
 import type { Project } from '@cls/engine/src/seq/schema';
 

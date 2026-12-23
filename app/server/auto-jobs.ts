@@ -1,0 +1,208 @@
+/**
+ * Auto Edit as a background job of the editor: a raw recording in, an edited sequence out, one undo step.
+ *
+ *   listen → read the screen → see where something moves → tidy → choose → build → save
+ *
+ * Nothing is saved before the edit is complete: stopping it, or an error on the way, leaves the timeline as it was. Clips
+ * a person made or changed stay; clips of an earlier Auto Edit are replaced.
+ */
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import { allTracks, type Clip, type Project, type Track } from '@cls/engine/src/seq/schema';
+import { brandsIn } from '../shared/brands';
+import { CUT_SOUND } from '../shared/cuts';
+import { flatStretches, pacingOf, type Activity } from '../shared/pacing';
+import type { SaidWord } from '../shared/scenes';
+import type { SeqOp } from '../shared/seqops';
+import { composeStyle, projectStyleProfile, STYLE_CATALOGUE, type StyleProfile } from '../shared/style';
+import { placeWords, throughClip, type TWord } from '../shared/transcript';
+import { captionWordsOps } from '../src/pro/quick';
+import { footageActivity } from './activity';
+import { activeOf, AUTO_REASON, build, run, tidy, type Sounds } from './auto-build';
+import { userEditedClips } from './auto-edit';
+import { askPicks } from './auto-picks';
+import { candidates, closeUps, joinUp, paceOf, schedule, type Material, type Movement, type Picks, type Reading } from './auto-shots';
+import { invalidateContext, loadContext } from './context';
+import { makeIntentContext } from './intent-context';
+import { icons, iconOp } from './library';
+import { activeAiMode, qwenAvailable, usesQwen } from './llm';
+import { ensureScreenText } from './smartzoom';
+
+type Handler = (body: any, url: URL) => unknown;
+export interface AutoReport {
+	before: { perMin: number; seconds: number }; after: { perMin: number; seconds: number; flat: number };
+	shots: { device: string; at: number; end: number; why: string }[]; skipped: { why: string; reason: string }[];
+	retakes: string[]; pauses: number; faster: number; saved: number; cuts: number; model: string | null; notes: string[]; kept: number;
+}
+export interface AutoJob { jobId: string; dir: string; state: 'running' | 'done' | 'failed' | 'cancelled'; step: string; log: string[]; startedAt: number; message?: string; code?: string; packId?: string; report?: AutoReport }
+
+export const AutoOptions = z.object({
+	dir: z.string(),
+	style: z.string().default('current').describe('a style preset, or "current" for the style of the project'),
+	pace: z.enum(['calm', 'normal', 'dense']).default('normal'),
+	pauses: z.boolean().default(true).describe('take out pauses in which nothing moves'),
+	faster: z.boolean().default(true).describe('play work without words faster'),
+	retakes: z.boolean().default(true).describe('take out sentences that were said again'),
+	captions: z.enum(['none', 'line', 'pop', 'karaoke']).default('none'),
+	model: z.enum(['auto', 'off']).default('auto').describe('ask the AI model which lines matter'),
+	route: z.enum(['local', 'cloud']).optional(),
+	dryRun: z.boolean().default(false).describe('build and report, save nothing'),
+});
+export type AutoOptions = z.infer<typeof AutoOptions>;
+const SPEED = { calm: 0.6, normal: 1, dense: 1.75 };
+
+interface Doc { dir: string; project: Project; rev: number }
+export interface AutoDeps {
+	safeDir: (d: string) => string;
+	emit: (e: unknown) => void;
+	open: (dir: string) => Doc;
+	/** Saves a whole project as one undo step. */
+	commit: (dir: string, next: Project, note: string) => void;
+}
+const jobs = new Map<string, { job: AutoJob; cancelled: boolean }>();
+
+/** Clips that an earlier Auto Edit made and nobody touched since. */
+export function leftovers(dir: string, p: Project): string[] {
+	const edited = userEditedClips(dir, p), ours = (track: Track, c: Clip) => !track.locked && !c.meta.locked && c.meta.origin === 'ai' && !edited.has(c.id) && (c.meta.reason?.startsWith(AUTO_REASON) || c.meta.reason === CUT_SOUND || / \(scene sound\)$/.test(c.meta.reason ?? ''));
+	return allTracks(activeOf(p)).flatMap((t) => t.clips.filter((c) => ours(t, c)).map((c) => c.id));
+}
+
+/** "C<unk>" is how the speech model writes C++; other unknown pieces are left out. */
+const heard = (words: SaidWord[]): SaidWord[] => words.map((w) => (w.text.includes('<unk>') ? { ...w, text: w.text.replace(/\bC<unk>/g, 'C++').replace(/<unk>/g, '') } : w)).filter((w) => w.text.trim());
+/** The recording as the planner sees it: words, readable text and movement, all in timeline seconds. */
+export function materialOf(dir: string, p: Project, words: readonly TWord[], activity: ReadonlyMap<string, Activity>): Material {
+	const seq = activeOf(p), said = heard(placeWords(words, seq, p.items) as SaidWord[]), items = new Map(p.items.map((i) => [i.id, i]));
+	const grounded = makeIntentContext(p, loadContext(dir)), movement: Movement[] = [];
+	const shown = seq.videoTracks.filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && !c.component && items.get(c.itemId ?? '')?.kind === 'video'));
+	for (const c of shown) {
+		const a = activity.get(items.get(c.itemId!)!.path!.replace(/\\/g, '/'));
+		if (!a) continue;
+		for (let i = Math.ceil(c.srcIn / a.step); i * a.step < c.srcIn + c.duration * c.speed && i < a.moved.length; i++) { const at = throughClip(i * a.step, (i + 1) * a.step, c); if (at) movement.push({ t: at[0], moved: a.moved[i], fields: a.where?.[i] ?? [] }); }
+	}
+	return {
+		duration: Math.max(0, ...allTracks(seq).flatMap((t) => t.clips.map((c) => c.start + c.duration))), words: said, movement: movement.sort((a, b) => a.t - b.t),
+		readings: grounded.screen.map((s): Reading => ({ id: s.id, text: s.text, from: s.observedFrom ?? s.from, to: s.to, rect: s.rect })),
+		brands: brandsIn(said, (id) => Object.hasOwn(icons().icons, id)),
+		pictures: p.items.filter((i) => i.kind === 'image' && i.path && !/^media\/(icons|memes|film)\//.test(i.path.replace(/\\/g, '/'))).map((i) => ({ id: i.id, name: i.name })),
+	};
+}
+
+export function styleFor(p: Project, wanted: string): { profile: StyleProfile; ops: SeqOp[] } {
+	if (wanted === 'current') return { profile: projectStyleProfile(p), ops: [] };
+	if (!STYLE_CATALOGUE.presets[wanted]) throw new Error(`There is no style called "${wanted}".`);
+	const profile = composeStyle({ preset: wanted }), look = typeof profile.look === 'string' ? profile.look : undefined, ops: SeqOp[] = [];
+	if (p.style?.inputs.preset !== wanted) ops.push({ op: 'set_style', style: { inputs: { preset: wanted, traits: [], knobs: [] } } } as SeqOp);
+	if (look && activeOf(p).look !== look) ops.push({ op: 'set_sequence', look } as SeqOp);
+	return { profile, ops };
+}
+
+export interface MakeInput { dir: string; project: Project; words: readonly TWord[]; activity: ReadonlyMap<string, Activity>; options: AutoOptions; sounds: Sounds; picks?: (said: SaidWord[]) => Promise<{ picks: Picks; notes: string[]; model: string } | null>; log?: (line: string) => void }
+/** The whole edit on a copy of the project. */
+export async function makeEdit(i: MakeInput): Promise<{ project: Project; report: AutoReport }> {
+	const log = i.log ?? (() => undefined), o = i.options, know = (path: string) => i.activity.get(path);
+	const old = leftovers(i.dir, i.project), chosen = styleFor(i.project, o.style), start = pacingOf(i.project, activeOf(i.project), know);
+	let p = run(i.project, [...(old.length ? [{ op: 'delete', ids: old, ripple: false, alone: true } as SeqOp] : []), ...chosen.ops]);
+	const style = chosen.profile;
+
+	const wants = o.pauses || o.faster || o.retakes ? tidy(p, i.words, know, { maxPause: o.pauses && style.pacing.deadAir.trim ? style.pacing.deadAir.maxPauseSec : null, faster: o.faster, retakes: o.retakes }) : null;
+	if (wants) { p = wants.project; const did = [wants.retakes.length ? `${wants.retakes.length} retake${wants.retakes.length > 1 ? 's' : ''}` : '', wants.pauses ? `${wants.pauses} pause${wants.pauses > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and '); log(did || wants.faster ? `${did ? `Took out ${did}` : 'Tidied'}${wants.faster ? `, ${wants.faster} silent part${wants.faster > 1 ? 's' : ''} play${wants.faster > 1 ? '' : 's'} faster` : ''}: ${wants.saved.toFixed(1)} s shorter` : 'Nothing to take out'); }
+
+	const seq = activeOf(p), material = materialOf(i.dir, p, i.words, i.activity);
+	if (!material.words.length) throw new Error('Nobody speaks in this sequence. Auto Edit follows the voice, so it needs a recording with speech.');
+	let picked: { picks: Picks; notes: string[]; model: string } | null = null;
+	if (i.picks) picked = await i.picks(material.words);
+	const base = pacingOf(p, seq, know), all = candidates(material, style, picked?.picks ?? {});
+	// Whatever a person put on top of the recording stays, and nothing is laid over it.
+	const taken = seq.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress')).map((c) => ({ start: c.start, end: c.start + c.duration }));
+	const main = joinUp(schedule(material, all, style, paceOf(material.duration, style, SPEED[o.pace]), base.changes.map((c) => c.t), taken), material.duration), close = closeUps(material, main, style, taken), shots = [...main, ...close].sort((a, b) => a.at - b.at);
+	log(`Building ${shots.length} shots from ${all.length} ideas`);
+	const built = build({ project: p, words: i.words, shots, style, sounds: i.sounds, logo: (id, ink) => { try { return (iconOp(i.dir, id, 0, undefined, ink) as { props: Record<string, unknown> }).props; } catch { return null; } } });
+	p = built.project;
+
+	if (o.captions !== 'none') {
+		const now = activeOf(p), had = now.captionTracks.some((t) => t.segments.length) || now.videoTracks.some((t) => t.clips.some((c) => c.component?.component === 'Captions'));
+		if (!had) {
+			const c = style.text.captions, said = placeWords(i.words, now, p.items).map((w) => ({ text: w.text, start: w.start, end: w.end }));
+			p = run(p, captionWordsOps(p, now, said, { style: o.captions, position: c.position, uppercase: c.case === 'upper', maxWords: Math.min(10, c.maxWords), color: c.highlight ? 'accent' : 'text' }, material.duration).map((x) => (x.op === 'add_clip' ? { ...x, why: `${AUTO_REASON} · captions` } : x)) as SeqOp[]);
+		}
+	}
+	const after = pacingOf(p, activeOf(p), know), limit = o.pace === 'calm' ? 10 : o.pace === 'dense' ? 3.5 : 6;
+	return {
+		project: p,
+		report: {
+			before: { perMin: +start.perMin.toFixed(1), seconds: +start.length.toFixed(1) }, after: { perMin: +after.perMin.toFixed(1), seconds: +after.length.toFixed(1), flat: flatStretches(after, limit).length },
+			shots: built.made, skipped: built.skipped, retakes: wants?.retakes ?? [], pauses: wants?.pauses ?? 0, faster: wants?.faster ?? 0, saved: +(wants?.saved ?? 0).toFixed(1), cuts: built.cuts, model: picked?.model ?? null, notes: picked?.notes ?? [], kept: taken.length,
+		},
+	};
+}
+
+export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Record<string, Handler> {
+	const call = async <T,>(route: string, body: unknown) => (await routes[`POST ${route}`](body, new URL('http://local/'))) as T;
+	class Problem extends Error { constructor(message: string, readonly code?: string, readonly packId?: string) { super(message); } }
+	const work = async (id: string, o: AutoOptions, dir: string) => {
+		const entry = jobs.get(id)!, { job } = entry;
+		const log = (line: string) => { if (entry.cancelled) throw new Error('cancelled'); job.step = line; job.log.push(line); deps.emit({ type: 'auto', jobId: id, state: 'progress', step: line }); };
+		try {
+			let doc = deps.open(dir);
+			const seq = activeOf(doc.project), recordings = [...new Set(seq.videoTracks.flatMap((t) => t.clips.flatMap((c) => { const it = doc.project.items.find((x) => x.id === c.itemId); return it?.kind === 'video' && it.path ? [it.path.replace(/\\/g, '/')] : []; })))];
+			if (!recordings.length) throw new Problem('Put a screen recording on the timeline first. Auto Edit works on what is there.');
+			if (!existsSync(path.join(dir, 'words.json'))) {
+				log('Listening to what is said');
+				const r = await call<{ error?: string; code?: string; packId?: string }>('/api/v2/transcribe', { dir });
+				if (r.error) throw new Problem(r.error, r.code, r.packId);
+			}
+			log('Reading the screen');
+			// Without the reading pack the camera still follows what moves.
+			await ensureScreenText(dir, doc.project).catch((e: Error) => { job.log.push(`The text on the screen could not be read, so the camera follows movement instead (${e.message.split('\n')[0].slice(0, 120)})`); });
+			invalidateContext(dir);
+			log('Looking where something happens');
+			const activity = new Map<string, Activity>();
+			for (const r of recordings) activity.set(r, await footageActivity(dir, r).catch(() => ({ step: 0.25, moved: [] })));
+			const { sounds } = await call<{ sounds: Sounds }>('/api/v2/film/sounds', { dir });
+			doc = deps.open(dir);
+			const rev = doc.rev, words = (JSON.parse(readFileSync(path.join(dir, 'words.json'), 'utf8')) as { words: TWord[] }).words;
+			log('Taking out what nobody needs');
+			const ready = o.model === 'auto' && activeAiMode() !== 'off' && (o.route === 'cloud' || !usesQwen(o.route) || (await qwenAvailable()));
+			const made = await makeEdit({
+				dir, project: doc.project, words, activity, options: o, sounds, log,
+				picks: ready ? async (said) => {
+					log('Choosing the lines that matter');
+					try { const r = await askPicks(said, { route: o.route, cancelled: () => entry.cancelled }); return { picks: r.picks, notes: r.notes, model: `${r.calls} question${r.calls > 1 ? 's' : ''}, ${(r.ms / 1000).toFixed(0)} s` }; } catch (e) {
+						if (entry.cancelled) throw e;
+						job.log.push(`The AI model did not answer, so the rules decide (${(e as Error).message.slice(0, 120)})`);
+						return null;
+					}
+				} : undefined,
+			});
+			if (entry.cancelled) throw new Error('cancelled');
+			if (!ready && o.model === 'auto') job.log.push('No AI model is running: the rules decide which lines matter.');
+			if (deps.open(dir).rev !== rev) throw new Problem('The timeline changed while Auto Edit was working. Nothing was saved; start it again.');
+			if (!o.dryRun) deps.commit(dir, made.project, 'Auto Edit');
+			job.report = made.report;
+			job.state = 'done';
+			job.step = `${made.report.shots.length} shots, ${made.report.after.perMin.toFixed(0)} changes a minute (before: ${made.report.before.perMin.toFixed(0)})`;
+			deps.emit({ type: 'auto', jobId: id, state: 'done', step: job.step });
+		} catch (e) {
+			job.state = entry.cancelled ? 'cancelled' : 'failed';
+			job.message = job.step = entry.cancelled ? 'Stopped. Nothing was changed.' : e instanceof Error ? e.message : String(e);
+			if (e instanceof Problem) { job.code = e.code; job.packId = e.packId; }
+			deps.emit({ type: 'auto', jobId: id, state: job.state, step: job.step });
+		}
+	};
+	const find = (b: unknown) => { const j = jobs.get(z.object({ jobId: z.string() }).parse(b).jobId); if (!j) throw new Error('That Auto Edit is not known any more.'); return j; };
+	return {
+		'POST /api/v2/auto-edit': (b) => {
+			const o = AutoOptions.parse(b), dir = deps.safeDir(o.dir);
+			if ([...jobs.values()].some((j) => j.job.state === 'running')) throw new Error('An Auto Edit is already running. Wait for it, or stop it first.');
+			const jobId = randomUUID();
+			jobs.set(jobId, { cancelled: false, job: { jobId, dir, state: 'running', step: 'Starting', log: [], startedAt: Date.now() } });
+			if (jobs.size > 16) jobs.delete(jobs.keys().next().value!);
+			void work(jobId, o, dir);
+			return { jobId };
+		},
+		'POST /api/v2/auto-edit/status': (b) => find(b).job,
+		'POST /api/v2/auto-edit/cancel': (b) => { const j = find(b); if (j.job.state === 'running') { j.cancelled = true; j.job.step = 'Stopping'; } return { ok: true }; },
+	};
+}

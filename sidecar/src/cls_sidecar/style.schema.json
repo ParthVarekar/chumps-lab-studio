@@ -102,6 +102,78 @@
             "devices.captions.minGapSec": {
               "$ref": "#/$defs/__schema14"
             },
+            "devices.statement.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.statement.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.statement.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.number.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.number.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.number.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.list.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.list.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.list.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.chapter.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.chapter.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.chapter.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.framed_screen.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.framed_screen.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.framed_screen.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.go_to.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.go_to.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.go_to.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.outline.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.outline.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.outline.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "devices.cut.weight": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "devices.cut.maxPerMin": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "devices.cut.minGapSec": {
+              "$ref": "#/$defs/__schema14"
+            },
             "devices.title.weight": {
               "$ref": "#/$defs/__schema4"
             },
@@ -936,6 +1008,190 @@
               "additionalProperties": false
             },
             "captions": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "statement": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "number": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "list": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "chapter": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "framed_screen": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "go_to": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "outline": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "maxPerMin": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "minGapSec": {
+                  "$ref": "#/$defs/__schema13"
+                },
+                "recipe": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "cut": {
               "type": "object",
               "properties": {
                 "weight": {
@@ -3008,6 +3264,14 @@
           "word_illustration",
           "kinetic_caption",
           "captions",
+          "statement",
+          "number",
+          "list",
+          "chapter",
+          "framed_screen",
+          "go_to",
+          "outline",
+          "cut",
           "title",
           "section_header",
           "zoom_hold",

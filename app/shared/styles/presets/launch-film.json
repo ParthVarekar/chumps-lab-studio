@@ -1,0 +1,279 @@
+{
+	"id": "launch-film",
+	"name": "Launch film",
+	"version": 1,
+	"family": "tech",
+	"description": "The look of the channel's launch film: your screen in a frame with a calm camera, one strong line in big type, flat colours, a picture on the word, few cuts that count.",
+	"fit": {
+		"topics": [
+			"software",
+			"programming",
+			"developer-tools",
+			"ai-tools",
+			"product launch",
+			"tutorials"
+		],
+		"audiences": [
+			"developers",
+			"tech-curious",
+			"youtube-general",
+			"buyers"
+		],
+		"moods": [
+			"confident",
+			"clear",
+			"modern",
+			"energetic"
+		],
+		"platforms": [
+			"youtube",
+			"shorts",
+			"website"
+		],
+		"aspects": [
+			"16:9",
+			"9:16",
+			"1:1"
+		],
+		"energy": 0.62,
+		"humor": 0.25,
+		"lengthSec": [
+			20,
+			1200
+		],
+		"keywords": [
+			"launch film",
+			"launch video",
+			"product demo",
+			"motion graphics",
+			"big type",
+			"framed screen",
+			"modern",
+			"clean"
+		],
+		"references": [
+			"An AI edited this video (Chumps Lab launch film)"
+		],
+		"avoidWhen": [
+			"meme compilation",
+			"retro look"
+		]
+	},
+	"footage": [
+		"screen"
+	],
+	"look": "launch",
+	"pacing": {
+		"visualsPerMin": {
+			"intro": [
+				22,
+				36
+			],
+			"body": [
+				12,
+				18
+			],
+			"demo": [
+				7,
+				12
+			],
+			"outro": [
+				12,
+				20
+			]
+		},
+		"minGapSec": 1.1,
+		"maxHoldSec": 7,
+		"leadSec": 0.5,
+		"deadAir": {
+			"trim": true,
+			"maxPauseSec": 0.6
+		}
+	},
+	"devices": {
+		"word_illustration": {
+			"weight": 0.9,
+			"maxPerMin": 8,
+			"minGapSec": 3
+		},
+		"statement": {
+			"weight": 0.85,
+			"maxPerMin": 4,
+			"minGapSec": 10
+		},
+		"number": {
+			"weight": 0.8,
+			"maxPerMin": 2,
+			"minGapSec": 14
+		},
+		"list": {
+			"weight": 0.95,
+			"maxPerMin": 2,
+			"minGapSec": 14
+		},
+		"chapter": {
+			"weight": 0.9,
+			"maxPerMin": 1.5,
+			"minGapSec": 28
+		},
+		"go_to": {
+			"weight": 0.9,
+			"maxPerMin": 7,
+			"minGapSec": 3
+		},
+		"framed_screen": {
+			"weight": 0.6,
+			"maxPerMin": 3,
+			"minGapSec": 10
+		},
+		"outline": {
+			"weight": 0.75,
+			"maxPerMin": 5,
+			"minGapSec": 5
+		},
+		"zoom_hold": {
+			"weight": 0.7,
+			"maxPerMin": 5,
+			"minGapSec": 5,
+			"recipe": {
+				"inFrames": 14,
+				"outFrames": 14,
+				"tiltDeg": 0
+			}
+		},
+		"highlight": {
+			"weight": 0.5,
+			"maxPerMin": 3,
+			"minGapSec": 8,
+			"recipe": {
+				"shape": "box",
+				"thickness": 5
+			}
+		},
+		"ui_label": {
+			"weight": 0.35,
+			"maxPerMin": 2,
+			"minGapSec": 12,
+			"recipe": {
+				"outline": true
+			}
+		},
+		"title": {
+			"weight": 0.35,
+			"maxPerMin": 1,
+			"minGapSec": 30,
+			"recipe": {
+				"component": "SlideTitle",
+				"inFrames": 9
+			}
+		},
+		"terminal": {
+			"weight": 0.4,
+			"maxPerMin": 1.5,
+			"minGapSec": 20,
+			"recipe": {
+				"charsPerSecond": 30
+			}
+		},
+		"cut": {
+			"weight": 0.6,
+			"maxPerMin": 1.5,
+			"minGapSec": 12
+		},
+		"silence_trim": {
+			"weight": 1,
+			"recipe": {
+				"maxPauseSec": 0.6
+			}
+		},
+		"meme": {
+			"weight": 0
+		},
+		"mood": {
+			"weight": 0
+		}
+	},
+	"camera": {
+		"zoom": {
+			"inFrames": 14,
+			"outFrames": 14,
+			"scale": [
+				1.5,
+				2.4
+			],
+			"holdSec": [
+				1.5,
+				5
+			],
+			"tiltDeg": 0,
+			"motionBlur": true
+		},
+		"punchIn": {
+			"scale": 1.2,
+			"frames": 8
+		},
+		"shake": {
+			"allowed": false,
+			"intensity": 0
+		}
+	},
+	"text": {
+		"captions": {
+			"mode": "none",
+			"case": "sentence",
+			"maxWords": 6,
+			"position": "bottom",
+			"highlight": true
+		},
+		"titles": {
+			"component": "SlideTitle",
+			"case": "sentence",
+			"enter": "slide-blur",
+			"maxPerMin": 1
+		},
+		"labels": {
+			"component": "UILabel",
+			"outline": true
+		}
+	},
+	"transitions": {
+		"withinSection": "cut",
+		"betweenSections": "whip",
+		"accentPerMin": 1.2
+	},
+	"sound": {
+		"sfx": {
+			"density": 0.7,
+			"onZoom": "whoosh_short",
+			"onTitle": "whoosh_short",
+			"onCut": "pop",
+			"levelDb": -14
+		},
+		"music": {
+			"mood": "lofi-chill",
+			"energy": 0.45,
+			"duckDb": -22,
+			"presence": "sections"
+		},
+		"loudnessLufs": -14
+	},
+	"color": {
+		"mood": "none",
+		"vignette": 0,
+		"grain": 0
+	},
+	"copy": {
+		"tone": "neutral",
+		"humor": 0.25,
+		"memes": false,
+		"case": "sentence"
+	},
+	"rules": [
+		"Show the recording: at most a third of any 20 seconds may hide it.",
+		"One strong line at a time, at least 10 s apart, in the speaker's own words.",
+		"The camera goes to what is named or where something is being done, close enough to read.",
+		"Pictures land half a second before their word.",
+		"One kind of cut for most changes; strong cuts are rare.",
+		"No outlines on type, no shakes, no memes."
+	]
+}

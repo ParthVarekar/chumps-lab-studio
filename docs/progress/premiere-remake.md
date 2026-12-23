@@ -534,3 +534,20 @@ project on 23 Dec 2026.
   recording brought it to 20 a minute with one flat stretch left.
 - Checked: `ideas` (1,049), `pacing`, `cuts`, `film`, `seq` (66), both typechecks; `test/pacing-ui.mts` with a real mouse; frames
   of the drawings through the renderer. Not checked: the drawings in vertical video (part of `T-0086`).
+
+## 40. Auto Edit has a button and works in the launch style (`T-0082`, 23 Dec 2026, Claude)
+
+- **It could not be started from the editor before.** Now: *Auto Edit* in the header and the File menu, a dialog with settings, live
+  steps, Stop, and a report of every shot. The edit is built on a copy and saved as one undo step.
+- **Turned around:** a weak model no longer proposes edits. Code lists what can be shown (words, text on screen, where something moves),
+  scores it and schedules it by the style's pace and limits. A model only marks strong lines and chapters by sentence number, so the
+  edit is as sound without one. Guide: [guide/auto-edit.md](../guide/auto-edit.md).
+- **Style `launch-film`** with new devices (statement, list, number, chapter, go_to, framed_screen, outline, cut). Projects in the launch
+  look that have not chosen a style use it; Chumps Lab stays the default for the rest.
+- Things only visible in the frames, all fixed: outlines left behind when the page scrolls, close-ups on the taskbar clock, tags that
+  repeat the code, a list hiding code while it is typed, one-second wide shots between scenes. A separate voice track fell out of step
+  when silent work was sped up; `speedOps` now takes the same time out of every track.
+- Measured: rocket tutorial 0 → 32 visible changes a minute; C++ recording 10 → 35, 144 s → 108 s. Planning takes 0.1 to 0.3 s, the
+  two questions to local Qwen 9 to 14 s.
+- Checked: `auto` (new), `pacing`, `style-core`, `restyle`, `auto-edit`, `cuts`, `film`, `seq` (69), CLI; `test/auto-ui.mts` with a real
+  mouse (settings, report, one undo, a second run, Stop); contact sheets of both edits. Not checked: talking-head footage, vertical video.

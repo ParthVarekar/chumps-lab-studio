@@ -282,6 +282,7 @@ const Header: React.FC = () => {
 				{WORKSPACES.filter((w) => w.name !== 'Color').map((w) => <span key={w.name} className={`hd-wtab${ws === w.name ? ' on' : ''}`} onClick={() => switchWorkspace(w.name)} title={w.key}>{w.name}</span>)}
 				<span className="hd-wtab more" onClick={(e) => openMenu(e, menuItems('Window')[0].sub!)}>»</span>
 			</div>
+			<button className="hd-btn" data-testid="header-auto-btn" title="Turn the recording on the timeline into an edited video" disabled={!project} onClick={() => useEd.setState({ dialog: 'auto-edit' })}><Icon name="sparkle" /> Auto Edit</button>
 			<button className="hd-btn" data-testid="header-inspector-btn" title="Pre-Export Inspector (review secrets & PII)" disabled={!project} onClick={() => showPanel('inspector')}>
 				Inspect{inspector.unreviewedLikelySecret > 0 ? <span className="hd-warn-badge">{inspector.unreviewedLikelySecret}</span> : null}
 			</button>

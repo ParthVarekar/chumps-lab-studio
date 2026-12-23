@@ -17,8 +17,9 @@ import { applySeqOps, type SeqOp } from './seqops';
 
 export interface Change { t: number; what: string }
 export interface Flat { start: number; end: number; /** the sentence said in the middle of it */ said: SaidWord[] }
-/** `moved[i]` is the share of the recording that changed in step i, in thousandths (server/activity.ts), by project path. */
-export type ActivityOf = (path: string) => { step: number; moved: number[] } | undefined;
+/** `moved[i]`: share of a recording that changed in step i, in thousandths. `where[i]`: the fields it changed in, on a 16 × 9 grid. Measured by server/activity.ts. */
+export interface Activity { step: number; moved: number[]; where?: number[][] }
+export type ActivityOf = (path: string) => Activity | undefined;
 
 export interface Target { id: 'calm' | 'normal' | 'dense'; label: string; hint: string; perMin: [number, number]; /** seconds without a change before a stretch counts as flat */ limit: number }
 export const TARGETS: Target[] = [
@@ -86,6 +87,14 @@ function moves(c: Clip): Change[] {
 }
 
 // ------------------------------------------------------------------ what the viewer sees over time
+/** A cut within one recording that the eye does not notice: nothing was taken out, or nothing had moved in what was. */
+function unseen(p: Project, a: Clip, b: Clip, activity: ActivityOf): boolean {
+	if (!a.itemId || a.itemId !== b.itemId || a.component || b.component) return false;
+	const from = a.srcIn + a.duration * a.speed, gap = b.srcIn - from, path = p.items.find((i) => i.id === a.itemId)?.path?.replace(/\\/g, '/'), known = path ? activity(path) : undefined;
+	if (Math.abs(gap) < 0.05) return true;
+	if (gap < 0) return false;
+	return known ? known.moved.slice(Math.floor(from / known.step), Math.ceil(b.srcIn / known.step) + 1).reduce((x, y) => x + y, 0) < JUMP : gap < 0.5;
+}
 const isFilm = (c: Clip) => /^Film/.test(c.component?.component ?? ''), QUIET = new Set(['Captions', 'FilmProgress', 'Vignette', 'Letterbox']);
 /** The recording on screen at a moment, straight on the timeline or inside a framed screen, and where in the file it is. */
 function recordingAt(p: Project, seq: Sequence, t: number): { path: string; at: number } | null {
@@ -119,14 +128,16 @@ function inRecording(p: Project, seq: Sequence, length: number, activity: Activi
 
 export interface Pacing { length: number; changes: Change[]; perMin: number; median: number; /** share of the video in gaps longer than 5 s */ slow: number; busy: number[]; /** where standing still is the point: the end card, which waits for YouTube's end screen */ rest: { start: number; end: number }[] }
 export function pacingOf(p: Project, seq: Sequence, activity: ActivityOf = () => undefined, depth = 0): Pacing {
-	const length = lengthOf(seq), raw: Change[] = cutsOf(p, seq).map((c) => ({ t: c.at, what: 'cut' }));
+	const length = lengthOf(seq), raw: Change[] = cutsOf(p, seq).filter((c) => !unseen(p, c.before, c.after, activity)).map((c) => ({ t: c.at, what: 'cut' }));
 	const add = (t: number, what: string) => { if (t > 0.05 && t < length - 0.05) raw.push({ t, what }); };
+	const scenes = seq.videoTracks.filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && isFilm(c) && fills(p, c))), hidden = (t: number) => scenes.some((c) => t > c.start - 0.02 && t < end(c) - 0.02);
 	for (const track of seq.videoTracks) {
 		if (track.hidden) continue;
 		for (const c of track.clips) {
 			if (!c.enabled || QUIET.has(c.component?.component ?? '')) continue;
 			const full = fills(p, c), item = c.itemId ? p.items.find((i) => i.id === c.itemId) : undefined;
-			if (!full) { add(c.start, item?.kind === 'adjustment' ? c.effects.some((e) => e.type === 'zoom') ? 'zoom' : 'effect' : 'graphic'); add(end(c), 'graphic leaves'); }
+			const below = item?.kind === 'adjustment';
+			if (!full) { if (!below || !hidden(c.start)) add(c.start, below ? c.effects.some((e) => e.type === 'zoom') ? 'zoom' : 'effect' : 'graphic'); if (!below || !hidden(end(c))) add(end(c), 'graphic leaves'); }
 			const within = c.component ? (isFilm(c) ? momentsInside(c.component.props as Record<string, unknown>) : Object.values(componentBeats(c.component, seq.fps)).map((t) => ({ t, what: 'step' }))) : [];
 			for (const m of [...within, ...moves(c)]) if (m.t >= 0 && m.t < c.duration) add(c.start + m.t, m.what);
 			// A sequence inside this one brings its own changes along.
@@ -217,11 +228,14 @@ export function planFixes(p: Project, seq: Sequence, flats: readonly Flat[], sai
 	let last: Fix | undefined;
 	return flats.map((f) => { const fixes = fixesFor(p, seq, f, said, { ...o, last }); last = fixes[0]; return fixes; });
 }
-/** Work without words, played faster: the recording between two moments runs `factor` times as fast, without its sound, and the rest moves up. */
+/**
+ * Work without words, played faster: the recording between two moments runs `factor` times as fast and without its sound.
+ * The time this saves is taken out of everything else too (a voice or music on its own track), so all stays in step.
+ */
 export function speedOps(p: Project, seq: Sequence, from: number, to: number, factor: number): SeqOp[] {
 	const mid = (from + to) / 2, clip = footageAt(p, seq, mid)?.clip;
 	if (!clip) return [];
-	const a = Math.max(from, clip.start), b = Math.min(to, end(clip)), ops: SeqOp[] = [];
+	const a = r3(Math.max(from, clip.start)), b = r3(Math.min(to, end(clip))), ops: SeqOp[] = [];
 	const now = () => applySeqOps(p, ops, 'user').project.sequences.find((s) => s.id === seq.id)!;
 	const piece = () => now().videoTracks.flatMap((t) => t.clips).find((c) => c.itemId === clip.itemId && c.start <= mid && end(c) > mid && !c.component)!;
 	if (b - a < 1) return [];
@@ -229,6 +243,9 @@ export function speedOps(p: Project, seq: Sequence, from: number, to: number, fa
 	if (b < end(clip) - 0.1) ops.push({ op: 'razor', at: b, ids: [piece().id] } as SeqOp);
 	const main = piece(), sound = main.linkId ? now().audioTracks.flatMap((t) => t.clips).filter((c) => c.linkId === main.linkId) : [];
 	for (const c of sound) ops.push({ op: 'set_clip', id: c.id, enabled: false, alone: true } as SeqOp);
-	ops.push({ op: 'set_clip', id: main.id, speed: Math.min(100, main.speed * factor), ripple: true } as SeqOp);
+	ops.push({ op: 'set_clip', id: main.id, speed: Math.min(100, main.speed * factor) } as SeqOp);
+	const short = piece2(now(), main.id);
+	if (short && b - end(short) > 1 / seq.fps) ops.push({ op: 'extract', from: end(short), to: b } as SeqOp);
 	return ops;
 }
+const piece2 = (s: Sequence, id: string) => s.videoTracks.flatMap((t) => t.clips).find((c) => c.id === id);

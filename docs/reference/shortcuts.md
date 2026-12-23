@@ -22,6 +22,7 @@ Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel f
 | Save | `Ctrl+S` | anywhere | `file.save` |
 | Import… | `Ctrl+I` | anywhere | `file.import` |
 | Export Media… (Export) | `Ctrl+M` | anywhere | `file.export` |
+| Auto Edit… |  | anywhere | `file.auto` |
 | Direct a Film with AI… |  | anywhere | `file.film` |
 | Project Settings… |  | anywhere | `file.settings` |
 | Settings & Preferences… | `Ctrl+,` | anywhere | `file.preferences` |

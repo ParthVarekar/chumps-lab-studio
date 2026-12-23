@@ -31,6 +31,7 @@ const examples = {
 	check: 'cls check --at 15 --at 17',
 	export: 'cls export --preset yt1080 --range 14-16 --encoder auto --out demo.mp4',
 	ai: 'cls ai "Place a title saying Loops at 15 seconds" --model local',
+	'auto-edit': 'cls auto-edit --style launch-film --pace normal --captions line',
 	film: 'cls film "A trailer for my note app, for students" --facts facts.txt --name "Notely" --seconds 90',
 	guide: 'cls guide --human',
 } as const;
@@ -42,9 +43,9 @@ const flags: Record<Command, readonly string[]> = {
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
 	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
-	ai: ['model', 'yes', 'at'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
+	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
-const toggles = new Set(['plan-only', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
+const toggles = new Set(['plan-only', 'keep-pauses', 'keep-retakes', 'keep-speed', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
 
 const guide = [
 	'1. Run cls projects, then cls open <dir>. Set --project <dir> on each command when editing more than one project.',
@@ -331,6 +332,14 @@ export async function main(input: string[]) {
 			const apply = args.yes('yes') && preview.ops.length > 0;
 			const commit = apply ? await client.ops(dir, snapshot, preview.ops, { dryRun: false, note: preview.reply.slice(0, 280) }, 'ai') : undefined;
 			result = { ...preview, applied: commit?.applied ?? 0, ...(commit ? { rev: commit.rev } : {}) };
+			break;
+		}
+		case 'auto-edit': {
+			const model = z.enum(['local', 'cloud', 'off', 'auto']).default('auto').parse(args.get('model'));
+			result = await client.autoEdit(dir, {
+				style: args.get('style') ?? 'current', pace: args.get('pace') ?? 'normal', captions: args.get('captions') ?? 'none', pauses: !args.yes('keep-pauses'), retakes: !args.yes('keep-retakes'), faster: !args.yes('keep-speed'),
+				model: model === 'off' ? 'off' : 'auto', ...(model === 'local' || model === 'cloud' ? { route: model } : {}), dryRun: args.yes('dry-run'),
+			});
 			break;
 		}
 		case 'film': {

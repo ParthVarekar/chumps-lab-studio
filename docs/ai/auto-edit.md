@@ -1,4 +1,7 @@
-# Auto-edit a Studio sequence
+# Auto-edit from the sidecar (the older, model-driven way)
+
+> The editor's **Auto Edit** button works differently and is what you want for a video: [guide/auto-edit.md](../guide/auto-edit.md). This page is about
+> the pipeline in which the model proposes every edit. It serves research and the style evaluation.
 
 Auto-edit uses timed narration and on-screen text from a screen recording to place checked visuals on the active Studio sequence. The v2 editor's **Re-plan** command updates the timeline as one undoable edit. Export from the editor when you are ready.
 

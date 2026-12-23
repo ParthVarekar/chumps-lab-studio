@@ -5,14 +5,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Project, Sequence } from '@cls/engine/src/seq/schema';
 import type { Brand } from '../../../shared/brands';
-import { flatStretches, pacingOf, planFixes, speedOps, TARGETS, targetById, type Fix, type Flat, type Pacing, type Target } from '../../../shared/pacing';
+import { flatStretches, pacingOf, planFixes, speedOps, TARGETS, targetById, type Activity, type Fix, type Flat, type Pacing, type Target } from '../../../shared/pacing';
 import { sceneTile, type SaidWord } from '../../../shared/scenes';
 import type { SeqOp } from '../../../shared/seqops';
 import { placeWords } from '../../../shared/transcript';
 import { pictureOnWord, sceneClick, showWords, syncScenes } from '../scenes';
 import { savePref, tc, useEd, useSeq } from '../store';
 
-type Activity = { step: number; moved: number[] };
 const seen = new Map<string, Activity | 'reading'>();
 const pref = (k: string, d: string) => { try { return localStorage.getItem(`cls.${k}`) ?? d; } catch { return d; } };
 

@@ -98,7 +98,8 @@ export const COMMANDS: Command[] = [
 	{ id: 'file.save', label: 'Save', menu: 'File', keys: ['Ctrl+S'], sep: true, enabled: hasProject, run: () => useEd.setState({ status: 'Saved (every change is saved as you make it)' }) },
 	{ id: 'file.import', label: 'Import…', menu: 'File', keys: ['Ctrl+I'], sep: true, enabled: hasProject, run: openFilePicker },
 	{ id: 'file.export', label: 'Export Media…', menu: 'File/Export', keys: ['Ctrl+M'], enabled: hasProject, run: () => useEd.setState({ exportOpen: true }) },
-	{ id: 'file.film', label: 'Direct a Film with AI…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'film' }) },
+	{ id: 'file.auto', label: 'Auto Edit…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'auto-edit' }) },
+	{ id: 'file.film', label: 'Direct a Film with AI…', menu: 'File', enabled: hasProject, run: () => useEd.setState({ dialog: 'film' }) },
 	{ id: 'file.settings', label: 'Project Settings…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'sequence-settings' }) },
 	{ id: 'file.preferences', label: 'Settings & Preferences…', menu: 'File', keys: ['Ctrl+,'], run: () => useEd.setState({ dialog: 'settings' }) },
 

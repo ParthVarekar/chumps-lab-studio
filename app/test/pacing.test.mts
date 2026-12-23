@@ -16,7 +16,10 @@ const comp = (component: string, props: object, at: number, duration: number, tr
 
 // ---- what counts
 assert.deepEqual(times(p), [], 'one long shot has no changes');
-assert.deepEqual(times(run(p, [{ op: 'razor', at: 10 }])), [10], 'a cut is one');
+assert.deepEqual(times(run(p, [{ op: 'razor', at: 10 }])), [], 'splitting a clip changes nothing you can see');
+assert.deepEqual(times(run(p, [{ op: 'extract', from: 10, to: 14 }])), [10], 'taking four seconds out does');
+const still = () => ({ step: 0.25, moved: Array.from({ length: 240 }, () => 0) });
+assert.deepEqual(times(run(p, [{ op: 'extract', from: 10, to: 14 }]), still), [], 'unless the picture stood still there');
 assert.deepEqual(times(run(p, [comp('Title', { text: 'Hello' }, 5, 3)])), [5, 8], 'a title comes and goes');
 assert.deepEqual(times(run(p, [comp('Captions', { words: [{ text: 'hi', start: 1, end: 2 }] }, 1, 20)])), [], 'captions do not count');
 assert.deepEqual(times(run(p, [{ op: 'add_clip', track: 'V2', at: 12, duration: 4, itemId: 'adj', name: 'Zoom', effects: [{ type: 'zoom', params: {} }] }])), [12, 16], 'a zoom in and out');
@@ -74,4 +77,13 @@ const ops = speedOps(p, seq, 10, 20, 4), q = run(p, ops), v = q.sequences[0].vid
 assert.deepEqual(v.map((c) => [c.start, +c.duration.toFixed(2), c.speed]), [[0, 10, 1], [10, 2.5, 4], [12.5, 20, 1]], 'ten seconds become two and a half and the rest moves up');
 assert.deepEqual(a.map((c) => c.enabled), [true, false, true], 'without the sped-up sound');
 assert.deepEqual(speedOps(p, seq, 50, 60, 4), [], 'nothing there: nothing to do');
+{
+	// A voice of its own on another track loses the same silence, so what comes after is still said at the right picture.
+	let own = emptyProject('own voice', 1920, 1080, 30);
+	own.items = [{ id: 'rec', name: 'rec.mp4', kind: 'video', path: 'media/rec.mp4', duration: 60, width: 1920, height: 1080, hasAudio: false, hasVideo: true, binId: null }, { id: 'say', name: 'voice.wav', kind: 'audio', path: 'media/voice.wav', duration: 40, hasAudio: true, binId: null }] as never;
+	own = run(own, [{ op: 'place', itemId: 'rec', at: 0, srcIn: 0, srcOut: 40, video: 'V1', audio: null }, { op: 'place', itemId: 'say', at: 0, video: null, audio: 'A1' }]);
+	const r = run(own, speedOps(own, own.sequences[0], 10, 20, 4)), pic = r.sequences[0].videoTracks[0].clips, voice = r.sequences[0].audioTracks[0].clips;
+	assert.deepEqual(pic.map((c) => [c.start, c.srcIn, c.speed]), [[0, 0, 1], [10, 10, 4], [12.5, 20, 1]]);
+	assert.deepEqual(voice.map((c) => [c.start, c.srcIn]), [[0, 0], [12.5, 20]], 'second 20 of the voice still meets second 20 of the recording');
+}
 console.log('Pacing: all checks passed');

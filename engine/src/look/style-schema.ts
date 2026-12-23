@@ -53,6 +53,9 @@ export const deviceRecipes = {
 	word_illustration: styleRecipe({ shadow: z.boolean(), slot: id }),
 	kinetic_caption: styleRecipe({ uppercase, variant: id }),
 	captions: styleRecipe({}),
+	// The launch film's scenes and cuts (app/shared/scenes.ts, cuts.ts).
+	statement: styleRecipe({}), number: styleRecipe({}), list: styleRecipe({}), chapter: styleRecipe({}),
+	framed_screen: styleRecipe({}), go_to: styleRecipe({}), outline: styleRecipe({}), cut: styleRecipe({}),
 	title: styleRecipe({ blurAmount: z.number().min(0).max(100), component: id, inFrames: frames }),
 	section_header: styleRecipe({ color }),
 	zoom_hold: styleRecipe({ inFrames: enterFrames, outFrames: frames, tiltDeg, scale: scaleRange }),

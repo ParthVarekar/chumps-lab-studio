@@ -80,18 +80,30 @@ export class StudioClient {
 		}));
 	}
 
-	/** Directs a film in the running editor and waits for it; each step goes to stderr. */
+	/** Directs a film in the running editor and waits for it. */
 	async film(dir: string, input: Record<string, unknown>) {
-		if (!this.origin) throw new Error('Start Chumps Lab Studio first: a film is made by the running editor.');
-		const { jobId } = await this.post<{ jobId: string }>('/api/v2/film', { dir, ...input });
-		type Status = { state: string; step: string; log: string[]; message?: string; seconds?: number; scenes?: number; plan?: string };
+		const job = await this.wait<{ seconds?: number; scenes?: number; plan?: string }>('/api/v2/film', dir, input);
+		return { state: job.state, seconds: job.seconds, scenes: job.scenes, plan: job.plan, message: job.step };
+	}
+
+	/** Edits the recording on the timeline in the running editor and waits for it. */
+	async autoEdit(dir: string, input: Record<string, unknown>) {
+		const job = await this.wait<{ report?: unknown }>('/api/v2/auto-edit', dir, input);
+		return { state: job.state, message: job.step, report: job.report };
+	}
+
+	/** A job of the running editor, followed to its end; each step goes to stderr. */
+	private async wait<T>(route: string, dir: string, input: Record<string, unknown>) {
+		if (!this.origin) throw new Error('Start Chumps Lab Studio first: the running editor does this work.');
+		const { jobId } = await this.post<{ jobId: string }>(route, { dir, ...input });
+		type Status = { state: string; step: string; log: string[]; message?: string } & T;
 		for (let shown = 0, missed = 0; ;) {
-			// The editor can be too busy to answer for a moment (or close an idle connection): that is not the end of the film.
-			const job = await this.post<Status>('/api/v2/film/status', { jobId }).catch((error: unknown) => { if (++missed > 20 || !/fetch failed|terminated/i.test(messageOf(error))) throw error; return null; });
+			// The editor can be too busy to answer for a moment (or close an idle connection): that is not the end of the job.
+			const job = await this.post<Status>(`${route}/status`, { jobId }).catch((error: unknown) => { if (++missed > 20 || !/fetch failed|terminated/i.test(messageOf(error))) throw error; return null; });
 			if (!job) { await new Promise((resolve) => setTimeout(resolve, 1500)); continue; }
 			missed = 0;
 			for (; shown < job.log.length; shown++) console.error(job.log[shown]);
-			if (job.state !== 'running') { if (job.state !== 'done') throw new Error(job.message ?? job.state); return { state: job.state, seconds: job.seconds, scenes: job.scenes, plan: job.plan, message: job.step }; }
+			if (job.state !== 'running') { if (job.state !== 'done') throw new Error(job.message ?? job.state); return job; }
 			await new Promise((resolve) => setTimeout(resolve, 1000));
 		}
 	}

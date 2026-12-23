@@ -9,6 +9,7 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | [guide/getting-started.md](guide/getting-started.md) | Install, start, where files go, your first edit, troubleshooting |
 | [guide/editor-guide.md](guide/editor-guide.md) | The whole interface: workspaces, every panel, editing, effects and keyframes, audio, captions, graphics, the AI assistant, export |
 | [guide/quick-effects.md](guide/quick-effects.md) | The one-click effects: placing, editing their settings, what follows the zoom, every tile |
+| [guide/auto-edit.md](guide/auto-edit.md) | **Auto Edit**: a raw recording becomes an edited video with one button |
 | [guide/film-scenes.md](guide/film-scenes.md) | The launch film's effects: scenes that follow your voice, cuts with sound, pictures on words, one-click looks |
 | [reference/shortcuts.md](reference/shortcuts.md) | Every menu command and keyboard shortcut |
 | [guide/otio.md](guide/otio.md) | Hand an edit to Premiere Pro or DaVinci Resolve (OpenTimelineIO) |
@@ -58,7 +59,7 @@ effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs s
 | [effects/antigravity-brief.md](effects/antigravity-brief.md) | Research and build the effects creators need: Chumps Lab's style first, combos of motion + camera + sound |
 | [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
 | [ai/local-model.md](ai/local-model.md) | Run the assistant, designer, and planner on local Qwen |
-| [ai/auto-edit.md](ai/auto-edit.md) | Generate and repair a checked v2 sequence from narration and footage |
+| [ai/auto-edit.md](ai/auto-edit.md) | The older, model-driven auto-edit that runs from the sidecar |
 | [ai/results.md](ai/results.md) | Benchmarks and QA measurements for the AI editing paths |
 | [ai/report.md](ai/report.md) | AI editing project report with phase results and remaining work |
 | [ai/test-video-qwen.md](ai/test-video-qwen.md) | End-to-end local Qwen video baseline test, issues table, and editor review (T-0012) |

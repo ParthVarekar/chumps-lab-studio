@@ -261,7 +261,7 @@ const TABLE: Record<string, string> = {
 	'layout-grid': 'layout dashboard grid workspace',
 	'panels-top-left': 'interface ui layout_panels',
 	'square-stack': 'stack_overflow pile',
-	'square-terminal': 'console command_line',
+	'square-terminal': 'console command_line hello_world',
 	'arrow-right-left': 'swap exchange switch_between convert',
 	'corner-down-left': 'enter_key return_key hit_enter',
 	'circle-dollar-sign': 'profit revenue monetize earn',

@@ -57,7 +57,7 @@ test('every device catalogue binding names an available intent, component, or co
 		for (const component of device.components ?? []) assert.ok(Object.hasOwn(REGISTRY, component), component);
 		for (const combo of device.combos ?? []) assert.ok(Object.hasOwn(COMBO_BY_ID, combo), combo);
 	}
-	for (const id of ['jump_cut', 'silence_trim', 'face_punch_in', 'broll_cutaway'] as const) assert.equal(DEVICES[id].status, 'planned');
+	for (const id of ['jump_cut', 'face_punch_in', 'broll_cutaway'] as const) assert.equal(DEVICES[id].status, 'planned');
 });
 
 test('every research preset and trait validates and composes without promoting drafts', () => {
