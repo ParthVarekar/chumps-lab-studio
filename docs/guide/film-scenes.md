@@ -35,8 +35,8 @@ transcript the words arrive one after the other.
 
 ### A picture on a word
 
-Select a word in the Text panel. **Picture on it** offers its logo, matching stickers and your own pictures by name, or a
-file from your computer. The picture comes up half a second before the word and leaves shortly after it, large and in the
+Select a word in the Text panel. **Picture on it** offers its logo, a drawing of what it means (a wifi sign for "internet",
+a calendar for "deadline"), matching stickers and your own pictures by name, or a file from your computer. The picture comes up half a second before the word and leaves shortly after it, large and in the
 middle, with a soft click. That timing was measured in the channel's own videos.
 
 For single words in the rhythm of your voice, use **Captions > One word at a time**.
@@ -52,6 +52,33 @@ Select its clip. **Effect Controls** shows its words, colour, places and times.
 
 Films made with **File > Direct a Film with AI** are built from the same scenes and open with the same controls. Their
 script is also the transcript, so you can search it and cut it like any other.
+
+The 257 drawings are also in **Effects > Quick Effects > Pictures for ideas**, with a search. They draw themselves on a light
+tile in the colour of your look. In Effect Controls you can change the colour, take the tile away or add a word below.
+
+## Pacing: find the flat stretches
+
+The **Pacing** panel (next to Effects, or in the Window menu) shows how often the picture changes and marks every stretch
+where it stands still for too long. Click a stretch to go there. The blue button fixes it in one click; **Another** offers a
+different idea:
+
+- a list you name, a number, a short strong sentence: the matching scene, with your words;
+- a name or a thing: its logo or drawing on the word;
+- silence over a still screen: the pause is cut out;
+- silence while the screen works: that part plays 2 to 8 times faster, without its sound;
+- anything else: the camera goes to a place you draw.
+
+Choose what to aim for. The numbers were measured in the channel's own videos:
+
+| | Changes a minute | A stretch is flat after |
+|---|---|---|
+| Calm: live typing, demos, gameplay | 5 to 8 | 10 s |
+| Normal: explaining | 12 to 18 | 5 s |
+| Dense: openings, recaps, jokes | 35 to 60 | 2.5 s |
+
+A change is a cut, a graphic coming or going, a quick camera move, a word landing in big type, or the recording jumping to
+another window. Captions and slow drifts don't count. With **The screen carries it** any movement in the recording counts, so
+somebody typing is fine and a still desktop is not. The launch film measures 47 a minute; a raw screen recording about 2.
 
 ## Cuts
 

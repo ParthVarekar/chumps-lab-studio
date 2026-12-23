@@ -519,3 +519,18 @@ At the user's request, the style system grows from about 12 presets to **about 4
 
 **How work is organised from now on:** Claude does all of it (`CLAUDE.md`, `board/PROTOCOL.md`). Codex and Antigravity left the
 project on 23 Dec 2026.
+
+## 39. Pictures for ideas, and a panel that finds the flat stretches (`T-0087`, `T-0083`, 23 Dec 2026, Claude)
+
+- **Pictures for ideas:** 257 drawings for 1,147 spoken words and phrases ("deadline" → calendar, "takes forever" → hourglass).
+  They are Lucide's, which the app already ships (ISC licence, no credit needed on screen), so nothing was downloaded. The table is
+  `app/scripts/gen-ideas.mts` → `shared/ideas.gen.ts`; the clip (`IdeaPicture`) stores its own shapes and draws itself in half a
+  second. Offered for a word in the Text panel, in *Effects > Pictures for ideas*, and to the AI (`word_illustration`).
+- **Names with a logo** in speech (`shared/brands.ts`): "Docker", "VS Code" count; "make", "zoom" only when written like a name.
+- **Pacing panel** (`shared/pacing.ts`, `panels/PacingPanel.tsx`): counts visible changes, also inside scenes and in the recording
+  itself (`server/activity.ts`: 4 looks a second, 36 s of video in 0.8 s, cached), compares them with the style study's targets and
+  offers a one-click fix per flat stretch, including cutting still pauses and speeding up silent work.
+- Measured: launch film 46.7 changes a minute, median gap 1.0 s; `showcase` 24.6; raw `rocket-countdown` 1.8. Five clicks on the raw
+  recording brought it to 20 a minute with one flat stretch left.
+- Checked: `ideas` (1,049), `pacing`, `cuts`, `film`, `seq` (66), both typechecks; `test/pacing-ui.mts` with a real mouse; frames
+  of the drawings through the renderer. Not checked: the drawings in vertical video (part of `T-0086`).

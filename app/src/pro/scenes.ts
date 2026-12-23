@@ -6,6 +6,7 @@ import { boxPlace, ROLE_DB } from '../../shared/film';
 import { placeScene, refreshOps, sceneAt, sceneTile, sourceOf, type SaidWord, type SceneTile } from '../../shared/scenes';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { followCaptions, placeWords } from '../../shared/transcript';
+import { ideaById, ideaProps } from '../../shared/ideas';
 import { componentContent, pickAudioTrack, pickTrack, type Region } from './quick';
 import { useEd } from './store';
 import { cutNear, cutOps, type CutTile } from '../../shared/cuts';
@@ -114,7 +115,7 @@ export async function cutClick(tile: CutTile, at?: number) {
 	if (Math.abs(st.time - hit.at) > 1.5) st.seek(Math.max(0, hit.at - 0.6));
 }
 
-export type Picture = { kind: 'icon' | 'sticker'; id: string } | { kind: 'item'; id: string };
+export type Picture = { kind: 'icon' | 'sticker' | 'idea'; id: string } | { kind: 'item'; id: string };
 /**
  * A picture on the word: on screen half a second before it is said (never before its sentence begins), large and in the
  * middle, gone shortly after. That is how the creator's own videos place them.
@@ -124,7 +125,8 @@ export async function pictureOnWord(pic: Picture, said: readonly SaidWord[]) {
 	if (!dir || !said.length) return;
 	// In a flat look a logo sits on a light tile, so it reads on any footage.
 	const tiled = !!getLook((useEd.getState().project?.sequences.find((s) => s.id === useEd.getState().project!.activeSequence))?.look ?? '').flat;
-	const lib = pic.kind === 'item' ? null : await fetch('/api/v2/library', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, kind: pic.kind, id: pic.id, ink: pic.kind === 'icon' && tiled }) }).then((x) => x.json()).catch((e) => ({ error: String(e) })) as { component: string; props: Record<string, unknown>; name: string; error?: string };
+	const idea = pic.kind === 'idea' ? ideaById(pic.id) : undefined;
+	const lib = pic.kind === 'item' ? null : idea ? { component: 'IdeaPicture', props: ideaProps(idea, tiled ? {} : { card: 'none' }), name: idea.words[0] } as { component: string; props: Record<string, unknown>; name: string; error?: string } : await fetch('/api/v2/library', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, kind: pic.kind, id: pic.id, ink: pic.kind === 'icon' && tiled }) }).then((x) => x.json()).catch((e) => ({ error: String(e) })) as { component: string; props: Record<string, unknown>; name: string; error?: string };
 	if (lib?.error) { useEd.setState({ status: `Couldn't add it: ${lib.error}` }); return; }
 	const takes = (await soundsOf(dir)).mark, st = useEd.getState(), p = st.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0], item = pic.kind === 'item' ? p?.items.find((i) => i.id === pic.id) : undefined;
 	if (!p || !seq || (pic.kind === 'item' && !item?.path)) return;

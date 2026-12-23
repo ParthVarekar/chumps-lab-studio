@@ -140,7 +140,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The last telling word carries the weight, so it gets the mark. */
 export const marked = (line: string) => { const w = line.split(/\s+/); let i = w.length - 1; while (i > 0 && w[i].replace(/[^\w]/g, '').length < 3) i--; return w.map((x, k) => (k === i ? `*${x}*` : x)).join(' '); };
 const DIGITS: Record<string, string> = { two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', sixty: '60', ninety: '90', hundred: '100' };
-const numberIn = (words: SaidWord[]) => {
+export const numberIn = (words: SaidWord[]) => {
 	const i = words.findIndex((w) => /\d/.test(w.text) || w.text.toLowerCase().replace(/[^a-z]/g, '') in DIGITS);
 	if (i < 0) return null;
 	const raw = words[i].text.replace(/[.,!?]+$/, ''), clean = (w: SaidWord) => w.text.replace(/[.,!?;:]+$/, '');
@@ -148,7 +148,7 @@ const numberIn = (words: SaidWord[]) => {
 	const after: string[] = [];
 	if (!/[.,!?;:]$/.test(words[i].text)) for (const w of words.slice(i + 1, i + 3)) { if (WEAK.has(clean(w).toLowerCase())) break; after.push(clean(w)); if (/[.,!?;:]$/.test(w.text)) break; }
 	const before = words.slice(Math.max(0, i - 5), i).reverse().find((w) => clean(w).length > 3 && !ENDS.test(w.text));
-	return { value: (/\d/.test(raw) ? raw : DIGITS[raw.toLowerCase().replace(/[^a-z]/g, '')]).slice(0, 5), unit: after.join(' ') || (before ? clean(before) : ''), at: words[i] };
+	return { value: (/\d/.test(raw) ? raw : DIGITS[raw.toLowerCase().replace(/[^a-z]/g, '')]).slice(0, 5), unit: after.join(' ') || (before ? clean(before) : ''), counted: after.length > 0, at: words[i] };
 };
 /** Things named one after the other: "Ripple. Roll. Slip." or "fast, cheap and simple". Anything looser is not a list. */
 export function listed(words: SaidWord[], max: number): { label: string; at: number; end: number }[] {

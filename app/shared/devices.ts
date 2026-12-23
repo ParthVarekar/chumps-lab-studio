@@ -15,7 +15,7 @@ const ready = (description: string, renderer: Omit<DeviceRenderer, 'description'
 const planned = (description: string): DeviceRenderer => ({ description, status: 'planned' });
 
 const renderers: Record<DeviceId, DeviceRenderer> = {
-	word_illustration: ready('Pop in a real logo or image for a spoken word.', { components: ['PopImage'] }),
+	word_illustration: ready('Pop in a real logo, an image or a drawing for a spoken word.', { components: ['PopImage', 'IdeaPicture'] }),
 	kinetic_caption: ready('Emphasize one spoken word in large type.', { components: ['KineticWord'] }),
 	captions: ready('Display styled captions from the timed narration.', { intents: ['captions'], components: ['Captions'] }),
 	title: ready('Introduce the next topic with a prominent title.', { intents: ['title'], components: ['Title', 'SlideTitle'], combos: ['section-slide-sfx', 'title-slam'] }),

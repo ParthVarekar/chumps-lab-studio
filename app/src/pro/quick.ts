@@ -19,6 +19,7 @@ import { LAYER_DEFAULTS } from '../../shared/ops';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../ui/tiles';
 import { compileComboOps, resolveComboSfxBrowser, type Combo, type ResolvedSfx } from './combos';
+import { ideaById, ideaProps } from '../../shared/ideas';
 import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import { useEd } from './store';
 
@@ -134,6 +135,7 @@ const NEW_COMPONENT_DEFAULTS: Record<string, { len: number; box: Region & { rota
 	DocHighlightCard: { len: 3.4, box: { x: 21, y: 28, w: 58, h: 42, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { headline: 'Documentation', quote: 'Every change is applied cleanly through typed ops.', highlightText: 'through typed ops', badge: 'VERIFIED', highlightColor: 'accent', highlightDelay: 0.45, src: '' } },
 	ProgressBar: { len: 2.5, box: { x: 27, y: 42, w: 46, h: 16, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'fade', props: { label: 'INSTALLING', fromPct: 0, toPct: 100, color: 'accent', background: '#141821', showPercent: true } },
 	BeforeAfter: { len: 2.4, box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'cut', props: { beforeLabel: 'BEFORE', afterLabel: 'AFTER', startPct: 10, endPct: 85, sweepDuration: 1.2, color: 'accent', dimBefore: 0.35 } },
+	IdeaPicture: { len: 2.2, box: { x: 34, y: 18, w: 32, h: 56.9, rotation: 0 }, space: 'screen', enter: { preset: 'pop', direction: 'center', durationFrames: 8 }, exitPreset: 'fade', props: { color: 'accent', card: 'light', draw: true } },
 	ChapterCard: { len: 2.2, box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 }, exitPreset: 'cut', props: { number: '01', title: 'The Setup', subtitle: 'Why standard tools fall short', color: 'accent', background: '#0c0f16' } },
 };
 
@@ -369,14 +371,15 @@ export async function dropTile(tile: Tile, at: number, point?: { x: number; y: n
 	if (id) useEd.setState({ selection: [id] });
 }
 
-/** Logos, stickers and sounds from the library, at the playhead. */
-export async function addLibrary(kind: 'icon' | 'sticker' | 'sfx', id: string, at?: number, point?: { x: number; y: number }) {
+/** Drawings, logos, stickers and sounds from the library, at the playhead. */
+export async function addLibrary(kind: 'idea' | 'icon' | 'sticker' | 'sfx', id: string, at?: number, point?: { x: number; y: number }) {
 	const st = useEd.getState();
 	const p = st.project;
 	const seq = p ? p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0] : null;
 	if (!p || !seq || !st.dir) return;
 	const time = at ?? st.time;
-	const r = await fetch('/api/v2/library', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir: st.dir, kind, id }) }).then((x) => x.json());
+	const idea = kind === 'idea' ? ideaById(id) : undefined;
+	const r = idea ? { component: 'IdeaPicture', props: ideaProps(idea, getLook(seq.look).flat ? {} : { card: 'none' }), name: idea.words[0] } : await fetch('/api/v2/library', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ dir: st.dir, kind, id }) }).then((x) => x.json());
 	if (r.error) { useEd.setState({ status: `Couldn't add it: ${r.error}` }); return; }
 	if (kind === 'sfx') {
 		let item = p.items.find((i) => i.path === r.path);
@@ -393,12 +396,12 @@ export async function addLibrary(kind: 'icon' | 'sticker' | 'sfx', id: string, a
 		if (made) { await st.run([{ op: 'set_clip', id: made, audioType: 'sfx', alone: true }], 'Tag as SFX'); useEd.setState({ selection: [made] }); }
 		return;
 	}
-	const size = kind === 'icon' ? { w: 16, h: 28.44 } : { w: 21, h: 37 };
+	const size = kind === 'icon' ? { w: 16, h: 28.44 } : kind === 'idea' ? { w: 36 * (seq.height / seq.width), h: 36 } : { w: 21, h: 37 };
 	const pt = point ?? { x: 50, y: 45 };
 	const box = { x: Math.min(100 - size.w, Math.max(0, pt.x - size.w / 2)), y: Math.min(100 - size.h, Math.max(0, pt.y - size.h / 2)), ...size };
 	const len = 2.2;
 	const tr = pickTrack(p, seq, time, len, 'screen');
-	const notes = await st.run([...tr.ops, { op: 'add_clip', track: tr.track, at: time, duration: len, name: `${kind === 'icon' ? 'Logo' : 'Sticker'} · ${r.name}`, component: componentContent(r.component, r.props, box, 'screen'), why: `${r.name} (quick effect)` }], `Add ${r.name}`);
+	const notes = await st.run([...tr.ops, { op: 'add_clip', track: tr.track, at: time, duration: len, name: `${kind === 'icon' ? 'Logo' : kind === 'idea' ? 'Picture' : 'Sticker'} · ${r.name}`, component: componentContent(r.component, r.props, box, 'screen'), why: `${r.name} (quick effect)` }], `Add ${r.name}`);
 	const made = notes.find((n) => n.ok && n.id)?.id;
 	if (made) useEd.setState({ selection: [made] });
 }

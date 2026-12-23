@@ -1,4 +1,5 @@
 /** The asset libraries (sound effects, stickers, logos) as the server uses them: pick one, copy it into the project, make a command. */
+import { BRAND_ALIASES } from '../shared/brands';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Op } from '../shared/ops';
@@ -26,7 +27,7 @@ export const icons = (): IconSet => {
 	return (iconCache = { icons: data?.icons ?? {}, width: data?.width ?? 24, height: data?.height ?? 24 });
 };
 /** What people call a brand → its logo's name. */
-export const BRAND_ALIASES: Record<string, string> = { photoshop: 'adobephotoshop', vscode: 'visualstudiocode', chatgpt: 'openai', gpt: 'openai', cpp: 'cplusplus', 'c++': 'cplusplus', windows11: 'windows', windows10: 'windows' };
+export { BRAND_ALIASES };
 export function matchIcon(brand: string): string | null {
 	const k = brand.toLowerCase().replace(/[^a-z0-9+]/g, '');
 	const key = BRAND_ALIASES[k] ?? k.replace(/\+/g, '');

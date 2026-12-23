@@ -19,6 +19,7 @@ import { HistoryPanel, InfoPanel, MarkersPanel } from './panels/InfoPanels';
 import { InspectorPanel, useInspectorSummary } from './panels/InspectorPanel';
 import { EffectsPanel, ToolsPanel } from './panels/Library';
 import { ProgramMonitor, SourceMonitor } from './panels/Monitors';
+import { PacingPanel } from './panels/PacingPanel';
 import { ProjectPanel } from './panels/ProjectPanel';
 import { ColorClipGrid, ScopesPanel } from './panels/Scopes';
 import { TextPanel } from './panels/TextPanel';
@@ -34,7 +35,7 @@ type ShellPanelId = PanelId | 'inspector';
 const PANEL_COMPONENTS: Record<ShellPanelId, React.FC> = {
 	project: ProjectPanel, source: SourceMonitor, program: ProgramMonitor, timeline: TimelinePanel, tools: ToolsPanel, effects: EffectsPanel,
 	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, inspector: InspectorPanel, meters: AudioMeters,
-	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser,
+	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser, pacing: PacingPanel,
 };
 const TITLE: Record<string, string> = Object.fromEntries(PANELS.map((p) => [p.id, p.title]));
 TITLE.media = 'Media Browser';
@@ -66,7 +67,7 @@ export const WORKSPACES: { name: string; key?: string; build: (dv: DockviewApi, 
 		add(dv, 'text', { referencePanel: 'source', direction: 'within' }, undefined, true);
 		add(dv, 'program', { referencePanel: 'source', direction: 'right' });
 		add(dv, 'project', { direction: 'below' }, { h: H * 0.48 });
-		for (const p of ['effects', 'info', 'markers', 'history', 'graphics'] as PanelId[]) add(dv, p, { referencePanel: 'project', direction: 'within' }, undefined, true);
+		for (const p of ['effects', 'pacing', 'info', 'markers', 'history', 'graphics'] as PanelId[]) add(dv, p, { referencePanel: 'project', direction: 'within' }, undefined, true);
 		dv.getPanel('project')?.api.setActive();
 		add(dv, 'tools', { referencePanel: 'project', direction: 'right' }, { w: 40 });
 		add(dv, 'timeline', { referencePanel: 'tools', direction: 'right' }, { w: W * 0.62 });

@@ -43,3 +43,44 @@
 .sc-pics button i, .sc-pics button i svg, .sc-pics button img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .sc-pics button.file { width: auto; padding: 0 9px; color: var(--bright); font-size: 11px; }
 .sc-pics button:focus-visible { outline: 2px solid var(--blue2); outline-offset: 1px; }
+
+/* ---- pacing: where the picture stands still */
+.pc-panel { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: #232323; color: var(--text); font: 11.5px/1.35 var(--font); }
+.pc-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 8px; background: #1f1f1f; border-bottom: 1px solid #333; flex: none; }
+.pc-top label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.pc-seg { display: inline-flex; border: 1px solid #3a3a3a; border-radius: 5px; overflow: hidden; }
+.pc-seg button { border: 0; background: #2a2a2a; color: var(--text); font: inherit; padding: 3px 11px; cursor: pointer; }
+.pc-seg button + button { border-left: 1px solid #3a3a3a; }
+.pc-seg button:hover { background: #313131; }
+.pc-seg button.on { background: #23374d; color: #fff; }
+.pc-seg button:focus-visible, .pc-where:focus-visible { outline: 2px solid var(--blue2); outline-offset: -2px; }
+.pc-nums { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 8px 10px 4px; flex: none; }
+.pc-nums div { display: flex; align-items: baseline; gap: 5px; }
+.pc-nums b { font-size: 17px; font-weight: 600; color: var(--bright); font-variant-numeric: tabular-nums; }
+.pc-nums .warn b { color: #ffb224; }
+.pc-nums p { margin: 0; color: #9a9a9a; }
+.pc-graph { position: relative; height: 74px; margin: 4px 8px 6px; background: #1a1a1a; border: 1px solid #333; border-radius: 4px; overflow: hidden; cursor: pointer; flex: none; touch-action: none; }
+.pc-graph svg { display: block; width: 100%; height: 100%; }
+.pc-band { fill: rgba(80, 160, 255, 0.11); }
+.pc-flat { fill: rgba(255, 178, 36, 0.24); }
+.pc-area { fill: rgba(80, 160, 255, 0.2); }
+.pc-line { fill: none; stroke: #5aa5f5; stroke-width: 1.4px; }
+.pc-tick { stroke: #a9a9a9; stroke-width: 1px; }
+.pc-head { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; pointer-events: none; }
+.pc-tip { position: absolute; top: 3px; padding: 1px 6px; margin: 0 4px; background: rgba(10, 10, 10, 0.86); border-radius: 3px; color: #eee; font-size: 10.5px; pointer-events: none; white-space: nowrap; }
+.pc-list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+.pc-row { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; padding: 5px 0; border-top: 1px solid #2f2f2f; }
+.pc-row.here { box-shadow: inset 2px 0 0 #ffb224; }
+.pc-where { flex: 1 1 210px; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 2px 6px; background: none; border: 0; border-radius: 4px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pc-where:hover { background: #2c2c2c; }
+.pc-where b { color: var(--bright); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pc-where span { color: #ffb224; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pc-where i { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9a9a9a; font-style: normal; }
+.pc-fix { flex: 1 1 250px; min-width: 0; display: flex; align-items: center; gap: 7px; padding-left: 6px; }
+.pc-fix .btn { flex: none; white-space: nowrap; }
+.pc-fix span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9a9a9a; }
+.pc-good { padding: 16px 6px; color: #9a9a9a; }
+
+/* the drawings in the Effects panel: ink on a light tile, as they look in the video */
+.qe-thumb.idea span { width: 40px; height: 40px; padding: 7px; box-sizing: border-box; border-radius: 8px; background: #f6f6f2; color: #121316; }
+.sc-pics button i { color: var(--bright); }

@@ -11,6 +11,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { brandsIn } from '../shared/brands';
 import { anchorWords } from '../shared/transcript';
 import path from 'node:path';
 import { z } from 'zod';
@@ -321,6 +322,14 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			mkdirSync(path.dirname(cache), { recursive: true });
 			writeFileSync(cache, JSON.stringify(res));
 			return res;
+		},
+
+		// How much moves in a recording over time, for the pacing check.
+		'GET /api/v2/activity': async (_b, url) => (await import('./activity')).footageActivity(safeDir(url.searchParams.get('dir') ?? ''), String(url.searchParams.get('path') ?? '')),
+		// Names with a logo in what is said.
+		'POST /api/v2/brands': async (b) => {
+			const { words } = z.object({ words: z.array(z.string()).max(60000) }).parse(b), all = (await import('./library')).icons().icons;
+			return { brands: brandsIn(words.map((text) => ({ text })), (id) => Object.hasOwn(all, id)) };
 		},
 
 		// Integrated loudness (LUFS) of a media file or a range of it, for Essential Sound's Auto-Match.

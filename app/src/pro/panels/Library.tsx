@@ -10,6 +10,7 @@ import { QuickIcon } from '../quickIcons';
 import { findClip, seqNow, tc, useEd, type Tool } from '../store';
 import { openMenu } from '../ui';
 import * as Q from '../quick';
+import { ideaSvg, searchIdeas } from '../../../shared/ideas';
 import { SCENE_TILES } from '../../../shared/scenes';
 import { cutClick, sceneClick, sceneDrop } from '../scenes';
 import { CUT_TILES, cutTile } from '../../../shared/cuts';
@@ -129,7 +130,7 @@ export const EffectsPanel: React.FC = () => {
 };
 
 // ------------------------------------------------------------------ Quick Effects (the old editor's one-click effects)
-type QuickDrag = { kind: 'tile'; id: string } | { kind: 'zoom'; id: string } | { kind: 'combo'; id: string } | { kind: 'mood'; id: string } | { kind: 'icon' | 'sticker' | 'sfx'; id: string } | { kind: 'scene'; id: string } | { kind: 'cut'; id: string };
+type QuickDrag = { kind: 'tile'; id: string } | { kind: 'zoom'; id: string } | { kind: 'combo'; id: string } | { kind: 'mood'; id: string } | { kind: 'idea' | 'icon' | 'sticker' | 'sfx'; id: string } | { kind: 'scene'; id: string } | { kind: 'cut'; id: string };
 export const ALL_TILES: Tile[] = [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES];
 const lib = { sfx: [] as SfxItem[], stickers: [] as Sticker[], loaded: false, loading: false };
 
@@ -277,6 +278,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 	const moods = Q.MOODS.filter((m) => hit(`${m} mood`));
 	const caps = CAPTION_STYLES.filter((c) => hit(`${c.label} ${c.hint} captions`));
 	const stickers = lib.stickers.filter((s) => hit(`${s.id} ${s.tags.join(' ')} sticker`)).slice(0, ql ? 60 : 36);
+	const ideas = searchIdeas(ql, ql ? 60 : 48);
 	const roles = [...new Set(lib.sfx.map((s) => s.role))];
 	const sounds = ql ? lib.sfx.filter((s) => hit(`${s.role} ${s.id}`)).slice(0, 40) : lib.sfx.filter((s) => s.role === role);
 	const play = (s: SfxItem) => {
@@ -345,7 +347,7 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 	};
 	const scenes = SCENE_TILES.filter((t) => hit(`${t.label} ${t.hint} ${t.group} film scene`));
 	const cuts = CUT_TILES.filter((t) => hit(`${t.label} ${t.hint} cut transition`));
-	const total = scenes.length + cuts.length + combos.length + zoomTiles.length + punch.length + tiles(EFFECT_TILES).length + tiles(ADD_TILES).length + moments.length + moods.length + caps.length + (ql ? logos.length + stickers.length + sounds.length : 3);
+	const total = scenes.length + cuts.length + combos.length + zoomTiles.length + punch.length + tiles(EFFECT_TILES).length + tiles(ADD_TILES).length + moments.length + moods.length + caps.length + (ql ? ideas.length + logos.length + stickers.length + sounds.length : 3);
 	if (!total) return null;
 	const isOpen = open.has('qe') || !!ql;
 	return (
@@ -454,6 +456,10 @@ export const QuickEffects: React.FC<{ q: string }> = ({ q }) => {
 						<div className="qe-chips">{([['all', 'Whole video'], ['here', 'From playhead'], ['next10', 'Next 10 s']] as const).map(([k, l]) => <span key={k} className={`qe-chip${range === k ? ' on' : ''}`} onClick={() => setRange(k)}>{l}</span>)}</div>
 						{caps.map((c) => <QuickTile key={c.id} film={`cap-${c.id}`} label={c.label} hint={c.hint} onClick={() => { const { p, seq } = ctx(); const ops = Q.captionOps(p, seq, c.props, range); void runNow(typeof ops === 'string' || !c.box ? ops : ops.map((o) => (o.op === 'add_clip' && o.component ? { ...o, component: { ...o.component, box: { ...c.box, rotation: 0 } } } : o)), `Captions: ${c.label}`); }}><QuickIcon id={c.id} /></QuickTile>)}
 					</QuickGroup>
+					<QuickGroup id="qe-ideas" title="Pictures for ideas" open={open} toggle={toggle} forceOpen={!!ql && ideas.length > 0} count={ideas.length}>
+						{!ql ? <div className="qe-note dim">Drawings that draw themselves: wifi, bug, deadline, idea… Search for a word, or select it in the Text panel to put its picture exactly on it.</div> : null}
+						{ideas.map((i) => <button key={i.id} className="qe-thumb idea" title={`${i.words.slice(0, 5).join(', ')}: click to add at the playhead`} draggable onDragStart={(e) => e.dataTransfer.setData('application/x-cls-quick', JSON.stringify({ kind: 'idea', id: i.id }))} onClick={() => void Q.addLibrary('idea', i.id)}><span dangerouslySetInnerHTML={{ __html: ideaSvg(i) }} /><small>{i.words[0]}</small></button>)}
+					</QuickGroup>
 					<QuickGroup id="qe-logos" title="Logos" open={open} toggle={toggle} forceOpen={!!ql && logos.length > 0} count={ql ? logos.length : 1}>
 						{!ql ? <div className="qe-note dim">Type in the search box above to find any of 3,000 logos (python, vscode, linux…). Click adds at the playhead; drag onto the Program Monitor to place.</div> : null}
 						{logos.map((r) => <button key={r.id} className="qe-thumb" title={`${r.id}: click to add at the playhead`} draggable onDragStart={(e) => e.dataTransfer.setData('application/x-cls-quick', JSON.stringify({ kind: 'icon', id: r.id }))} onClick={() => void Q.addLibrary('icon', r.id)}><span dangerouslySetInnerHTML={{ __html: r.svg }} /><small>{r.id}</small></button>)}
@@ -485,5 +491,5 @@ export async function dropQuick(raw: string, at: number, point?: { x: number; y:
 	if (d.kind === 'tile') { const t = ALL_TILES.find((x) => x.id === d.id); if (t) await Q.dropTile(t, at, point); return; }
 	if (d.kind === 'combo') { const c = COMBO_BY_ID[d.id]; if (c) await Q.dropCombo(c, at, point); return; }
 	if (d.kind === 'mood') { const st = useEd.getState(); const p = st.project!; const seq = p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0]; await st.run(Q.moodOps(p, seq, d.id, at), `Mood ${d.id}`); return; }
-	if (d.kind === 'icon' || d.kind === 'sticker' || d.kind === 'sfx') await Q.addLibrary(d.kind, d.id, at, point);
+	if (d.kind === 'idea' || d.kind === 'icon' || d.kind === 'sticker' || d.kind === 'sfx') await Q.addLibrary(d.kind, d.id, at, point);
 }

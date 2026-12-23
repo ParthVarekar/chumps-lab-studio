@@ -36,7 +36,7 @@ export interface Cut {
 const EPS = 1e-3, end = (c: Clip) => c.start + c.duration, r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** Does this clip fill the frame? Titles, marks, words over the video and small pictures do not. */
-function fills(p: Project, c: Clip): boolean {
+export function fills(p: Project, c: Clip): boolean {
 	const k = c.component;
 	if (k) return (/^Film/.test(k.component) && k.component !== 'FilmProgress' && !(k.props as { over?: boolean }).over) || k.component === 'MemeCut';
 	const item = c.itemId ? p.items.find((i) => i.id === c.itemId) : undefined, scale = c.effects.find((e) => e.type === 'motion')?.params.scale;

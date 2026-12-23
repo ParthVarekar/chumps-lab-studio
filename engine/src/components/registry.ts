@@ -1,6 +1,7 @@
 import { Generated, GeneratedProps } from '../element/Element';
 import { Arrow, ArrowProps, BlurRegion, BlurRegionProps, Captions, CaptionsProps, ClickRipple, ClickRippleProps, FadeBlack, FadeBlackProps, Flash, FlashProps, Glitch, GlitchProps, Highlight, HighlightProps, Letterbox, LetterboxProps, LowerThird, LowerThirdProps, Spotlight, SpotlightProps, StepBadge, StepBadgeProps, Vignette, VignetteProps, Wipe, WipeProps, Reveal, RevealProps } from './Effects';
 import { ColorChip, ColorChipProps, EvidenceCard, EvidenceCardProps, MemeCut, MemeCutProps, MemeSticker, MemeStickerProps, PopImage, PopImageProps, VideoClip, VideoClipProps } from './Media';
+import { IdeaPicture, IdeaPictureProps } from './Idea';
 import { BarChart, BarChartProps, Gauge, GaugeProps } from './tech/Charts';
 import { CodeBlock, CodeBlockProps, Terminal, TerminalProps, terminalBeats } from './tech/Code';
 import { NeuralNet, NeuralNetProps } from './tech/NeuralNet';
@@ -23,6 +24,7 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	KineticWord: { description: 'A single spoken word as big centred type', props: TextProps, Component: TextBlock },
 	Header: { description: 'Small persistent step header in the accent colour, e.g. top-left', props: TextProps, Component: TextBlock },
 	PopImage: { description: 'Logo / icon / photo / cut-out that illustrates the spoken word', props: PopImageProps, Component: PopImage },
+	IdeaPicture: { description: 'Line drawing of an idea (wifi, bug, deadline…) that draws itself on a plain tile as its word is said', props: IdeaPictureProps, Component: IdeaPicture, space: 'screen' },
 	EvidenceCard: { description: 'Screenshot of a real source on a card, with a highlight sweep on the quoted line', props: EvidenceCardProps, Component: EvidenceCard },
 	MemeSticker: { description: 'Animated reaction sticker (💀 😭 🤯 …) that pops in on a meme beat; licensed library only', props: MemeStickerProps, Component: MemeSticker },
 	VideoClip: { description: 'A video clip playing on top of the picture (picture-in-picture, b-roll)', props: VideoClipProps, Component: VideoClip },

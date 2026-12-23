@@ -7,7 +7,7 @@ Animated building blocks drawn by React/Remotion (`engine/src/components/`, regi
 - **Space:** `stage` components sit on the footage and move with zooms (they go on a track below the zoom adjustment layer); `screen` components stay put on the screen (above it).
 - **Colour props** take a theme colour that follows the project look (`accent`, `accent2`, `text`, `ink`, `white`, `black`) or any CSS colour.
 
-[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated) · [SlideTitle](#slidetitle) · [TiltedLabel](#tiltedlabel) · [TypewriterTitle](#typewritertitle) · [Stamp](#stamp) · [StrikeReplace](#strikereplace) · [CounterRoll](#counterroll) · [CursorGlide](#cursorglide) · [ToastCard](#toastcard) · [BracketCallout](#bracketcallout) · [DiagramFlow](#diagramflow) · [DocHighlightCard](#dochighlightcard) · [ProgressBar](#progressbar) · [BeforeAfter](#beforeafter) · [ChapterCard](#chaptercard) · [Lookalike](#lookalike) · [FilmStatement](#filmstatement) · [FilmChapter](#filmchapter) · [FilmWindow](#filmwindow) · [FilmListen](#filmlisten) · [FilmAsk](#filmask) · [FilmSwitches](#filmswitches) · [FilmTranscript](#filmtranscript) · [FilmShell](#filmshell) · [FilmQuiz](#filmquiz) · [FilmVote](#filmvote) · [FilmRapid](#filmrapid) · [FilmKnobs](#filmknobs) · [FilmMeter](#filmmeter) · [FilmStat](#filmstat) · [FilmLiveTimeline](#filmlivetimeline) · [FilmEndCard](#filmendcard) · [FilmProgress](#filmprogress)
+[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [IdeaPicture](#ideapicture) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated) · [SlideTitle](#slidetitle) · [TiltedLabel](#tiltedlabel) · [TypewriterTitle](#typewritertitle) · [Stamp](#stamp) · [StrikeReplace](#strikereplace) · [CounterRoll](#counterroll) · [CursorGlide](#cursorglide) · [ToastCard](#toastcard) · [BracketCallout](#bracketcallout) · [DiagramFlow](#diagramflow) · [DocHighlightCard](#dochighlightcard) · [ProgressBar](#progressbar) · [BeforeAfter](#beforeafter) · [ChapterCard](#chaptercard) · [Lookalike](#lookalike) · [FilmStatement](#filmstatement) · [FilmChapter](#filmchapter) · [FilmWindow](#filmwindow) · [FilmListen](#filmlisten) · [FilmAsk](#filmask) · [FilmSwitches](#filmswitches) · [FilmTranscript](#filmtranscript) · [FilmShell](#filmshell) · [FilmQuiz](#filmquiz) · [FilmVote](#filmvote) · [FilmRapid](#filmrapid) · [FilmKnobs](#filmknobs) · [FilmMeter](#filmmeter) · [FilmStat](#filmstat) · [FilmLiveTimeline](#filmlivetimeline) · [FilmEndCard](#filmendcard) · [FilmProgress](#filmprogress)
 
 ## Title
 
@@ -56,6 +56,20 @@ Logo / icon / photo / cut-out that illustrates the spoken word. Space: `screen`.
 | `shadow` | boolean | `false` |  |
 | `rounded` | boolean | `false` |  |
 | `card` | `none` \| `light` \| `dark` | `"none"` | a plain tile behind it, so a dark logo reads on dark footage |
+
+## IdeaPicture
+
+Line drawing of an idea (wifi, bug, deadline…) that draws itself on a plain tile as its word is said. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `name` | string | `""` | what it shows |
+| `nodes` | [string, record<string, string \| number>][] | required | the drawing: shapes on a 24 × 24 board |
+| `fill` | integer ≥ 0[] | `[]` | which shapes are filled with the colour |
+| `color` | string | `"accent"` |  |
+| `card` | `none` \| `light` \| `dark` | `"light"` | the tile behind it |
+| `draw` | boolean | `true` | the lines draw themselves as it lands |
+| `caption` | string | optional | a word or two below it |
 
 ## EvidenceCard
 
