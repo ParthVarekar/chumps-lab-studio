@@ -17,7 +17,7 @@ import { getBundle } from '@cls/engine/scripts/lib/pipeline';
 import { findRemotionBrowser, isForceCpu } from '@cls/engine/scripts/lib/hw';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 import { probeFor } from '../server/studio';
 
 const OUT = path.resolve(process.argv[2] ?? 'D:/ChumpsLabStudio/cache/camera-stack');
@@ -41,7 +41,7 @@ function project(zooms: { box: number[]; at: number; len: number; track: number 
 	const ops: SeqOp[] = [{ op: 'place', itemId: 'foot', at: 0, srcIn: 30, srcOut: 42, audio: null, mode: 'overwrite' }];
 	const r = applySeqOps(p, ops);
 	assert.deepEqual(r.notes.filter((x) => !x.ok).map((x) => x.message), []);
-	const q = r.project, s = activeSequence(q);
+	const q = ownCopy(r.project), s = activeSequence(q);
 	while (s.videoTracks.length < 4) s.videoTracks.push({ ...s.videoTracks[0], id: `V${s.videoTracks.length + 1}`, name: `V${s.videoTracks.length + 1}`, clips: [] });
 	zooms.forEach((z, i) => s.videoTracks[z.track].clips.push({
 		id: `z${i}`, name: 'Zoom', start: z.at, duration: z.len, srcIn: 0, speed: 1, itemId: 'adj', enabled: true, fit: 'fit', meta: { origin: 'user' },

@@ -17,7 +17,7 @@ import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { findRemotionBrowser, isForceCpu } from '@cls/engine/scripts/lib/hw';
 import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
 import { applyOps, type Op } from '../shared/ops';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 import { loadContext } from '../server/context';
 import { probeFor } from '../server/studio';
 import { placeOp, ADD_TILES, EFFECT_TILES, TRANSITION_TILES, CAPTION_STYLES, type Tile } from '../src/ui/tiles';
@@ -43,9 +43,9 @@ function baseV2(cut = false): Project {
 		: [{ op: 'place', itemId: 'foot', at: 0, srcIn: SRC, srcOut: SRC + LEN, audio: null }];
 	const r = applySeqOps(p, ops);
 	if (!r.notes.every((n) => n.ok)) throw new Error(r.notes.map((n) => n.message).join('; '));
-	const s = activeSequence(r.project);
-	s.videoTracks[0].clips.forEach((c) => (c.fit = 'fill'));
-	return r.project;
+	const own = ownCopy(r.project);
+	activeSequence(own).videoTracks[0].clips.forEach((c) => (c.fit = 'fill'));
+	return own;
 }
 function baseV1(): EddT {
 	return Edd.parse({ version: 1, componentLibrary: 'cls-motion@0.3.0', format: { width: W, height: H, fps: FPS }, look: 'footage-first', audio: { sfx: [] }, markers: [], beats: [{ id: 'b1', start: 0, end: LEN, base: { kind: 'video', src: FOOT, from: SRC, fit: 'cover' }, camera: [], layers: [], moods: [] }] });

@@ -9,6 +9,7 @@ import { Icon, Mark } from './icons';
 import { KINDS } from './kinds';
 import { LicenceButton } from './Licence';
 import { reveal } from './reveal';
+import { kindOf, NOT_USABLE } from '../../shared/media-kinds';
 import { arrival, reason, useEd } from './store';
 import { useThisPc } from './thisPc';
 import { openMenu, Strip } from './ui';
@@ -104,7 +105,7 @@ export const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
 		} catch (e) { setErr(reason(e)); }
 		setBusy(null);
 	};
-	const take = (list: FileList | null) => { const own = Array.from(list ?? []); if (own.length) void make(name.trim() || nameFor(own[0]), own, true); };
+	const take = (list: FileList | null) => { const all = Array.from(list ?? []), own = all.filter((f) => kindOf(f.name)); if (all.length && !own.length) { setErr(NOT_USABLE); return; } if (own.length) void make(name.trim() || nameFor(own[0]), all, true); }; // (what can't be used among them is named in the Project panel)
 	const q = find.trim().toLowerCase(), shown = q ? visible.filter((p) => p.name.toLowerCase().includes(q)) : visible, copying = uploads.find((u) => !u.error);
 	return (
 		<div className={`home${overlay ? ' overlay' : ''}`} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files); }}>

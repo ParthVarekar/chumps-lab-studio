@@ -70,7 +70,7 @@ try {
 
 	// ---- what goes wrong says why, and leaves nothing behind
 	const before = readdirSync(media).sort(); writeFileSync(path.join(root, 'text.mkv'), 'this is not a video');
-	await assert.rejects(upload(path.join(root, 'text.mkv'), 'text.mkv'), /"text.mkv" could not be read as media/); await assert.rejects(upload(mp4, 'program.exe'), /not supported/); same(readdirSync(media).sort(), before, 'nothing left');
+	await assert.rejects(upload(path.join(root, 'text.mkv'), 'text.mkv'), /"text.mkv" could not be read as media/); await assert.rejects(upload(mp4, 'program.exe'), /not a video, a sound or a picture/); same(readdirSync(media).sort(), before, 'nothing left');
 	assert.throws(() => roomFor(dir, 'long.mkv', 9e9, { freeGb: 3.2, totalGb: 100, mount: 'D:\\' }), /not enough room on D: for "long.mkv": 8.4 GB are needed, and 3.2 GB are free/); roomFor(dir, 'long.mkv', 9e9, { freeGb: 30, totalGb: 100, mount: 'D:\\' }); checks += 3;
 	console.log(`Bringing recordings in: ${checks} checks passed`);
 } finally { rmSync(root, { recursive: true, force: true }); }

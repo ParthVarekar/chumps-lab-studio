@@ -19,7 +19,7 @@ import { findRemotionBrowser, isForceCpu } from '@cls/engine/scripts/lib/hw';
 import { ffmpegPath, ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
 import { startMediaServer } from '@cls/engine/scripts/lib/media-server';
 import { overlaySpans, renderOverlays } from '@cls/engine/scripts/lib/overlays';
-import { applySeqOps, type SeqOp } from '../shared/seqops';
+import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
 import { probeFor } from '../server/studio';
 import { toOtio } from '../server/otio';
 
@@ -45,7 +45,7 @@ function build(opts: { overlays: boolean; zoom: boolean }): Project {
 	);
 	const r = applySeqOps(p, ops);
 	assert.deepEqual(r.notes.filter((x) => !x.ok).map((x) => x.message), []);
-	const q = r.project, s = activeSequence(q);
+	const q = ownCopy(r.project), s = activeSequence(q);
 	while (s.videoTracks.length < 5) s.videoTracks.push({ ...s.videoTracks[0], id: `V${s.videoTracks.length + 1}`, name: `V${s.videoTracks.length + 1}`, clips: [] });
 	if (opts.overlays) s.videoTracks[4].clips.push({ id: 'g1', name: 'Graphic', start: 7.4, duration: 0.6, srcIn: 0, speed: 1, enabled: true, fit: 'fit', effects: [], meta: { origin: 'user' }, graphic: { layers: [{ id: 'l1', type: 'rect', name: 'Box', x: 1500, y: 80, w: 300, h: 120, fill: '#FF453A', radius: 0, opacity: 1 }] } });
 	if (opts.zoom) s.videoTracks[3].clips.push({ id: 'z1', name: 'Zoom', start: 5, duration: 4, srcIn: 0, speed: 1, itemId: 'adj', enabled: true, fit: 'fit', meta: { origin: 'user' }, effects: [{ id: 'e0', type: 'zoom', enabled: true, params: { from: [0, 0, 1, 1], to: [0.1, 0.1, 0.5, 0.5], inFrames: 6, outFrames: 10 } }] });

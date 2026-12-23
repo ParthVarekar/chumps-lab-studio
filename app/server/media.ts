@@ -12,9 +12,11 @@ import path from 'node:path';
 import { Edd, EDD_VERSION } from '@cls/engine/src/edd/schema';
 import { ffmpegPath, ffprobePath, h264Args, h264Encoders, probeFfmpeg, softwareEncoders, type EncoderName } from '@cls/engine/scripts/lib/ffmpeg';
 import { freeDiskSpaceGb, isForceCpu } from '@cls/engine/scripts/lib/hw';
+import { kindOf, NOT_USABLE, type MediaKind } from '../shared/media-kinds';
 import { run } from './run';
 
-export type MediaKind = 'video' | 'image' | 'audio';
+export { ACCEPT, kindOf, type MediaKind } from '../shared/media-kinds';
+
 export interface MediaItem {
 	name: string;
 	path: string; // project-relative, e.g. media/clip.mp4 (or media/_proxies/... for ProRes/VFR)
@@ -37,16 +39,6 @@ export interface MediaItem {
 	vfrTier?: 'none' | 'tier1' | 'tier2';
 }
 
-const EXT: Record<MediaKind, string[]> = {
-	video: ['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'],
-	image: ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif'],
-	audio: ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'],
-};
-export const kindOf = (file: string): MediaKind | null => {
-	const e = path.extname(file).toLowerCase();
-	return (Object.keys(EXT) as MediaKind[]).find((k) => EXT[k].includes(e)) ?? null;
-};
-export const ACCEPT = Object.values(EXT).flat();
 
 /** Top-level files of media/ only: the library folders (sfx, icons, memes) and the thumbnail cache are not "your media". */
 const THUMBS = '_thumbs';
@@ -437,8 +429,9 @@ export function uniqueName(dir: string, wanted: string): string {
 	return name;
 }
 
-/** Says so when a file does not fit on the drive, before gigabytes of it are copied. */
+/** What speaks against a file, said before gigabytes of it are copied: nobody can use it, or it does not fit on the drive. */
 export function roomFor(dir: string, name: string, bytes: number, free = freeDiskSpaceGb(dir)) {
+	if (!kindOf(sanitizeName(name))) throw new Error(NOT_USABLE);
 	const gb = bytes / 1024 ** 3;
 	if (free.freeGb !== null && gb + 0.5 > free.freeGb) throw new Error(`There is not enough room on ${free.mount.replace(/[\\/]+$/, '')} for "${name}": ${gb < 0.1 ? 'less than 0.1' : gb.toFixed(1)} GB are needed, and ${free.freeGb.toFixed(1)} GB are free.`);
 }
@@ -446,7 +439,6 @@ export function roomFor(dir: string, name: string, bytes: number, free = freeDis
 /** Stream an uploaded file straight into media/ (a temp name first, so a cancelled upload never leaves half a file). */
 export function receiveUpload(dir: string, rawName: string, req: IncomingMessage): Promise<MediaItem> {
 	const clean = sanitizeName(rawName);
-	if (!kindOf(clean)) return Promise.reject(new Error(`that file type is not supported (allowed: ${ACCEPT.join(' ')})`));
 	const folder = path.join(dir, 'media');
 	mkdirSync(folder, { recursive: true });
 	try { roomFor(dir, rawName, Number(req.headers['content-length'] ?? 0)); } catch (e) { return Promise.reject(e as Error); }

@@ -247,7 +247,7 @@ function setupProject(): { project: Project; fxSeqId: string; syncSeqId: string 
 	run([{ op: 'delete', ids: cutIds, ripple: true }]);
 
 	// Switch active sequence back to fxSeqId and save studio.json for exportSequence()
-	p.activeSequence = fxSeqId;
+	p = { ...p, activeSequence: fxSeqId };
 	writeFileSync(path.join(PROJ_DIR, 'studio.json'), JSON.stringify(p, null, 2));
 	return { project: p, fxSeqId, syncSeqId };
 }

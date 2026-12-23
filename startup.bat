@@ -1,7 +1,7 @@
 @echo off
 rem Chumps Lab Studio: starts the editor and opens it in your browser.
 rem Double-click this file. Close the window (or press Ctrl+C) to stop the studio.
-rem The local AI model (Bonsai, via llama-server) starts by itself the first time the AI needs it.
+rem If this PC has its own AI model, it starts by itself the first time it is needed.
 setlocal
 cd /d "%~dp0"
 title Chumps Lab Studio

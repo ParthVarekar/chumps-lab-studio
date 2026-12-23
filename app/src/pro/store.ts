@@ -3,6 +3,7 @@
  * (the same command layer the AI uses). While dragging, the editor runs the same pure ops locally for instant feedback
  * (`ghost`), and commits on release.
  */
+import { kindOf, NOT_USABLE } from '../../shared/media-kinds';
 import { create } from 'zustand';
 import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import type { SystemInfo } from '@cls/engine/scripts/lib/hw';
@@ -315,6 +316,7 @@ export const useEd = create<State>((set, get) => ({
 		set((s) => ({ uploads: [...s.uploads, ...list.map(({ f, id }) => ({ id, name: f.name, pct: 0 }))] }));
 		for (const { f, id } of list) {
 			try {
+				if (!kindOf(f.name)) throw new Error(NOT_USABLE); // (a folder, too: it has no such ending)
 				done.push(await api.uploadMedia(dir, f, (pct) => set((s) => ({ uploads: s.uploads.map((u) => (u.id === id ? { ...u, pct } : u)) }))));
 				set((s) => ({ uploads: s.uploads.filter((u) => u.id !== id) }));
 			} catch (e) {
