@@ -98,6 +98,22 @@ log(`${copied.size} packages copied`);
 
 // FFmpeg: one file, or a small program with its libraries.
 mkdirSync(path.join(res, 'bin'), { recursive: true });
+if (lgplBin) {
+	// What the LGPL asks for: its text, the GPL it builds on, and where the source is. The build says itself which source it was made from.
+	const licence = ['LICENSE.txt', '../LICENSE.txt'].map((f) => path.join(lgplBin, f)).find((f) => existsSync(f)) ?? refuse(`There is no LICENSE.txt with the FFmpeg in ${lgplBin}, and it has to come along.`);
+	const version = /ffmpeg version (\S+)/.exec(spawnSync(path.join(lgplBin, 'ffmpeg.exe'), ['-version'], { encoding: 'utf8' }).stdout)?.[1] ?? '', commit = /-g([0-9a-f]{7,})/.exec(version)?.[1] ?? refuse(`This FFmpeg does not say which source it was made from (${version}).`);
+	writeFileSync(path.join(res, 'bin/FFMPEG-LICENSE.txt'), `This program uses FFmpeg ${version}, unchanged, under the GNU Lesser General Public License, version 3 or later.
+Its files are avcodec, avdevice, avfilter, avformat, avutil, swresample, swscale, ffmpeg.exe and ffprobe.exe, in this folder and in
+node_modules/@remotion/compositor-win32-x64-msvc. You may replace them with a changed version of your own that has the same interface.
+
+Source code of FFmpeg: https://github.com/FFmpeg/FFmpeg/tree/${commit}
+How it was built, and the sources of the libraries inside: https://github.com/BtbN/FFmpeg-Builds
+
+${readFileSync(licence, 'utf8').replace(/\r/g, '')}
+${'='.repeat(78)}
+
+${readFileSync(path.join(APP, 'assets/licences/GPL-3.0.txt'), 'utf8')}`);
+}
 copyFileSync(realpathSync(ffmpeg.ffmpegExe!), path.join(res, 'bin/ffmpeg.exe')); copyFileSync(realpathSync(ffmpeg.ffprobeExe!), path.join(res, 'bin/ffprobe.exe'));
 for (const f of readdirSync(path.dirname(ffmpeg.ffmpegExe!)).filter((x) => MEDIA.test(x) || /^(lib.+|zlib1)\.dll$/i.test(x))) cpSync(path.join(path.dirname(ffmpeg.ffmpegExe!), f), path.join(res, 'bin', f));
 

@@ -162,7 +162,7 @@ function electronVersion(): string {
 export function staticEntries(): Entry[] {
 	const e: Entry[] = [
 		{ name: 'Electron (ships Chromium, Node.js, ffmpeg.dll)', version: electronVersion(), license: 'MIT', cls: 'permissive', source: 'runtime', note: 'Ship Electron\'s LICENSES.chromium.html with the app.' },
-		{ name: 'FFmpeg (command-line binary)', version: 'system PATH today', license: 'GPL-3.0 (gyan.dev full_build) — must become an LGPL build before shipping', cls: 'strong-copyleft', source: 'runtime', note: 'Not bundled yet. T-0026 makes the app LGPL-ready; T-0033 approves the download.' },
+		{ name: 'FFmpeg', version: '7.1.5 (BtbN, n7.1.5-12-g1fdbca85aa)', license: 'LGPL-3.0-or-later', cls: 'weak-copyleft', source: 'runtime', note: 'In the app for customers: programs and libraries, unchanged. Licence and source: resources/bin/FFMPEG-LICENSE.txt. A test build has the GPL build of the PC it was made on, and must not be passed on.' },
 		{ name: 'NVIDIA Parakeet TDT 0.6B v3 (ONNX export by istupakov)', version: 'int8', license: 'CC-BY-4.0', cls: 'attribution', source: 'model', note: 'Downloaded on first use, not bundled. Credit NVIDIA. Training data includes LDC Fisher (see docs/legal/licensing.md).' },
 		{ name: 'whisper.cpp (The ggml authors)', version: '1.9.5', license: 'MIT', cls: 'permissive', source: 'runtime', note: 'Comes with the desktop app; notice in resources/whisper/LICENSE.txt.' },
 		{ name: 'Whisper base.en (OpenAI)', version: 'ggml', license: 'MIT', cls: 'permissive', source: 'model', note: 'Comes with the desktop app.' },

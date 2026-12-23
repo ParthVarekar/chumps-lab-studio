@@ -1,7 +1,7 @@
 # The finished app: how it is built, and what was tested
 
-State: 23 December 2026, version 0.1.0 (`T-0069`). It runs without Node, Python, FFmpeg or an internet connection. **It may not be given
-to customers yet:** three things are missing, all listed at the end.
+State: 23 December 2026, version 0.1.0 (`T-0069`). It runs without Node, Python, FFmpeg or an internet connection. There is a
+build without GPL parts now. **It may not be given to customers yet:** two things are missing, listed at the end.
 
 ## Build it
 
@@ -20,8 +20,17 @@ for the Microsoft Store (not signed; the Store signs it).
 | Whisper with the small English model | 161 MB | `D:\ChumpsLabStudio\vendor\whisper` |
 | Sounds, brand icons, example | 87 MB | `library/sfx`, simple-icons, `app/assets/example` |
 | Renderer, editor, server | 104 MB | this repository |
-| FFmpeg | 455 MB | this PC's GPL build in a test build; about 100 MB in one for customers |
-| **Together** | **1.76 GB** | 833 MB as a zip; about 650 MB with the FFmpeg for customers *(estimate)* |
+| FFmpeg | 455 MB | this PC's GPL build in a test build; 126 MB in one for customers |
+| **Together** | **1.76 GB** | 833 MB as a zip |
+
+**For customers** (no GPL parts, 1.54 GB):
+
+```powershell
+cd app; node ../node_modules/tsx/dist/cli.mjs scripts/pack.mts --distribution --ffmpeg=D:/ChumpsLabStudio/vendor/ffmpeg-lgpl/ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-shared-7.1
+```
+
+The FFmpeg in it is BtbN's shared LGPL build of 7.1.5 (downloaded 23 Dec 2026 with the owner's OK, checksum `0f376f96…92c5d0`). Its licence, and where its
+source is, stand in `resources/bin/FFMPEG-LICENSE.txt`. Without the graphics card it encodes through Windows (Media Foundation) or OpenH264, not x264.
 
 `build-info.json` in the folder says what is inside and names everything that must not be passed on. A build for customers
 (`--distribution`) stops if there is anything GPL in it, and any build stops if a program needs a library that a fresh Windows does not have.
@@ -53,12 +62,8 @@ file asks for); Windows 10; a PC with an AMD or Intel graphics card; the install
 
 ## Before the first customer
 
-1. **An LGPL build of FFmpeg** for `--distribution` (`T-0033`, needs the owner's OK for the download): `ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-shared-7.1.zip`,
-   62.4 MB, from github.com/BtbN/FFmpeg-Builds, release `autobuild-2026-07-31-14-10`, SHA-256
-   `0f376f96fb38554ccefb1b2ae9c7c6a7b351f0e60a372b38262c320e8392c5d0`. Then:
-   `scripts/pack.mts --distribution --ffmpeg=<folder>`, and the test above once more on that build.
-2. **Remotion's licence** for an app that is sold (`T-0031`).
-3. **A signature.** Without one, Windows warns before the first start. The Microsoft Store signs for free (`T-0032`: a developer account); for a
+1. **Remotion's licence** for an app that is sold (`T-0031`).
+2. **A signature.** Without one, Windows warns before the first start. The Microsoft Store signs for free (`T-0032`: a developer account); for a
    download from a website a certificate has to be bought.
 
 After that: [clean PC checklist](packaging-plan.md) items on a virtual machine or a friend's PC, and the [buyer documents](../buyer/README.md).

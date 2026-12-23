@@ -9,10 +9,10 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 
 | Class | npm (production) | Python (sidecar) | Runtimes, models, assets |
 |---|---:|---:|---:|
-| Strong copyleft (cannot ship in closed software) | 0 | 2 | 1 |
+| Strong copyleft (cannot ship in closed software) | 0 | 2 | 0 |
 | Unknown (check by hand) | 0 | 0 | 0 |
 | Custom licence (read it) | 9 | 0 | 1 |
-| Weak copyleft (notice; source of *modified* files) | 4 | 2 | 0 |
+| Weak copyleft (notice; source of *modified* files) | 4 | 2 | 1 |
 | Attribution (credit required) | 0 | 0 | 2 |
 | Permissive (keep the notice) | 222 | 75 | 17 |
 
@@ -37,7 +37,7 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | espeakng-loader | 0.2.4 | GPL-3.0-or-later | strong-copyleft | Bundles espeak-ng.dll and its data; espeak-ng is GPL-3.0+. Pulled in by Kokoro TTS. |
 | phonemizer-fork | 3.3.2 | GPL-3.0 | strong-copyleft | Kokoro TTS uses it to turn text into phonemes. |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | weak-copyleft |  |
-| FFmpeg (command-line binary) | system PATH today | GPL-3.0 (gyan.dev full_build) — must become an LGPL build before shipping | strong-copyleft | Not bundled yet. T-0026 makes the app LGPL-ready; T-0033 approves the download. |
+| FFmpeg | 7.1.5 (BtbN, n7.1.5-12-g1fdbca85aa) | LGPL-3.0-or-later | weak-copyleft | In the app for customers: programs and libraries, unchanged. Licence and source: resources/bin/FFMPEG-LICENSE.txt. A test build has the GPL build of the PC it was made on, and must not be passed on. |
 | NVIDIA Parakeet TDT 0.6B v3 (ONNX export by istupakov) | int8 | CC-BY-4.0 | attribution | Downloaded on first use, not bundled. Credit NVIDIA. Training data includes LDC Fisher (see docs/legal/licensing.md). |
 | Microsoft Visual C++ runtime | 14 | LicenseRef-Microsoft-Distributable-Code | custom | Five DLLs beside the programs that need them. |
 | Reaction stickers (memes library) | 31 items | CC-BY-4.0 | attribution | Per-item credits: library/memes/CREDITS.md (must appear in the video description or credits). |
@@ -47,7 +47,7 @@ Chumps Lab Studio itself has **no licence file yet**, so all rights are reserved
 | Name | Version | Licence | Class | Note |
 |---|---|---|---|---|
 | Electron (ships Chromium, Node.js, ffmpeg.dll) | 45.2.3 | MIT | permissive | Ship Electron's LICENSES.chromium.html with the app. |
-| FFmpeg (command-line binary) | system PATH today | GPL-3.0 (gyan.dev full_build) — must become an LGPL build before shipping | strong-copyleft | Not bundled yet. T-0026 makes the app LGPL-ready; T-0033 approves the download. |
+| FFmpeg | 7.1.5 (BtbN, n7.1.5-12-g1fdbca85aa) | LGPL-3.0-or-later | weak-copyleft | In the app for customers: programs and libraries, unchanged. Licence and source: resources/bin/FFMPEG-LICENSE.txt. A test build has the GPL build of the PC it was made on, and must not be passed on. |
 | NVIDIA Parakeet TDT 0.6B v3 (ONNX export by istupakov) | int8 | CC-BY-4.0 | attribution | Downloaded on first use, not bundled. Credit NVIDIA. Training data includes LDC Fisher (see docs/legal/licensing.md). |
 | whisper.cpp (The ggml authors) | 1.9.5 | MIT | permissive | Comes with the desktop app; notice in resources/whisper/LICENSE.txt. |
 | Whisper base.en (OpenAI) | ggml | MIT | permissive | Comes with the desktop app. |
