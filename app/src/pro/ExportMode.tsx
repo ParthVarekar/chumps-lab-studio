@@ -9,6 +9,7 @@ import { allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration } from '../../shared/seqops';
 import { exportPreset, PRESETS } from '../../shared/export-presets';
 import { Icon } from './icons';
+import { LicenceLine } from './Licence';
 import { InspectorPanel, runInspectorScan, useInspectorSummary } from './panels/InspectorPanel';
 import { tc, useEd, useProject, useSeq } from './store';
 
@@ -242,6 +243,7 @@ export const ExportMode: React.FC = () => {
 						<button type="button" className="btn primary" data-testid="export-anyway-btn" onClick={() => void go()}>Export Anyway</button>
 					</div>
 				) : null}
+				<LicenceLine />
 				{running ? <button className="btn" style={{ marginRight: 8 }} onClick={() => void cancel()}>Cancel Export</button> : null}
 				<button className="btn primary big" disabled={running} onClick={requestExport}>{running ? 'Exporting…' : 'Export'}</button>
 			</div>

@@ -1,0 +1,15 @@
+{
+	"on": false,
+	"organizationId": "",
+	"api": "https://api.polar.sh",
+	"benefitIds": [],
+	"buyUrl": "",
+	"accountUrl": "",
+	"trialExports": 3,
+	"sameVideoHours": 24,
+	"checkDays": 7,
+	"offlineDays": 30,
+	"mark": "Made with Chumps Lab Studio",
+	"publicKey": "",
+	"withdrawn": []
+}

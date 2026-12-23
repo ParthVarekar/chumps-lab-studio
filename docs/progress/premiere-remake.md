@@ -652,3 +652,14 @@ project on 23 Dec 2026.
   stretches at the same time: 2:24 of 1080p in 113 s instead of more than ten minutes, on the graphics card in 55 s instead of 190. The same text
   to 94 %, and long-lasting text at its place more exactly than before. Progress shows in Auto Edit, and *Stop* stops it.
 - **Speech engine "Automatic"**: Parakeet if its pack is installed, otherwise Whisper.
+
+## 50. Licence keys and a trial, switched off (`T-0048`, 23 Dec 2026, Claude)
+
+- **Ready to sell with Polar, and off** until `app/licence.config.json` says otherwise: 3 finished videos without a mark, then a small line in a corner
+  until a key is entered. Everything else always works. The guide for the owner is `docs/product/licence-keys.md`.
+- **No server of ours.** Polar's calls for desktop apps need no secret; its last answer counts for 30 days without internet and lies encrypted on the PC.
+  Only a clear "no" ends a licence. Polar removes versions of its interface after nine months and then answers 404 to everything, so the app asks
+  for no version and doesn't take a bare "not found" for an answer.
+- **Licences the owner signs** (`scripts/licence-sign.mts`): for the press, for PCs that may not go online, or if the shop is ever gone.
+- **Help > About is written for customers now**: what works on this PC in plain words, and *Copy for support*. It used to call the app a
+  "Premiere-Style Editor" with a "Pr" badge, which is Adobe's sign.

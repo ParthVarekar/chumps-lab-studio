@@ -26,6 +26,7 @@ import { StyleBrief, StyleInputs } from '../shared/style';
 import { invalidateContext, loadContext } from './context';
 import { findWhisper, speechArgs } from './whisper';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
+import { activateLicence, checkLicence, exportPermit, licenceStatus, removeLicence } from './licence';
 import { Jobs } from './jobs';
 import { kindOf, listMedia } from './media';
 import type { RedactScanResult } from './redact';
@@ -294,6 +295,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		'GET /api/v2/offline': (_b, url) => { const dir = safeDir(url.searchParams.get('dir') ?? ''); const d = openDoc2(dir); return { offlineItems: findOfflineItems(dir, d.project) }; },
 		'GET /api/v2/schema': () => z.toJSONSchema(SeqOp, { target: 'draft-7', unrepresentable: 'any' }),
 		'GET /api/v2/system': async (_b, url) => ({
+			version: process.env.CLS_VERSION,
 			...(await probeHardware({ refresh: url.searchParams.get('refresh') === '1' })),
 			packs: getPacksSummary(),
 		}),
@@ -364,8 +366,14 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				const safe = String(b.name).replace(/[^\p{L}\p{N} _.()-]+/gu, '_').replace(/\.mp4$/i, '').slice(0, 100) || 'export';
 				args.push('--out', path.join(dir, 'renders', `${safe}.mp4`));
 			}
+			const permit = await exportPermit(dir, b.seq ? String(b.seq) : undefined);
+			if (permit.mark) args.push('--mark', permit.mark);
 			const job = startExportJob(worker.cwd, args, emit);
-			return b.async === true ? { ...job.status } : job.completion;
+			const done = job.completion.then(async () => {
+				if (job.status.state === 'done') { if (await permit.finished()) emit({ type: 'licence' }); if (permit.note) job.status.notice = [job.status.notice, permit.note].filter(Boolean).join(' '); }
+				return { ...job.status };
+			});
+			return b.async === true ? { ...job.status } : done;
 		},
 		'GET /api/v2/export/:id': (_b, url) => exportJobStatus(url.pathname.split('/').at(-1)!),
 		'POST /api/v2/export/cancel': (b) => cancelExportJob(typeof b.jobId === 'string' ? b.jobId : undefined),
@@ -679,6 +687,12 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}
 			return r;
 		},
+
+		// Licence keys (server/licence.ts); without something to sell the answer is always "off".
+		'GET /api/v2/licence': (_b, url) => { const dir = url.searchParams.get('dir'), seq = url.searchParams.get('seq'); return licenceStatus(dir && seq ? { dir: safeDir(dir), seq } : undefined); },
+		'POST /api/v2/licence/activate': (b) => { const { key, device } = z.object({ key: z.string().max(8000), device: z.string().max(200).optional() }).parse(b); return activateLicence(key, device); },
+		'POST /api/v2/licence/check': () => checkLicence(),
+		'POST /api/v2/licence/remove': () => removeLicence(),
 
 		'GET /api/v2/settings': async () => {
 			const { buildSettingsSnapshot } = await import('./settings');

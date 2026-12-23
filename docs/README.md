@@ -28,6 +28,7 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | [dev/operations.md](dev/operations.md) | Environment variables, CPU vs GPU paths, files on disk, logs |
 | [dev/testing.md](dev/testing.md) | Every test and script, and what to run before pushing |
 | [product/packaged-qa.md](product/packaged-qa.md) | **The finished app**: how to build it, what was tested, and what is missing before the first customer |
+| [product/licence-keys.md](product/licence-keys.md) | **Selling**: the trial, licence keys through Polar, how to switch it on, licences you sign yourself |
 | [product/packaging-plan.md](product/packaging-plan.md) | Windows standalone packaging blueprint, user data migration, and optional AI packs |
 | [product/pack-signing.md](product/pack-signing.md) | Signing and verifying hosted AI pack manifests with Ed25519 |
 

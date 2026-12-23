@@ -15,9 +15,11 @@ import './panels.css';
 import { editFromSource, newSyntheticItem } from './actions';
 import { COMMANDS, PANELS, type Command } from './commands';
 import { Icon } from './icons';
+import { LicenceDialog } from './Licence';
 import { usePeaks } from './panels/Monitors';
 import { fetchPacksSnapshot, fmtPackBytes, PackPrompt, type PackIdUi, type PacksSnapshotUi } from './PackPrompt';
-import { findClip, itemById, parseTc, tc, useEd, useProject, useSeq, type FitClip } from './store';
+import { findClip, itemById, parseTc, tc, useEd, useProject, useSeq, type FitClip, type SystemHardware } from './store';
+import { useThisPc } from './thisPc';
 import { Modal, Swatch } from './ui';
 
 const closeDialog = () => useEd.setState({ dialog: null, fitClip: null });
@@ -97,6 +99,7 @@ export const Dialogs: React.FC = () => {
 		case 'reframe': return <ReframeDialog />;
 		case 'auto-edit': return <AutoEditDialog />;
 		case 'film': return <FilmDialog />;
+		case 'licence': return <LicenceDialog />;
 	}
 };
 
@@ -870,58 +873,54 @@ const ShortcutsDialog: React.FC = () => {
 };
 
 // ------------------------------------------------------------------ 8. About & Hardware Info
+const appIcon = new URL('../../assets/icon.png', import.meta.url).href;
 const AboutDialog: React.FC = () => {
-	const project = useProject() as Project | null;
-	const system = useEd((s) => s.system);
-	const [refreshing, setRefreshing] = useState(false);
-	const refreshHw = async () => {
-		setRefreshing(true);
+	const system = useEd((s) => s.system) as (SystemHardware & { version?: string }) | null, licence = useEd((s) => s.licence), pc = useThisPc();
+	const [busy, setBusy] = useState(false), [copied, setCopied] = useState(false);
+	const again = async () => {
+		setBusy(true);
 		try {
 			const r = await fetch('/api/v2/system?refresh=1', { headers: { 'X-Studio': '1' } });
 			if (r.ok) useEd.setState({ system: await r.json() });
-		} finally { setRefreshing(false); }
+		} finally { setBusy(false); }
 	};
 	useDialogKeys(closeDialog, closeDialog);
-	const workingEncs = system ? Object.entries(system.encoders).filter(([, ok]) => ok).map(([k]) => k).join(', ') || 'none' : 'Probing…';
+	const encoders = system ? Object.entries(system.encoders).filter(([, ok]) => ok).map(([k]) => k) : [];
+	const facts: [string, string][] = system ? [
+		['Graphics card', system.gpu ? `${system.gpu.name}, ${(system.gpu.vramTotalMb / 1024).toFixed(0)} GB, driver ${system.gpu.driver}` : system.forceCpu ? 'Switched off' : 'None that can help with video'],
+		['Processor', `${system.cpuModel}, ${system.cores} cores`],
+		['Memory', `${system.freeRamGb} of ${system.totalRamGb} GB free`],
+		['Video encoder', encoders.length ? `${system.preferredEncoder}${encoders.length > 1 ? ` (also ${encoders.filter((e) => e !== system.preferredEncoder).join(', ')})` : ''}` : 'None found'],
+		['Drive', `${system.outputDrive}${system.freeDiskGb !== null ? `, ${system.freeDiskGb} GB free` : ''}`],
+		['FFmpeg', system.ffmpegVersion ?? 'Missing'],
+	] : [];
+	const version = system?.version ? `Version ${system.version}` : 'Running from the source code';
+	const copy = async () => {
+		await navigator.clipboard.writeText([`Chumps Lab Studio, ${version}`, navigator.userAgent.match(/Windows NT [\d.]+/)?.[0] ?? navigator.platform, ...facts.map(([k, v]) => `${k}: ${v}`), ...pc.map((x) => `${x.name}: ${x.say}`)].join('\n'));
+		setCopied(true);
+	};
 	return (
-		<Modal title="About & Hardware" onClose={closeDialog} width={480} footer={
+		<Modal title="About Chumps Lab Studio" onClose={closeDialog} width={520} footer={
 			<div className="dlg-foot-split">
-				<button className="btn" type="button" disabled={refreshing} onClick={() => void refreshHw()}>{refreshing ? 'Probing…' : 'Re-probe Hardware'}</button>
+				<button className="btn" type="button" disabled={!system} onClick={() => void copy()} title="Copies what stands here, for an e-mail to support. No file names, no keys.">{copied ? 'Copied' : 'Copy for support'}</button>
+				<button className="btn" type="button" disabled={busy} onClick={() => void again()}>{busy ? 'Looking…' : 'Look again'}</button>
 				<button className="btn" type="button" onClick={() => useEd.setState({ dialog: 'notices' })}>Notices &amp; Licences…</button>
 				<span className="grow" />
 				<button className="btn primary" type="button" onClick={closeDialog}>Close</button>
 			</div>
 		}>
-			<div className="dlg-about">
+			<div className="dlg-about" data-testid="about">
 				<div className="dlg-about-head">
-					<div className="dlg-about-badge">Pr</div>
+					<img src={appIcon} width={52} height={52} alt="" />
 					<div>
 						<div className="dlg-about-title">Chumps Lab Studio</div>
-						<div className="dlg-about-ver">Premiere-Style Editor v2.0</div>
+						<div className="dlg-about-ver">{version}{licence && licence.state !== 'off' ? <> · {licence.state === 'licensed' ? 'Licensed' : 'Not licensed'} <button type="button" className="dlg-link" onClick={() => useEd.setState({ dialog: 'licence' })}>Licence…</button></> : null}</div>
 					</div>
 				</div>
+				<div className="dlg-note">Everything runs on this PC, and your recordings are not uploaded. If you connect an online AI model in Settings, that model gets the words that are spoken, text on the screen, and single pictures of the video.</div>
+				{pc.length ? <ul className="home-pc">{pc.map((x) => <li key={x.name} className={x.ok ? 'ok' : ''}><Icon name={x.ok ? 'check' : 'diamond'} size={13} /><b>{x.name}</b><span>{x.say}</span></li>)}</ul> : null}
 				<div className="dlg-sep" />
-				<div className="dlg-note">
-					Multi-track browser NLE powered by Remotion, Dockview, FFmpeg chunked rendering, and an op-based collaborative command layer.
-				</div>
-				<div className="dlg-note">
-					Project model: v{project?.version ?? 2} · Component library: {project?.componentLibrary ?? 'cls-motion@0.3.0'}
-				</div>
-				<div className="dlg-sep" />
-				<div className="dlg-lbl" style={{ fontWeight: 700, color: '#fff', marginBottom: 4 }}>System &amp; Hardware Acceleration</div>
-				{system ? (
-					<div className="dlg-grid">
-						<span className="dlg-lbl">Active Path</span><span className="dlg-val">{system.summary}</span>
-						<span className="dlg-lbl">GPU</span><span className="dlg-val">{system.gpu ? `${system.gpu.name} (${(system.gpu.vramTotalMb / 1024).toFixed(1)} GB VRAM, drv ${system.gpu.driver})` : system.forceCpu ? 'Disabled (CLS_FORCE_CPU=1)' : 'None detected (CPU mode)'}</span>
-						<span className="dlg-lbl">CPU / RAM</span><span className="dlg-val">{system.cpuModel} · {system.cores} cores · {system.freeRamGb} / {system.totalRamGb} GB RAM free</span>
-						<span className="dlg-lbl">Encoders</span><span className="dlg-val">{workingEncs} (auto: {system.preferredEncoder})</span>
-						<span className="dlg-lbl">Chrome GL</span><span className="dlg-val">{system.chromeGl} ({system.chromeGlDetail})</span>
-						<span className="dlg-lbl">Render Threads</span><span className="dlg-val">1080p: {system.recommendedConcurrency.hd} · 4K: {system.recommendedConcurrency.uhd4k}</span>
-						<span className="dlg-lbl">Transcription</span><span className="dlg-val">{system.asrMode === 'gpu' ? 'GPU (CUDA FP32)' : 'CPU (INT8 quantized)'}</span>
-						<span className="dlg-lbl">AI Assistant</span><span className="dlg-val">{system.localLlmAllowed ? 'Cloud free tier + local GPU fallback' : 'Cloud free tier (local LLM skipped on CPU)'}</span>
-						<span className="dlg-lbl">Output Drive</span><span className="dlg-val">{system.outputDrive} · {system.freeDiskGb !== null ? `${system.freeDiskGb} GB free` : 'unknown'}{system.ffmpegVersion ? ` · ffmpeg ${system.ffmpegVersion}` : ' · ffmpeg MISSING'}</span>
-					</div>
-				) : <div className="dim">Probing hardware…</div>}
+				{facts.length ? <div className="dlg-grid">{facts.map(([k, v]) => <React.Fragment key={k}><span className="dlg-lbl">{k}</span><span className="dlg-val">{v}</span></React.Fragment>)}</div> : <div className="dim">Looking at this PC…</div>}
 			</div>
 		</Modal>
 	);

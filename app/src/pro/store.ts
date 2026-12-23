@@ -6,6 +6,7 @@
 import { create } from 'zustand';
 import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import type { SystemInfo } from '@cls/engine/scripts/lib/hw';
+import type { LicenceStatus } from '../../shared/licence';
 import { applySeqOps, type SeqNote, type SeqOp } from '../../shared/seqops';
 import { api, subscribe, type MediaItem, type ProjectInfo, type Word } from '../api';
 import type { QuickPick } from './quick';
@@ -13,7 +14,7 @@ import type { ReviewState } from './review';
 
 export type Tool = 'select' | 'track-fwd' | 'track-back' | 'ripple' | 'roll' | 'rate' | 'razor' | 'slip' | 'slide' | 'pen' | 'hand' | 'zoom' | 'type' | 'rect' | 'ellipse';
 export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'colorGrid' | 'media' | 'pacing' | 'style' | 'review';
-export type Dialog = null | 'music' | 'reframe' | 'auto-edit' | 'new-project' | 'open-project' | 'new-sequence' | 'sequence-settings' | 'speed' | 'shortcuts' | 'about' | 'marker' | 'gain' | 'fit-clip' | 'new-item' | 'add-tracks' | 'new-bin' | 'settings' | 'notices' | 'first-run' | 'film';
+export type Dialog = null | 'music' | 'reframe' | 'auto-edit' | 'new-project' | 'open-project' | 'new-sequence' | 'sequence-settings' | 'speed' | 'shortcuts' | 'about' | 'marker' | 'gain' | 'fit-clip' | 'new-item' | 'add-tracks' | 'new-bin' | 'settings' | 'notices' | 'first-run' | 'film' | 'licence';
 export interface HistoryEntry { rev: number; note: string; by: 'user' | 'ai'; at: number }
 export interface Clipboard { clips: { trackIndex: number; kind: 'video' | 'audio'; clip: Clip }[]; t0: number }
 export interface FitClip { srcIn: number; srcOut: number; seqIn: number; seqOut: number; itemId: string; mode: 'insert' | 'overwrite' }
@@ -24,6 +25,7 @@ const API = async <T,>(path: string, body: unknown): Promise<T> => {
 	if (!r.ok) throw new Error((data as { error?: string } | null)?.error ?? `${path}: ${r.status}`);
 	return data as T;
 };
+export { API as post2 };
 export const get2 = async <T,>(path: string): Promise<T> => {
 	const r = await fetch(path, { headers: { 'X-Studio': '1' } });
 	if (!r.ok) throw new Error(`${path}: ${r.status}`);
@@ -35,6 +37,8 @@ export type SystemHardware = SystemInfo;
 interface State {
 	projects: ProjectInfo[];
 	system: SystemHardware | null;
+	/** Trial or licence; "off" while there is nothing to sell. */
+	licence: LicenceStatus | null;
 	dir: string | null;
 	assetBase: string;
 	project: Project | null;
@@ -116,10 +120,15 @@ let inflight = 0;
 export const track = async <T,>(p: Promise<T>): Promise<T> => { inflight++; try { return await p; } finally { inflight--; } };
 
 const pref = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`cls.${k}`); return v === null ? d : (JSON.parse(v) as T); } catch { return d; } };
+/** Trial or licence, and how the next export of the open sequence will turn out. */
+export async function refreshLicence(): Promise<void> {
+	const { dir, project } = useEd.getState();
+	await get2<LicenceStatus>(`/api/v2/licence${dir && project ? `?${new URLSearchParams({ dir, seq: activeSequence(project).id })}` : ''}`).then((licence) => useEd.setState({ licence })).catch(() => undefined);
+}
 export const savePref = (k: string, v: unknown) => { try { localStorage.setItem(`cls.${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
 export const useEd = create<State>((set, get) => ({
-	projects: [], system: null, dir: null, assetBase: '', project: null, ghost: null, review: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
+	projects: [], system: null, licence: null, dir: null, assetBase: '', project: null, ghost: null, review: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
 	time: 0, playing: false, rate: 1,
 	selection: [], selectedTransition: null, itemSelection: [], selectedMarker: null, edits: [],
 	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRate: 1, sourceRecent: [],
@@ -140,7 +149,9 @@ export const useEd = create<State>((set, get) => ({
 		void get2<{ needsFirstRun?: boolean }>('/api/v2/settings').then((res) => {
 			if (res.needsFirstRun && !get().dialog) set({ dialog: 'first-run' });
 		}).catch(() => undefined);
+		void refreshLicence();
 		subscribe((e) => {
+			if (e.type === 'licence') void refreshLicence();
 			if (e.type === 'log') set((s) => ({ log: (s.log + e.text).slice(-6000) }));
 			if (e.type === 'export') {
 				if (e.state === 'start') set({ exporting: { done: 0, total: 1, startedAt: Date.now() } });

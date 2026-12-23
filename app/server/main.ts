@@ -30,6 +30,7 @@ import { BRAND_ALIASES, LIB, icons, libraryOp, memeCatalog, sfxCatalog } from '.
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { autoRoutes } from './auto-jobs';
 import { filmRoutes } from './film-jobs';
+import { watchLicence } from './licence';
 import { reframeRoutes } from './reframe';
 import { run } from './run';
 import { scoreRoutes } from './score';
@@ -401,5 +402,5 @@ http
 		// cleanUrls off: serve-handler otherwise redirects /index.html?… to / and drops the query string.
 		await handler(req, res, { public: DIST, directoryListing: false, cleanUrls: false });
 	}))
-	.listen(PORT, '127.0.0.1', () => console.log(`Chumps Lab Studio: http://localhost:${PORT}  (projects: ${core.PROJECTS})`));
+	.listen(PORT, '127.0.0.1', () => { watchLicence(() => emit({ type: 'licence' })); console.log(`Chumps Lab Studio: http://localhost:${PORT}  (projects: ${core.PROJECTS})`); });
 

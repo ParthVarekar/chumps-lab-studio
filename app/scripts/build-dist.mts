@@ -27,6 +27,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { probeFfmpeg, shippableH264Encoders, type FfmpegProbeResult } from '../../engine/scripts/lib/ffmpeg';
 import { hashTree } from '../../engine/scripts/lib/hash';
+import { LicenceConfig } from '../shared/licence';
 
 const APP_DIR = path.resolve(import.meta.dirname, '..');
 const REPO_ROOT = path.resolve(APP_DIR, '..');
@@ -61,6 +62,8 @@ export interface DistBuildTarget {
 
 export async function buildDistBundles(outDir = OUT_DIR): Promise<DistBuildTarget[]> {
 	mkdirSync(outDir, { recursive: true });
+	// Checked here, so that a typing error in it shows up now and not at a customer's.
+	const licence = JSON.stringify(LicenceConfig.parse(JSON.parse(readFileSync(process.env.CLS_LICENCE_CONFIG_FILE ?? path.join(APP_DIR, 'licence.config.json'), 'utf8'))));
 	const targets = [
 		{ name: 'main', entry: path.join(APP_DIR, 'server', 'main.ts'), outfile: path.join(outDir, 'main.cjs') },
 		{ name: 'export-seq', entry: path.join(ENGINE_DIR, 'scripts', 'export-seq.ts'), outfile: path.join(outDir, 'export-seq.cjs') },
@@ -91,6 +94,8 @@ export async function buildDistBundles(outDir = OUT_DIR): Promise<DistBuildTarge
 			plugins: [workspacePlugin],
 			define: {
 				'process.env.CLS_BUNDLED_SERVER': '"1"',
+				// Selling is decided here, once: the finished program doesn't look at its environment (shared/licence.ts).
+				'process.env.CLS_LICENCE_CONFIG': JSON.stringify(licence),
 				'process.env.CLS_VERSION': JSON.stringify((JSON.parse(readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')) as { version: string }).version),
 			},
 			logOverride: {

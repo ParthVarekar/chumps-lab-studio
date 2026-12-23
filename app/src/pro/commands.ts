@@ -23,6 +23,7 @@ export interface Command {
 	enabled?: () => boolean;
 	sep?: boolean; // separator before it in the menu
 	hidden?: boolean; // keyboard only
+	when?: () => boolean; // in the menu only then
 }
 
 const S = () => useEd.getState();
@@ -250,6 +251,7 @@ export const COMMANDS: Command[] = [
 	// ---- Help
 	{ id: 'help.keys', label: 'Keyboard Shortcuts', menu: 'Help', keys: ['F1'], run: () => useEd.setState({ dialog: 'shortcuts' }) },
 	{ id: 'help.example', label: 'Open the Example', menu: 'Help', run: () => void openExample().catch((e: Error) => useEd.setState({ status: e.message })) },
+	{ id: 'help.licence', label: 'Licence…', menu: 'Help', sep: true, when: () => !!S().licence && S().licence!.state !== 'off', run: () => useEd.setState({ dialog: 'licence' }) },
 	{ id: 'help.notices', label: 'Third-Party Notices & Licences…', menu: 'Help', sep: true, run: () => useEd.setState({ dialog: 'notices' }) },
 	{ id: 'help.about', label: 'About Chumps Lab Studio', menu: 'Help', run: () => useEd.setState({ dialog: 'about' }) },
 ];

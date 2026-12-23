@@ -19,6 +19,7 @@ import { EffectControls, PropertiesPanel } from './panels/EffectControls';
 import { AssistantPanel, GraphicsTemplates } from './panels/Graphics';
 import { HistoryPanel, InfoPanel, MarkersPanel } from './panels/InfoPanels';
 import { InspectorPanel, useInspectorSummary } from './panels/InspectorPanel';
+import { LicenceButton, LicenceLine } from './Licence';
 import { EffectsPanel, ToolsPanel } from './panels/Library';
 import { ProgramMonitor, SourceMonitor } from './panels/Monitors';
 import { PacingPanel } from './panels/PacingPanel';
@@ -28,8 +29,8 @@ import { ColorClipGrid, ScopesPanel } from './panels/Scopes';
 import { StylePanel, styleColour as colourOfStyle } from './panels/StylePanel';
 import { TextPanel } from './panels/TextPanel';
 import { TimelinePanel } from './panels/Timeline';
-import { fetchPacksSnapshot } from './PackPrompt';
-import { get2, savePref, useEd, useProject, useSeq, type PanelId, type SystemHardware } from './store';
+import { get2, savePref, useEd, useProject, useSeq, type PanelId } from './store';
+import { useThisPc } from './thisPc';
 import { ContextMenuHost, openMenu, useMenu, type MenuItem } from './ui';
 
 // ------------------------------------------------------------------ panels
@@ -233,7 +234,7 @@ function menuItems(top: string): MenuItem[] {
 				.map((p) => ({ label: p.title, keys: p.key, checked: !!dock?.getPanel(p.id), run: () => togglePanel(p.id) })),
 		];
 	}
-	const own = COMMANDS.filter((c) => c.menu && !c.hidden && c.menu.split('/')[0] === top);
+	const own = COMMANDS.filter((c) => c.menu && !c.hidden && (c.when?.() ?? true) && c.menu.split('/')[0] === top);
 	const out: MenuItem[] = [];
 	const subs = new Map<string, MenuItem>();
 	for (const c of own) {
@@ -331,6 +332,7 @@ const QuickExport: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 					<button type="button" className="btn" onClick={() => { showPanel('inspector'); onClose(); }}>Review</button>
 				</div>
 			) : null}
+			<LicenceLine />
 			<div className="qe-row">
 				<button className="btn" onClick={onClose}>Cancel</button>
 				<button className="btn primary" onClick={() => {
@@ -349,18 +351,7 @@ const SEQ_PRESETS = [
 ];
 /** Instead of an empty list: the way to a first video, and what works on this PC. */
 const FirstVideo: React.FC = () => {
-	const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [pc, setPc] = useState<{ ok: boolean; name: string; say: string }[]>([]);
-	useEffect(() => { void Promise.all([fetchPacksSnapshot(), useEd.getState().system ?? get2<SystemHardware>('/api/v2/system').catch(() => null)]).then(async ([p, s]) => {
-		// An address in the settings is no model yet: somebody has to answer there.
-		const model = p.ai.mode === 'off' ? null : await fetch('/api/v2/settings/test-local', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ url: p.ai.localModelUrl }) }).then((r) => r.json() as Promise<{ ok?: boolean; models?: string[] }>).catch(() => null);
-		const by = (id: string) => p.packs.find((x) => x.packId === id), speech = by('speech'), screen = by('ocr'), gpu = (s as { gpu?: { name?: string } | null } | null)?.gpu?.name;
-		setPc([
-			{ ok: !!speech?.ready, name: 'Listening', say: !speech?.ready ? 'Not installed yet. Auto Edit asks for it the first time.' : /English only/.test(speech.message) ? 'Ready, for English. For other languages choose a larger Whisper model: Settings, Speech Recognition.' : 'Ready.' },
-			{ ok: !!screen?.ready, name: 'Reading the screen', say: screen?.ready ? 'Ready. Zooms go to the text you talk about.' : 'Not installed. Zooms follow movement instead.' },
-			{ ok: true, name: 'Exporting', say: gpu ? `With ${gpu}` : 'On the processor. It works, only slower than with a graphics card.' },
-			{ ok: !!model?.ok || p.ai.cloudConfigured, name: 'AI model', say: model?.ok ? `Connected: ${model.models?.[0] ?? 'the one on this computer'}` : p.ai.cloudConfigured ? 'Connected with your key' : 'None, and none is needed. With one of your own, Auto Edit chooses the lines better and the assistant works.' },
-		]);
-	}).catch(() => undefined); }, []);
+	const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), pc = useThisPc();
 	return (
 		<div className="home-first" data-testid="home-first">
 			<h2>Your first video</h2>
@@ -416,6 +407,7 @@ const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
 				<div className="home-links">
 					<button type="button" className="btn" data-testid="home-settings-btn" onClick={() => useEd.setState({ dialog: 'settings' })}>Settings…</button>
 					<button type="button" className="btn" data-testid="home-notices-btn" onClick={() => useEd.setState({ dialog: 'notices' })}>Notices</button>
+					<LicenceButton />
 				</div>
 			</div>
 			<div className="home-main">

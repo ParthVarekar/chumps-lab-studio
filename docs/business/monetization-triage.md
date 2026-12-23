@@ -45,8 +45,8 @@ Claude also reviews everything the agents hand back.
 | T-0027 secret/PII detection engine | P2 |
 | T-0046 model-free smart zoom | P2, after T-0005 |
 | T-0047 MCP server + BYOK | P2, after T-0004 |
-| T-0048 Polar licensing | P2, blocked on you |
-| T-0049 MSIX packaging + model wizard | P2, blocked on you |
+| T-0048 Polar licensing | Built 23 Dec, switched off: needs your Polar account and price (`docs/product/licence-keys.md`) |
+| T-0049 MSIX packaging + model wizard | Built 23 Dec as far as possible without accounts (`docs/product/packaged-qa.md`) |
 
 **Antigravity (volume, research, UI):**
 

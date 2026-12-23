@@ -12,7 +12,7 @@ import { getTmpDir } from '../../../app/shared/app-paths';
 import { EFFECT_BY_TYPE } from '../../src/seq/defs';
 import { isAnimated, valueAt } from '../../src/seq/keyframes';
 import { dbToGain, transitionWindows } from '../../src/seq/render';
-import { Project, sequenceDuration, type Clip, type Effect, type Sequence, type Track } from '../../src/seq/schema';
+import { Project, sequenceDuration, Track, type Clip, type Effect, type Sequence } from '../../src/seq/schema';
 import { fileFingerprint, sha256, stableStringify } from './hash';
 import { ffmpegPath, h264Args, h264Mp4Args, runFfmpeg as ffmpeg, sourceMatrix, toBt709 } from './ffmpeg';
 import { concurrencyFor, encoderChoices, encoderLabel, evaluateDiskWarnings, freeDiskSpaceGb, isHardwareEncoder, LOW_DISK_WARNING_GB, probeHardware, requireRemotionBrowser, resolveEncoder, type EncoderMode } from './hw';
@@ -122,6 +122,8 @@ export interface ExportOptions {
 	audioBitrate?: string;
 	concurrency?: number;
 	useCache?: boolean;
+	/** A line of text in the corner of the whole video: exports after the trial (app/shared/licence.ts). */
+	mark?: string;
 	log?: (s: string) => void;
 }
 
@@ -351,6 +353,15 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 	return { inputs, graph, count: clips.length };
 }
 
+/** One more track on top of everything, in this export only: the project does not change. (Text so near the edge would break into lines, hence the hard spaces.) */
+function markTrack(seq: Sequence, text: string, duration: number): Track {
+	const u = Math.min(seq.width, seq.height) / 1080;
+	return Track.parse({ id: 'cls-mark', name: 'Mark', kind: 'video', clips: [{ id: 'cls-mark', start: 0, duration, graphic: { layers: [{
+		id: 'cls-mark', type: 'text', text: text.replace(/ /g, '\u00a0'), x: seq.width - 34 * u, y: seq.height - 48 * u,
+		style: { size: 26 * u, weight: 600, color: 'rgba(255,255,255,0.92)', align: 'right', background: { color: 'rgba(10,12,16,0.55)', padding: 12 * u, radius: 9 * u } },
+	}] } }] });
+}
+
 export async function exportSequence(o: ExportOptions) {
 	const log = o.log ?? ((s: string) => console.log(s));
 	const t0 = performance.now();
@@ -366,6 +377,7 @@ export async function exportSequence(o: ExportOptions) {
 	const fps = seq.fps;
 	const full = sequenceDuration(seq);
 	if (full <= 0) throw new Error('the sequence is empty');
+	if (o.mark) seq.videoTracks.push(markTrack(seq, o.mark, full));
 	let [from, to] = [0, full];
 	if (o.range === 'inout') { from = seq.inPoint ?? 0; to = seq.outPoint ?? full; }
 	else if (o.range === 'workarea' && seq.workArea) [from, to] = seq.workArea;

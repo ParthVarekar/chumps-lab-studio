@@ -72,9 +72,9 @@
 /* About dialog */
 .dlg-about { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
 .dlg-about-head { display: flex; align-items: center; gap: 12px; }
-.dlg-about-badge { width: 42px; height: 42px; border-radius: 8px; background: linear-gradient(135deg, #2d8ceb, #7b5cff); display: flex; align-items: center; justify-content: center; font: 800 16px var(--font); color: #fff; flex: none; }
 .dlg-about-title { font-size: 15px; font-weight: 700; color: #fff; }
-.dlg-about-ver { font-size: 11.5px; color: #4aa3ff; }
+.dlg-about-ver { font-size: 12px; color: #a5a5a5; margin-top: 2px; }
+.dlg-link { background: none; border: 0; padding: 0; color: #4aa3ff; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 
 /* ============================================================================
    History Panel (.hist-*)
@@ -511,3 +511,18 @@
 .tl-clip.rv-open { outline: 1.5px dashed #ffd479; outline-offset: -2px; }
 .tl-clip.rv-keep { outline: 1.5px solid #6fd07a; outline-offset: -2px; }
 .tl-clip.rv-lock { outline: 1.5px solid #f0bd62; outline-offset: -2px; }
+
+/* ---------------------------------------------------------------- licence and trial (Licence.tsx) */
+.lic { gap: 11px; }
+.lic-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; color: #fff; }
+.lic-head.licensed b::before { content: '\2713'; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 9px; border-radius: 50%; background: #1f8f4e; font-size: 12px; vertical-align: 2px; }
+.lic-dots { display: flex; gap: 5px; }
+.lic-dots i { width: 22px; height: 6px; border-radius: 3px; background: #3a3a3a; }
+.lic-dots i.on { background: #2d8ceb; }
+.lic-text { font-size: 12.5px; line-height: 1.5; color: #c8c8c8; }
+.lic-field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #a5a5a5; }
+.lic-field input { padding: 7px 9px !important; }
+.lic-line { font-size: 12px; color: #a5a5a5; margin-right: 12px; }
+.lic-line.warn { color: #f0b95c; }
+.lic-line button { background: none; border: 0; padding: 0; color: #4aa3ff; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.quick-export .lic-line { margin: 2px 0 0; line-height: 1.45; }

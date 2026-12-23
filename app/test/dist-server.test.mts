@@ -117,6 +117,7 @@ try {
 		{
 			cwd: APP_DIR,
 			env: {
+				CLS_LICENCE_CONFIG: JSON.stringify({ on: true, organizationId: 'x', api: 'http://127.0.0.1:9', benefitIds: [], buyUrl: '', accountUrl: '', trialExports: 0, sameVideoHours: 0, checkDays: 7, offlineDays: 30, mark: 'x', publicKey: '', withdrawn: [] }),
 				...process.env,
 				ELECTRON_RUN_AS_NODE: '1',
 				CLS_WEB_PORT: String(port),
@@ -134,6 +135,8 @@ try {
 
 	await waitForServer(baseUrl, 25000);
 	check(true, `dist-server/main.cjs listening on ${baseUrl} under ELECTRON_RUN_AS_NODE`);
+	const licence = (await fetch(`${baseUrl}/api/v2/licence`, { headers: { 'X-Studio': '1' } }).then((r) => r.json())) as { state?: string };
+	check(licence.state === 'off', `whether licences are sold is built in; the environment does not change it (${licence.state})`);
 
 	// 5. Open _qa- copy + apply marker op + run 2 s export via dist-server/export-seq.cjs
 	const openRes = await fetch(`${baseUrl}/api/v2/open`, {

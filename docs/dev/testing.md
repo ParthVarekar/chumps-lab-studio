@@ -41,6 +41,7 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 | `app/test/style-director.test.mts` | What the style director reads, asks, changes and never does. `style-bench.mts` and `style-requests.mts [model]` measure how often it is right. |
 | `app/test/whisper.test.mts`, `sidecar/tests/test_asr_engines.py` | Both speech engines and the word times. `CLS_WHISPER_CLI` and `CLS_WHISPER_MODEL` try a real whisper.cpp, too; `measure_word_times.py` repeats the measurement. |
 | `app/test/review.test.mts` | Taking single pieces of an edit back, on a small timeline and on a real Auto Edit. |
+| `app/test/licence.test.mts`, `app/test/licence-ui.mts` | Trial, licence keys and signed licences, against a stand-in for Polar; the windows for it. |
 | `app/test/packaged-smoke.test.mts` | The finished app in a PC made to look new: first start, example, import, edit, export, Auto Edit, command line, agent, closing. Builds it with `scripts/pack.mts` if there is none. |
 | `sidecar/tests/test_ocr_scan.py` | Reading the screen: only what changed, and nothing lost by that. |
 | `app/test/mcp.test.mts` | The MCP server as a process, in both generations of the protocol. |

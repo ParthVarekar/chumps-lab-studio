@@ -239,8 +239,11 @@ export class StudioClient {
 
 	async export(options: ExportOptions) {
 		if (!this.origin) {
-			const { exportSequence } = await import('@cls/engine/scripts/lib/pipeline2');
-			return exportSequence({ ...options, log: console.error });
+			const { exportSequence } = await import('@cls/engine/scripts/lib/pipeline2'), { exportPermit } = await import('../server/licence');
+			const permit = await exportPermit(options.projectDir, options.sequenceId), result = await exportSequence({ ...options, mark: permit.mark, log: console.error });
+			await permit.finished();
+			if (permit.note) console.error('notice: ' + permit.note);
+			return result;
 		}
 		const name = options.out ? 'cls-' + randomUUID() : undefined;
 		let result = await this.post<ExportJobStatus>('/api/v2/export', {
