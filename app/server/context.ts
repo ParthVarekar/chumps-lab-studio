@@ -1,7 +1,8 @@
 /** What the server knows about a project's footage: transcript with timestamps, on-screen text (OCR), scroll/cut times. */
 import { spelled } from '../shared/transcript';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import path from 'node:path';
+import { readWhole } from './safe-file';
 
 /** `media` and `src`: the recording the word was spoken in and when in it (see shared/transcript.ts). */
 export interface Word { text: string; start: number; end: number; media?: string; src?: [number, number] }
@@ -13,7 +14,10 @@ export interface Ctx {
 	motion: [number, number, number][]; // [start, end, peak changed-share]
 }
 
-const readJson = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
+/** (A damaged transcript or reading must not keep a project from opening: both can be made again.) */
+const readJson = (p: string) => readWhole<any>(p);
+/** The transcript as it is saved; null when there is none, or none that can be read. */
+export const savedWords = <W,>(dir: string): W[] | null => { const w = readWhole<{ words?: W[] }>(path.join(dir, 'words.json'))?.words; return Array.isArray(w) ? w : null; };
 
 /** Same rule as sidecar footage.py: a sample moves when >4 % of pixels changed or the whole frame shifted. */
 function motionSegments(rows: number[][]): [number, number, number][] {

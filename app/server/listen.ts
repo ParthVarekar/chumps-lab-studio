@@ -13,6 +13,7 @@ import { anchorWords } from '../shared/transcript';
 import { invalidateContext, loadContext } from './context';
 import { buildSidecarEnv, formatSidecarError, preflightPack, resolveSidecarRunner, type PackDefinition, type PackId } from './packs';
 import { run } from './run';
+import { writeWhole } from './safe-file';
 import { findWhisper, speechArgs } from './whisper';
 
 export interface Heard {
@@ -64,7 +65,7 @@ async function work(dir: string, project: Project, signal: AbortSignal, tell: (s
 		}
 		const heard = JSON.parse(readFileSync(out, 'utf8')) as { words?: Parameters<typeof anchorWords>[0] };
 		// (Whole or not at all: the transcript somebody has already stays until the new one is complete.)
-		writeFileSync(path.join(dir, 'words.json'), JSON.stringify(sound.count > 0 ? { ...heard, words: anchorWords(heard.words ?? [], seq, project.items) } : heard));
+		writeWhole(path.join(dir, 'words.json'), JSON.stringify(sound.count > 0 ? { ...heard, words: anchorWords(heard.words ?? [], seq, project.items) } : heard));
 	} finally { rmSync(out, { force: true }); rmSync(mine, { recursive: true, force: true }); }
 	invalidateContext(dir);
 	const words = loadContext(dir).words;

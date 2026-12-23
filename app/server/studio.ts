@@ -4,13 +4,14 @@
  * Every change is saved with a JSON-Patch record in `history2/`, like v1's history.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { applyPatch, compare, type Operation } from 'fast-json-patch';
 import { Edd } from '@cls/engine/src/edd/schema';
 import { emptyProject, migrateEdd, type Probe } from '@cls/engine/src/seq/migrate';
 import { Project } from '@cls/engine/src/seq/schema';
 import { kindOf, probe } from './media';
+import { readWhole, replaceFile, writeWhole } from './safe-file';
 
 export const STUDIO_FILE = 'studio.json';
 type Author = 'user' | 'ai';
@@ -118,18 +119,48 @@ export function studioRevision(dir: string): string | undefined {
 function recoverPending(dir: string) {
 	const pending = path.join(historyPath(dir), '.pending');
 	if (!existsSync(pending)) return;
-	const { entry, after } = JSON.parse(readFileSync(pending, 'utf8')) as { entry: HistoryEntry; after: string };
+	let step: { entry: HistoryEntry; after: string } | null = null;
+	try { step = JSON.parse(readFileSync(pending, 'utf8')) as { entry: HistoryEntry; after: string }; } catch { /* it was cut off as well */ }
 	const studio = path.join(dir, STUDIO_FILE);
-	if (existsSync(studio) && fingerprint(readFileSync(studio, 'utf8')) === after) finishHistory(dir, pending, entry);
+	if (step && existsSync(studio) && fingerprint(readFileSync(studio, 'utf8')) === step.after) finishHistory(dir, pending, step.entry);
 	else unlinkSync(pending);
 }
 
 function finishHistory(dir: string, pending: string, entry: HistoryEntry) {
-	const file = path.join(historyPath(dir), recordName(entry.n));
-	const temp = file + '.tmp';
-	writeFileSync(temp, JSON.stringify(entry, null, 1));
-	renameSync(temp, file);
+	writeWhole(path.join(historyPath(dir), recordName(entry.n)), JSON.stringify(entry, null, 1), false);
 	unlinkSync(pending);
+}
+
+// ------------------------------------------------------------------ when the project file is damaged
+const BASE = /^base\.(\d+)\.json$/;
+const bases = (dir: string) => (existsSync(historyPath(dir)) ? readdirSync(historyPath(dir)).flatMap((f) => { const m = BASE.exec(f); return m ? [Number(m[1])] : []; }).sort((a, b) => b - a) : []);
+const basePath = (dir: string, n: number) => path.join(historyPath(dir), `base.${n}.json`);
+/** The whole project as it was when it was opened, beside the steps that were saved since: enough to put it together again. The last two are kept. */
+function keepBase(dir: string) {
+	const have = bases(dir), n = historyNumbers(dir).at(-1) ?? 0, file = basePath(dir, n), from = path.join(dir, STUDIO_FILE);
+	if (have[0] === n && statSync(file).mtimeMs >= statSync(from).mtimeMs) return;
+	try {
+		mkdirSync(historyPath(dir), { recursive: true });
+		writeWhole(file, readFileSync(from, 'utf8'));
+		for (const old of have.filter((x) => x !== n).slice(1)) rmSync(basePath(dir, old), { force: true });
+	} catch (e) { console.warn(`[studio] no copy for emergencies: ${(e as Error).message}`); } // (a full or read-only drive: opening goes on)
+}
+/** Puts a project together again from that copy and the steps after it, as far as they can be read. */
+function rescue(dir: string, damage: Error): Project {
+	for (const n of bases(dir)) {
+		let project: Project;
+		try { project = Project.parse(JSON.parse(readFileSync(basePath(dir, n), 'utf8'))); } catch { continue; }
+		let last = n;
+		for (const k of historyNumbers(dir).filter((x) => x > n)) {
+			const step = readStep(dir, k);
+			try { if (!step) break; project = Project.parse(applyPatch(structuredClone(project), step.patch, true, false).newDocument); last = k; } catch { break; }
+		}
+		// The damaged file stays, for whoever wants to look at it.
+		if (existsSync(path.join(dir, STUDIO_FILE))) replaceFile(path.join(dir, STUDIO_FILE), path.join(dir, `studio.damaged-${Date.now()}.json`));
+		console.warn(`[studio] ${dir}: the project file was damaged (${damage.message.slice(0, 160)}). Put together again up to step ${last}.`);
+		return project;
+	}
+	throw new Error(`The project file is damaged and can't be read (${path.join(dir, STUDIO_FILE)}). If you have a copy of the folder, use its studio.json.`);
 }
 
 export function probeFor(dir: string) {
@@ -157,17 +188,22 @@ export function listStudioProjects(root: string) {
 }
 
 /** Load (or create by migration) the v2 project of a folder. */
-export function loadStudio(dir: string): { project: Project; migrated: boolean; version: string } {
+export function loadStudio(dir: string): { project: Project; migrated: boolean; version: string; rescued?: boolean } {
 	return withStudioLock(dir, () => {
 		recoverPending(dir);
-		return loadOrMigrateStudio(dir);
+		const loaded = loadOrMigrateStudio(dir);
+		keepBase(dir);
+		return loaded;
 	});
 }
 
 function loadOrMigrateStudio(dir: string) {
 	const file = path.join(dir, STUDIO_FILE);
 	const version = studioRevision(dir);
-	if (version) return { project: Project.parse(JSON.parse(readFileSync(file, 'utf8'))), migrated: false, version };
+	if (version || bases(dir).length) {
+		try { if (!version) throw new Error('it is missing'); return { project: Project.parse(JSON.parse(readFileSync(file, 'utf8'))), migrated: false, version }; }
+		catch (e) { const project = rescue(dir, e as Error); return { project, migrated: false, rescued: true, version: writeStudioJson(dir, JSON.stringify(project, null, 1)) }; }
+	}
 	const eddFile = path.join(dir, 'edd.json');
 	let project: Project;
 	if (existsSync(eddFile)) project = migrateEdd(Edd.parse(JSON.parse(readFileSync(eddFile, 'utf8'))), projectName(dir), probeFor(dir));
@@ -183,9 +219,7 @@ export function writeStudio(dir: string, project: Project) {
 }
 
 function writeStudioJson(dir: string, json: string) {
-	const tmp = path.join(dir, `${STUDIO_FILE}.tmp`);
-	writeFileSync(tmp, json);
-	renameSync(tmp, path.join(dir, STUDIO_FILE));
+	writeWhole(path.join(dir, STUDIO_FILE), json);
 	return studioRevision(dir)!;
 }
 
@@ -205,8 +239,7 @@ export function saveStudio(dir: string, project: Project, previous: Project, ver
 		const latest = historyNumbers(dir).at(-1) ?? 0;
 		const entry: HistoryEntry = { n: latest + 1, ts: new Date().toISOString(), author, note, action, patch, inverse: compare(after, before) };
 		const pending = path.join(historyDir, '.pending');
-		writeFileSync(pending + '.tmp', JSON.stringify({ entry, after: fingerprint(json) }));
-		renameSync(pending + '.tmp', pending);
+		writeWhole(pending, JSON.stringify({ entry, after: fingerprint(json) }), false);
 		const next = writeStudioJson(dir, json);
 		finishHistory(dir, pending, entry);
 		return { version: next, entry };
@@ -223,12 +256,13 @@ function historyNumbers(dir: string) {
 
 export function studioHistoryEntries(dir: string, limit?: number): HistoryEntry[] {
 	const numbers = historyNumbers(dir);
-	return (limit === undefined ? numbers : numbers.slice(-limit)).map((n) => readStep(dir, n));
+	return (limit === undefined ? numbers : numbers.slice(-limit)).flatMap((n) => readStep(dir, n) ?? []);
 }
 
-function readStep(dir: string, n: number): HistoryEntry {
-	const value = JSON.parse(readFileSync(path.join(historyPath(dir), recordName(n)), 'utf8')) as HistoryEntry | { entry: HistoryEntry };
-	return 'entry' in value ? value.entry : value;
+/** One saved step; null when its file is damaged. */
+function readStep(dir: string, n: number): HistoryEntry | null {
+	const value = readWhole<HistoryEntry | { entry: HistoryEntry }>(path.join(historyPath(dir), recordName(n)));
+	return value && ('entry' in value ? value.entry : Array.isArray(value.patch) ? value : null);
 }
 
 /** How many steps can be undone. */
@@ -256,7 +290,8 @@ export function restoreStudioHistory(dir: string, read = 350): StudioHistory {
 	for (let from = numbers.length; ;) {
 		const to = from;
 		from = Math.max(0, to - read);
-		steps.unshift(...numbers.slice(from, to).map((n) => readStep(dir, n)));
+		// (A damaged step can't be taken back, and neither can what was done before it.)
+		steps.unshift(...numbers.slice(from, to).map((n) => readStep(dir, n) ?? { n, ts: '', author: 'user' as const, note: '', patch: [] }));
 		const history: StudioHistory = { undo: [], redo: [] };
 		// Certain from an edit on that fills the list (or empties it): whatever came before can't be reached any more.
 		let certain = from === 0;

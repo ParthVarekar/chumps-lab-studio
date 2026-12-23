@@ -103,4 +103,12 @@ Your licence stays valid for 30 days without internet.
 
 Another window or an agent is saving at this moment. Try again. After a crash the lock is taken over by itself.
 
+> The project file was damaged, for example by a power cut.
+
+There is nothing to do: the project was put together again from its saved steps, and you can go on. Look at the last few seconds of your work.
+
+> The project file is damaged and can't be read
+
+The steps are gone, too, for example because only a part of the folder was copied. Use a copy of the folder if you have one.
+
 **You want an earlier state.** `Ctrl+Z` works across starts of the program, and the *History* panel lists every change.

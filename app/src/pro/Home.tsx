@@ -87,9 +87,9 @@ const FirstVideo: React.FC = () => {
 };
 
 export const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
-	const projects = useEd((s) => s.projects), uploads = useEd((s) => s.uploads), visible = useMemo(() => projects.filter((p) => !/[\\/]_[^\\/]*$/.test(p.dir)), [projects]);
+	const projects = useEd((s) => s.projects), uploads = useEd((s) => s.uploads), visible = useMemo(() => (projects ?? []).filter((p) => !/[\\/]_[^\\/]*$/.test(p.dir)), [projects]);
 	const [name, setName] = useState(''), [shape, setShape] = useState(0), [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null), [over, setOver] = useState(false), [find, setFind] = useState(''), files = useRef<HTMLInputElement>(null), field = useRef<HTMLInputElement>(null);
-	useEffect(() => { void api.projects().then((list) => useEd.setState({ projects: list })).catch(() => undefined); if (useEd.getState().dialog === 'new-project') field.current?.focus(); }, []);
+	useEffect(() => { void api.projects().then((list) => useEd.setState({ projects: list })).catch((e) => useEd.setState({ status: reason(e) })); if (useEd.getState().dialog === 'new-project') field.current?.focus(); }, []);
 	useEffect(() => { if (!overlay) return; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); useEd.setState({ dialog: null }); } }; window.addEventListener('keydown', esc, true); return () => window.removeEventListener('keydown', esc, true); }, [overlay, busy]);
 	const make = async (called: string, own: File[], match: boolean) => {
 		if (busy) return;
@@ -134,7 +134,7 @@ export const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
 						<div className="home-top"><span className="home-h">Projects</span>{visible.length > 8 ? <input type="search" placeholder="Find" aria-label="Find a project" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }} /> : <span className="grow" />}{overlay ? <button type="button" className="btn" data-testid="home-back" onClick={() => useEd.setState({ dialog: null })}>Back to the edit</button> : null}</div>
 						{shown.length ? <div className="home-list">{shown.map((p) => <Card key={p.dir} p={p} />)}</div> : <p className="home-none">No project has “{find.trim()}” in its name.</p>}
 					</>
-				) : <FirstVideo />}
+				) : projects ? <FirstVideo /> : null}
 			</div>
 		</div>
 	);

@@ -46,6 +46,7 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 | `app/test/files.test.mts` | How files are sent to the player and the exporter: parts, changes, nothing outside the project, only pages of this PC, and a 40 GB recording at once. |
 | `app/test/import.test.mts`, `vfr.test.mts` | Bringing recordings in: MKV and MOV repacked bit for bit with every picture in its place, others encoded, variable frame rates in step with the sound. |
 | `app/test/history.test.mts` | What can be undone after thousands of steps. |
+| `app/test/rescue.test.mts` | Project files that are empty, cut off, full of zeros or missing, damaged steps and transcripts, and a file somebody else is reading: nothing is lost. |
 | `app/test/run.test.mts` | Running other programs and work in the background: progress, stopping, and that nothing takes the editor down. |
 | `app/test/server-robustness.test.mts` | Broken and hostile requests, events, what may be opened in Windows, and how the page is cached. |
 | `app/test/help.test.mts` | The user guide in the app: links, pictures, nothing for developers, and every quoted message is one the program says. |

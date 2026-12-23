@@ -39,7 +39,7 @@ import {
 	startPackInstall,
 } from './packs';
 
-interface Doc2 { dir: string; project: Project; rev: number; diskVersion: string; history: StudioHistory }
+interface Doc2 { dir: string; project: Project; rev: number; diskVersion: string; history: StudioHistory; /** its file was damaged and has just been put together again; told once */ rescued?: boolean }
 export const docs2 = new Map<string, Doc2>();
 /** Two who ask for the same file at the same time wait for the same work. */
 const making = new Map<string, Promise<unknown>>();
@@ -74,7 +74,7 @@ export function openDoc2(dir: string): Doc2 {
 	let d = docs2.get(dir);
 	if (!d || d.diskVersion !== studioRevision(dir)) {
 		const loaded = loadStudio(dir);
-		d = { dir, project: loaded.project, diskVersion: loaded.version, rev: (d?.rev ?? 0) + 1, history: restoreStudioHistory(dir) };
+		d = { dir, project: loaded.project, diskVersion: loaded.version, rev: (d?.rev ?? 0) + 1, history: restoreStudioHistory(dir), ...(loaded.rescued ? { rescued: true } : {}) };
 		docs2.set(dir, d);
 	}
 	return d;
@@ -168,10 +168,11 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			const d = openDoc2(dir);
 			if (b.reload) {
 				const loaded = loadStudio(dir);
-				d.project = loaded.project; d.diskVersion = loaded.version; d.history = restoreStudioHistory(dir); d.rev++;
+				d.project = loaded.project; d.diskVersion = loaded.version; d.history = restoreStudioHistory(dir); d.rev++; d.rescued ||= loaded.rescued;
 			}
-			const ctx = loadContext(dir);
-			return { dir, project: d.project, rev: d.rev, version: d.diskVersion, assetBase: await deps.serve(dir), words: ctx.words, ...counts(d), offlineItems: findOfflineItems(dir, d.project) };
+			const ctx = loadContext(dir), rescued = !!d.rescued;
+			d.rescued = false;
+			return { dir, ...(rescued ? { rescued } : {}), project: d.project, rev: d.rev, version: d.diskVersion, assetBase: await deps.serve(dir), words: ctx.words, ...counts(d), offlineItems: findOfflineItems(dir, d.project) };
 		},
 		'POST /api/v2/ops': (b) => {
 			const d = openDoc2(safeDir(b.dir));

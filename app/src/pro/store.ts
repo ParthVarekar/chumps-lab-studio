@@ -46,7 +46,10 @@ export const get2 = async <T,>(path: string): Promise<T> => {
 export type SystemHardware = SystemInfo;
 
 interface State {
-	projects: ProjectInfo[];
+	/** null: not known yet */
+	projects: ProjectInfo[] | null;
+	/** a project is being opened because it stands in the address */
+	opening: boolean;
 	system: SystemHardware | null;
 	/** Trial or licence; "off" while there is nothing to sell. */
 	licence: LicenceStatus | null;
@@ -195,7 +198,8 @@ export async function refreshLicence(): Promise<void> {
 export const savePref = (k: string, v: unknown) => { try { localStorage.setItem(`cls.${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
 export const useEd = create<State>((set, get) => ({
-	projects: [], system: null, licence: null, dir: null, assetBase: '', project: null, ghost: null, review: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
+	projects: null, opening: typeof location !== 'undefined' && new URLSearchParams(location.search).has('project'), // (the server reads this file, too)
+	 system: null, licence: null, dir: null, assetBase: '', project: null, ghost: null, review: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
 	time: 0, playing: false, rate: 1,
 	selection: [], selectedTransition: null, itemSelection: [], selectedMarker: null, edits: [],
 	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRate: 1, sourceRecent: [],
@@ -208,15 +212,6 @@ export const useEd = create<State>((set, get) => ({
 	show: () => {}, seek: () => {}, playPause: () => {}, seekSource: () => {}, playPauseSource: () => {},
 
 	init: async () => {
-		await api.projects().then((projects) => set({ projects })).catch((e) => set({ status: reason(e) }));
-		void get2<SystemHardware>('/api/v2/system').then((system) => set((s) => ({
-			system,
-			...(!s.status && system.diskWarnings?.length ? { status: `Warning: ${system.diskWarnings[0]}` } : {}),
-		}))).catch(() => undefined);
-		void get2<{ needsFirstRun?: boolean }>('/api/v2/settings').then((res) => {
-			if (res.needsFirstRun && !get().dialog) set({ dialog: 'first-run' });
-		}).catch(() => undefined);
-		void refreshLicence();
 		subscribe((e) => {
 			if (e.type === 'licence') void refreshLicence();
 			if (e.type === 'import' && e.dir === get().dir) set((s) => ({ uploads: madePlayable(s.uploads, e.name, e.share) }));
@@ -243,18 +238,22 @@ export const useEd = create<State>((set, get) => ({
 			// What happened while nobody was listening: the saved project counts.
 			if (online) void resync();
 		});
-		const q = new URLSearchParams(location.search).get('project');
-		if (q) await get().open(q);
+		// With a project in the address (every reload has one) that comes first, and the start screen is not even drawn.
+		const wanted = new URLSearchParams(location.search).get('project');
+		if (wanted) { await get().open(wanted); set({ opening: false }); }
+		void get2<SystemHardware>('/api/v2/system').then((system) => set((s) => ({ system, ...(!s.status && system.diskWarnings?.length ? { status: `Warning: ${system.diskWarnings[0]}` } : {}) }))).catch(() => undefined);
+		void get2<{ needsFirstRun?: boolean }>('/api/v2/settings').then((res) => { if (res.needsFirstRun && !get().dialog) set({ dialog: 'first-run' }); }).catch(() => undefined);
+		void refreshLicence();
 	},
 
 	open: async (dir) => {
-		let o: { dir: string; project: Project; rev: number; assetBase: string; words: Word[]; canUndo: number; canRedo: number; offlineItems?: string[] };
+		let o: { dir: string; project: Project; rev: number; assetBase: string; words: Word[]; canUndo: number; canRedo: number; offlineItems?: string[]; rescued?: boolean };
 		try { o = await API('/api/v2/open', { dir }); } catch (e) { set({ status: `Could not open ${dir.split(/[\\/]/).pop()}: ${reason(e)}` }); return; }
 		get().playPause(false);
 		forget(); unsaved = [];
 		const s = activeSequence(o.project);
 		const off = o.offlineItems ?? [];
-		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, offlineItems: off, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, review: null, selection: [], edits: [], selectedTransition: null, selectedMarker: null, itemSelection: [], quickPick: null, trimMode: false, exportOpen: false, scrollX: 0, time: 0, history: [], historyAll: [], historyIndex: -1, ghost: null, status: off.length ? `${o.project.name}: ${off.length} file${off.length > 1 ? 's are' : ' is'} missing` : `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
+		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, offlineItems: off, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, review: null, selection: [], edits: [], selectedTransition: null, selectedMarker: null, itemSelection: [], quickPick: null, trimMode: false, exportOpen: false, scrollX: 0, time: 0, history: [], historyAll: [], historyIndex: -1, ghost: null, status: o.rescued ? 'The project file was damaged, for example by a power cut. It was put together again from its saved steps.' : off.length ? `${o.project.name}: ${off.length} file${off.length > 1 ? 's are' : ' is'} missing` : `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
 		const url = new URL(location.href);
 		url.searchParams.set('project', dir);
 		history.replaceState(null, '', url);

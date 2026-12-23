@@ -355,7 +355,16 @@ async function makeWebPlayable(dir: string, name: string, p: Probed, tell: (shar
 	return { relPath: proxyRel, probed: await probeFile(proxyAbs, 'video') };
 }
 
-async function thumb(dir: string, name: string, kind: MediaKind, duration: number | null, thumbName = name): Promise<string | null> {
+/** Two who want the same picture at once wait for the same one. */
+const drawing = new Map<string, Promise<string | null>>();
+function thumb(dir: string, name: string, kind: MediaKind, duration: number | null, thumbName = name): Promise<string | null> {
+	const key = path.join(dir, thumbName), going = drawing.get(key);
+	if (going) return going;
+	const work = drawThumb(dir, name, kind, duration, thumbName).finally(() => drawing.delete(key));
+	drawing.set(key, work);
+	return work;
+}
+async function drawThumb(dir: string, name: string, kind: MediaKind, duration: number | null, thumbName: string): Promise<string | null> {
 	if (kind === 'audio') return null;
 	const rel = `media/${THUMBS}/${thumbName}.jpg`;
 	const out = path.join(dir, rel);

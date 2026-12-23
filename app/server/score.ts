@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { savedWords } from './context';
 import { z } from 'zod';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
 import type { Chapter } from '../shared/film';
@@ -110,8 +111,7 @@ export function scoreRoutes(deps: { safeDir: (d: string) => string; emit: (e: un
 		'POST /api/v2/score': (b) => {
 			const o = z.object({ dir: z.string(), energy: z.enum(['calm', 'normal', 'driving']).default('normal') }).parse(b), dir = deps.safeDir(o.dir);
 			return jobs.start(dir, async ({ log, signal }) => {
-				const doc = deps.open(dir), seq = activeOf(doc.project), rev = doc.rev, list = path.join(dir, 'words.json');
-				const words = existsSync(list) ? (placeWords((JSON.parse(readFileSync(list, 'utf8')) as { words: TWord[] }).words, seq, doc.project.items) as SaidWord[]) : [];
+				const doc = deps.open(dir), seq = activeOf(doc.project), rev = doc.rev, words = placeWords(savedWords<TWord>(dir) ?? [], seq, doc.project.items) as SaidWord[];
 				const changes = (await import('../shared/pacing')).pacingOf(doc.project, seq).changes.map((c) => c.t), sections = sectionsFor(seq, words, o.energy, changes);
 				if (!sections.length) throw new Error('There is no picture on this timeline yet. Music is written to the length of the video.');
 				log(`Writing ${Math.round(sections[sections.length - 1].end)} seconds of music in ${sections.length} part${sections.length > 1 ? 's' : ''}`);

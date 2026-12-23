@@ -1,6 +1,5 @@
 /** "Make a vertical version" as a background job: looks where something happens, then saves a copy of the sequence in the new shape as one undo step. */
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
+import { savedWords } from './context';
 import { z } from 'zod';
 import type { Project } from '@cls/engine/src/seq/schema';
 import type { Activity } from '../shared/pacing';
@@ -42,7 +41,7 @@ export function reframeRoutes(deps: { safeDir: (d: string) => string; emit: (e: 
 				for (const [i, r] of recordings.entries()) { activity.set(r, await footageActivity(dir, r).catch(() => ({ step: 0.25, moved: [] }))); progress((i + 1) / recordings.length); }
 				if (deps.open(dir).rev !== doc.rev) throw new Error('The timeline changed in the meantime. Start it again; it will be quick.');
 				log('Laying everything out for the new frame');
-				const list = path.join(dir, 'words.json'), words = existsSync(list) ? (JSON.parse(readFileSync(list, 'utf8')) as { words: TWord[] }).words : [];
+				const words = savedWords<TWord>(dir) ?? [];
 				let name = `${from.name} · ${size.name}`; for (let n = 2; doc.project.sequences.some((s) => s.name === name); n++) name = `${from.name} · ${size.name} ${n}`;
 				const made = reshaped(doc.project, from.id, size, name, { know: (x) => activity.get(x), lines: textLines(dir, doc.project), words: (s, items) => placeWords(words, s, items) as SaidWord[] });
 				deps.commit(dir, made.project, `${size.name} version`);

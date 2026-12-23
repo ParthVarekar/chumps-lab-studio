@@ -7,8 +7,6 @@
  * a person made or changed stay; clips of an earlier Auto Edit are replaced.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { z } from 'zod';
 import { allTracks, type Clip, type Project, type Track } from '@cls/engine/src/seq/schema';
 import { brandsIn } from '../shared/brands';
@@ -27,7 +25,7 @@ import { activeOf, AUTO_REASON, build, run, tidy, type Sounds } from './auto-bui
 import { userEditedClips } from './auto-edit';
 import { askPicks } from './auto-picks';
 import { candidates, closeUps, joinUp, paceOf, schedule, type Material, type Movement, type Picks, type Reading } from './auto-shots';
-import { invalidateContext, loadContext } from './context';
+import { invalidateContext, loadContext, savedWords } from './context';
 import { makeIntentContext } from './intent-context';
 import { icons, iconOp, memeCatalog, stickerOp } from './library';
 import { listen, stopListening } from './listen';
@@ -192,7 +190,7 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			let doc = deps.open(dir);
 			const seq = activeOf(doc.project), recordings = [...new Set(seq.videoTracks.flatMap((t) => t.clips.flatMap((c) => { const it = doc.project.items.find((x) => x.id === c.itemId); return it?.kind === 'video' && it.path ? [it.path.replace(/\\/g, '/')] : []; })))];
 			if (!recordings.length) throw new Problem('Put a screen recording on the timeline first. Auto Edit works on what is there.');
-			if (!existsSync(path.join(dir, 'words.json'))) {
+			if (!savedWords(dir)) {
 				log('Listening to what is said');
 				const r = await listen(dir, doc.project, deps.emit, (share) => { job.step = `Listening to what is said, ${Math.round(share * 100)} %`; deps.emit({ type: 'auto', jobId: id, state: 'progress', step: job.step }); });
 				if (r.error) throw new Problem(r.error, r.code, r.packId);
@@ -206,7 +204,7 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			for (const r of recordings) activity.set(r, await footageActivity(dir, r).catch(() => ({ step: 0.25, moved: [] })));
 			const { sounds } = await call<{ sounds: Sounds }>('/api/v2/film/sounds', { dir });
 			doc = deps.open(dir);
-			const rev = doc.rev, words = (JSON.parse(readFileSync(path.join(dir, 'words.json'), 'utf8')) as { words: TWord[] }).words;
+			const rev = doc.rev, words = savedWords<TWord>(dir) ?? [];
 			log('Taking out what nobody needs');
 			const ready = o.model === 'auto' && (await modelReady(o.route));
 			const made = await makeEdit({

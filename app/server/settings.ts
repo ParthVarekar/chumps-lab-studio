@@ -5,9 +5,10 @@
  * Plaintext API keys are NEVER written to config.json, studio.json, or log files.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { writeWhole } from './safe-file';
 import { z } from 'zod';
 import { resolveAppPaths, type AppPaths, type PathResolveOptions } from '../shared/app-paths';
 
@@ -75,9 +76,7 @@ const runtimeKey = (configDir: string, provider: CloudProvider) => `${path.resol
 function atomicWriteJson(filePath: string, data: unknown): void {
 	const dir = path.dirname(filePath);
 	mkdirSync(dir, { recursive: true });
-	const tmp = `${filePath}.tmp.${process.pid}`;
-	writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
-	renameSync(tmp, filePath);
+	writeWhole(filePath, JSON.stringify(data, null, 2), true, 0o600);
 }
 
 /** Load user settings from `%APPDATA%\ChumpsLabStudio\config.json` (or CLS_CONFIG_DIR). */

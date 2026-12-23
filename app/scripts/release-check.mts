@@ -44,7 +44,7 @@ const CHECKS: Check[] = [
 		['redact', 'test/redact.test.mts'], ['run', 'test/run.test.mts'], ['smartzoom', 'test/smartzoom.test.mts'], ['combo-sync', 'test/combo-sync.mts'],
 		['llm-availability', 'test/llm-availability.test.mts'], ['llm-autostart', 'test/llm-autostart.test.mts'],
 		['settings', 'test/settings.test.mts'], ['inspector-ui', 'test/inspector-ui.test.mts'],
-		['files', 'test/files.test.mts'], ['history', 'test/history.test.mts'], ['import', 'test/import.test.mts'],
+		['files', 'test/files.test.mts'], ['history', 'test/history.test.mts'], ['rescue', 'test/rescue.test.mts'], ['import', 'test/import.test.mts'],
 	] as const).map(([name, file]) => ({ name, tier: 'fast' as Tier, minutes: 15, ...tsx(file) })),
 	{ name: 'sidecar', tier: 'fast', minutes: 15, cwd: path.join(ROOT, 'sidecar'), cmd: PY ?? 'python',
 		args: ['-c', SIDECAR_RUNNER()], env: { PYTHONPATH: ['src', 'tests'].join(path.delimiter) } },

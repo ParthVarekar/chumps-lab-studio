@@ -306,7 +306,7 @@ const StatusBar: React.FC = () => {
 /** What the desktop window offers (electron/preload.cjs); nothing in a browser. */
 const desktop = (window as unknown as { studio?: { isElectron?: boolean; frameless?: boolean; titleBar?: (color: string) => void } }).studio;
 export const Shell: React.FC = () => {
-	const project = useEd((s) => !!s.project), dialog = useEd((s) => s.dialog), system = useEd((s) => s.system), online = useEd((s) => s.online), init = useEd((s) => s.init), [diskSeen, setDiskSeen] = useState(false);
+	const project = useEd((s) => !!s.project), opening = useEd((s) => s.opening), dialog = useEd((s) => s.dialog), system = useEd((s) => s.system), online = useEd((s) => s.online), init = useEd((s) => s.init), [diskSeen, setDiskSeen] = useState(false);
 	useKeyboard();
 	useEffect(() => { void init(); }, [init]);
 	// Windows draws its buttons on our top bar, in the color it has.
@@ -343,7 +343,7 @@ export const Shell: React.FC = () => {
 			{!diskSeen && low ? <div className="bar-note" data-testid="startup-disk-warning"><b>Little space left</b><span>{low.join(' ')}</span><span className="grow" /><button type="button" className="btn mini" onClick={() => setDiskSeen(true)}>OK</button></div> : null}
 			<ReviewBar onShow={() => showPanel('review')} />
 			<div className="dock-host">
-				{project ? <DockviewReact className="cls-dock" theme={{ name: 'studio', className: 'dockview-theme-dark cls-dock-theme', gap: 3 }} components={components} onReady={onReady} /> : <Home />}
+				{project ? <DockviewReact className="cls-dock" theme={{ name: 'studio', className: 'dockview-theme-dark cls-dock-theme', gap: 3 }} components={components} onReady={onReady} /> : opening ? null : <Home />}
 				{project && (dialog === 'open-project' || dialog === 'new-project') ? <Home overlay /> : null}
 			</div>
 			<StatusBar />

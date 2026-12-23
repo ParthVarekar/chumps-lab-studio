@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { readWhole, writeWhole } from './safe-file';
 import { boardFor, WIDE, type ClipColor } from '@cls/engine/src/film/kit';
 import type { CamKey, R } from '@cls/engine/src/film/stage';
 import type { Project } from '@cls/engine/src/seq/schema';
@@ -205,10 +206,10 @@ export async function buildFilm(o: { plan: unknown; library: FilmLibrary; dir: s
 	const notes = await o.studio.apply([...binOps(project, 'Film media', copies), ...named, { op: 'set_sequence', seq: project.activeSequence, name: plan.title, fps: o.fps ?? 30, look: 'launch' } as SeqOp, ...ops], `Film: ${plan.title}`), refused = notes.filter((n) => !n.ok);
 	if (refused.length) throw new Error(`The editor refused ${refused.length} of ${notes.length} edits: ${[...new Set(refused.map((n) => n.message))].slice(0, 4).join(' | ')}. If the scenes were just changed, restart the editor's server.`);
 	// The script is the transcript: words can be found, cut and shown again, and the scene controls know what is said where.
-	const file = path.join(o.dir, 'words.json'), had = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { words?: TWord[] } : {}, main = project.sequences.find((s) => s.id === project.activeSequence)!;
+	const file = path.join(o.dir, 'words.json'), had = readWhole<{ words?: TWord[] }>(file) ?? {}, main = project.sequences.find((s) => s.id === project.activeSequence)!;
 	const others = (had.words ?? []).filter((w) => !w.media?.startsWith('media/film/')), tied = others.some((w) => !w.media) ? [...others.filter((w) => w.media), ...anchorWords(others.filter((w) => !w.media), project.sequences.find((s) => s.id !== main.id) ?? main, project.items)] : others;
 	const said: TWord[] = film.voice.filter((v) => v.from === undefined).flatMap((v) => (files.voice[v.id]?.words ?? []).map((w) => ({ text: w.text, start: +(v.at + w.start).toFixed(3), end: +(v.at + w.end).toFixed(3), media: voicePath.get(v.id), src: [w.start, w.end] as [number, number] })));
-	writeFileSync(file, JSON.stringify({ ...had, words: [...tied, ...said] }));
+	writeWhole(file, JSON.stringify({ ...had, words: [...tied, ...said] }));
 	writeFileSync(path.join(work, 'film.json'), JSON.stringify(plan, null, 1));
 	log(`${film.clips.length} scenes, ${clock(film.duration)}`);
 	return report;

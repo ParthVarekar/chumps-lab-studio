@@ -12,9 +12,10 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash, createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { writeWhole } from './safe-file';
 import { z } from 'zod';
 import { resolveAppPaths } from '../shared/app-paths';
 import { licenceConfig, type LicenceConfig, type LicenceStatus } from '../shared/licence';
@@ -73,10 +74,8 @@ async function load(): Promise<Store> {
 async function save(store: Store): Promise<void> {
 	const sealed = await dpapi('Protect', Buffer.from(JSON.stringify(store), 'utf8').toString('base64'));
 	mkdirSync(path.dirname(file()), { recursive: true });
-	const part = `${file()}.${process.pid}.part`;
 	// Where Windows can't encrypt (PowerShell is locked), a customer must still be able to use what they paid for.
-	writeFileSync(part, JSON.stringify(sealed ? { v: 1, sealed } : { v: 1, open: store }), { mode: 0o600 });
-	renameSync(part, file());
+	writeWhole(file(), JSON.stringify(sealed ? { v: 1, sealed } : { v: 1, open: store }), true, 0o600);
 	cache = { stamp: stamp(), store: structuredClone(store) };
 }
 /** One change after the other: an export may finish while a key is being checked. */

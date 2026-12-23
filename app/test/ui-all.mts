@@ -14,7 +14,8 @@ const TESTS: { name: string; args?: string[]; alone?: boolean }[] = [
 ].filter((t) => !only || only.includes(t.name));
 
 const probe = createServer(); await new Promise<void>((ok) => probe.listen(0, '127.0.0.1', ok)); const port = (probe.address() as { port: number }).port; await new Promise<void>((ok) => probe.close(() => ok()));
-const env = { ...process.env, CLS_WEB_PORT: String(port) }, server = spawn(process.execPath, [TSX, 'server/main.ts'], { stdio: 'ignore', windowsHide: true, env });
+const env = { ...process.env, CLS_WEB_PORT: String(port) }, server = spawn(process.execPath, [TSX, 'server/main.ts'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env }); let said = '';
+for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { said = (said + String(d)).slice(-3000); });
 const stop = () => { if (server.pid) spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); };
 const run = (t: (typeof TESTS)[number]) => new Promise<boolean>((done) => {
 	const began = Date.now(), child = spawn(process.execPath, [TSX, `test/${t.name}.mts`, ...(t.args ?? []), ...(t.name === 'ui-work' ? ['--port', String(port)] : [])], { env, windowsHide: true }); let out = '';
@@ -25,7 +26,7 @@ const run = (t: (typeof TESTS)[number]) => new Promise<boolean>((done) => {
 
 let bad = 0;
 try {
-	for (let i = 0; ; i++) { if (await fetch(`http://127.0.0.1:${port}/api/v2/cli`, { headers: { 'X-Studio': '1' } }).then((r) => r.ok, () => false)) break; if (i > 100) throw new Error('The server did not start.'); await new Promise((r) => setTimeout(r, 300)); }
+	for (let i = 0; ; i++) { if (await fetch(`http://127.0.0.1:${port}/api/v2/cli`, { headers: { 'X-Studio': '1' } }).then((r) => r.ok, () => false)) break; if (i > 100) throw new Error(`The server did not start.\n${said}`); await new Promise((r) => setTimeout(r, 300)); }
 	for (const t of TESTS.filter((x) => x.alone)) if (!(await run(t))) bad++;
 	const rest = TESTS.filter((x) => !x.alone); await Promise.all(Array.from({ length: Math.min(lanes, rest.length) }, async () => { for (let t; (t = rest.shift());) if (!(await run(t))) bad++; }));
 } finally { stop(); }
