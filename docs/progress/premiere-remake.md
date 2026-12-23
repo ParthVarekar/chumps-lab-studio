@@ -725,8 +725,11 @@ An edit is on screen before it is saved, panels nobody sees sleep, and what move
   from its saved steps.
 - **The assistant failed with most local models** as soon as a request was about something on the screen, because they cannot see the picture that went along.
 - **Any website could read the recordings of an open project** through its port.
+- **A portrait video from a phone** made a landscape project, because phones store it lying down with a note to turn it. Photos the same.
+- A text file or a folder dropped on the start screen was sent whole before it was refused, and left an empty project behind.
 - Snapping never held; text written into the picture was saved invisible; `Delete` did nothing in the transcript; `Space` did nothing after a slider; the start screen flashed up
   before every project; listening could not be stopped.
 - A program that had just ended by itself could be "stopped" a moment later, when its number already belonged to another one.
 
 **Tests:** all page tests run with one command now and belong to the release check (`editor`). New: files, import, history, rescue, 44 checks with real mouse and keys.
+The fast tests, the page tests, the exports on graphics card and processor and the finished app for customers pass.

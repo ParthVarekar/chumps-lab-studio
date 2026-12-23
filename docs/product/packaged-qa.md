@@ -1,6 +1,6 @@
 # The finished app: how it is built, and what was tested
 
-State: 23 December 2026, version 0.1.0 (`T-0069`). It runs without Node, Python, FFmpeg or an internet connection. There is a
+State: 24 December 2026, version 0.1.0 (`T-0069`), with the new interface. It runs without Node, Python, FFmpeg or an internet connection. There is a
 build without GPL parts now. **It may not be given to customers yet:** two things are missing, listed at the end.
 
 ## Build it
