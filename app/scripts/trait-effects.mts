@@ -1,5 +1,6 @@
 // Does every trait change an edit? The same recording is edited in a few styles with and without it, and the timelines are compared.
 //   node ../node_modules/tsx/dist/cli.mjs scripts/trait-effects.mts [trait,trait…]     (from app/; reads projects/_qa-auto2)
+import './lib/own-temp.mjs';
 import { readFileSync } from 'node:fs';
 import type { Project } from '@cls/engine/src/seq/schema';
 import { footageActivity } from '../server/activity';

@@ -1,5 +1,6 @@
 // Makes the moving pictures on the Film Scenes tiles: every scene with a short sample, rendered by the real renderer.
 //   node ../node_modules/tsx/dist/cli.mjs scripts/scene-previews.mts [only,these]     (from app/; uses projects/_qa-previews and the promo recordings)
+import './lib/own-temp.mjs';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import type { Project } from '@cls/engine/src/seq/schema';

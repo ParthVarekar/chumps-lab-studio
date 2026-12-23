@@ -1,5 +1,6 @@
 // Makes the moving pictures on the cut, zoom, highlight, text, moment, mood, combo and caption tiles, in the launch look.
 //   node ../node_modules/tsx/dist/cli.mjs scripts/tile-previews.mts [only,these | 1/2]     (from app/; uses projects/_qa-previews-tiles…)
+import './lib/own-temp.mjs';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import type { Project, Sequence } from '@cls/engine/src/seq/schema';

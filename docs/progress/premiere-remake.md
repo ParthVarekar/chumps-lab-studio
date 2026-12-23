@@ -677,3 +677,11 @@ project on 23 Dec 2026.
 - **`docs/buyer/`**: what a PC needs, questions and answers, troubleshooting. Only measured numbers, and what was not tested is said.
 - **Help > User Guide** shows these and all user guides, without internet. It is made from the same files in `docs/`; what is for developers is left out.
 - **`test/help.test.mts`** compares every message the troubleshooting page quotes with the source code, so the two can't drift apart.
+
+## 53. The last regression sweep of the day (`T-0060`, 23 Dec 2026, Claude)
+
+- **Release check 47 of 47**, now three tests side by side: 5 minutes instead of 13 (`--lanes 1` for one after the other).
+- **Renders:** all 202 effects and transitions, overlays, camera, combo sound, every encoder, exports on the graphics card. **In the editor:** the 25 flows
+  of `e2e-pro`, scenes, cuts, pacing, styles, Auto Edit, review, vertical version and music, licence.
+- **46 GB of rubbish found and removed on D:**. Remotion leaves a copy of every video it read in the temp folder, one per single picture, and a morning of
+  style samples left 2,637 of them. The tools that render many pictures now use a folder of their own that disappears with them (`scripts/lib/own-temp.mts`).

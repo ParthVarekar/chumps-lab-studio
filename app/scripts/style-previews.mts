@@ -1,6 +1,7 @@
 // The moving pictures of the styles: a few moments of an Auto Edit in each style, made by scripts/style-samples.mts.
 //   node ../node_modules/tsx/dist/cli.mjs scripts/style-samples.mts - D:/ChumpsLabStudio/cache/styles no-pictures
 //   node ../node_modules/tsx/dist/cli.mjs scripts/style-previews.mts [id,id…]     (both from app/; writes src/pro/previews/style-<id>.webp)
+import './lib/own-temp.mjs';
 import { readFileSync } from 'node:fs';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { film, type Shot } from './lib/previews.mjs';

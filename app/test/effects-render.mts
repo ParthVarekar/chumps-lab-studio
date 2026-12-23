@@ -3,6 +3,7 @@
 //   quick effects   v2 render vs the v1 render of the same tile (should match) and vs a no-effect baseline (must differ)
 //   video effects   vs baseline (must differ) | transitions: at the cut vs a hard cut (must differ) | motion/opacity/keyframes
 // Writes PNGs + side-by-side sheets to <out>.   node ../node_modules/tsx/dist/cli.mjs test/effects-render.mts <out> [filter] [project-dir]
+import '../scripts/lib/own-temp.mjs';
 import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';

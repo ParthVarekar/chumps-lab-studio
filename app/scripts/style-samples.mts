@@ -1,6 +1,7 @@
 // Every style on the same recording: an Auto Edit per preset, what is in it, and a row of frames of each.
 //   node ../node_modules/tsx/dist/cli.mjs scripts/style-samples.mts [id,id…|-] [out folder]     (from app/; reads projects/_qa-auto2, writes projects/_qa-styles)
 // The measurements go to <out>/styles.json; test/styles.test.mts compares them (every style has to differ from its nearest neighbour).
+import './lib/own-temp.mjs';
 import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
