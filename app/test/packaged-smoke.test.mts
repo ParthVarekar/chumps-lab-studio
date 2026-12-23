@@ -37,7 +37,8 @@ let app: ChildProcess | null = null, browser: Browser | null = null;
 try {
 	eq(alive(), [], 'no copy of it runs yet');
 	const debug = await free(), t0 = Date.now();
-	app = spawn(EXE, [`--remote-debugging-port=${debug}`, `--user-data-dir=${path.join(home, 'AppData/Roaming/chumps-lab-studio')}`], { env: clean, cwd: path.join(home, 'Desktop'), stdio: 'ignore' });
+	// Windows doesn't draw a window that others cover completely, and the waiting below counts drawn pictures: somebody who works meanwhile would stop the test.
+	app = spawn(EXE, ['--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', `--remote-debugging-port=${debug}`, `--user-data-dir=${path.join(home, 'AppData/Roaming/chumps-lab-studio')}`], { env: clean, cwd: path.join(home, 'Desktop'), stdio: 'ignore' });
 	let page: Page | null = null, first = 0;
 	for (let i = 0; i < 400 && !page; i++) { await sleep(i < 40 ? 100 : 250); if (!first && browser && (await browser.pages().catch(() => [])).length) first = Date.now() - t0; browser ??= await puppeteer.connect({ browserURL: `http://127.0.0.1:${debug}`, defaultViewport: null }).catch(() => null); page = (await browser?.pages().catch(() => []))?.find((p) => /^http:\/\/127\.0\.0\.1:\d+\/index\.html/.test(p.url())) ?? null; }
 	ok(page, 'the window opens and shows the editor');

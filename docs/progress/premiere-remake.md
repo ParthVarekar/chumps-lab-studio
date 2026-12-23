@@ -685,3 +685,12 @@ project on 23 Dec 2026.
   of `e2e-pro`, scenes, cuts, pacing, styles, Auto Edit, review, vertical version and music, licence.
 - **46 GB of rubbish found and removed on D:**. Remotion leaves a copy of every video it read in the temp folder, one per single picture, and a morning of
   style samples left 2,637 of them. The tools that render many pictures now use a folder of their own that disappears with them (`scripts/lib/own-temp.mts`).
+
+## 54. A build for customers without GPL parts (`T-0033`, 23 Dec 2026, Claude)
+
+- **`pack.mts --distribution` builds** with BtbN's shared LGPL build of FFmpeg 7.1.5, downloaded with the owner's OK and checked: 1.54 GB. Its licence and
+  the way to its exact source lie beside it; without them it refuses to build.
+- **All 12 encoder cases pass** with it (Nvidia, Intel, Windows, OpenH264; with and without a graphics card), sound and picture exactly together.
+- **What free memory does:** reading the screen takes several processes only where 1.2 GB is free for each. A 2:24 recording takes 2:30, or about 5 minutes on
+  a full PC. It stands in the requirements now.
+- The test of the finished app hung when somebody worked in other windows meanwhile: Windows doesn't draw a covered window. The app itself was fine.
