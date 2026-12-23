@@ -126,6 +126,17 @@ async function edit(mode: 'standalone' | 'server', dir: string) {
 	assert.equal(check.frames.length, 2);
 	assert.ok(check.frames.every((frame: { output: string }) => existsSync(frame.output)));
 	assert.ok(check.issues.some((issue: { kind: string }) => issue.kind === 'overlapping zooms'));
+	const styles = await invoke(['style', 'list']);
+	assert.ok(styles.families.length > 8 && styles.traits.length > 40);
+	const styled = await invoke(['style', 'set', 'doc-documentary', '--traits', 'humor-no-memes']);
+	assert.deepEqual([styled.style, styled.traits], ['doc-documentary', ['humor-no-memes']]);
+	assert.match((await invoke(['style', 'set', 'nope'], { failure: true })).error, /There is no "nope"/);
+	if (mode === 'server') {
+		const proposed = await invoke(['style', 'describe', 'a clean tutorial, no memes', '--model', 'off']);
+		assert.deepEqual([proposed.name, proposed.applied], ['Clean tutorial', 0], 'Without --yes a style is only proposed.');
+		assert.equal((await invoke(['style', 'refine', 'calmer', '--model', 'off', '--yes'])).applied, 1);
+		assert.equal((await invoke(['style', 'restyle'])).removed, 0);
+	} else assert.match((await invoke(['style', 'restyle'], { failure: true })).error, /Start Chumps Lab Studio/);
 	const ai = await invoke(['ai', 'Add a marker at 3 seconds called Checkpoint.', '--model', 'local', '--yes']);
 	assert.match(ai.via, /Qwen.*local/);
 	assert.equal(ai.applied, 1);
@@ -147,6 +158,15 @@ async function edit(mode: 'standalone' | 'server', dir: string) {
 assert.match((await invoke(['guide', '--human'], { human: true })).text, /plan apply.*--dry-run/);
 assert.match((await invoke(['ops', 'apply', '--help'])).example, /--dry-run/);
 assert.match((await invoke(['unknown'], { failure: true })).error, /Unknown command/);
+// Every command that the list shows can be reached by the words it shows, two-word ones too.
+const { main: cls } = await import('../cli/commands');
+const { commands } = (await cls(['--help'])).data as { commands: Record<string, string> };
+assert.ok(Object.keys(commands).length > 25);
+for (const [command, example] of Object.entries(commands)) {
+	const words = command.split(' '), own = (await cls([...words, '--help'])).data as { example?: string };
+	assert.equal(own.example, example, command + ' cannot be reached');
+	assert.ok(example.startsWith('cls ' + command), command + ': the example shows another command');
+}
 
 const standalone = freshCopy('_qa-cli-standalone');
 const live = freshCopy('_qa-cli-server');

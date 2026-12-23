@@ -177,51 +177,63 @@ def palette(pixels: np.ndarray) -> dict:
             "brightness": round(light, 3), "dark": light < 0.42, "saturation": round(float(hsv[:, 1].mean() / 255), 3), "accent": accent, "vivid": round(strong, 4)}
 
 
+def cards(frames: list[np.ndarray]) -> list[dict]:
+    """The colours of full-screen cards: frames in which one flat colour covers most of the picture. What the recording itself
+    stands on (a dark editor, a white page) is there most of the time and is left out."""
+    found: list[list] = []
+    for f in frames:
+        px = f.reshape(-1, 3).astype(np.int16)
+        bins = (px >> 4) @ np.array([256, 16, 1])
+        top = px[bins == np.bincount(bins).argmax()].mean(axis=0)
+        if (np.abs(px - top).max(axis=1) <= 14).mean() < 0.55:
+            continue
+        for g in found:
+            if np.abs(g[0] - top).max() <= 12:
+                g[1] += 1
+                break
+        else:
+            found.append([top, 1])
+    n = max(1, len(frames))
+    return [{"hex": "#%02x%02x%02x" % tuple(int(x) for x in c), "share": round(k / n, 3)} for c, k in sorted(found, key=lambda g: -g[1]) if 2 <= k <= n * 0.4][:6]
+
+
 WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)?")
 
 
 def captions(frames: list[list[dict]]) -> dict:
-    """Captions: short lines at the same height in many frames that say something else each time and stay in the middle, however
-    long they are. Text of a program starts at the left instead. `frames`: the text boxes of each looked-at frame, in %."""
-    bands: dict[int, dict[int, list[dict]]] = {}
-    for n, boxes in enumerate(frames):
-        for b in boxes:
-            r = b["rect"]
-            if r["h"] >= 2.4 and WORD.search(b["text"]):
-                bands.setdefault(int((r["y"] + r["h"] / 2) // 9), {}).setdefault(n, []).append(b)
-    best, score = None, 0.0
-    for key in bands:
-        # A line that sits on the border of two bands belongs to both.
-        rows: dict[int, list[dict]] = {}
-        for k in (key, key + 1):
-            for n, l in bands.get(k, {}).items():
-                rows.setdefault(n, []).extend(l)
-
-        def middle(l: list[dict]) -> bool:
-            a, b = min(x["rect"]["x"] for x in l), max(x["rect"]["x"] + x["rect"]["w"] for x in l)
-            return abs((a + b) / 2 - 50) <= 4.5 and b - a >= 5 and sum(len(WORD.findall(x["text"])) for x in l) <= 14
-        whole = len(rows)
-        rows = {n: l for n, l in rows.items() if middle(l)}
-        # Where most of the text is not in the middle, the rest is there by chance.
-        if len(rows) < whole * 0.6 or len(rows) < 3:
+    """Captions: short lines in the middle that say something else each time, always at exactly the same height and in the same
+    size. Text of a program or a page is there by chance, at many heights. `frames`: the text boxes of each looked-at frame, in %."""
+    middle = [(n, b["rect"]["y"] + b["rect"]["h"] / 2, b["rect"]["h"], b["text"]) for n, boxes in enumerate(frames) for b in boxes
+              if abs(b["rect"]["x"] + b["rect"]["w"] / 2 - 50) <= 4.5 and b["rect"]["w"] >= 4 and b["rect"]["h"] >= 2.2 and 1 <= len(WORD.findall(b["text"])) <= 12]
+    total, best, score, usual = max(1, len(frames)), None, 0.0, []
+    for y0 in np.arange(4, 97, 0.5):
+        near = [m for m in middle if abs(m[1] - y0) <= 1.4]
+        rows: dict[int, list] = {}
+        for m in near:
+            rows.setdefault(m[0], []).append(m)
+        usual.append(len(rows) / total)
+        if len(rows) < 3:
             continue
-        said = [" ".join(x["text"] for x in sorted(rows[n], key=lambda x: (round(x["rect"]["y"] / 4), x["rect"]["x"]))) for n in sorted(rows)]
-        fresh = sum(1 for a, b in zip(said, said[1:]) if a.lower() != b.lower()) / max(1, len(said) - 1)
-        heights = [x["rect"]["h"] for l in rows.values() for x in l]
-        even = 1 - min(1.0, float(np.std(heights) / max(0.1, np.mean(heights))))
-        s = len(rows) / max(1, len(frames)) * fresh * (0.5 + 0.5 * even)
-        if len(set(t.lower() for t in said)) >= 3 and s > score:
-            best, score = (rows, said, heights), s
-    if not best or len(best[0]) / max(1, len(frames)) < 0.3 or score < 0.22:
-        return {"mode": "none", "share": round(len(best[0]) / max(1, len(frames)), 2) if best else 0.0, "confidence": 0.7 if len(frames) >= 12 else 0.4}
-    rows, said, heights = best
-    words = [len(WORD.findall(t)) for t in said]
-    y = float(np.median([x["rect"]["y"] + x["rect"]["h"] / 2 for l in rows.values() for x in l]))
-    letters = "".join(said)
+        said = [" ".join(m[3] for m in rows[n]).lower() for n in sorted(rows)]
+        fresh = sum(1 for p, q in zip(said, said[1:]) if p != q) / max(1, len(said) - 1)
+        heights = np.array([m[2] for m in near])
+        even = 1 - min(1.0, float(heights.std() / heights.mean()) * 2)
+        s = len(rows) / total * fresh * even
+        if len(set(said)) >= 3 and s > score:
+            best, score = (rows, near), s
+    share = len(best[0]) / total if best else 0.0
+    # On a page full of text there is something in the middle at every height; captions stand out from that.
+    if not best or share < max(0.22, 0.05 + 2.2 * float(np.median(usual))) or score < 0.16:
+        return {"mode": "none", "share": round(share, 2), "confidence": 0.7 if len(frames) >= 12 else 0.4}
+    rows, near = best
+    # A second line above or below belongs to it when it is as large.
+    y, h = float(np.median([m[1] for m in near])), float(np.median([m[2] for m in near]))
+    words = [sum(len(WORD.findall(m[3])) for m in middle if m[0] == n and abs(m[1] - y) <= h * 1.7 and abs(m[2] - h) <= h * 0.35) for n in rows]
+    letters = "".join(m[3] for m in near)
     upper = sum(c.isupper() for c in letters) / max(1, sum(c.isalpha() for c in letters))
     typical = float(np.median(words))
-    return {"mode": "pop" if typical <= 3.5 else "line", "share": round(len(rows) / len(frames), 2), "position": "bottom" if y > 60 else "top" if y < 30 else "middle",
-            "words": round(typical, 1), "upper": upper > 0.7, "height": round(float(np.median(heights)), 1), "confidence": round(min(0.95, 0.35 + score), 2)}
+    return {"mode": "pop" if typical <= 3.5 else "line", "share": round(share, 2), "position": "bottom" if y > 60 else "top" if y < 30 else "middle",
+            "words": round(typical, 1), "upper": upper > 0.7, "height": round(h, 1), "confidence": round(min(0.95, 0.4 + score), 2)}
 
 
 def read_text(video: Path, times: list[float], tell) -> list[list[dict]]:
@@ -314,7 +326,7 @@ def sound(video: Path, changes: list[float], spans: list[tuple[float, float]]) -
 def measure(video: Path, budget: float | None = None, text: bool = True, tell=lambda *_: None) -> dict:
     info = probe(video)
     parts, size = windows(info["seconds"], max(30.0, budget) if budget else min(480.0, max(240.0, info["seconds"] * 0.25))), small_size(info["width"], info["height"])
-    changes, cuts, zooms, pixels, still, scenes = [], [], [], [], [], 0
+    changes, cuts, zooms, pixels, still, flat, scenes = [], [], [], [], [], [], 0
     total = sum(d for _, d in parts)
     for i, (start, length) in enumerate(parts):
         tell("look", i, len(parts))
@@ -346,7 +358,9 @@ def measure(video: Path, budget: float | None = None, text: bool = True, tell=la
         every = sorted(firm + [t for t in settles(gray) if not any(same(t, k) for k in firm)])
         changes += [start + t for t in every]
         cuts += [start + t for t in hard]
-        pixels += [cv2.resize(f, (32, 18), interpolation=cv2.INTER_AREA).reshape(-1, 3) for f in frames[::RATE]]
+        looked = [cv2.resize(f, (64, 36), interpolation=cv2.INTER_AREA) for f in frames[::RATE // 2]]
+        flat += looked
+        pixels += [f[::2, ::2].reshape(-1, 3) for f in looked[::2]]
         edges = [0.0, *every, length]
         still += [b - a for a, b in zip(edges, edges[1:])]
     if not pixels:
@@ -362,7 +376,7 @@ def measure(video: Path, budget: float | None = None, text: bool = True, tell=la
         "zooms": {"perMin": round(len(quick) / minutes, 1), "seconds": round(float(np.median([z["seconds"] for z in ins])), 2) if ins else None,
                   "scale": round(float(np.median([max(z["scale"], 1 / z["scale"]) for z in ins])), 2) if ins else None, "slowPerMin": round((len(zooms) - len(quick)) / minutes, 1),
                   "confidence": round(min(0.85, 0.3 + len(quick) * 0.06), 2)},
-        "colour": {**palette(np.concatenate(pixels)), "confidence": 0.8},
+        "colour": {**palette(np.concatenate(pixels)), "cards": cards(flat), "confidence": 0.8},
     }
     if text:
         step = max(3.0, total / 50)

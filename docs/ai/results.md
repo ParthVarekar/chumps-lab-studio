@@ -255,16 +255,16 @@ Which style does it propose for what somebody says? 23 December 2026, local Qwen
 
 ### A style from a reference video
 
-`sidecar/src/cls_sidecar/style_probe.py` against the numbers taken by hand in [the effects study](../effects/research.md)
-(changes a minute by FFmpeg scene score / hard cuts a minute):
+`sidecar/src/cls_sidecar/style_probe.py` against the numbers taken by hand in [the effects study](../effects/research.md): changes a
+minute by FFmpeg scene score / hard cuts a minute. "With soft changes" also counts slides and dissolves, which that score misses.
 
-| Video | By hand, all of it | Probe, a part of it | Nearest style |
-|---|---:|---:|---|
-| Fireship, 6:25 | 30.5 / 13.1 | 27.8 / 15.3 | Fast tech explainer |
-| colsto, 29:12 | 14.8 / 7.7 | 10.9 / 8.0 | Product review, then Investigation |
-| bog, 20:32 | 3.2 / 2.0 | 5.0 / 3.8 | Quiet live coding, then Documentary |
-| Chumps Lab, C++ | 64.3 / 13.0 | 58.6 / 21.3 | Chumps Lab |
+| Video | By hand, all of it | Probe, a part of it | With soft changes | Nearest style |
+|---|---:|---:|---:|---|
+| Fireship, 6:25 | 30.5 / 13.1 | 27.8 / 15.3 | 37.6 | Fast tech explainer |
+| colsto, 29:12 | 14.8 / 7.7 | 10.9 / 8.0 | 17.3 | Product review, then Whiteboard and Investigation |
+| bog, 20:32 | 3.2 / 2.0 | 5.0 / 3.8 | 8.4 | Quiet live coding, then Documentary and Patient strategy |
+| Chumps Lab, C++ | 64.3 / 13.0 | 58.6 / 21.3 | 67.6 | Chumps Lab |
 
-The study counted cuts at the video's own size, the probe at 320 pixels, which explains part of the difference. What cannot be
-measured: humour, what is shown, and why. Saying what your own video is about ("my chess video") decides between styles that are
-equally near.
+Videos whose style is known, because the editor made them: [style/results.md](../style/results.md#a-style-from-a-video). What cannot
+be measured: humour, what is shown, and why. Saying what your own video is about ("my chess video") decides between styles that
+are about equally near.

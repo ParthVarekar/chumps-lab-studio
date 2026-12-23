@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { constants, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { StyleInputs } from '../shared/style';
 import type { Project } from '@cls/engine/src/seq/schema';
 import type { ExportOptions } from '@cls/engine/scripts/lib/pipeline2';
 import { applySeqOps, type SeqNote, type SeqOp } from '../shared/seqops';
@@ -96,6 +97,12 @@ export class StudioClient {
 	async job(route: 'reframe' | 'score', dir: string, input: Record<string, unknown>) {
 		const job = await this.wait<{ report?: unknown }>(`/api/v2/${route}`, dir, input);
 		return { state: job.state, message: job.step, report: job.report };
+	}
+
+	/** Draws the graphics the AI placed again in the style the project has. */
+	async restyle(dir: string, inputs: StyleInputs) {
+		if (!this.origin) throw new Error('Start Chumps Lab Studio first: the running editor does this work.');
+		return this.post<{ style: string; redrawn: number; removed: number; kept: number; version: number }>('/api/v2/style/apply', { dir, inputs });
 	}
 
 	/** A job of the running editor, followed to its end; each step goes to stderr. */

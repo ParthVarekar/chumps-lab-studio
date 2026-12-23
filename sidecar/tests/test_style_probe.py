@@ -122,6 +122,19 @@ class StyleProbe(unittest.TestCase):
         big = sp.captions([[box(t, 48, 9)] for t in ["NOBODY KNOWS", "THREE WEEKS", "LOOK AT THIS", "FASTER", "WAIT", "SO MUCH", "ONE MORE", "THE TRICK", "DONE", "GO ON", "RUN IT", "AGAIN"]])
         self.assertEqual((big["mode"], big["position"], big["upper"]), ("pop", "middle", True))
 
+    def test_captions_over_a_page_full_of_text(self):
+        """The page has a column of lines, some at the height of the captions, and some in the middle by chance."""
+        rng = np.random.default_rng(2)
+        page = lambda: [box("word " * int(rng.integers(3, 11)), float(rng.uniform(8, 96)), float(rng.uniform(1.8, 3.2)), float(rng.choice([4.0, 23.6, 78.0]))) for _ in range(24)]  # noqa: E731
+        c = sp.captions([[*page(), *([box(t, 84, 4.4)] if i % 4 else [])] for i, t in enumerate(LINES * 2)])
+        self.assertEqual((c["mode"], c["position"]), ("line", "bottom"), c)
+        self.assertEqual(sp.captions([page() for _ in range(24)])["mode"], "none")
+
+    def test_finds_the_colour_of_cards(self):
+        shots = [picture(i) for i in range(20)] + [np.full((H, W, 3), c, np.uint8) for c in [(255, 178, 36)] * 3 + [(20, 17, 12)] * 2] + [np.full((H, W, 3), (30, 30, 46), np.uint8)] * 30
+        got = sp.cards([cv2.resize(f, (64, 36)) for f in shots])
+        self.assertEqual([c["hex"] for c in got], ["#ffb224", "#14110c"], "the editor's own ground is left out")
+
     def test_screen_text_is_not_a_caption(self):
         # Lines of a program: they change, but they begin at the left. A menu: in the middle, but always the same.
         typed = [[box(t, 60, 3, 14), box("File Edit View Window Help", 2, 3)] for t in LINES]

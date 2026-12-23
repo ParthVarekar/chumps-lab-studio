@@ -12,6 +12,10 @@ a reason, and two others to compare. *Use this style* sets it. If too little is 
 get one question with pictures to choose from. Naming a creator ("like Fireship") works too: only the *kind* of style is taken,
 never their name, logo or material.
 
+**Match a video…** Show a video that is made the way you like. Its pace, camera, captions, colours and sound are measured on this
+computer, the nearest style is proposed, and what still differs is adjusted. The file is deleted afterwards, and nothing of what it
+shows or says is used.
+
 **Browse.** All styles in families, each with a moving picture under the pointer. The search understands what comes close, too:
 "old computer tapes" finds the retro styles. A click sets the style.
 
@@ -63,9 +67,11 @@ node app/cli/cls.mts style describe "It is for Shorts, make it fun, no memes" --
 | Reading what somebody says: wishes, restrictions, contradictions | `app/shared/style-match.ts` |
 | Choosing with a model, changing, the assistant's side | `app/server/style-director.ts` |
 | The panel | `app/src/pro/panels/StylePanel.tsx` |
+| A style from a video | `sidecar/src/cls_sidecar/style_probe.py`, `app/server/style-probe.ts` |
 | Following the style when a recording is edited | `app/server/auto-shots.ts`, `auto-build.ts`, `score.ts` |
 
 To add a style, write a preset and a look, run `app/scripts/gen-styles.mts`, then `style-samples.mts` and `style-previews.mts`.
 `app/test/styles.test.mts` checks that it is complete, readable and really different from the others, and
 `app/scripts/trait-effects.mts` that every switch changes an edit. How often the director is right:
-[ai/results.md](../ai/results.md#the-style-director). The design: [style/design.md](../style/design.md).
+[ai/results.md](../ai/results.md#the-style-director). How well edits keep to
+their style: [style/results.md](../style/results.md). The design: [style/design.md](../style/design.md).

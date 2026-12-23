@@ -174,6 +174,9 @@ The epic is done when all of these hold:
 
 The render checks (1 and 2) run on **8 styles from 8 different families**, not 5.
 
+**Result on 23 December 2026:** 1, 3, 4, 5, 6 and 7 hold. **2 does not:** the local vision model matches 10 of 16 sheets to their
+names, not 4 of 5. Numbers and likely causes: [results.md](results.md) and [the style director](../ai/results.md#the-style-director).
+
 ## Style core implementation (T-0015)
 
 - Import `StyleProfile`, `StyleTrait`, `StyleInputs`, `StyleBrief`, `StylePlan` and `composeStyle` from `app/shared/style.ts`. The schemas live in `engine/src/look/style-schema.ts` so the renderer can parse projects independently of the app. `app/shared/devices.ts` maps the versioned device IDs and recipes to the editor's intents, components and combos. Both the legacy `code` ID and catalogue `code_block` ID draw `CodeBlock`.

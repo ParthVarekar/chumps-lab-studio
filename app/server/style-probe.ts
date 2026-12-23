@@ -24,7 +24,7 @@ export const ProbeReport = z.object({
 	video: z.object({ seconds: z.number(), width: z.number(), height: z.number(), fps: z.number(), measured: z.number() }),
 	changes: z.object({ perMin: z.number(), opening: z.number(), cutsPerMin: z.number(), scenePerMin: z.number().optional(), longest: z.number(), typical: z.number(), confidence: sure }),
 	zooms: z.object({ perMin: z.number(), seconds: z.number().nullable(), scale: z.number().nullable(), slowPerMin: z.number(), confidence: sure }),
-	colour: z.object({ colours: z.array(z.object({ hex: z.string(), share: z.number() })), brightness: z.number(), dark: z.boolean(), saturation: z.number(), accent: z.string().nullable(), vivid: z.number(), confidence: sure }),
+	colour: z.object({ colours: z.array(z.object({ hex: z.string(), share: z.number() })), brightness: z.number(), dark: z.boolean(), /** full-screen colour cards: the grounds of titles */ cards: z.array(z.object({ hex: z.string(), share: z.number() })).default([]), saturation: z.number(), accent: z.string().nullable(), vivid: z.number(), confidence: sure }),
 	captions: z.object({ mode: z.enum(['none', 'pop', 'line']), share: z.number(), position: z.enum(['bottom', 'middle', 'top']).optional(), words: z.number().optional(), upper: z.boolean().optional(), confidence: sure }).optional(),
 	text: z.object({ words: z.number(), frames: z.number() }).optional(),
 	sound: z.object({ lufs: z.number().nullable(), speech: z.number(), music: z.boolean(), musicDb: z.number().nullable(), onChange: z.number().nullable(), confidence: sure }).nullable(),
@@ -42,11 +42,18 @@ const hue = (hex: string): number | null => {
 	if (d < 0.12) return null;
 	return (60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) + 360) % 360;
 };
+/** The largest difference of two colours in one of their three parts, 0 to 255. */
+const apart = (a: string, b: string) => Math.max(...[1, 3, 5].map((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16))));
+const light = (hex: string) => Math.max(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+/** The launch film's look has its colours in the scenes themselves (engine/src/film/kit.tsx). */
+const LAUNCH = { ink: '#121316', paper: '#F6F6F2', colors: ['#FFB224', '#9A8DFF', '#FF8AB5'] };
 const octaves = (a: number, b: number) => Math.abs(Math.log2(Math.max(0.2, a) / Math.max(0.2, b)));
 /** How far a style is from what was measured. What is measured poorly counts less. */
 export function distanceTo(p: StyleProfile, r: ProbeReport): number {
 	const look = typeof p.look === 'string' ? getLook(p.look) : p.look, tall = r.video.height > r.video.width * 1.2, captions = p.text.captions;
-	let d = 1.7 * octaves(r.changes.perMin, paceOfStyle(p)) * r.changes.confidence;
+	// A recording that changes a lot by itself makes every style look faster than it is, never slower.
+	const pace = paceOfStyle(p);
+	let d = (r.changes.perMin > pace ? 0.8 : 1.7) * octaves(r.changes.perMin, pace) * r.changes.confidence;
 	d += tall ? (p.fit.aspects.includes('9:16') ? 0 : 3) : p.family === 'short' ? 4 : 0;
 	if (r.captions) {
 		const c = r.captions;
@@ -56,10 +63,16 @@ export function distanceTo(p: StyleProfile, r: ProbeReport): number {
 	const zooms = p.devices.zoom_hold?.maxPerMin ?? 0;
 	if (r.zooms.perMin >= 1 && r.zooms.seconds) d += Math.min(1, 0.5 * octaves(r.zooms.seconds, p.camera.zoom.inFrames / 30)) * r.zooms.confidence + (zooms <= 2 ? 0.4 : 0);
 	else if (r.zooms.perMin < 0.6 && zooms >= 6) d += 0.5;
-	const ground = look.film?.ground ?? 'ink', own = hue(look.film?.colors[0] ?? look.accent), seen = r.colour.accent ? hue(r.colour.accent) : null;
+	const ground = look.film?.ground ?? (look.flat ? 'colour' : 'ink'), own = hue(look.film?.colors[0] ?? look.accent), seen = r.colour.accent ? hue(r.colour.accent) : null;
 	d += ground === 'ink' ? (r.colour.dark ? 0 : 0.5) : ground === 'paper' ? (r.colour.brightness > 0.6 ? 0 : 0.6) : r.colour.vivid > 0.08 ? 0 : 0.35;
+	// The colour of its cards says most about how a style looks.
+	const film = look.film ?? (look.flat ? LAUNCH : undefined), grounds = !film ? [] : ground === 'paper' ? [film.paper] : ground === 'ink' ? [film.ink] : film.colors.slice(0, 3);
+	// Nearly black grounds are all alike, so there it has to be almost the same one.
+	const off = Math.min(9, ...r.colour.cards.filter((c) => c.share >= 0.015).flatMap((c) => grounds.map((g) => apart(c.hex, g) / (light(g) < 40 ? 5 : 11))));
+	d += off <= 1 ? (ground === 'ink' ? -0.8 : -1.2) : off <= 1.8 ? -0.4 : r.colour.cards.some((c) => c.share >= 0.03) ? 0.25 : 0;
 	if (own !== null && seen !== null) { const off = Math.min(Math.abs(own - seen), 360 - Math.abs(own - seen)); d += r.colour.vivid > 0.02 ? Math.min(0.5, off / 180) : 0.2; }
-	if (r.sound?.onChange !== null && r.sound?.onChange !== undefined) d += 0.6 * Math.abs(r.sound.onChange - p.sound.sfx.density) * r.sound.confidence;
+	// Quiet effects under a voice cannot be heard here, so only a clear yes counts.
+	if ((r.sound?.onChange ?? 0) >= 0.25) d += 0.6 * Math.max(0, r.sound!.onChange! - p.sound.sfx.density) * r.sound!.confidence;
 	return d;
 }
 
@@ -83,10 +96,10 @@ export function matchProbe(r: ProbeReport, about?: StyleTalk): Omit<ProbeMatch, 
 		if (r.sound && r.sound.confidence >= 0.5) {
 			if (!r.sound.music && p.sound.music.presence !== 'none') add('sound-music-off', 'no music');
 			else if (r.sound.music && r.sound.musicDb !== null) { const db = Math.round(Math.max(-30, Math.min(-16, r.sound.musicDb))); if (Math.abs(db - p.sound.music.duckDb) >= 3) knobs.push({ path: 'sound.music.duckDb', value: db }); }
-			if (r.sound.onChange !== null && Math.abs(r.sound.onChange - p.sound.sfx.density) >= 0.25) knobs.push({ path: 'sound.sfx.density', value: Math.round(r.sound.onChange * 20) / 20 });
+			if (r.sound.onChange !== null && r.sound.onChange - p.sound.sfx.density >= 0.25) knobs.push({ path: 'sound.sfx.density', value: Math.round(Math.min(1, r.sound.onChange) * 20) / 20 });
 		}
-		const pace = r.changes.perMin / paceOfStyle(p);
-		if (r.changes.confidence >= 0.5 && pace > 1.45) add('energy-punchier', 'more energy'); else if (r.changes.confidence >= 0.5 && pace < 0.65) add('energy-calmer', 'calmer');
+		// More changes than the style makes may come from what was filmed; fewer cannot.
+		if (r.changes.confidence >= 0.5 && r.changes.perMin / paceOfStyle(p) < 0.65) add('energy-calmer', 'calmer');
 		if (r.zooms.seconds && r.zooms.perMin >= 1 && r.zooms.confidence >= 0.45) {
 			const frames = Math.max(3, Math.min(45, Math.round(r.zooms.seconds * 30)));
 			if (octaves(frames, p.camera.zoom.inFrames) > 0.4) knobs.push({ path: 'camera.zoom.inFrames', value: frames }, { path: 'camera.zoom.outFrames', value: Math.round(frames * 1.15) });

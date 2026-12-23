@@ -38,6 +38,7 @@ const examples = {
 	'style set': 'cls style set doc-documentary --traits humor-no-memes,sound-music-subtle',
 	'style describe': 'cls style describe "It is for Shorts, make it fun, no memes" --yes',
 	'style refine': 'cls style refine "calmer, fewer zooms" --yes',
+	'style restyle': 'cls style restyle',
 	reframe: 'cls reframe --shape tall',
 	music: 'cls music --energy calm',
 	film: 'cls film "A trailer for my note app, for students" --facts facts.txt --name "Notely" --seconds 90',
@@ -51,7 +52,7 @@ const flags: Record<Command, readonly string[]> = {
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
 	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
-	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], 'style list': [], 'style set': ['traits', 'dry-run'], 'style describe': ['model', 'yes'], 'style refine': ['model', 'yes'], reframe: ['shape'], music: ['energy'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
+	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], 'style list': [], 'style set': ['traits', 'dry-run'], 'style describe': ['model', 'yes'], 'style refine': ['model', 'yes'], 'style restyle': [], reframe: ['shape'], music: ['energy'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
 const toggles = new Set(['plan-only', 'keep-pauses', 'keep-retakes', 'keep-speed', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
 
@@ -232,7 +233,7 @@ export async function main(input: string[]) {
 	const args = new Arguments(input);
 	const human = args.yes('human');
 	const [base, sub, ...rest] = args.positionals;
-	const name = ['ops', 'intents', 'plan'].includes(base) ? base + ' ' + sub : base;
+	const name = ['ops', 'intents', 'plan', 'style'].includes(base) ? base + ' ' + sub : base;
 	const command = name as Command;
 	if (!base || (args.yes('help') && !Object.hasOwn(examples, name))) return { human, data: help() };
 	if (!Object.hasOwn(examples, command)) throw new Error('Unknown command: ' + name);
@@ -362,6 +363,7 @@ export async function main(input: string[]) {
 			result = { style: preset, traits, ...(await client.ops(dir, snapshot, ops, { dryRun: args.yes('dry-run'), note: `Style · ${STYLE_CATALOGUE.presets[preset]!.name}` })) };
 			break;
 		}
+		case 'style restyle': { const done = await client.restyle(dir, inputsNow(project)); result = { ...done, rev: done.version }; break; }
 		case 'style describe': case 'style refine': {
 			const text = operands.join(' ').trim();
 			if (!text) throw new Error(command === 'style describe' ? 'Say in quotes what the video is for and how it should feel.' : 'Say in quotes what should change.');

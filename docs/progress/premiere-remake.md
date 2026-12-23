@@ -605,3 +605,10 @@ project on 23 Dec 2026.
 - **Smart zoom**: the labels of the test accepted the algorithm's own fallback and boxes of 20 by 45 % of the frame. Read off the
   frames instead, precision was 0.73 (8 of 11), not above 0.8. Three causes fixed: a zoom whose words are over, going back to a line
   just left, movement over a sentence that is not the one being said. Now 0.89 (8 of 9), recall 0.59 (10 of 17 sentences).
+
+## 45. The styles, measured (`T-0020`, 23 Dec 2026, Claude)
+
+- `docs/style/results.md`: eight styles keep to their own numbers (48 of 48), every pair differs, 15 of 15 wishes from five
+  conversations hold in the finished edit. Below target: a vision model matches 10 of 16 sheets to their names.
+- The closed loop (edit in a known style, export, measure, propose) found three weaknesses of the probe and two of the rules:
+  captions over a page of text, quiet effects, colour cards; and "no memes" counting against styles known for having none.
