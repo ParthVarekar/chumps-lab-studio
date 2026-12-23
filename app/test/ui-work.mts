@@ -14,7 +14,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load res
 page.on('dialog', (d) => { errors.push(`a system dialog: ${d.message()}`); void d.dismiss(); });
 let good = 0, bad = 0, parts = 0;
 const check = (ok: boolean, name: string, detail: unknown = '') => { if (ok) good++; else bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `   ${JSON.stringify(detail)}`}`); };
-const part = async (name: string, f: () => Promise<void>) => { if (only && !name.includes(only)) return; if (half && (++parts > 5 ? 2 : 1) !== half) return; try { await f(); } catch (e) { check(false, name, (e as Error).message.slice(0, 200)); } };
+const part = async (name: string, f: () => Promise<void>) => { if (only && !name.includes(only)) return; if (half && (++parts > 6 ? 2 : 1) !== half) return; try { await f(); } catch (e) { check(false, name, (e as Error).message.slice(0, 200)); } };
 const near = (a: number, b: number, by = 0.05) => Math.abs(a - b) <= by;
 
 await page.goto(`http://localhost:${port}/?project=${encodeURIComponent(DIR)}`, { waitUntil: 'load' });
@@ -166,6 +166,45 @@ await part('transcript', async () => {
 	check((await js<number>(`return document.querySelectorAll('.txt-word').length;`)) === w.n, 'and undo brings them back');
 	await js(`st().seek(2); await wait(200); st().playPause(true); await wait(1200);`);
 	check((await js<number>(`return document.querySelectorAll('.txt-word.now').length;`)) <= 1 && (await js<boolean>(`for (let i = 0; i < 30; i++) { if (document.querySelector('.txt-word.now')) return true; await wait(50); } return false;`)), 'the word that is spoken lights up'); await js('st().playPause(false);');
+});
+
+await part('signs while working', async () => {
+	await fresh();
+	const c = await box(0, 'V2'); await page.mouse.move(c.x + 60, c.y + 10); await page.mouse.down(); await page.mouse.move(c.x + 120, c.y + 10, { steps: 4 }); await sleep(80);
+	const sign = await js<{ text: string; paper: string; far: number }>(`const e = document.querySelector('.tl-dragtip'), r = e.getBoundingClientRect(); return { text: e.textContent, paper: getComputedStyle(e).backgroundColor, far: Math.abs(r.x - ${Math.round(c.x + 120)}) + Math.abs(r.y - ${Math.round(c.y + 10)}) };`);
+	check(/^\+00:01:00/.test(sign.text) && sign.paper === 'rgb(246, 246, 242)' && sign.far < 90, 'a drag says how far it is, beside the mouse', sign); await page.keyboard.press('Escape'); await page.mouse.up(); await settle();
+	const b = await box(1); await page.mouse.click(b.x + b.w - 3, b.y + 20); await sleep(120);
+	check(await js<boolean>(`const e = document.querySelector('.clip-edge.out'); return !!e && getComputedStyle(e).borderRightWidth === '3px' && getComputedStyle(e).position === 'absolute';`), 'the edge that was clicked is marked'); await page.keyboard.press('Escape');
+});
+
+await part('sound, picture, search', async () => {
+	await js(`document.querySelector('.hd-wtab[data-ws="Audio"]').click(); await wait(900);`);
+	const f = await js<{ x: number; y: number; id: string; was: number }>(`const e = document.querySelector('.mix-strip [role="slider"], .mix-strip input[type="range"]'), r = e.getBoundingClientRect(), t = seq().audioTracks[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2, id: t.id, was: t.volume };`);
+	await js(`document.querySelector('.mix-strip [role="slider"], .mix-strip input[type="range"]').focus(); st().set({ history: [], historyAll: [], historyIndex: -1 });`); await page.keyboard.press('ArrowDown'); await settle(); await sleep(700); await settle();
+	const now = await js<{ v: number; steps: number }>(`return { v: seq().audioTracks[0].volume, steps: st().history.length };`); check(now.v < f.was && now.steps === 1, 'a fader goes down with the arrow key, as one step', { ...f, ...now }); await js('await st().undo();');
+	await js(`document.querySelector('.hd-wtab[data-ws="Editing"]').click(); await wait(900);`); const size = () => js<number>(`return Math.round([...document.querySelectorAll('[data-panel="program"] .mon-stage *')].reduce((m, e) => Math.max(m, e.getBoundingClientRect().width), 0));`);
+	const fit = await size(); await page.select('[data-panel="program"] .mon-zoom', '0.25'); await sleep(350); const small = await size(); await page.select('[data-panel="program"] .mon-zoom', 'fit'); await sleep(350);
+	check(small < fit * 0.9 && Math.abs((await size()) - fit) <= 1, 'the picture can be made smaller and fitted again', { fit, small });
+	await js(`st().show('effects'); await wait(400);`); await page.keyboard.down('Control'); await page.keyboard.press('f'); await page.keyboard.up('Control'); await sleep(500);
+	check(await js<boolean>(`return !!document.activeElement?.closest('.pp-search');`), 'Ctrl+F finds a file even when another panel is in front'); await js('document.activeElement.blur();');
+});
+
+await part('recordings: bringing in and listening', async () => {
+	const { spawnSync } = await import('node:child_process'), { mkdtempSync, rmSync } = await import('node:fs'), { ffmpegPath } = await import('@cls/engine/scripts/lib/ffmpeg'), tmp = mkdtempSync('D:/ChumpsLabStudio/tmp/ui-work-'), file = `${tmp}/from obs ${Date.now()}.mkv`;
+	try {
+		spawnSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=60:d=3', '-f', 'lavfi', '-i', 'sine=440:r=48000:d=3', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file], { windowsHide: true });
+		await js(`st().show('project'); window.__told = []; const off = window.__ed.subscribe((s, p) => { if (s.uploads !== p.uploads) for (const u of s.uploads) window.__told.push(u.making !== undefined ? 'making' : u.pct < 100 ? 'copying' : 'looking'); }); window.__off = off; await wait(300);`);
+		const before = await js<number>('return st().project.items.length;'); await ((await page.$('[data-panel="project"] input[type="file"]')) as unknown as { uploadFile: (f: string) => Promise<void> }).uploadFile(file);
+		await js(`for (let i = 0; i < 200 && (st().project.items.length === ${before} || st().uploads.length); i++) await wait(50); window.__off();`);
+		const it = await js<{ path: string; fps: number; id: string; told: string[]; left: number }>(`const it = st().project.items.at(-1); return { id: it.id, path: it.path, fps: it.fps, told: [...new Set(window.__told)], left: st().uploads.length };`);
+		check(/^media\/from obs \d+\.mp4$/.test(it.path) && it.fps === 60 && it.told.includes('making') && it.left === 0, 'an MKV comes in as a file that plays, and the window says what it does', it);
+		await js(`await st().run([{ op: 'remove_item', id: '${it.id}' }], 'clean up');`); rmSync(`${DIR}/${it.path}`, { force: true }); rmSync(`${DIR}/media/_thumbs/${it.path.slice(6)}.jpg`, { force: true });
+	} finally { rmSync(tmp, { recursive: true, force: true }); }
+	const ready = await js<boolean>(`const r = await fetch('/api/v2/packs', { headers: { 'X-Studio': '1' } }).then((x) => x.json()); return !!r.packs.find((p) => p.packId === 'speech')?.ready;`); if (!ready) { console.log('     (nothing on this PC can listen: that part is left out)'); return; }
+	const said = await js<number>(`st().show('text'); await wait(400); return st().words.length;`); await js(`document.querySelector('[data-panel="text"] .txt-bar button[title="More"]').click(); await wait(150); [...document.querySelectorAll('.ctx-item')].find((x) => /Transcribe Again/.test(x.innerText)).click(); for (let i = 0; i < 100 && !document.querySelector('[data-testid="listening"]'); i++) await wait(50); await wait(700);`);
+	const during = await js<string>(`return document.querySelector('[data-testid="listening"]')?.innerText ?? '';`); await js(`document.querySelector('[data-testid="listening"] button').click(); for (let i = 0; i < 100 && document.querySelector('[data-testid="listening"]'); i++) await wait(50);`);
+	const end = await js<{ on: boolean; words: number; status: string }>(`return { on: !!document.querySelector('[data-testid="listening"]'), words: st().words.length, status: st().status };`);
+	check(/Listening/.test(during) && !end.on && end.words === said && /^Stopped/.test(end.status), 'listening can be stopped, and the words that were there stay', { during, said, ...end });
 });
 
 await part('windows', async () => {

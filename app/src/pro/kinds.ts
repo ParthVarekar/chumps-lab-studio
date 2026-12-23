@@ -45,7 +45,7 @@ export function clipKind(c: Clip, item: Item | undefined, track: 'video' | 'audi
 /** What our components make, in words. Clips made from them carry the component's name ("BlurRegion · …") in the file. */
 const PLAIN: Record<string, string> = {
 	KineticWord: 'Word', Header: 'Headline', PopImage: 'Picture', IdeaPicture: 'Drawing', EvidenceCard: 'Card', MemeSticker: 'Sticker', VideoClip: 'Video', MemeCut: 'Meme', UILabel: 'Label', ColorChip: 'Color', CodeBlock: 'Code', BarChart: 'Chart', NeuralNet: 'Network', BlurRegion: 'Blur', ClickRipple: 'Click', StepBadge: 'Step', LowerThird: 'Lower third', FadeBlack: 'Fade to black', Letterbox: 'Cinema bars',
-	SlideTitle: 'Title', TiltedLabel: 'Tilted label', TypewriterTitle: 'Typed title', StrikeReplace: 'Crossed out', CounterRoll: 'Counter', CursorGlide: 'Pointer', ToastCard: 'Note', BracketCallout: 'Bracket', DiagramFlow: 'Diagram', DocHighlightCard: 'Document', ProgressBar: 'Progress', BeforeAfter: 'Before and after', ChapterCard: 'Chapter', Lookalike: 'Made-up text', Generated: '', Element: '',
+	SlideTitle: 'Title', TiltedLabel: 'Slanted label', TypewriterTitle: 'Typed title', StrikeReplace: 'Crossed out', CounterRoll: 'Counter', CursorGlide: 'Pointer', ToastCard: 'Note', BracketCallout: 'Bracket', DiagramFlow: 'Diagram', DocHighlightCard: 'Document', ProgressBar: 'Progress', BeforeAfter: 'Before and after', ChapterCard: 'Chapter', Lookalike: 'Made-up text', Generated: '', Element: '',
 };
 /** What a clip is called on the screen. */
 export function clipName(c: Clip, item?: Item): string {

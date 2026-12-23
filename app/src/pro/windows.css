@@ -16,8 +16,6 @@
 .dlg-sep { height: 1px; background: var(--line); margin: 4px 0; }
 .dlg-note { color: var(--t3); line-height: 1.5; }
 .dlg-error { padding: 8px 12px; border-radius: 4px; background: var(--g3); box-shadow: inset 2px 0 0 var(--ember); color: var(--t1); line-height: 1.45; user-select: text; }
-.dlg-meta { display: flex; gap: 4px 16px; flex-wrap: wrap; color: var(--t3); }
-.dlg-meta b { color: var(--t1); }
 .dlg-chain { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: 4px; background: var(--g3); color: var(--t3); }
 .dlg-chain.on { background: var(--paper); color: var(--ink); font-weight: 600; }
 .dlg-colors { display: flex; gap: 7px; flex-wrap: wrap; padding: 2px; }

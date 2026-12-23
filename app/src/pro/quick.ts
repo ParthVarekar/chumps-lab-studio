@@ -30,10 +30,10 @@ export type QuickPick = { kind: 'tile'; tile: Tile } | { kind: 'zoom' } | { kind
 
 export const MOODS = ['shock', 'anger', 'sad', 'happy', 'confusion'] as const;
 export const ZOOM_TILES: { id: string; label: string; hint: string; pick: QuickPick }[] = [
-	{ id: 'zoom', label: 'Zoom', hint: 'Drag the region to zoom into', pick: { kind: 'zoom' } },
-	{ id: 'focus-spot', label: 'Zoom + spotlight', hint: 'One box: zoom in, dim the rest (grouped)', pick: { kind: 'focus', effect: 'spotlight' } },
-	{ id: 'focus-hl', label: 'Zoom + highlight', hint: 'One box: zoom in and outline it (grouped)', pick: { kind: 'focus', effect: 'hl-box' } },
-	{ id: 'label', label: 'Label', hint: 'Drag around a UI element, then type the text', pick: { kind: 'label' } },
+	{ id: 'zoom', label: 'Zoom', hint: 'Drag a box around what should be larger', pick: { kind: 'zoom' } },
+	{ id: 'focus-spot', label: 'Zoom and spotlight', hint: 'One box: closer, and the rest goes dark', pick: { kind: 'focus', effect: 'spotlight' } },
+	{ id: 'focus-hl', label: 'Zoom and highlight', hint: 'One box: closer, with a line around it', pick: { kind: 'focus', effect: 'hl-box' } },
+	{ id: 'label', label: 'Label', hint: 'Drag a box around something, then type its name', pick: { kind: 'label' } },
 ];
 export { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES };
 export type { Tile };
@@ -297,7 +297,7 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 	const region: Region = { x: Math.min(raw.x0, raw.x1), y: Math.min(raw.y0, raw.y1), w: Math.abs(raw.x1 - raw.x0), h: Math.abs(raw.y1 - raw.y0) };
 	const small = Math.hypot((raw.x1 - raw.x0) * (seq.width / seq.height), raw.y1 - raw.y0) < 1.6;
 	if (pick.kind === 'box') {
-		if (region.w < 1 || region.h < 1) { useEd.setState({ status: `Drag a box for ${pick.label}` }); return; }
+		if (region.w < 1 || region.h < 1) { useEd.setState({ status: `Drag a box for “${pick.label}”` }); return; }
 		useEd.setState({ quickPick: null });
 		pick.done(region);
 		return;
@@ -313,14 +313,14 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 			const a = conv(raw.x0, raw.y0), b = conv(raw.x1, raw.y1);
 			ops = tileOps(p, seq, tile, { time: t, vector: { x0: a.x, y0: a.y, x1: b.x, y1: b.y } });
 		} else if (small) {
-			if (tile.placement !== 'point') { useEd.setState({ status: `Drag a box for ${tile.label}` }); return; }
+			if (tile.placement !== 'point') { useEd.setState({ status: `Drag a box for “${tile.label}”` }); return; }
 			const pt = conv(raw.x0, raw.y0);
 			ops = tileOps(p, seq, tile, { time: t, point: { x: pt.x, y: pt.y } });
 		} else ops = tileOps(p, seq, tile, { time: t, region: stage ? toStage(p, seq, region, t) : region });
 		note = tile.label;
 	} else if (pick.kind === 'combo') {
 		const combo = pick.combo;
-		if (combo.placement === 'region' && (region.w < 1.5 || region.h < 1.5)) { useEd.setState({ status: `Drag a box for ${combo.label}` }); return; }
+		if (combo.placement === 'region' && (region.w < 1.5 || region.h < 1.5)) { useEd.setState({ status: `Drag a box for “${combo.label}”` }); return; }
 		const stageNeeded = combo.steps.some((s) => s.kind === 'zoom' || (s.kind === 'component' && (s.space ?? defaultSpaceFor(s.component)) === 'stage'));
 		const pt = combo.placement === 'point' && small
 			? (stageNeeded ? toStage(p, seq, { x: raw.x0, y: raw.y0, w: 0, h: 0 }, t) : { x: raw.x0, y: raw.y0 })
@@ -332,7 +332,7 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 		ops = compileComboOps(p, seq, combo, { time: t, region: rgn, point: pt }, (role) => sfxMap.get(role) ?? null).ops;
 		note = combo.label;
 	} else {
-		if (region.w < 1.5 || region.h < 1.5) { useEd.setState({ status: 'Drag a box on the Program Monitor' }); return; }
+		if (region.w < 1.5 || region.h < 1.5) { useEd.setState({ status: 'Drag a box in the picture' }); return; }
 		const r = toStage(p, seq, region, t);
 		if (pick.kind === 'zoom') { ops = zoomOps(p, seq, t, 2.5, r); note = 'Zoom'; }
 		else if (pick.kind === 'focus') { ops = focusOps(p, seq, pick.effect, t, r); note = pick.effect === 'spotlight' ? 'Zoom + spotlight' : 'Zoom + highlight'; }
@@ -355,7 +355,7 @@ export async function tileClick(tile: Tile) {
 	const seq = p ? p.sequences.find((s) => s.id === p.activeSequence) ?? p.sequences[0] : null;
 	if (!p || !seq) return;
 	if (tile.placement === 'moment') { await st.run(tileOps(p, seq, tile, { time: st.time }), tile.label); return; }
-	useEd.setState({ quickPick: { kind: 'tile', tile }, status: tile.placement === 'vector' ? `Drag on the Program Monitor from the tail to the tip (${tile.label})` : tile.placement === 'point' ? `Click on the Program Monitor where ${tile.label} goes (or drag a box)` : `Drag a box on the Program Monitor for ${tile.label}` });
+	useEd.setState({ quickPick: { kind: 'tile', tile }, status: tile.placement === 'vector' ? 'Drag in the picture from the end of the arrow to its tip' : tile.placement === 'point' ? `Click in the picture where “${tile.label}” goes, or drag a box` : `Drag a box in the picture for “${tile.label}”` });
 }
 
 /** A tile dropped on the Program Monitor (point in %) or the Timeline (time; default box). */
@@ -498,8 +498,8 @@ export async function comboClick(combo: Combo) {
 	useEd.setState({
 		quickPick: { kind: 'combo', combo },
 		status: combo.placement === 'point'
-			? `Click on the Program Monitor where ${combo.label} goes (or drag a box)`
-			: `Drag a box on the Program Monitor for ${combo.label}`,
+			? `Click in the picture where “${combo.label}” goes, or drag a box`
+			: `Drag a box in the picture for “${combo.label}”`,
 	});
 }
 

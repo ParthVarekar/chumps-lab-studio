@@ -93,7 +93,7 @@ export async function showWords(id: string, said: SaidWord[]) {
 export function drawPlace(clip: Clip, done: (place: string) => void) {
 	const st = useEd.getState(), quiz = sourceOf(clip)?.scene.type === 'quiz';
 	if (quiz || st.time < clip.start || st.time >= clip.start + clip.duration) st.seek(clip.start + Math.min(0.9, clip.duration / 2));
-	useEd.setState({ quickPick: { kind: 'box', label: 'the place', done: (r) => { const now = useEd.getState(), p = now.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0]; if (p && seq) done(boxPlace(onPicture(p, seq, clip, now.time, r))); } }, status: 'Drag a box on the Program Monitor' });
+	useEd.setState({ quickPick: { kind: 'box', label: 'the place', done: (r) => { const now = useEd.getState(), p = now.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0]; if (p && seq) done(boxPlace(onPicture(p, seq, clip, now.time, r))); } }, status: 'Drag a box in the picture' });
 }
 /** The ops that bring captions back to the voice after clips moved or speech was cut (none: they already follow it). */
 export function captionOpsNow(st = useEd.getState()): SeqOp[] {
@@ -117,7 +117,7 @@ export async function syncScenes() {
 export async function sceneClick(tile: SceneTile) {
 	if (tile.montage) { await recap(); return; }
 	if (!tile.draw) { await put(tile); return; }
-	useEd.setState({ quickPick: { kind: 'box', label: tile.label, done: (r) => void put(tile, r) }, status: `Drag a box on the Program Monitor: ${tile.label}` });
+	useEd.setState({ quickPick: { kind: 'box', label: tile.label, done: (r) => void put(tile, r) }, status: `Drag a box in the picture for “${tile.label}”` });
 }
 
 /** A cut tile: onto the cut nearest the playhead (or `at`), or the selected clip's own, with its sound. */

@@ -122,7 +122,6 @@
 .monitor { container-type: inline-size; display: flex; flex-direction: column; height: 100%; }
 .monitor.empty { justify-content: center; }
 .mon-head { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; }
-.mon-badge { padding: 0 6px; border-radius: 3px; background: var(--paper); color: var(--ink); font-size: 11px; font-weight: 600; line-height: 18px; }
 .pro-app .mon-source-menu { border-color: transparent; background: none; max-width: 80%; }
 .mon-stage-wrap { flex: 1; min-height: 0; display: flex; overflow: auto; background: var(--g0); }
 .mon-stage { position: relative; flex: none; margin: auto; }
@@ -231,6 +230,9 @@
 .tl-clip { position: absolute; top: 1px; bottom: 1px; border-radius: 3px; overflow: hidden; background: color-mix(in oklab, var(--clip) 70%, var(--ink)); color: var(--ink); contain: strict; }
 .tl-clip:hover { background: color-mix(in oklab, var(--clip) 80%, var(--ink)); }
 .tl-clip.sel { background: var(--clip); outline: 2px solid var(--paper); outline-offset: -2px; z-index: 1; }
+.clip-edge { position: absolute; top: 0; bottom: 0; z-index: 3; width: 7px; border: 3px solid var(--paper); pointer-events: none; }
+.clip-edge.in { left: 0; border-right: 0; }
+.clip-edge.out { right: 0; border-left: 0; }
 .tl-clip.off { background: color-mix(in oklab, var(--clip) 26%, var(--ink)); color: var(--t3); }
 .tl-clip.off canvas { opacity: 0.35; }
 .clip-label { position: absolute; left: 0; right: 0; top: 0; height: 16px; display: flex; align-items: center; gap: 4px; padding: 0 6px; font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; overflow: hidden; }
@@ -256,6 +258,7 @@
 .tl-clip.rv-lock { outline: 1.5px solid var(--mango); outline-offset: -2px; }
 .tl-marquee { position: absolute; border: 1px solid var(--paper); background: rgb(246 246 242 / 0.1); pointer-events: none; z-index: 5; }
 .tl-snapline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mango); pointer-events: none; z-index: 5; }
+.tl-dragtip { position: absolute; z-index: 6; padding: 3px 7px; border-radius: 3px; background: var(--paper); color: var(--ink); font: 600 11.5px/1.2 var(--num); font-variant-numeric: tabular-nums; white-space: pre; pointer-events: none; }
 .tl-marker-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mk); opacity: 0.3; pointer-events: none; }
 .tl-playhead { position: absolute; top: 0; left: 0; width: 1px; background: var(--paper); pointer-events: none; z-index: 6; will-change: transform; }
 .ph-head { position: sticky; top: 0; width: max-content; padding: 0 6px; transform: translateX(-50%); border-radius: 2px; background: var(--paper); color: var(--ink); font: 600 11.5px/17px var(--num); font-variant-numeric: tabular-nums; }
