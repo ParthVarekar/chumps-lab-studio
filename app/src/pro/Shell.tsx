@@ -25,7 +25,7 @@ import { ColorClipGrid, ScopesPanel } from './panels/Scopes';
 import { TextPanel } from './panels/TextPanel';
 import { TimelinePanel } from './panels/Timeline';
 import { savePref, useEd, useProject, useSeq, type PanelId } from './store';
-import { ContextMenuHost, openMenu, type MenuItem } from './ui';
+import { ContextMenuHost, openMenu, useMenu, type MenuItem } from './ui';
 
 // ------------------------------------------------------------------ panels
 const MediaBrowser: React.FC = () => <div className="panel-empty">Import files with File &gt; Import (Ctrl+I), the Import button in the Project panel, or by dropping them on the Project panel or the Timeline.</div>;
@@ -245,7 +245,9 @@ function menuItems(top: string): MenuItem[] {
 }
 
 const MenuBar: React.FC = () => {
-	const [open, setOpen] = useState<string | null>(null);
+	const [open, setOpen] = useState<string | null>(null), shown = useMenu((s) => s.at);
+	// The menu closes by itself when something is chosen or Escape is pressed: the next click has to open it again.
+	useEffect(() => { if (!shown) setOpen(null); }, [shown]);
 	useEffect(() => { if (!open) return; const close = () => setOpen(null); const t = setTimeout(() => window.addEventListener('pointerdown', close), 0); return () => { clearTimeout(t); window.removeEventListener('pointerdown', close); }; }, [open]);
 	return (
 		<div className="menubar">

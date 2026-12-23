@@ -1193,7 +1193,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 		}
 		case 'set_captions': {
 			let ct: CaptionTrack | undefined = op.track ? s.captionTracks.find((c) => c.id === op.track) : s.captionTracks[0];
-			if (!ct) { ct = { id: `cap${s.captionTracks.length + 1}`, name: op.name ?? 'Subtitle', enabled: true, segments: [], style: { font: 'Inter', size: Math.round(s.height * 0.05), weight: 700, italic: false, color: '#ffffff', align: 'center', tracking: 0, leading: 1.15, caps: false, underline: false, position: 'bottom', offset: 8 } }; s.captionTracks.push(ct); }
+			if (!ct) { ct = { id: `cap${s.captionTracks.length + 1}`, name: op.name ?? 'Subtitle', enabled: true, segments: [], style: { font: 'Inter', size: Math.round(Math.min(s.height, s.width) * (s.height > s.width * 1.2 ? 0.062 : 0.05)), weight: 700, italic: false, color: '#ffffff', align: 'center', tracking: 0, leading: 1.15, caps: false, underline: false, position: 'bottom', offset: s.height > s.width * 1.2 ? 22 : 8 } }; s.captionTracks.push(ct); } // vertical: above the title and buttons that apps lay over the video
 			if (op.segments) ct.segments = op.segments.filter((g) => g.end > g.start).map((g, i) => ({ id: `${ct!.id}s${i + 1}`, start: sn(x, g.start), end: sn(x, g.end), text: g.text }));
 			if (op.style) ct.style = { ...ct.style, ...op.style };
 			if (op.enabled !== undefined) ct.enabled = op.enabled;

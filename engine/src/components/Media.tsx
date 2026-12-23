@@ -19,7 +19,7 @@ export const PopImageProps = z.object({
 /** A logo, icon, photo or cut-out that pops into place. No frame by default (your style). */
 export const PopImage: React.FC<ComponentProps<z.infer<typeof PopImageProps>>> = ({ props, layer }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const src = useAsset(props.src);
 	if (props.card !== 'none') {
 		const side = Math.min((layer.box.w / 100) * W, (layer.box.h / 100) * H);
@@ -32,7 +32,7 @@ export const PopImage: React.FC<ComponentProps<z.infer<typeof PopImageProps>>> =
 				width: '100%',
 				height: '100%',
 				objectFit: props.fit,
-				borderRadius: props.rounded ? look.cardRadius * H : 0,
+				borderRadius: props.rounded ? look.cardRadius * S : 0,
 				filter: props.shadow ? 'drop-shadow(0 0.5vh 1.5vh rgba(0,0,0,0.5))' : undefined,
 			}}
 		/>
@@ -105,24 +105,24 @@ export const EvidenceCardProps = z.object({
 /** A screenshot on a light card; after it lands, a highlighter sweeps across the quoted region. */
 export const EvidenceCard: React.FC<ComponentProps<z.infer<typeof EvidenceCardProps>>> = ({ props, layer, frame }) => {
 	const { look } = useStudio();
-	const { fps, height: H } = useVideoConfig();
+	const { fps, width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const color = ({ accent: look.accent, accent2: look.accent2, text: look.text } as Record<string, string>)[props.highlightColor] ?? props.highlightColor;
 	const start = toFrame(layer.enter.at + props.highlightDelay, fps) + layer.enter.durationFrames;
 	const sweep = interpolate(frame - start, [0, 10], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-	const pad = 0.012 * H;
+	const pad = 0.012 * S;
 	return (
 		<div
 			style={{
 				width: '100%',
 				height: '100%',
 				background: '#F4F1EA',
-				borderRadius: look.cardRadius * H,
+				borderRadius: look.cardRadius * S,
 				boxShadow: look.shadow,
 				padding: pad,
 				boxSizing: 'border-box',
 			}}
 		>
-			<div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', borderRadius: look.cardRadius * H * 0.5 }}>
+			<div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', borderRadius: look.cardRadius * S * 0.5 }}>
 				<Img src={useAsset(props.src)} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
 				{props.highlight && sweep > 0 ? (
 					<div
@@ -152,14 +152,14 @@ export const ColorChipProps = z.object({
 /** A colour swatch, e.g. when the narration names a colour. */
 export const ColorChip: React.FC<ComponentProps<z.infer<typeof ColorChipProps>>> = ({ props, layer }) => {
 	const { look } = useStudio();
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	return (
 		<div
 			style={{
 				width: '100%',
 				height: '100%',
 				background: props.color,
-				borderRadius: look.cardRadius * H,
+				borderRadius: look.cardRadius * S,
 				boxShadow: look.shadow,
 				display: 'flex',
 				alignItems: 'flex-end',
@@ -167,7 +167,7 @@ export const ColorChip: React.FC<ComponentProps<z.infer<typeof ColorChipProps>>>
 			}}
 		>
 			{props.label ? (
-				<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: look.flat ? Math.max(0.028 * H, (layer.box.h / 100) * H * 0.17) : 0.03 * H, color: look.flat ? inkOn(props.color) : '#fff', letterSpacing: look.flat ? '-0.04em' : undefined, paddingBottom: 0.01 * H }}>{props.label}</span>
+				<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: look.flat ? Math.max(0.028 * S, (layer.box.h / 100) * H * 0.17) : 0.03 * S, color: look.flat ? inkOn(props.color) : '#fff', letterSpacing: look.flat ? '-0.04em' : undefined, paddingBottom: 0.01 * S }}>{props.label}</span>
 			) : null}
 		</div>
 	);

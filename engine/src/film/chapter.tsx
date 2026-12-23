@@ -5,7 +5,7 @@
 import React from 'react';
 import { z } from 'zod';
 import type { ComponentProps } from '../components/types';
-import { at, Board, BOARD_H, BOARD_W, CLIP_COLORS, clamp, EASE, FONT, INK, layoutText, lerp, MONO, PAPER, wordWidth, Words, type ClipColor } from './kit';
+import { at, Board, CLIP_COLORS, clamp, EASE, fillText, FONT, INK, isNarrow, layoutText, lerp, MONO, PAPER, safeOf, useBoard, wordWidth, Words, type ClipColor } from './kit';
 import { camAt, project, World, type Cam, type CamKey } from './stage';
 import { Accent } from './statement';
 
@@ -23,7 +23,6 @@ export const ChapterProps = z.object({
 
 const CW = 1180, CH = 300, SX = 452, SY = 322;
 const box = (i: number) => ({ x: i * SX, y: -i * SY, w: CW, h: CH });
-const COVER = Math.max(BOARD_W / CW, BOARD_H / CH) * 1.03;
 const hash = (n: number) => { const x = Math.sin(n * 91.7 + 47.3) * 24634.6345; return x - Math.floor(x); };
 
 /** A slice of a real-looking waveform or a filmstrip: the texture that makes a coloured block read as a clip. */
@@ -34,9 +33,9 @@ const Texture: React.FC<{ i: number; w: number; h: number }> = ({ i, w, h }) => 
 );
 
 export const Chapter: React.FC<ComponentProps<z.infer<typeof ChapterProps>>> = ({ props: p, elapsed: t }) => {
-	const n = p.chapters.length;
-	const all = { x: ((n - 1) * SX + CW) / 2, y: (-(n - 1) * SY + CH) / 2, z: Math.min(1760 / ((n - 1) * SX + CW), 910 / ((n - 1) * SY + CH)) };
-	const mid = (i: number) => { const b = box(i); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; };
+	const n = p.chapters.length, b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), COVER = Math.max(b.W / CW, b.H / CH) * 1.03, one = { x: 0, y: 0, w: 1, h: 1 };
+	const all = { x: ((n - 1) * SX + CW) / 2, y: (-(n - 1) * SY + CH) / 2, z: Math.min((narrow ? b.W * 0.9 : 1760) / ((n - 1) * SX + CW), (narrow ? safe.h * 0.94 : 910) / ((n - 1) * SY + CH)) };
+	const mid = (i: number) => { const r = box(i); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; };
 	const keys: CamKey[] = [];
 	if (p.from >= 0) keys.push({ t: 0, dur: 0, ...mid(p.from), z: COVER });
 	else keys.push({ t: 0, dur: 0, x: all.x, y: all.y + 40, z: all.z * 0.94 });
@@ -57,44 +56,44 @@ export const Chapter: React.FC<ComponentProps<z.infer<typeof ChapterProps>>> = (
 	const prevStop = cur ? p.stops[p.stops.indexOf(cur) - 1] : undefined;
 	const ph = cur ? lerp(prevStop ? box(prevStop.index).x + CW * 0.18 : -200, box(cur.index).x + CW * 0.18, at(t, cur.t, 0.6, 'inOut')) : phx;
 	const secs = p.time + t, tc = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}:${String(Math.floor((s % 1) * 30)).padStart(2, '0')}`;
-	const top = project(cam, { x: 0, y: 0, w: 1, h: 1 }, ph, 0);
+	const top = project(cam, one, ph, 0, b);
 	const titleOut = p.out;
 	return (
 		<Board bg={INK}>
 			<World cam={cam}>
 				{Array.from({ length: n + 4 }, (_, k) => <div key={k} style={{ position: 'absolute', left: -4000, top: box(k - 2).y + CH + (SY - CH) / 2, width: 13000, height: 2 / cam.z, background: 'rgba(246,246,242,0.09)' }} />)}
 				{p.chapters.map((c, i) => {
-					const b = box(i), col = CLIP_COLORS[c.color as ClipColor], active = cur ? cur.index === i : true, dimmed = p.from >= 0 && p.to >= 0 ? i > p.to : false;
-					const w = b.w * line(i);
+					const r = box(i), col = CLIP_COLORS[c.color as ClipColor], active = cur ? cur.index === i : true, dimmed = p.from >= 0 && p.to >= 0 ? i > p.to : false;
+					const w = r.w * line(i);
 					return (
-						<div key={i} style={{ position: 'absolute', left: b.x, top: b.y, width: w, height: b.h, borderRadius: 22 * (1 - grow), background: dimmed ? `color-mix(in oklab, ${col} 34%, ${INK})` : active ? col : `color-mix(in oklab, ${col} 46%, ${INK})`, overflow: 'hidden', transform: cur?.index === i ? `scale(${1 + 0.05 * at(t, cur.t + 0.18, 0.5)})` : undefined }}>
-							<div style={{ opacity: 1 - clamp(grow * 1.6) }}><Texture i={i} w={b.w} h={b.h} /></div>
+						<div key={i} style={{ position: 'absolute', left: r.x, top: r.y, width: w, height: r.h, borderRadius: 22 * (1 - grow), background: dimmed ? `color-mix(in oklab, ${col} 34%, ${INK})` : active ? col : `color-mix(in oklab, ${col} 46%, ${INK})`, overflow: 'hidden', transform: cur?.index === i ? `scale(${1 + 0.05 * at(t, cur.t + 0.18, 0.5)})` : undefined }}>
+							<div style={{ opacity: 1 - clamp(grow * 1.6) }}><Texture i={i} w={r.w} h={r.h} /></div>
 							{p.to === i ? null : <div style={{ position: 'absolute', left: 34 / Math.max(cam.z, 0.34) * 0.36 + 10, top: 26, right: 20, display: 'flex', alignItems: 'baseline', gap: 26, whiteSpace: 'nowrap', fontFamily: FONT, fontWeight: 700, letterSpacing: '-0.04em', color: INK, fontSize: Math.min(90, (CW - 90) / (wordWidth(c.title, 700, -0.04) + 0.95)), lineHeight: 1.05, opacity: p.from === i ? at(t, 0.12, 0.3) : clamp(line(i) * 2 - 1) }}><span style={{ opacity: 0.55 }}>{i + 1}</span><span>{c.title}</span></div>}
 						</div>
 					);
 				})}
 			</World>
 			{grow < 0.98 ? (
-				<div style={{ position: 'absolute', left: top[0], top: 0, height: BOARD_H, width: 0, opacity: 1 - clamp(grow * 1.8 - 0.5) }}>
-					<div style={{ position: 'absolute', left: -2, top: 58, width: 4, height: BOARD_H, background: PAPER }} />
-					<div style={{ position: 'absolute', left: 0, top: 26, transform: 'translateX(-50%)', background: PAPER, color: INK, fontFamily: MONO, fontWeight: 500, fontSize: 26, letterSpacing: '-0.02em', padding: '6px 14px 7px', borderRadius: 8 }}>{tc(secs)}</div>
+				<div style={{ position: 'absolute', left: top[0], top: 0, height: b.H, width: 0, opacity: 1 - clamp(grow * 1.8 - 0.5) }}>
+					<div style={{ position: 'absolute', left: -2, top: narrow ? safe.y - 30 : 58, width: 4, height: b.H, background: PAPER }} />
+					<div style={{ position: 'absolute', left: top[0] > 0 ? Math.max(0, 104 - top[0]) : 0, top: narrow ? safe.y - 62 : 26, transform: 'translateX(-50%)', background: PAPER, color: INK, fontFamily: MONO, fontWeight: 500, fontSize: 26, letterSpacing: '-0.02em', padding: '6px 14px 7px', borderRadius: 8 }}>{tc(secs)}</div>
 				</div>
 			) : null}
 			{p.to >= 0 ? (() => {
-				const b = box(p.to), c = p.chapters[p.to], a = project(cam, { x: 0, y: 0, w: 1, h: 1 }, b.x + 40, b.y + 34);
-				const e = EASE.std(grow), end = layoutText(c.title, { size: 188, maxWidth: 1180, maxLines: 2, weight: 700, tracking: -0.045, family: 'Inter' });
+				const r = box(p.to), c = p.chapters[p.to], a = project(cam, one, r.x + 40, r.y + 34, b), fit = narrow ? fillText(c.title, { size: 210, maxWidth: safe.w, maxHeight: safe.h * 0.5 }) : { size: 188, lines: 2 };
+				const e = EASE.std(grow), end = layoutText(c.title, { size: fit.size, maxWidth: narrow ? safe.w : 1180, maxLines: fit.lines, weight: 700, tracking: -0.045, family: 'Inter' });
 				// Break the lines once, for the final size, so the title never reflows while the camera dives.
 				const title = end.lines.map((l) => l.map((k) => k.text).join(' ')).join('\n');
 				const small = Math.min(104 * Math.min(cam.z, 0.6), (CH * cam.z * 0.72) / end.lines.length), size = lerp(small, end.size, e);
-				const x = lerp(a[0], 128, e), y = lerp(a[1], BOARD_H - 132 - end.lines.length * end.size * 1.02, e), gone = titleOut === undefined ? 0 : at(t, titleOut, 0.3, 'exit');
-				const c0 = project(cam, { x: 0, y: 0, w: 1, h: 1 }, b.x, b.y), c1 = project(cam, { x: 0, y: 0, w: 1, h: 1 }, b.x + b.w, b.y + b.h);
+				const x = lerp(a[0], narrow ? safe.x : 128, e), y = lerp(a[1], (narrow ? safe.y + safe.h : b.H - 132) - end.lines.length * end.size * 1.02, e), gone = titleOut === undefined ? 0 : at(t, titleOut, 0.3, 'exit');
+				const c0 = project(cam, one, r.x, r.y, b), c1 = project(cam, one, r.x + r.w, r.y + r.h, b);
 				return (
-					<div style={{ position: 'absolute', inset: 0, clipPath: `inset(${Math.max(0, c0[1])}px ${Math.max(0, BOARD_W - c1[0])}px ${Math.max(0, BOARD_H - c1[1])}px ${Math.max(0, c0[0])}px)` }}>
-						<div style={{ position: 'absolute', right: 70, top: BOARD_H / 2 - 520, height: 1040, overflow: 'hidden', opacity: clamp(e * 2 - 1) }}>
+					<div style={{ position: 'absolute', inset: 0, clipPath: `inset(${Math.max(0, c0[1])}px ${Math.max(0, b.W - c1[0])}px ${Math.max(0, b.H - c1[1])}px ${Math.max(0, c0[0])}px)` }}>
+						<div style={{ position: 'absolute', right: narrow ? 40 : 70, top: narrow ? safe.y - 90 : b.H / 2 - 520, height: 1040, overflow: 'hidden', opacity: clamp(e * 2 - 1) }}>
 							<div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 1010, lineHeight: '1040px', letterSpacing: '-0.06em', color: `color-mix(in oklab, ${CLIP_COLORS[c.color as ClipColor]} 84%, ${INK})`, transform: `translateY(${(1 - at(t, landed - 0.42, 0.7)) * 100 - gone * 104}%)` }}>{p.to + 1}</div>
 						</div>
 						<div style={{ position: 'absolute', left: x, top: y, color: INK }}>
-							<Words text={title} t={t} cues={p.cues} start={dive * 0.5} size={Math.max(20, size)} maxWidth={BOARD_W} maxLines={end.lines.length} color={INK} out={titleOut} />
+							<Words text={title} t={t} cues={p.cues} start={dive * 0.5} size={Math.max(20, size)} maxWidth={b.W} maxLines={end.lines.length} color={INK} out={titleOut} />
 						</div>
 					</div>
 				);

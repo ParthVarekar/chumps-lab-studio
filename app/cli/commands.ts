@@ -32,6 +32,8 @@ const examples = {
 	export: 'cls export --preset yt1080 --range 14-16 --encoder auto --out demo.mp4',
 	ai: 'cls ai "Place a title saying Loops at 15 seconds" --model local',
 	'auto-edit': 'cls auto-edit --style launch-film --pace normal --captions line',
+	reframe: 'cls reframe --shape tall',
+	music: 'cls music --energy calm',
 	film: 'cls film "A trailer for my note app, for students" --facts facts.txt --name "Notely" --seconds 90',
 	guide: 'cls guide --human',
 } as const;
@@ -43,7 +45,7 @@ const flags: Record<Command, readonly string[]> = {
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
 	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
-	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
+	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], reframe: ['shape'], music: ['energy'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
 const toggles = new Set(['plan-only', 'keep-pauses', 'keep-retakes', 'keep-speed', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
 
@@ -342,6 +344,8 @@ export async function main(input: string[]) {
 			});
 			break;
 		}
+		case 'reframe': result = await client.job('reframe', dir, { shape: z.enum(['tall', 'portrait', 'square']).default('tall').parse(args.get('shape')) }); break;
+		case 'music': result = await client.job('score', dir, { energy: z.enum(['calm', 'normal', 'driving']).default('normal').parse(args.get('energy')) }); break;
 		case 'film': {
 			const brief = operands.join(' ').trim(), file = args.get('facts'), plan = args.get('plan');
 			if (!brief && !plan) throw new Error('Say in quotes what the film is about, or pass --plan plan.json.');

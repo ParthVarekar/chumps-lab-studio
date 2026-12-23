@@ -9,7 +9,7 @@
  *   plan + voice timings + media manifest  →  compileFilm()  →  clips for the timeline, sounds, chapters, music sections
  */
 import { z } from 'zod';
-import { BOARD_H, BOARD_W, CLIP_COLORS, GROUNDS, tokens, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
+import { CLIP_COLORS, GROUNDS, isNarrow, safeOf, tokens, WIDE as WIDE_BOARD, type BoardSize, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
 import { fitBox, frameRegion, type CamKey, type R } from '@cls/engine/src/film/stage';
 import { TILE_KINDS } from '@cls/engine/src/film/tiles';
 import { ElementSpec } from '@cls/engine/src/element/spec';
@@ -39,7 +39,7 @@ export const Scenes = {
 	switches: z.strictObject({ type: z.literal('switches'), text: z.string().max(50).optional(), items: z.array(z.strictObject({ label: z.string().max(28), on: On, to: z.enum(['on', 'off']).optional() })).min(1).max(5) }),
 	transcript: z.strictObject({ type: z.literal('transcript'), before: z.string(), cut: z.string(), after: z.string(), select: On, remove: On }),
 	terminal: z.strictObject({ type: z.literal('terminal'), lines: z.array(z.strictObject({ cmd: z.string().max(90), result: z.string().max(60).optional(), on: On, to: z.string().optional().describe('media that shows the app after this command') })).min(1).max(7), title: z.string().optional(), media: z.string().optional(), crop: Place.optional() }),
-	quiz: z.strictObject({ type: z.literal('quiz'), media: z.string(), from: z.number().optional().describe('seconds into the recording: that frame is shown'), question: z.string().max(48), goesOn: z.boolean().optional().describe('the picture is already there from the scene before'), seconds: z.number().int().min(0).max(9).optional(), clockOn: On.optional(), answers: z.array(z.strictObject({ at: Place, label: z.string().max(26), on: On, go: z.boolean().optional() })).max(4).optional(), verdict: z.string().max(18).optional(), verdictOn: On.optional() }),
+	quiz: z.strictObject({ type: z.literal('quiz'), media: z.string(), crop: Place.optional().describe('show only this part of the picture'), from: z.number().optional().describe('seconds into the recording: that frame is shown'), question: z.string().max(48), goesOn: z.boolean().optional().describe('the picture is already there from the scene before'), seconds: z.number().int().min(0).max(9).optional(), clockOn: On.optional(), answers: z.array(z.strictObject({ at: Place, label: z.string().max(26), on: On, go: z.boolean().optional() })).max(4).optional(), verdict: z.string().max(18).optional(), verdictOn: On.optional() }),
 	vote: z.strictObject({ type: z.literal('vote'), media: z.string(), from: z.number().optional(), sample: z.string().max(60), options: z.array(z.strictObject({ letter: z.string().max(2), name: z.string().max(14), style: z.enum(['pop', 'line', 'karaoke']), on: On })).min(2).max(3), ask: z.string().max(50), askOn: On.optional() }),
 	rapid: z.strictObject({ type: z.literal('rapid'), keysOn: On.optional().describe('when the shortcut keys appear'), items: z.array(z.strictObject({ label: z.string().max(16), key: z.string().max(3).optional(), on: On, media: z.string(), crop: Place.optional(), from: z.number().optional() })).min(2).max(7), size: z.number().optional() }),
 	element: z.strictObject({ type: z.literal('element'), element: z.string().describe('id of an element from the media list'), text: z.string().max(50).optional(), startOn: On.optional(), size: z.number().optional(), knobs: z.array(z.strictObject({ key: z.string(), label: z.string().max(14), on: On, from: z.union([z.number(), z.string()]), to: z.union([z.number(), z.string()]), kind: z.enum(['param', 'size', 'speed']).optional(), min: z.number().optional(), max: z.number().optional() })).max(4).optional() }),
@@ -84,7 +84,7 @@ export type FilmPlan = z.infer<typeof FilmPlan>;
 // ------------------------------------------------------------------ what the plan refers to
 export interface MediaEntry { file: string; kind: 'image' | 'video'; about?: string; aspect?: number; duration?: number; regions?: Record<string, R>; reads?: { text: string; box: R }[]; /** time area of a timeline screenshot, in seconds */ seconds?: number }
 export interface ElementEntry { spec: z.infer<typeof ElementSpec>; params?: Record<string, unknown>; about?: string }
-export interface FilmLibrary { media: Record<string, MediaEntry>; elements?: Record<string, ElementEntry> }
+export interface FilmLibrary { media: Record<string, MediaEntry>; elements?: Record<string, ElementEntry>; /** The board the scenes are laid out on (film/kit.tsx); left out: 1920×1080. */ board?: BoardSize }
 export interface VoiceLine { file: string; duration: number; words: { text: string; start: number; end: number }[]; levels?: number[] }
 export type Voice = Record<string, VoiceLine>;
 
@@ -148,6 +148,16 @@ export function cuesFor(text: string, words: VoiceLine['words'], lead: number): 
 }
 
 const round = (n: number, d = 3) => +n.toFixed(d);
+/**
+ * A picture that is taller than its place, cut to fill it: the top stays (that is where a page, a file or a face begins),
+ * unless something further down is pointed at.
+ */
+export function filled(crop: R | undefined, aspect: number, want: number, places: R[] = []): R | undefined {
+	const c = crop ?? { x: 0, y: 0, w: 1, h: 1 }, h = (c.w * aspect) / want;
+	if (h >= c.h * 0.98) return crop;
+	const lo = Math.min(...places.map((r) => r.y)), hi = Math.max(...places.map((r) => r.y + r.h));
+	return { ...c, y: round(places.length && hi > c.y + h ? Math.min(c.y + c.h - h, Math.max(c.y, (lo + hi) / 2 - h / 2)) : c.y, 4), h: round(h, 4) };
+}
 const WIDE: R = { x: 110, y: 60, w: 1700, h: 960 };
 
 interface Ctx { beat: Beat; chapter: Chapter; index: number; accent: ClipColor; ground: GroundName; line?: VoiceLine; lead: number; length: number; at: number; lib: FilmLibrary; issue: (level: FilmIssue['level'], message: string) => void; sound: (role: SoundRole, at: number, gain?: number) => void; prev?: { scene: Scene; cam?: CamKey; slab?: R; crop?: string; media?: string } }
@@ -204,7 +214,7 @@ export function compileFilm(plan: FilmPlan, voice: Voice, lib: FilmLibrary): Com
 // ------------------------------------------------------------------ one scene
 function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], order: number[]): { component: string; name: string; props: Record<string, unknown>; state?: { cam?: CamKey; slab?: R; crop?: string; media?: string } } {
 	const s = c.beat.scene as Scene, words = c.line?.words ?? [];
-	const base = { ground: c.ground, accent: c.accent };
+	const base = { ground: c.ground, accent: c.accent }, B = c.lib.board ?? WIDE_BOARD, narrow = isNarrow(B), safe = safeOf(B);
 	/** Seconds in the scene for "on": a phrase, or a number of seconds. */
 	const when = (on: string | number | undefined, fallback: number, what: string): number => {
 		if (on === undefined) return round(fallback);
@@ -234,20 +244,22 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			return { component: 'FilmStatement', name: s.text.replace(/[*\n]+/g, ' ').trim().slice(0, 40), props: { ...base, text: s.text, over: s.over, dim: s.dim, sub: s.sub, align: s.align ?? 'left', place: s.place ?? 'middle', size: s.size ?? 178, lines: s.lines ?? 2, tiles: s.tiles ?? [], cues: arrive, effect: s.effect ?? 'none', effectAt, to: s.to } };
 		}
 		case 'window': {
-			const m = media(s.media), aspect = m.aspect ?? 16 / 9, cropBox = s.crop && s.crop !== 'all' ? region(m, s.media, s.crop) : undefined;
-			const asp = cropBox ? aspect * (cropBox.w / cropBox.h) : aspect, layout = s.layout ?? 'wide';
-			const room: R = layout === 'right' ? { x: 800, y: 100, w: 1030, h: 880 } : layout === 'left' ? { x: 90, y: 100, w: 1030, h: 880 } : s.text ? { x: 160, y: 236, w: 1600, h: 790 } : cropBox ? { x: 150, y: 84, w: 1620, h: 912 } : WIDE;
-			const slab = fitBox(asp, room);
+			const m = media(s.media), aspect = m.aspect ?? 16 / 9, layout = s.layout ?? 'wide';
+			// On a narrow board the line of type always stands above the window.
+			const head = narrow && s.text ? Math.min(430, safe.h * 0.34) : 0;
+			const room: R = narrow ? { x: 56, y: safe.y + head, w: B.W - 112, h: safe.h - head } : layout === 'right' ? { x: 800, y: 100, w: 1030, h: 880 } : layout === 'left' ? { x: 90, y: 100, w: 1030, h: 880 } : s.text ? { x: 160, y: 236, w: 1600, h: 790 } : s.crop && s.crop !== 'all' ? { x: 150, y: 84, w: 1620, h: 912 } : WIDE;
+			const part = s.crop && s.crop !== 'all' ? region(m, s.media, s.crop) : undefined, cropBox = head ? filled(part, aspect, room.w / room.h, [...(s.look ?? []), ...(s.mark ?? []), ...(s.click ?? [])].filter((l) => l.at !== 'all').map((l) => region(m, s.media, l.at))) : part;
+			const slab = fitBox(cropBox ? aspect * (cropBox.w / cropBox.h) : aspect, room);
 			const cont = c.prev?.scene.type === 'window' && s.enter === undefined && (c.prev.crop ?? '') === (s.crop ?? '') && !!c.prev.slab && Math.abs(c.prev.slab.x - slab.x) + Math.abs(c.prev.slab.w - slab.w) < 1 && c.prev.media === s.media;
 			const inside = (r: R): R => (cropBox ? { x: (r.x - cropBox.x) / cropBox.w, y: (r.y - cropBox.y) / cropBox.h, w: r.w / cropBox.w, h: r.h / cropBox.h } : r);
-			const keys: CamKey[] = [cont && c.prev?.cam ? { ...c.prev.cam, t: 0, dur: 0 } : s.start && s.start !== 'all' ? { ...frameRegion(slab, inside(region(m, s.media, s.start)), { t: 0, dur: 0 }), rx: s.startTilt ? 24 : 0, ry: s.startTilt ?? 0, rz: s.startTilt ? -s.startTilt * 0.55 : 0 } : { t: 0, dur: 0, x: 960, y: 540, z: 1 }];
+			const keys: CamKey[] = [cont && c.prev?.cam ? { ...c.prev.cam, t: 0, dur: 0 } : s.start && s.start !== 'all' ? { ...frameRegion(slab, inside(region(m, s.media, s.start)), { t: 0, dur: 0, board: B }), rx: s.startTilt ? 24 : 0, ry: s.startTilt ?? 0, rz: s.startTilt ? -s.startTilt * 0.55 : 0 } : { t: 0, dur: 0, x: B.W / 2, y: B.H / 2, z: 1 }];
 			// A close-up near the edge of the window slides back until the picture fills the frame.
-			const full = <K extends CamKey>(k: K): K => { const hw = BOARD_W / 2 / k.z, hh = BOARD_H / 2 / k.z; return { ...k, x: slab.w > hw * 2 ? Math.min(slab.x + slab.w - hw, Math.max(slab.x + hw, k.x)) : slab.x + slab.w / 2, y: slab.h > hh * 2 ? Math.min(slab.y + slab.h - hh, Math.max(slab.y + hh, k.y)) : slab.y + slab.h / 2 }; };
+			const full = <K extends CamKey>(k: K): K => { const hw = B.W / 2 / k.z, hh = B.H / 2 / k.z; const e = 6; return { ...k, x: slab.w > hw * 2 + 2 * e ? Math.min(slab.x + slab.w - hw - e, Math.max(slab.x + hw + e, k.x)) : slab.x + slab.w / 2, y: slab.h > hh * 2 + 2 * e ? Math.min(slab.y + slab.h - hh - e, Math.max(slab.y + hh + e, k.y)) : slab.y + slab.h / 2 }; };
 			if (!s.startTilt && !(cont && c.prev?.cam)) keys[0] = keys[0].z > 1.02 ? full(keys[0]) : keys[0];
 			let textOut: number | undefined;
 			for (const l of s.look ?? []) {
 				const at = when(l.on, 0.6, 'the camera'), z0 = keys[keys.length - 1].z;
-				const k = l.at === 'all' ? { t: at, dur: l.dur ?? 0.95, x: 960, y: 540, z: 1, rx: 0, ry: 0, rz: 0 } : frameRegion(slab, inside(region(m, s.media, l.at)), { t: at, fill: l.fill, max: 3.4 });
+				const k = l.at === 'all' ? { t: at, dur: l.dur ?? 0.95, x: B.W / 2, y: B.H / 2, z: 1, rx: 0, ry: 0, rz: 0 } : frameRegion(slab, inside(region(m, s.media, l.at)), { t: at, fill: l.fill, max: narrow && !cropBox ? 5 : 3.4, board: B });
 				if (!l.tilt && k.z > 1.02) Object.assign(k, full(k));
 				if (s.text && l.at !== 'all') textOut ??= Math.max(0.8, at - 0.1);
 				const travel = Math.abs(Math.log(k.z / z0));
@@ -259,10 +271,10 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			const first = clicks[0], cursor = first ? [{ t: Math.max(0.05, first.t - 0.95), x: round(Math.min(0.96, first.x + 0.09), 4), y: round(Math.min(0.96, first.y + 0.14), 4) }, ...clicks] : [];
 			const marks = (s.mark ?? []).map((k) => { const at = when(k.on, 0.8, 'the outline'); c.sound('mark', at, -5); return { t: at, until: k.until === undefined ? undefined : when(k.until, c.length, 'the outline'), region: region(m, s.media, k.at), label: k.label, dim: k.dim, side: k.side ?? (k.label && region(m, s.media, k.at).h < 0.09 && region(m, s.media, k.at).x + region(m, s.media, k.at).w < 0.82 ? 'right' : undefined) }; });
 			if (!cont && s.enter !== 'cut') slide(0);
-			const box = layout === 'right' ? { x: 112, y: 330, w: 640, size: 112, lines: 4 } : layout === 'left' ? { x: 1180, y: 330, w: 640, size: 112, lines: 4 } : { x: 160, y: 84, w: 1600, size: 104, lines: 1 };
+			const box = narrow ? { x: safe.x, y: round(slab.y - 48), w: safe.w, size: B.H > 1250 ? 124 : 92, lines: 3, up: true } : layout === 'right' ? { x: 112, y: 330, w: 640, size: 112, lines: 4 } : layout === 'left' ? { x: 1180, y: 330, w: 640, size: 112, lines: 4 } : { x: 160, y: 84, w: 1600, size: 104, lines: 1 };
 			return {
 				component: 'FilmWindow', name: m.about?.slice(0, 40) ?? s.media,
-				props: { ...base, slabs: [{ media: src(m, { from: s.from, speed: s.speed, delay: s.delay }), r: slab, crop: cropBox, radius: cropBox ? 18 : 16, enter: cont || s.enter === 'cut' ? 'none' : 'rise', swaps }], camera: keys, marks, cursor, cursorName: s.pointer, text: s.text, textBox: box, textOut, cues: s.text ? cues(s.text) : [], sub: s.sub, focus: !!s.startTilt },
+				props: { ...base, board: narrow ? B : undefined, slabs: [{ media: src(m, { from: s.from, speed: s.speed, delay: s.delay }), r: slab, crop: cropBox, radius: cropBox ? 18 : 16, enter: cont || s.enter === 'cut' ? 'none' : 'rise', swaps }], camera: keys, marks, cursor, cursorName: s.pointer, text: s.text, textBox: box, textOut, cues: s.text ? cues(s.text) : [], sub: s.sub, focus: !!s.startTilt },
 				state: { cam: { ...keys[keys.length - 1] }, slab, crop: s.crop, media: swaps.length ? undefined : s.media },
 			};
 		}
@@ -303,7 +315,7 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			// The same question again (the round goes on): it stays where it is instead of arriving twice.
 			const again = s.goesOn ?? c.prev?.scene.type === 'quiz', kept = s.goesOn ?? (again && (c.prev?.scene as { question?: string } | undefined)?.question === s.question);
 			if (!again) slide(0);
-			return { component: 'FilmQuiz', name: s.question.replace(/\*/g, ''), props: { media: src(m, s.from === undefined ? {} : { from: s.from, until: s.from }), accent: c.accent, question: s.question, seconds, startAt, answers, verdict: s.verdict, verdictAt, cues: kept ? s.question.split(/\s+/).map(() => -2) : cues(s.question), enter: again ? 'none' : 'drop' } };
+			return { component: 'FilmQuiz', name: s.question.replace(/\*/g, ''), props: { media: src(m, s.from === undefined ? {} : { from: s.from, until: s.from }), accent: c.accent, question: s.question, seconds, startAt, answers, verdict: s.verdict, verdictAt, cues: kept ? s.question.split(/\s+/).map(() => -2) : cues(s.question), enter: again ? 'none' : 'drop', aspect: Math.abs((m.aspect ?? 16 / 9) - 16 / 9) > 0.02 ? m.aspect : undefined, crop: ((part) => (narrow ? filled(part, m.aspect ?? 16 / 9, (B.W - 80) / (safe.h - 230), (s.answers ?? []).map((a) => region(m, s.media, a.at))) : part))(s.crop && s.crop !== 'all' ? region(m, s.media, s.crop) : undefined) } };
 		}
 		case 'vote': {
 			const m = media(s.media), sample = s.sample.split(/\s+/), options = s.options.map((o, i) => { const t = when(o.on, 0.6 + i * 0.4, 'the option'); c.sound('switch', t); return { letter: o.letter, name: o.name, style: o.style, t }; });
@@ -312,7 +324,8 @@ function compileScene(c: Ctx, entries: { title: string; color: ClipColor }[], or
 			return { component: 'FilmVote', name: s.ask.replace(/\*/g, ''), props: { ground: c.ground, media: src(m, { from: s.from }), words: Array.from({ length: reps }, (_, r) => sample.map((w, i) => ({ text: w, start: round(0.1 + r * loop + i * step), end: round(0.1 + r * loop + (i + 1) * step - 0.02) }))).flat(), options, ask: s.ask, askAt: when(s.askOn, 0.3, 'the question'), cues: cues(s.ask) } };
 		}
 		case 'rapid': {
-			const items = s.items.map((i, k) => { const m = media(i.media), t = when(i.on, 0.2 + k * 0.6, 'the item'); c.sound(k ? 'click' : 'slide', t, k ? -3 : -6); return { label: i.label, key: i.key, t: k ? t : Math.min(t, 0.05), media: src(m, { from: i.from }), crop: i.crop && i.crop !== 'all' ? region(m, i.media, i.crop) : undefined, aspect: m.aspect ?? 16 / 9 }; });
+			const rows = s.items.length, size = s.size ?? 118, want = (B.W - 80) / Math.min(700, safe.h - 50 - rows * Math.min(size * 1.3, (safe.h * 0.5) / rows));
+			const items = s.items.map((i, k) => { const m = media(i.media), t = when(i.on, 0.2 + k * 0.6, 'the item'); c.sound(k ? 'click' : 'slide', t, k ? -3 : -6); return { label: i.label, key: i.key, t: k ? t : Math.min(t, 0.05), media: src(m, { from: i.from }), crop: ((part) => (narrow ? filled(part, m.aspect ?? 16 / 9, want) : part))(i.crop && i.crop !== 'all' ? region(m, i.media, i.crop) : undefined), aspect: m.aspect ?? 16 / 9 }; });
 			const keysAt = s.keysOn === undefined ? undefined : when(s.keysOn, c.length - 1.5, 'the keys');
 			if (keysAt !== undefined) items.forEach((i, k) => { if (i.key) c.sound('key', keysAt + k * 0.09 + 0.1, 5); });
 			return { component: 'FilmRapid', name: s.items.map((i) => i.label).join(' '), props: { ...base, items, keysAt, size: s.size ?? 118 } };

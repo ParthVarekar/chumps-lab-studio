@@ -35,7 +35,7 @@ export const SlideTitleProps = z.object({
 /** Large bold sans-serif section title that slides in with directional motion blur and lands sharp. */
 export const SlideTitle: React.FC<ComponentProps<z.infer<typeof SlideTitleProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H, fps } = useVideoConfig();
+	const { fps, width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const boxW = (layer.box.w / 100) * W;
 	const boxH = (layer.box.h / 100) * H;
 	const text = props.uppercase ? props.text.toUpperCase() : props.text;
@@ -50,8 +50,8 @@ export const SlideTitle: React.FC<ComponentProps<z.infer<typeof SlideTitleProps>
 	const pPrev = snap(clamp01((f - 1) / inF));
 	const vel = f <= 0 || f >= inF ? 0 : Math.abs(p - pPrev) * inF * 0.45;
 	const distX = (props.direction === 'left' ? -1 : props.direction === 'right' ? 1 : 0) * W * 0.38;
-	const distY = (props.direction === 'up' ? -1 : props.direction === 'down' ? 1 : 0) * H * 0.28;
-	const blurPx = clamp01(vel) * props.blurAmount * (H / 1080);
+	const distY = (props.direction === 'up' ? -1 : props.direction === 'down' ? 1 : 0) * S * 0.28;
+	const blurPx = clamp01(vel) * props.blurAmount * (S / 1080);
 	const bx = props.direction === 'left' || props.direction === 'right' ? blurPx : 0;
 	const by = props.direction === 'up' || props.direction === 'down' ? blurPx : 0;
 	const fid = `st-blur-${layer.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -88,7 +88,7 @@ export const SlideTitle: React.FC<ComponentProps<z.infer<typeof SlideTitleProps>
 						letterSpacing: '-0.015em',
 						WebkitTextStroke: `${stroke}px ${look.strokeColor}`,
 						paintOrder: 'stroke fill',
-						filter: `drop-shadow(0 ${0.005 * H}px ${0.014 * H}px rgba(0,0,0,0.55))`,
+						filter: `drop-shadow(0 ${0.005 * S}px ${0.014 * S}px rgba(0,0,0,0.55))`,
 					}),
 				}}
 			>
@@ -110,7 +110,7 @@ export const TiltedLabelProps = z.object({
 /** Giant bold tilted label ("Variables", "Operators") that snaps/pops onto screen with thick dark outline. */
 export const TiltedLabel: React.FC<ComponentProps<z.infer<typeof TiltedLabelProps>>> = ({ props, layer, elapsed, length }) => {
 	const { look } = useStudio();
-	const { width: W, height: H, fps } = useVideoConfig();
+	const { fps, width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const boxW = (layer.box.w / 100) * W;
 	const boxH = (layer.box.h / 100) * H;
 	const text = props.uppercase ? props.text.toUpperCase() : props.text;
@@ -147,7 +147,7 @@ export const TiltedLabel: React.FC<ComponentProps<z.infer<typeof TiltedLabelProp
 					transform: `rotate(${props.angle}deg) scale(${scale})`,
 					WebkitTextStroke: `${stroke}px ${outline}`,
 					paintOrder: 'stroke fill',
-					filter: `drop-shadow(0 ${0.008 * H}px ${0.018 * H}px rgba(0,0,0,0.65))`,
+					filter: `drop-shadow(0 ${0.008 * S}px ${0.018 * S}px rgba(0,0,0,0.65))`,
 				}}
 			>
 				{text}
@@ -177,7 +177,7 @@ export function typewriterTitleBeats(raw: Record<string, unknown>): Record<strin
 /** Deterministic typed-on title with blinking cursor; ideal for triggering a camera push right as typing completes. */
 export const TypewriterTitle: React.FC<ComponentProps<z.infer<typeof TypewriterTitleProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const boxW = (layer.box.w / 100) * W;
 	const boxH = (layer.box.h / 100) * H;
 	const fontFamily = props.mono ? "'JetBrains Mono', monospace" : look.fontDisplay;
@@ -201,10 +201,10 @@ export const TypewriterTitle: React.FC<ComponentProps<z.infer<typeof TypewriterT
 				alignItems: 'center',
 				justifyContent: 'center',
 				background: props.backdrop ? (look.flat ? look.background : 'rgba(11, 13, 18, 0.84)') : undefined,
-				borderRadius: props.backdrop ? 0.014 * H : undefined,
+				borderRadius: props.backdrop ? 0.014 * S : undefined,
 				border: props.backdrop && !look.flat ? `2px solid rgba(255,255,255,0.12)` : undefined,
 				boxSizing: 'border-box',
-				padding: `0 ${0.016 * H}px`,
+				padding: `0 ${0.016 * S}px`,
 			}}
 		>
 			<span
@@ -245,7 +245,7 @@ export function stampBeats(raw: Record<string, unknown>, fps: number): Record<st
 /** Bold verdict stamp ("FAILED" / "WORKS") slamming down onto the frame with crisp double border. */
 export const Stamp: React.FC<ComponentProps<z.infer<typeof StampProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H, fps } = useVideoConfig();
+	const { fps, width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const boxW = (layer.box.w / 100) * W;
 	const boxH = (layer.box.h / 100) * H;
 	const text = props.text.toUpperCase();
@@ -268,20 +268,20 @@ export const Stamp: React.FC<ComponentProps<z.infer<typeof StampProps>>> = ({ pr
 		? interpolate(f, [0, sf * 0.8, sf], [2.45, 0.93, 1.0], { easing: Easing.out(Easing.quad), extrapolateRight: 'clamp' })
 		: 1.0;
 	const opacity = interpolate(f, [0, 1.5], [0, 1], { extrapolateRight: 'clamp' });
-	const bw = Math.max(3, Math.round(0.008 * H));
+	const bw = Math.max(3, Math.round(0.008 * S));
 
 	return (
 		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity }}>
 			<div
 				style={{
 					transform: `rotate(${props.angle}deg) scale(${scale})`,
-					padding: `${0.012 * H}px ${0.03 * H}px`,
+					padding: `${0.012 * S}px ${0.03 * S}px`,
 					border: props.bordered ? `${bw}px solid ${col}` : undefined,
 					outline: props.bordered ? `${Math.max(2, Math.round(bw * 0.45))}px solid ${col}` : undefined,
-					outlineOffset: props.bordered ? Math.max(3, Math.round(0.005 * H)) : undefined,
-					borderRadius: 0.012 * H,
+					outlineOffset: props.bordered ? Math.max(3, Math.round(0.005 * S)) : undefined,
+					borderRadius: 0.012 * S,
 					background: props.bordered ? 'rgba(10,12,16,0.68)' : undefined,
-					boxShadow: `0 ${0.01 * H}px ${0.025 * H}px rgba(0,0,0,0.55)`,
+					boxShadow: `0 ${0.01 * S}px ${0.025 * S}px rgba(0,0,0,0.55)`,
 				}}
 			>
 				<span
@@ -322,7 +322,7 @@ export function strikeReplaceBeats(raw: Record<string, unknown>): Record<string,
 /** Shows oldText, strikes a red bar cleanly across it, then pops newText in below. */
 export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplaceProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const boxW = (layer.box.w / 100) * W;
 	const boxH = (layer.box.h / 100) * H;
 	const mainCol = tone(look, props.color);
@@ -360,7 +360,7 @@ export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplace
 				flexDirection: 'column',
 				alignItems: 'center',
 				justifyContent: 'center',
-				gap: 0.015 * H,
+				gap: 0.015 * S,
 				opacity: enterP,
 			}}
 		>
@@ -397,7 +397,7 @@ export const StrikeReplace: React.FC<ComponentProps<z.infer<typeof StrikeReplace
 			<div
 				style={{
 					opacity: clamp01(newP),
-					transform: `translateY(${(1 - newP) * 0.025 * H}px) scale(${0.8 + 0.2 * newP})`,
+					transform: `translateY(${(1 - newP) * 0.025 * S}px) scale(${0.8 + 0.2 * newP})`,
 				}}
 			>
 				<span

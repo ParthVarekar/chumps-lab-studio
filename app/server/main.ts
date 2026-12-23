@@ -31,6 +31,7 @@ import { BRAND_ALIASES, LIB, icons, libraryOp, memeCatalog, sfxCatalog } from '.
 import { createProject, deleteMedia, listMedia, receiveUpload } from './media';
 import { autoRoutes } from './auto-jobs';
 import { filmRoutes } from './film-jobs';
+import { reframeRoutes } from './reframe';
 import { scoreRoutes } from './score';
 import { openDoc2, routes2, whole } from './routes2';
 import { listStudioProjects } from './studio';
@@ -260,6 +261,7 @@ Object.assign(routes, routes2({
 Object.assign(routes, filmRoutes(routes as never, { safeDir: core.safeDir, emit }));
 Object.assign(routes, autoRoutes(routes as never, { safeDir: core.safeDir, emit, open: openDoc2, commit: (dir, next, note) => whole.commit(dir, next, note) }));
 Object.assign(routes, scoreRoutes({ safeDir: core.safeDir, emit, open: openDoc2, commit: (dir, next, note) => whole.commit(dir, next, note) }));
+Object.assign(routes, reframeRoutes({ safeDir: core.safeDir, emit, open: openDoc2, commit: (dir, next, note) => whole.commit(dir, next, note) }));
 
 // OpenTimelineIO handoff to Premiere Pro / DaVinci Resolve: writes renders/<name>.otio, its manifest and an .srt
 // (server/otio.ts, docs/guide/otio.md). Reads the saved project, which every edit updates.

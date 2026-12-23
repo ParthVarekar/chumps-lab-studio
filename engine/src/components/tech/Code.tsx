@@ -32,7 +32,7 @@ const COLORS = { kw: '#FF7B72', str: '#A5D6FF', num: '#79C0FF', com: '#6E7681', 
 export const monoFontSize = (box: { w: number; h: number }, W: number, H: number, lines: number, cols: number, cap: number) => {
 	const innerW = Math.max(40, (box.w / 100) * W - 0.05 * Math.min(W, H));
 	const innerH = Math.max(24, (box.h / 100) * H * 0.78);
-	return Math.max(8, Math.min(cap * H, innerH / Math.max(4, lines) / 1.45, innerW / Math.max(10, cols) / 0.6));
+	return Math.max(8, Math.min(cap * Math.min(W, H), innerH / Math.max(4, lines) / 1.45, innerW / Math.max(10, cols) / 0.6));
 };
 
 // ------------------------------------------------------------------ CodeBlock

@@ -37,7 +37,7 @@ const CHECKS: Check[] = [
 		['seq', 'test/seq.test.mts'], ['ops', 'test/ops.test.ts'], ['agent-api', 'test/agent-api.test.mts'],
 		['cli', 'test/cli.test.mts'], ['studio-lock', 'test/studio-lock.test.mts'], ['server-robustness', 'test/server-robustness.test.mts'], ['intent-loop', 'test/intent-loop.test.mts'], ['transcript', 'test/transcript.test.mts'], ['film', 'test/film.test.mts'], ['cuts', 'test/cuts.test.mts'],
 		['element-formulas', 'test/element-formulas.test.mts'], ['env-expr', 'test/env-expr.test.mts'],
-		['ideas', 'test/ideas.test.mts'], ['pacing', 'test/pacing.test.mts'], ['style-core', 'test/style-core.test.mts'], ['restyle', 'test/restyle.test.mts'], ['auto', 'test/auto.test.mts'], ['score', 'test/score.test.mts'], ['recap', 'test/recap.test.mts'], ['cuts', 'test/cuts.test.mts'], ['film', 'test/film.test.mts'], ['transcript', 'test/transcript.test.mts'],
+		['ideas', 'test/ideas.test.mts'], ['pacing', 'test/pacing.test.mts'], ['style-core', 'test/style-core.test.mts'], ['restyle', 'test/restyle.test.mts'], ['auto', 'test/auto.test.mts'], ['score', 'test/score.test.mts'], ['recap', 'test/recap.test.mts'], ['reframe', 'test/reframe.test.mts'], ['cuts', 'test/cuts.test.mts'], ['film', 'test/film.test.mts'], ['transcript', 'test/transcript.test.mts'],
 		['auto-edit', 'test/auto-edit.test.mts'], ['license-guard', 'test/license-guard.test.mts'],
 		['offline', 'test/offline.test.mts'], ['otio', 'test/otio.test.mts'], ['vfr', 'test/vfr.test.mts'],
 		['redact', 'test/redact.test.mts'], ['combo-sync', 'test/combo-sync.mts'],

@@ -5,6 +5,7 @@
  * Each animates itself from `elapsed`, so give them the 'cut' entrance.
  */
 import React, { useMemo } from 'react';
+import { fitText } from '@remotion/layout-utils';
 import { AbsoluteFill, Easing, interpolate, random, useVideoConfig } from 'remotion';
 import { z } from 'zod';
 import { useCameraScale, useStudio } from '../context';
@@ -29,18 +30,18 @@ export const HighlightProps = z.object({
 });
 export const Highlight: React.FC<ComponentProps<z.infer<typeof HighlightProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const w = (layer.box.w / 100) * W;
 	const h = (layer.box.h / 100) * H;
 	const near = useCameraScale();
 	// A flat line keeps its weight on screen when the camera comes close.
-	const th = (props.thickness * (H / 1080)) / (look.flat ? Math.max(1, near) ** 0.85 : 1);
+	const th = (props.thickness * (S / 1080)) / (look.flat ? Math.max(1, near) ** 0.85 : 1);
 	const c = tone(look, props.color);
 	const d = grow(elapsed, 0.35);
 	const pulse = props.pulse ? 1 + 0.03 * Math.sin(elapsed * 7) : 1;
 	if (look.flat) {
 		// One clean line that draws itself, like the marks in a film scene.
-		const p = at(elapsed, 0, 0.5), rad = Math.min((0.013 * H) / Math.max(1, near) ** 0.85, h / 3, w / 3), line = { fill: props.fill > 0 ? c : 'none', fillOpacity: props.fill * p, stroke: c, strokeWidth: th, pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - p, strokeLinecap: 'round' as const };
+		const p = at(elapsed, 0, 0.5), rad = Math.min((0.013 * S) / Math.max(1, near) ** 0.85, h / 3, w / 3), line = { fill: props.fill > 0 ? c : 'none', fillOpacity: props.fill * p, stroke: c, strokeWidth: th, pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - p, strokeLinecap: 'round' as const };
 		return (
 			<svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} style={{ overflow: 'visible', transform: `scale(${pulse})`, filter: 'drop-shadow(0 1px 5px rgba(8,9,11,0.4))' }}>
 				{props.shape === 'underline' ? <rect x={0} y={h - th * 1.6} width={w * p} height={th * 1.6} rx={th * 0.8} fill={c} /> : props.shape === 'ellipse' ? <path d={`M ${w / 2} 0 A ${w / 2} ${h / 2} 0 1 1 ${w / 2 - 0.01} 0`} {...line} /> : <rect x={0} y={0} width={w} height={h} rx={rad} {...line} />}
@@ -81,11 +82,11 @@ export const SpotlightProps = z.object({
 });
 export const Spotlight: React.FC<ComponentProps<z.infer<typeof SpotlightProps>>> = ({ props, elapsed }) => {
 	const { look } = useStudio();
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const k = grow(elapsed, 0.3), near = Math.max(1, useCameraScale()) ** 0.85;
-	if (look.flat) { const p = at(elapsed, 0, 0.5); return <div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : (0.013 * H) / near, boxShadow: `0 0 0 4000px rgba(8,9,10,${props.dim * p})`, outline: props.ring ? `${(0.0046 * H) / near}px solid ${tone(look, props.color)}` : undefined, outlineOffset: ((0.0046 * H) / near) * (3 - 2 * p), outlineColor: tone(look, props.color) }} />; }
+	if (look.flat) { const p = at(elapsed, 0, 0.5); return <div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : (0.013 * S) / near, boxShadow: `0 0 0 4000px rgba(8,9,10,${props.dim * p})`, outline: props.ring ? `${(0.0046 * S) / near}px solid ${tone(look, props.color)}` : undefined, outlineOffset: ((0.0046 * S) / near) * (3 - 2 * p), outlineColor: tone(look, props.color) }} />; }
 	return (
-		<div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : 0.012 * H, boxShadow: `0 0 0 4000px rgba(0,0,0,${props.dim * k})`, outline: props.ring ? `${Math.max(2, H * 0.004)}px solid ${tone(look, props.color)}` : undefined, outlineOffset: 0, opacity: 1 }} />
+		<div style={{ width: '100%', height: '100%', borderRadius: props.shape === 'ellipse' ? '50%' : 0.012 * S, boxShadow: `0 0 0 4000px rgba(0,0,0,${props.dim * k})`, outline: props.ring ? `${Math.max(2, S * 0.004)}px solid ${tone(look, props.color)}` : undefined, outlineOffset: 0, opacity: 1 }} />
 	);
 };
 
@@ -95,11 +96,11 @@ export const BlurRegionProps = z.object({
 	shape: z.enum(['box', 'round']).default('box'),
 });
 export const BlurRegion: React.FC<ComponentProps<z.infer<typeof BlurRegionProps>>> = ({ props, elapsed }) => {
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const k = grow(elapsed, 0.2);
-	const r = props.shape === 'round' ? '50%' : 0.008 * H;
+	const r = props.shape === 'round' ? '50%' : 0.008 * S;
 	if (props.mode === 'blackout') return <div style={{ width: '100%', height: '100%', background: '#000', borderRadius: r, opacity: k }} />;
-	const blur = props.amount * (H / 1080) * k;
+	const blur = props.amount * (S / 1080) * k;
 	return <div style={{ width: '100%', height: '100%', borderRadius: r, backdropFilter: `blur(${blur}px)`, WebkitBackdropFilter: `blur(${blur}px)`, background: props.mode === 'frost' ? `rgba(255,255,255,${0.18 * k})` : undefined }} />;
 };
 
@@ -111,10 +112,10 @@ export const ArrowProps = z.object({
 /** Drawn left → right across its box; rotate the layer (or draw the arrow in the editor) to point it anywhere. */
 export const Arrow: React.FC<ComponentProps<z.infer<typeof ArrowProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const w = (layer.box.w / 100) * W;
 	const h = (layer.box.h / 100) * H;
-	const th = props.thickness * (H / 1080);
+	const th = props.thickness * (S / 1080);
 	const c = tone(look, props.color);
 	const head = Math.min(w * 0.4, th * 4.2, w * 0.5);
 	const d = grow(elapsed, 0.3);
@@ -144,14 +145,14 @@ export const FlatClick: React.FC<{ x: number; y: number; t: number; color: strin
 const FRONT = { x: 0, y: 0, z: 1, rx: 0, ry: 0, rz: 0 };
 export const ClickRipple: React.FC<ComponentProps<z.infer<typeof ClickRippleProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const c = tone(look, props.color);
 	if (look.flat) {
 		const w = (layer.box.w / 100) * W, h = (layer.box.h / 100) * H;
 		return (
 			<div style={{ position: 'relative', width: '100%', height: '100%' }}>
-				<FlatClick x={w / 2} y={h / 2} t={elapsed - 0.1} color={c} rings={props.rings} H={H} />
-				{props.cursor ? <Cursor keys={[{ t: 0, x: 0.5, y: 0.5 }, { t: 0.1, x: 0.5, y: 0.5, click: true }]} slab={{ x: 0, y: 0, w, h }} cam={FRONT} t={elapsed + 0.1} scale={(H / 1080) * 0.92} /> : null}
+				<FlatClick x={w / 2} y={h / 2} t={elapsed - 0.1} color={c} rings={props.rings} H={S} />
+				{props.cursor ? <Cursor keys={[{ t: 0, x: 0.5, y: 0.5 }, { t: 0.1, x: 0.5, y: 0.5, click: true }]} slab={{ x: 0, y: 0, w, h }} cam={FRONT} t={elapsed + 0.1} scale={(S / 1080) * 0.92} /> : null}
 			</div>
 		);
 	}
@@ -353,26 +354,28 @@ const chunks = (words: CW[], maxWords: number): CW[][] => {
 	if (cur.length) out.push(cur);
 	return out;
 };
-export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> = ({ props, time }) => {
+export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> = ({ props, layer, time }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const groups = useMemo(() => chunks(props.words, props.style === 'pop' ? props.maxWords : Math.max(props.maxWords, 6)), [props.words, props.maxWords, props.style]);
 	const group = groups.find((g, gi) => {
 		const nextStart = gi + 1 < groups.length ? groups[gi + 1][0].start - 0.05 : Infinity;
 		const end = Math.min(g[g.length - 1].end + 0.25, nextStart);
 		return time >= g[0].start - 0.05 && time < end;
 	});
+	// Type goes by the short side of a narrow frame, a little larger in vertical video (big words over two lines are normal there), and the longest word always fits.
+	const want = W / H > 1.6 ? props.size * Math.min(H, W * (9 / 16)) : props.size * S * (H > W * 1.2 ? 1.25 : 1), face = props.style === 'pop' ? look.fontDisplay : look.fontBody, room = (layer.box.w / 100) * W * 0.95;
+	const px = useMemo(() => Math.min(want, ...props.words.map((w) => (props.uppercase ? w.text.toUpperCase() : w.text)).sort((a, b) => b.length - a.length).slice(0, 5).filter(Boolean).map((text) => fitText({ text, withinWidth: room, fontFamily: face, fontWeight: props.style === 'pop' ? '400' : '800' }).fontSize)), [want, room, face, props.words, props.uppercase, props.style]);
 	if (!group) return null;
-	const px = props.size * Math.min(H, W * (9 / 16));
 	const hl = tone(look, props.color);
-	const family = props.style === 'pop' ? look.fontDisplay : look.fontBody;
+	const family = face;
 	const cur = group.findIndex((w, i) => time >= w.start && (i === group.length - 1 || time < group[i + 1].start));
 	const justify = props.position === 'bottom' ? 'flex-end' : props.position === 'top' ? 'flex-start' : 'center';
 	if (look.flat) {
 		// Pop: the word being said sits on a solid block. Line and karaoke: one calm line on an ink plate.
 		const pop = props.style === 'pop', plate = !pop, word = (w: CW) => (props.uppercase ? w.text.toUpperCase() : w.text);
 		return (
-			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: justify, justifyContent: 'center', padding: `${H * 0.02}px 0` }}>
+			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: justify, justifyContent: 'center', padding: `${S * 0.02}px 0` }}>
 				<div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${px * 0.08}px ${px * (pop ? 0.06 : 0.24)}px`, maxWidth: '100%', fontFamily: pop ? look.fontDisplay : look.fontBody, fontWeight: pop ? 400 : 700, fontSize: px, lineHeight: 1.12, letterSpacing: `${pop ? look.tracking ?? -0.04 : -0.02}em`, color: look.text, ...(plate ? { background: look.background, borderRadius: px * 0.2, padding: `${px * 0.2}px ${px * 0.42}px ${px * 0.24}px` } : { filter: lift(px) }) }}>
 					{group.map((w, i) => {
 						if (group.length === 1 && pop) return <span key={i} style={{ display: 'inline-block', overflow: 'hidden', padding: `0 ${px * 0.08}px ${px * 0.1}px` }}><span style={{ display: 'inline-block', transform: `translateY(${(1 - at(time, w.start - 0.05, 0.28)) * 105}%)` }}>{word(w)}</span></span>;
@@ -384,7 +387,7 @@ export const Captions: React.FC<ComponentProps<z.infer<typeof CaptionsProps>>> =
 		);
 	}
 	return (
-		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: justify, justifyContent: 'center', padding: `${H * 0.02}px 0` }}>
+		<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: justify, justifyContent: 'center', padding: `${S * 0.02}px 0` }}>
 			<div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${px * 0.1}px ${px * 0.28}px`, maxWidth: '100%' }}>
 				{group.map((w, i) => {
 					const active = i === cur;

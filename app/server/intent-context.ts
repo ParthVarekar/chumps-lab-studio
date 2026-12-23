@@ -1,6 +1,7 @@
 import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import type { IntentChoices, IntentName, IntentRegion } from '../shared/intents';
 import { seqDuration } from '../shared/seqops';
+import { pictureIn } from '../shared/shape';
 import { placeWords } from '../shared/transcript';
 import { COMBOS } from '../src/pro/combos';
 import type { Ctx, OcrEl, Word } from './context';
@@ -40,27 +41,27 @@ function projectSpan(from: number, to: number, clip: Clip): [number, number] | u
 	return [clip.start + start / clip.speed, clip.start + stop / clip.speed];
 }
 
-function fitRegion(rect: IntentRegion, s: Sequence, clip: Clip, item?: Item): IntentRegion {
-	if (!item?.width || !item.height || clip.fit === 'stretch') return rect;
-	const sx = s.width / item.width, sy = s.height / item.height;
-	const scale = clip.fit === 'none' ? 1 : clip.fit === 'fill' ? Math.max(sx, sy) : Math.min(sx, sy);
-	const w = item.width * scale / s.width, h = item.height * scale / s.height;
-	const x = Math.max(0, (1 - w) * 50 + rect.x * w), y = Math.max(0, (1 - h) * 50 + rect.y * h);
-	return { x, y, w: Math.max(0, Math.min(100, (1 - w) * 50 + (rect.x + rect.w) * w) - x), h: Math.max(0, Math.min(100, (1 - h) * 50 + (rect.y + rect.h) * h) - y) };
+/** A place on a clip's picture as a place in the frame: how the clip is fitted, scaled and moved at that time. What lies outside the frame is cut off. */
+function fitRegion(rect: IntentRegion, p: Project, s: Sequence, clip: Clip, t: number): IntentRegion {
+	const r = pictureIn(p, s, clip, t, false);
+	if (!r) return rect;
+	const x = Math.max(0, r.x + (rect.x * r.w) / 100), y = Math.max(0, r.y + (rect.y * r.h) / 100);
+	return { x, y, w: Math.max(0, Math.min(100, r.x + ((rect.x + rect.w) * r.w) / 100) - x), h: Math.max(0, Math.min(100, r.y + ((rect.y + rect.h) * r.h) / 100) - y) };
 }
 
-export function makeIntentContext(project: Project, context: Ctx, time = 0): IntentContext {
+/** `onPicture`: places are given on the recording itself instead of in the frame. */
+export function makeIntentContext(project: Project, context: Ctx, time = 0, o: { onPicture?: boolean } = {}): IntentContext {
 	const sequence = activeSequence(project), duration = seqDuration(sequence);
 	const items = new Map(project.items.map((item) => [item.id, item]));
 	const clips = allTracks(sequence).flatMap((track) => track.clips.map((clip) => ({ track, clip, item: clip.itemId ? items.get(clip.itemId) : undefined })));
 	const footprint = clips.filter(({ track, item }) => track.kind === 'video' && filename(item) === 'footage.mp4');
 	const video = footprint.length ? footprint : clips.filter(({ track, item }) => track === sequence.videoTracks[0] && item?.kind === 'video');
 	const words = placeWords(context.words, sequence, project.items).map(({ index, text, start, end }) => ({ id: `w${index}`, text, start, end }));
-	const screen = mergeOcrRuns(context.ocr).flatMap((element) => video.filter(({ track, clip }) => !track.hidden && clip.enabled).flatMap(({ clip, item }) => {
+	const screen = mergeOcrRuns(context.ocr).flatMap((element) => video.filter(({ track, clip }) => !track.hidden && clip.enabled).flatMap(({ clip }) => {
 		const span = projectSpan(element.from - context.ocrStep, element.to, clip);
 		if (!span) return [];
 		const observed = projectSpan(element.from, element.to, clip);
-		const rect = fitRegion(element.rect, sequence, clip, item);
+		const rect = o.onPicture ? element.rect : fitRegion(element.rect, project, sequence, clip, (span[0] + span[1]) / 2);
 		return rect.w > 0 && rect.h > 0 ? [{ ...element, rect, from: span[0], to: span[1], clipId: clip.id, observedFrom: observed?.[0], observedTo: observed?.[1] }] : [];
 	}));
 	const cuts = clips.filter(({ track, clip }) => !track.locked && !clip.meta.locked).map(({ track, clip }) => ({ id: `cut:${clip.id}`, clipId: clip.id, track: track.id, at: clip.start }));

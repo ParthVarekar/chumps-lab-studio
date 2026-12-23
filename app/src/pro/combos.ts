@@ -7,7 +7,7 @@ import type { ClipSync, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { applySeqOps, snapT, type SeqOp } from '../../shared/seqops';
 import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import {
-	airy, cameraTiltOps, componentContent, propsIn, defaultBoxFor, defaultLenFor, defaultSpaceFor,
+	airy, cameraTiltOps, boxIn, componentContent, propsIn, defaultBoxFor, defaultLenFor, defaultSpaceFor, sizeIn,
 	fitZoomFrames, moodGroupOps, pickTrack, sfxClipOps, type Geometry, type Region,
 } from './quick';
 
@@ -446,7 +446,7 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 
 	const anchorBox = (size?: { w: number; h: number }, comp?: string): Region => {
 		if (g.region) return g.region;
-		const s = size ?? combo.defaultSize ?? (comp ? defaultBoxFor(comp) : { w: 40, h: 20 });
+		const s = sizeIn(seq, size ?? combo.defaultSize ?? (comp ? defaultBoxFor(comp) : { w: 40, h: 20 }));
 		const pt = g.point ?? { x: 50, y: 50 };
 		return {
 			x: Math.min(100 - s.w, Math.max(0, pt.x - s.w / 2)),
@@ -464,7 +464,7 @@ export function compileComboOps(p: Project, seq: Sequence, combo: Combo, g: Geom
 		let beats: Record<string, number> = {};
 		if (step.kind === 'component') {
 			const space = step.space ?? defaultSpaceFor(step.component);
-			const box = step.box && step.box !== 'anchor' ? step.box : anchorBox(step.size, step.component);
+			const box = step.box && step.box !== 'anchor' ? boxIn(seq, step.box) : anchorBox(step.size, step.component);
 			content = componentContent(step.component, propsIn(seq, step.component, step.props), box, space);
 			beats = componentBeats(content as { component?: string; props?: Record<string, unknown>; enter?: { durationFrames?: number } }, fps);
 		}

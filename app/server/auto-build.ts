@@ -10,6 +10,8 @@ import { ROLE_DB } from '../shared/film';
 import { typeSize, broken } from '../shared/film-director';
 import { ideaById, ideaProps } from '../shared/ideas';
 import { pacingOf, sentencesOf, speedOps, type ActivityOf } from '../shared/pacing';
+import { closeOn, inFrame, windowCrop } from '../shared/reframe';
+import { pictureBox } from '../shared/shape';
 import { colourAt, footageAt, marked, placeScene, refreshOps, sceneTile, type SaidWord, type SceneSource, type SceneTile } from '../shared/scenes';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 import { placeWords, type TWord } from '../shared/transcript';
@@ -139,32 +141,35 @@ export function build(input: BuildInput): Built {
 				case 'framed': {
 					const under = footageAt(p, seq, shot.at + 0.02);
 					if (!under) throw new Error('there is no recording at this moment');
+					// In a narrow frame the window is narrow too, and the camera goes right up to the place itself.
+					const narrow = seq.width / seq.height < 1.5, look = shot.looks.map((l) => ({ on: r3(Math.max(0.12, l.at - shot.at)), at: narrow && l.mark ? l.mark.place : l.place, fill: narrow ? 0.74 : 0.86 })).slice(0, 6);
+					const mark = shot.looks.filter((l) => l.mark).map((l) => ({ on: onWord(said, l.mark!.at, shot.at), at: l.mark!.place, label: l.mark!.label, side: l.mark!.side })).slice(0, 5);
+					const crop = narrow ? windowCrop(p, seq, { media: under.itemId, look, mark }, shot.at + 0.02) : undefined;
 					scene(shot, 'sc-frame', (c) => ({
-						scene: { type: 'window', media: under.itemId, from: under.from, speed: under.clip.speed === 1 ? undefined : under.clip.speed, enter: 'cut',
-							look: shot.looks.map((l) => ({ on: r3(Math.max(0.12, l.at - shot.at)), at: l.place, fill: 0.86 })).slice(0, 6),
-							mark: shot.looks.filter((l) => l.mark).map((l) => ({ on: onWord(said, l.mark!.at, shot.at), at: l.mark!.place, label: l.mark!.label, side: l.mark!.side })).slice(0, 5) },
+						scene: { type: 'window', media: under.itemId, from: under.from, speed: under.clip.speed === 1 ? undefined : under.clip.speed, enter: 'cut', ...(crop ? { crop } : {}), look, mark },
 						ground: c, accent: c,
 					}));
 					break;
 				}
 				case 'zoom': {
-					const group = `auto-${i}`, ops: SeqOp[] = [];
-					for (const k of shot.marks) {
+					// Places are known on the recording; in the frame they are wherever the recording was put. A frame that already shows little of it needs no zoom.
+					const group = `auto-${i}`, ops: SeqOp[] = [], here = (b: { x: number; y: number; w: number; h: number }, t: number) => inFrame(p, seq, t, b), wide = here(shot.region, shot.at + Math.min(0.7, len / 2)), region = seq.width / seq.height > 1.6 ? wide : closeOn(wide);
+					for (const mark of shot.marks) {
+						const k = { ...mark, box: here(mark.box, mark.at + 0.1) };
 						const long = r3(k.end - k.at), stage = pickTrack(run(p, ops), activeOf(run(p, ops)), k.at, long, 'stage');
 						ops.push(...stage.ops, { op: 'add_clip', track: stage.track, at: k.at, duration: long, name: 'Outline', group, component: componentContent('Highlight', { shape: 'box' }, { x: Math.max(0, k.box.x - 0.6), y: Math.max(0, k.box.y - 0.9), w: k.box.w + 1.2, h: k.box.h + 1.8 }, 'stage'), why: `${AUTO_REASON} · outline · ${shot.why}` } as unknown as SeqOp);
 					}
 					const dry = run(p, ops), s2 = activeOf(dry), at = s2.videoTracks.findIndex((t) => t.clips.some((c) => c.groupId === group));
 					const over = shot.end >= Math.max(...s2.videoTracks.flatMap((t) => t.clips.filter((c) => !c.component).map(end))) - 0.05;
-					ops.push(...zoomOps(dry, s2, shot.at, len, shot.region, 'Camera', undefined, over ? 0 : undefined, group, at >= 0 ? at + 1 : undefined).map((o) => (o.op === 'add_clip' ? { ...o, why: `${AUTO_REASON} · ${shot.device} · ${shot.why}` } : o)) as SeqOp[]);
+					if (region) ops.push(...zoomOps(dry, s2, shot.at, len, region, 'Camera', undefined, over ? 0 : undefined, group, at >= 0 ? at + 1 : undefined).map((o) => (o.op === 'add_clip' ? { ...o, why: `${AUTO_REASON} · ${shot.device} · ${shot.why}` } : o)) as SeqOp[]);
 					out.project = run(p, ops);
-					out.project = run(out.project, hear('zoom', shot.at, -9, i));
+					if (region) out.project = run(out.project, hear('zoom', shot.at, -9, i));
 					break;
 				}
 				case 'picture': {
 					const item = shot.pic.kind === 'item' ? p.items.find((x) => x.id === shot.pic.id) : undefined, idea = shot.pic.kind === 'idea' ? ideaById(shot.pic.id) : undefined, logo = shot.pic.kind === 'icon' ? input.logo(shot.pic.id, flat) : null;
 					if (!item?.path && !idea && !logo) throw new Error('the picture could not be found');
-					const shape = item?.width && item.height ? item.width / item.height : 1, w = Math.min(seq.width * (shape > 1.2 ? 0.46 : 0.62), seq.height * 0.54 * shape), h = w / shape;
-					const box = { x: 50 - (w / seq.width) * 50, y: 47 - (h / seq.height) * 50, w: (w / seq.width) * 100, h: (h / seq.height) * 100 }, card = flat ? 'light' : 'none';
+					const box = pictureBox(seq, item?.width && item.height ? item.width / item.height : 1, 0.54), card = flat ? 'light' : 'none';
 					const content = idea ? componentContent('IdeaPicture', ideaProps(idea, { card }), box, 'screen') : componentContent('PopImage', logo ? { ...logo, ...(flat ? { card } : {}) } : { src: item!.path, rounded: true }, box, 'screen');
 					const tr = pickTrack(p, seq, shot.at, len, 'screen');
 					out.project = run(p, [...tr.ops, { op: 'add_clip', track: tr.track, at: shot.at, duration: len, name: `Picture · ${shot.said.map((x) => x.text).join(' ').replace(/[.,!?;:]+$/, '').slice(0, 40)}`, component: content, why: `${AUTO_REASON} · ${shot.device} · ${shot.why}` } as SeqOp]);

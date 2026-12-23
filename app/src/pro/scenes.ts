@@ -1,9 +1,12 @@
 /** Film scenes from the Effects panel: click a tile, draw a box if it asks for one, and the scene lands on a track of its own with its sounds. */
+import { boardFor, WIDE, type BoardSize } from '@cls/engine/src/film/kit';
+import { quizSlab } from '@cls/engine/src/film/play';
 import { camAt, type CamKey, type R } from '@cls/engine/src/film/stage';
 import { getLook } from '@cls/engine/src/look/index';
-import type { Clip } from '@cls/engine/src/seq/schema';
+import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { boxPlace, ROLE_DB } from '../../shared/film';
-import { placeScene, refreshOps, sceneAt, sceneTile, sourceOf, type SaidWord, type SceneTile } from '../../shared/scenes';
+import { footageAt, placeScene, refreshOps, sceneAt, sceneTile, sourceOf, type SaidWord, type SceneTile } from '../../shared/scenes';
+import { onPicture as onClip, pictureBox } from '../../shared/shape';
 import { recapOps } from '../../shared/recap';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { followCaptions, placeWords } from '../../shared/transcript';
@@ -15,14 +18,18 @@ import { cutNear, cutOps, type CutTile } from '../../shared/cuts';
 type Sounds = Record<string, { itemId: string; duration: number }[]>;
 const sets = new Map<string, Sounds>();
 
-/** A box drawn on the monitor, as a place on the picture: inside a framed screen the camera and the window are taken into account. */
-function onPicture(host: Clip | null, time: number, r: Region): R {
-	const flat = { x: r.x / 100, y: r.y / 100, w: r.w / 100, h: r.h / 100 };
+/** A box drawn on the monitor, as a place on the picture: inside a framed screen the camera and the window are taken into account, on plain footage its position and scale. */
+function onPicture(p: Project, seq: Sequence, host: Clip | null, time: number, r: Region): R {
+	const flat = { x: r.x / 100, y: r.y / 100, w: r.w / 100, h: r.h / 100 }, footage = host ? null : footageAt(p, seq, time);
+	if (footage) return onClip(p, seq, footage.clip, time, r);
+	const quiz = host?.component?.props as { aspect?: number; crop?: R } | undefined, own = boardFor(seq.width, seq.height);
 	// The find-it game shows its picture in a fixed frame until the answers come.
-	const props = (sourceOf(host ?? ({} as Clip))?.scene.type === 'quiz' ? { slabs: [{ r: { x: 176, y: 172, w: 1568, h: 882 } }], camera: [{ t: 0, dur: 0, x: 960, y: 540, z: 1 }] } : host?.component?.props) as { slabs?: { r: R; crop?: R }[]; camera?: CamKey[] } | undefined, slab = props?.slabs?.[0];
+	const props = (sourceOf(host ?? ({} as Clip))?.scene.type === 'quiz' ? { board: own, slabs: [{ r: quizSlab(own, (quiz?.aspect ?? 16 / 9) * (quiz?.crop ? quiz.crop.w / quiz.crop.h : 1)), crop: quiz?.crop }], camera: [{ t: 0, dur: 0, x: own.W / 2, y: own.H / 2, z: 1 }] } : host?.component?.props) as { board?: BoardSize; slabs?: { r: R; crop?: R }[]; camera?: CamKey[] } | undefined, slab = props?.slabs?.[0];
 	if (!host || !slab || !props?.camera?.length) return flat;
 	const cam = camAt(props.camera, time - host.start), c = slab.crop ?? { x: 0, y: 0, w: 1, h: 1 };
-	const px = (v: number) => ((v * 1920 - 960) / cam.z + cam.x - slab.r.x) / slab.r.w, py = (v: number) => ((v * 1080 - 540) / cam.z + cam.y - slab.r.y) / slab.r.h;
+	// The board may be letterboxed in the frame.
+	const b = props.board ?? WIDE, k = Math.min(seq.width / b.W, seq.height / b.H), bx = (v: number) => (v * seq.width - (seq.width - b.W * k) / 2) / k, by = (v: number) => (v * seq.height - (seq.height - b.H * k) / 2) / k;
+	const px = (v: number) => ((bx(v) - b.W / 2) / cam.z + cam.x - slab.r.x) / slab.r.w, py = (v: number) => ((by(v) - b.H / 2) / cam.z + cam.y - slab.r.y) / slab.r.h;
 	const x0 = px(flat.x), y0 = py(flat.y), x1 = px(flat.x + flat.w), y1 = py(flat.y + flat.h);
 	return { x: c.x + x0 * c.w, y: c.y + y0 * c.h, w: (x1 - x0) * c.w, h: (y1 - y0) * c.h };
 }
@@ -57,7 +64,7 @@ async function put(tile: SceneTile, region?: Region, o: { at?: number; said?: Sa
 	const st = useEd.getState(), p = st.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0];
 	if (!p || !seq) return;
 	const time = o.at ?? st.time, words = placeWords(st.words, seq, p.items), host = tile.into ? sceneAt(seq, time, tile.into) : null;
-	const made = placeScene(p, seq, tile, { time, words, said: o.said, place: region ? boxPlace(onPicture(host, time, region)) : undefined, trackFor: (q, s, at, len) => pickTrack(q, s, at, len, 'screen') });
+	const made = placeScene(p, seq, tile, { time, words, said: o.said, place: region ? boxPlace(onPicture(p, seq, host, time, region)) : undefined, trackFor: (q, s, at, len) => pickTrack(q, s, at, len, 'screen') });
 	if (made.error) { useEd.setState({ status: made.error }); return; }
 	const ops: SeqOp[] = [...made.ops], sounds = sets.get(dir) ?? {};
 	made.sounds.slice(0, 14).forEach((s, i) => {
@@ -86,7 +93,7 @@ export async function showWords(id: string, said: SaidWord[]) {
 export function drawPlace(clip: Clip, done: (place: string) => void) {
 	const st = useEd.getState(), quiz = sourceOf(clip)?.scene.type === 'quiz';
 	if (quiz || st.time < clip.start || st.time >= clip.start + clip.duration) st.seek(clip.start + Math.min(0.9, clip.duration / 2));
-	useEd.setState({ quickPick: { kind: 'box', label: 'the place', done: (r) => done(boxPlace(onPicture(clip, useEd.getState().time, r))) }, status: 'Drag a box on the Program Monitor' });
+	useEd.setState({ quickPick: { kind: 'box', label: 'the place', done: (r) => { const now = useEd.getState(), p = now.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0]; if (p && seq) done(boxPlace(onPicture(p, seq, clip, now.time, r))); } }, status: 'Drag a box on the Program Monitor' });
 }
 /** The ops that bring captions back to the voice after clips moved or speech was cut (none: they already follow it). */
 export function captionOpsNow(st = useEd.getState()): SeqOp[] {
@@ -148,8 +155,7 @@ export async function pictureOnWord(pic: Picture, said: readonly SaidWord[]) {
 	if (!p || !seq || (pic.kind === 'item' && !item?.path)) return;
 	const first = said[0], last = said[said.length - 1], before = placeWords(st.words, seq, p.items).filter((w) => w.end <= first.start + 0.01).pop();
 	const at = Math.max(0, before && /[.!?]$/.test(before.text) ? before.end : 0, first.start - 0.5), len = Math.max(1.5, last.end + 1.2 - at);
-	const shape = item?.width && item.height ? item.width / item.height : 1, w = Math.min(seq.width * (shape > 1.2 ? 0.46 : 0.62), seq.height * 0.58 * shape), h = w / shape;
-	const box = { x: 50 - (w / seq.width) * 50, y: 47 - (h / seq.height) * 50, w: (w / seq.width) * 100, h: (h / seq.height) * 100 };
+	const box = pictureBox(seq, item?.width && item.height ? item.width / item.height : 1, 0.58);
 	const content = lib ? componentContent(lib.component, { ...lib.props, ...(pic.kind === 'icon' && tiled ? { card: 'light' } : {}) }, box, 'screen') : componentContent('PopImage', { src: item!.path, rounded: true }, box, 'screen');
 	const tr = pickTrack(p, seq, at, len, 'screen'), ops: SeqOp[] = [...tr.ops, { op: 'add_clip', track: tr.track, at, duration: len, name: `Picture · ${said.map((x) => x.text).join(' ').replace(/[.,!?;:]+$/, '').slice(0, 40)}`, component: content, why: 'a picture on the word' } as SeqOp];
 	if (takes?.length) { const now = applySeqOps(p, ops, 'user').project.sequences.find((x) => x.id === seq.id)!, au = pickAudioTrack(now, at, takes[0].duration); ops.push(...au.ops, { op: 'add_clip', track: au.track, at, duration: takes[0].duration, itemId: takes[0].itemId, name: 'mark', audioType: 'sfx', effects: [{ type: 'volume', params: { level: (ROLE_DB.mark ?? 0) - 5 } }], why: 'a picture on the word' } as unknown as SeqOp); }

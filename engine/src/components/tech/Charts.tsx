@@ -21,14 +21,14 @@ export const BarChartProps = z.object({
 /** Bars grow one after another, values count up, the highlighted bar takes the accent colour. */
 export const BarChart: React.FC<ComponentProps<z.infer<typeof BarChartProps>>> = ({ props, layer, frame }) => {
 	const { look } = useStudio();
-	const { fps, height: H } = useVideoConfig();
+	const { fps, width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const f = frame - toFrame(layer.enter.at, fps) - layer.enter.durationFrames;
 	const max = Math.max(...props.bars.map((b) => Math.abs(b.value)), 1e-9);
-	const fontSize = 0.026 * H;
+	const fontSize = 0.026 * S;
 	const horizontal = props.orientation === 'horizontal';
 	return (
 		<Panel show title={props.title}>
-			<div style={{ display: 'flex', flexDirection: horizontal ? 'column' : 'row', justifyContent: 'space-around', alignItems: horizontal ? 'stretch' : 'flex-end', width: '100%', height: '100%', gap: 0.01 * H }}>
+			<div style={{ display: 'flex', flexDirection: horizontal ? 'column' : 'row', justifyContent: 'space-around', alignItems: horizontal ? 'stretch' : 'flex-end', width: '100%', height: '100%', gap: 0.01 * S }}>
 				{props.bars.map((b, i) => {
 					const p = interpolate(f - i * 4, [0, 18], [0, 1], { easing: Easing.bezier(0.2, 0, 0, 1), extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 					const frac = Math.max(0, (b.value / max) * p);
@@ -39,15 +39,15 @@ export const BarChart: React.FC<ComponentProps<z.infer<typeof BarChartProps>>> =
 						<div key={i} style={{ display: 'grid', gridTemplateColumns: '28% 1fr', alignItems: 'center', gap: '2%', flex: 1 }}>
 							<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize, color: look.text, textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden' }}>{b.label}</span>
 							<div style={{ height: '62%', display: 'flex', alignItems: 'center', gap: '1.5%' }}>
-								<div style={{ width: `${frac * 78}%`, height: '100%', background: color, borderRadius: 0.004 * H }} />
+								<div style={{ width: `${frac * 78}%`, height: '100%', background: color, borderRadius: 0.004 * S }} />
 								<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: fontSize * 0.95, color: hot ? look.accent : look.text, whiteSpace: 'nowrap' }}>{p > 0 ? value : ''}</span>
 							</div>
 						</div>
 					) : (
 						<div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', flex: 1 }}>
 							<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: fontSize * 0.95, color: hot ? look.accent : look.text }}>{p > 0 ? value : ''}</span>
-							<div style={{ width: '58%', height: `${frac * 72}%`, background: color, borderRadius: 0.004 * H, marginTop: 0.006 * H }} />
-							<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: fontSize * 0.85, color: look.text, marginTop: 0.008 * H, whiteSpace: 'nowrap' }}>{b.label}</span>
+							<div style={{ width: '58%', height: `${frac * 72}%`, background: color, borderRadius: 0.004 * S, marginTop: 0.006 * S }} />
+							<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: fontSize * 0.85, color: look.text, marginTop: 0.008 * S, whiteSpace: 'nowrap' }}>{b.label}</span>
 						</div>
 					);
 				})}

@@ -610,6 +610,7 @@ Film scene: real product UI on a slab, with a camera, outlines, labels and a poi
 |---|---|---|---|
 | `ground` | `ink` \| `paper` \| `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"ink"` |  |
 | `accent` | `mango` \| `iris` \| `rose` \| `ember` \| `mint` \| `sky` \| `lime` | `"mango"` |  |
+| `board` | { W: number, H: number } | optional | the board these places are on, when it is not 1920×1080 |
 | `slabs` | { media: { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number }, r: { x: number, y: number, w: number, h: number }, crop?: { x: number, y: number, w: number, h: number }, radius?: number, enter?: `rise` \| `left` \| `right` \| `none`, at?: number, out?: number, swaps?: { t: number, media: { src: string, kind?: `image` \| `video`, from?: number, speed?: number, delay?: number, until?: number } }[] }[] | required |  |
 | `camera` | { t: number, dur: number, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number, ease?: `out` \| `inOut` \| `exit` \| `std` \| `linear` }[] | `[]` |  |
 | `marks` | { t: number, until?: number, region: { x: number, y: number, w: number, h: number }, label?: string, dim?: boolean, side?: `top` \| `bottom` \| `left` \| `right`, pad?: number, slab?: integer }[] | `[]` |  |
@@ -617,7 +618,7 @@ Film scene: real product UI on a slab, with a camera, outlines, labels and a poi
 | `cursorSlab` | integer | `0` |  |
 | `cursorName` | string | optional | name tag on the pointer, e.g. AI |
 | `text` | string | optional | a short line of big type beside or over the UI |
-| `textBox` | { x: number, y: number, w: number, size?: number, lines?: integer } | `{"x":128,"y":100,"w":1660,"size":110,"lines":1}` |  |
+| `textBox` | { x: number, y: number, w: number, size?: number, lines?: integer, up?: boolean } | `{"x":128,"y":100,"w":1660,"size":110,"lines":1}` |  |
 | `cues` | number[] | `[]` |  |
 | `textOut` | number | optional |  |
 | `sub` | string | optional |  |
@@ -733,6 +734,8 @@ Film scene: a timed spot-it game on a full-frame picture, then the answers. Spac
 | `verdictAt` | number | optional |  |
 | `cues` | number[] | `[]` |  |
 | `enter` | `drop` \| `none` | `"drop"` |  |
+| `aspect` | number | `1.7777777777777777` |  |
+| `crop` | { x: number, y: number, w: number, h: number } | optional | part of the picture to show, as fractions |
 | `source` | record<string, any> | optional | the scene as written; edited in Effect Controls |
 
 ## FilmVote

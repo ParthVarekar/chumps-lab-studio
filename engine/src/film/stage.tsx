@@ -6,7 +6,7 @@
 import React from 'react';
 import { Freeze, Img, OffthreadVideo, Sequence, useVideoConfig } from 'remotion';
 import { useAsset } from '../context';
-import { at, BOARD_H, BOARD_W, clamp, FONT, INK, lerp, EASE, type EaseName, type GroundTokens } from './kit';
+import { at, clamp, FONT, INK, isNarrow, lerp, EASE, useOwnBoard, WIDE, type BoardSize, type EaseName, type GroundTokens } from './kit';
 
 export interface R { x: number; y: number; w: number; h: number }
 
@@ -23,7 +23,7 @@ const DRIFT = 0.011;
  */
 export const camAt = (keys: CamKey[], t: number, drift = DRIFT): Cam => {
 	const full = (k: CamKey): Cam => ({ x: k.x, y: k.y, z: k.z, rx: k.rx ?? 0, ry: k.ry ?? 0, rz: k.rz ?? 0 });
-	let cur = full(keys[0] ?? { t: 0, dur: 0, x: BOARD_W / 2, y: BOARD_H / 2, z: 1 });
+	let cur = full(keys[0] ?? { t: 0, dur: 0, x: WIDE.W / 2, y: WIDE.H / 2, z: 1 });
 	let since = keys[0] ? keys[0].t : 0;
 	const pushed = (c: Cam, from: number, to: number): Cam => ({ ...c, z: c.z * (1 + drift * Math.min(6, Math.max(0, to - from))) });
 	for (let i = 1; i < keys.length; i++) {
@@ -41,21 +41,21 @@ export const camAt = (keys: CamKey[], t: number, drift = DRIFT): Cam => {
 
 /** Everything inside is placed in board pixels and seen through the camera. */
 export const World: React.FC<{ cam: Cam; children: React.ReactNode }> = ({ cam, children }) => {
-	const tilt = Math.abs(cam.rx) + Math.abs(cam.ry) + Math.abs(cam.rz) > 0.01;
+	const tilt = Math.abs(cam.rx) + Math.abs(cam.ry) + Math.abs(cam.rz) > 0.01, b = useOwnBoard();
 	return (
-		<div style={{ position: 'absolute', left: BOARD_W / 2, top: BOARD_H / 2, width: 0, height: 0, transform: `${tilt ? `perspective(1500px) rotateX(${cam.rx}deg) rotateY(${cam.ry}deg) rotateZ(${cam.rz}deg) ` : ''}scale(${cam.z}) translate(${-cam.x}px, ${-cam.y}px)` }}>{children}</div>
+		<div style={{ position: 'absolute', left: b.W / 2, top: b.H / 2, width: 0, height: 0, transform: `${tilt ? `perspective(1500px) rotateX(${cam.rx}deg) rotateY(${cam.ry}deg) rotateZ(${cam.rz}deg) ` : ''}scale(${cam.z}) translate(${-cam.x}px, ${-cam.y}px)` }}>{children}</div>
 	);
 };
 
 /** Camera key that frames a region of a slab: `fill` is how much of the frame the region should take. */
-export const frameRegion = (slab: R, region: R, o: { t: number; dur?: number; fill?: number; min?: number; max?: number; ease?: EaseName; rx?: number; ry?: number; rz?: number; dx?: number; dy?: number }): CamKey => {
-	const w = region.w * slab.w, h = region.h * slab.h, fill = o.fill ?? 0.72;
-	const z = clamp(Math.min((BOARD_W * fill) / w, (BOARD_H * fill) / h), o.min ?? 1, o.max ?? 3.2);
+export const frameRegion = (slab: R, region: R, o: { t: number; dur?: number; fill?: number; min?: number; max?: number; ease?: EaseName; rx?: number; ry?: number; rz?: number; dx?: number; dy?: number; board?: BoardSize }): CamKey => {
+	const w = region.w * slab.w, h = region.h * slab.h, fill = o.fill ?? 0.72, b = o.board ?? WIDE;
+	const z = clamp(Math.min((b.W * fill) / w, (b.H * fill) / h), o.min ?? 1, o.max ?? 3.2);
 	return { t: o.t, dur: o.dur ?? 0.9, z, x: slab.x + (region.x + region.w / 2) * slab.w - (o.dx ?? 0) / z, y: slab.y + (region.y + region.h / 2) * slab.h - (o.dy ?? 0) / z, ease: o.ease, rx: o.rx, ry: o.ry, rz: o.rz };
 };
 
 /** Where a media point lands on the board (flat camera). */
-export const project = (cam: Cam, slab: R, px: number, py: number): [number, number] => [BOARD_W / 2 + (slab.x + px * slab.w - cam.x) * cam.z, BOARD_H / 2 + (slab.y + py * slab.h - cam.y) * cam.z];
+export const project = (cam: Cam, slab: R, px: number, py: number, b: BoardSize = WIDE): [number, number] => [b.W / 2 + (slab.x + px * slab.w - cam.x) * cam.z, b.H / 2 + (slab.y + py * slab.h - cam.y) * cam.z];
 
 // ------------------------------------------------------------------ media
 export interface MediaRef { src: string; kind?: 'image' | 'video'; from?: number; speed?: number; /** Scene seconds before the recording starts to play. */ delay?: number; /** Source seconds to stop at (the last frame holds). */ until?: number }
@@ -100,7 +100,8 @@ export interface Mark { t: number; until?: number; region: R; label?: string; /*
 
 /** An outline that draws itself around a region of the slab, a label on it, and an optional dim of everything else. */
 export const Marks: React.FC<{ marks: Mark[]; slab: R; cam: Cam; t: number; color: string; on: string; end: number }> = ({ marks, slab, cam, t, color, on, end }) => {
-	const k = 1 / cam.z;
+	// Small labels are read on a phone in vertical video, so they are drawn larger there.
+	const k = 1 / cam.z, big = isNarrow(useOwnBoard()) ? 1.4 : 1;
 	const drawn = marks.map((m) => {
 		const until = m.until ?? end + 1, pad = (m.pad ?? 10) * k, h = m.region.h * slab.h + pad * 2;
 		return { m, live: t >= m.t && t <= until + 0.3, p: at(t, m.t, 0.5), show: 1 - at(t, until, 0.25, 'exit'), x: slab.x + m.region.x * slab.w - pad, y: slab.y + m.region.y * slab.h - pad, w: m.region.w * slab.w + pad * 2, h, rad: Math.min(14 * k, h / 3) };
@@ -116,7 +117,7 @@ export const Marks: React.FC<{ marks: Mark[]; slab: R; cam: Cam; t: number; colo
 				</svg>
 			) : null}
 			{drawn.map(({ m, p, show, x, y, w, h, rad }, i) => {
-				const sw = 5 * k, per = 2 * (w + h), side = m.side ?? 'top', fs = 32 * k, gap = 14 * k;
+				const sw = 5 * k * (big > 1 ? 1.2 : 1), per = 2 * (w + h), side = m.side ?? 'top', fs = 32 * k * big, gap = 14 * k;
 				const tag: React.CSSProperties = side === 'top' ? { left: x, top: y - gap, transform: 'translateY(-100%)' } : side === 'bottom' ? { left: x, top: y + h + gap } : side === 'left' ? { left: x - gap, top: y + h / 2, transform: 'translate(-100%, -50%)' } : { left: x + w + gap, top: y + h / 2, transform: 'translateY(-50%)' };
 				return (
 					<React.Fragment key={i}>

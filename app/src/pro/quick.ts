@@ -20,6 +20,7 @@ import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../ui/tiles';
 import { compileComboOps, resolveComboSfxBrowser, type Combo, type ResolvedSfx } from './combos';
 import { ideaById, ideaProps } from '../../shared/ideas';
+import { boxIn, captionBox, sizeIn } from '../../shared/shape';
 import { DEFAULT_STYLE, projectStyleProfile } from '../../shared/style';
 import { useEd } from './store';
 
@@ -37,7 +38,6 @@ export { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES };
 export type { Tile };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const ASPECT = 16 / 9;
 const overlaps = (c: { start: number; duration: number }, a: number, b: number) => c.start < b - 1e-3 && c.start + c.duration > a + 1e-3;
 
 function isZoomTrack(p: Project, seq: Sequence, i: number) {
@@ -153,6 +153,7 @@ export function componentContent(component: string, props: Record<string, unknow
 	} as Record<string, unknown>;
 }
 
+export { boxIn, sizeIn };
 export const defaultBoxFor = (component: string): Region => NEW_COMPONENT_DEFAULTS[component]?.box ?? LAYER_DEFAULTS[component]?.box ?? { x: 20, y: 35, w: 60, h: 24 };
 export const defaultSpaceFor = (component: string): 'stage' | 'screen' => NEW_COMPONENT_DEFAULTS[component]?.space ?? ((LAYER_DEFAULTS[component]?.space as 'stage' | 'screen' | undefined) ?? 'screen');
 export const defaultLenFor = (component: string): number => NEW_COMPONENT_DEFAULTS[component]?.len ?? LAYER_DEFAULTS[component]?.len ?? 3;
@@ -174,15 +175,15 @@ export function tileOps(p: Project, seq: Sequence, t: Tile, g: Geometry): SeqOp[
 	const space = t.space ?? (t.component ? defaultSpaceFor(t.component) : 'screen');
 	let at = g.time;
 	let box: Region & { rotation?: number };
-	if (t.placement === 'moment') { at = t.anchor === 'start' ? Math.max(0, g.time) : Math.max(0, g.time - len / 2); box = t.component ? defaultBoxFor(t.component) : { x: 0, y: 0, w: 100, h: 100 }; }
+	if (t.placement === 'moment') { at = t.anchor === 'start' ? Math.max(0, g.time) : Math.max(0, g.time - len / 2); box = t.component ? boxIn(seq, defaultBoxFor(t.component)) : { x: 0, y: 0, w: 100, h: 100 }; }
 	else if (t.placement === 'vector') {
 		const v = g.vector ?? { x0: (g.point?.x ?? 40) - 8, y0: g.point?.y ?? 50, x1: (g.point?.x ?? 40) + 8, y1: g.point?.y ?? 50 };
-		const dx = (v.x1 - v.x0) * ASPECT, dy = v.y1 - v.y0;
-		const w = Math.max(6, Math.hypot(dx, dy)) / ASPECT, h = 9;
+		const aspect = seq.width / seq.height, dx = (v.x1 - v.x0) * aspect, dy = v.y1 - v.y0;
+		const w = Math.max(6, Math.hypot(dx, dy)) / aspect, h = 9 * Math.min(1, aspect);
 		box = { x: (v.x0 + v.x1) / 2 - w / 2, y: (v.y0 + v.y1) / 2 - h / 2, w, h, rotation: (Math.atan2(dy, dx) * 180) / Math.PI };
 	} else if (t.placement === 'region' && g.region) box = g.region;
 	else {
-		const size = t.size ?? { w: 20, h: 12 };
+		const size = sizeIn(seq, t.size ?? { w: 20, h: 12 });
 		const pt = g.point ?? { x: 50, y: 50 };
 		box = { x: Math.min(100 - size.w, Math.max(0, pt.x - size.w / 2)), y: Math.min(100 - size.h, Math.max(0, pt.y - size.h / 2)), ...size };
 	}
@@ -253,7 +254,7 @@ export function focusOps(p: Project, seq: Sequence, effect: 'spotlight' | 'hl-bo
 }
 
 export function labelOps(p: Project, seq: Sequence, at: number, target: Region, text: string): SeqOp[] {
-	const w = Math.max(14, Math.min(40, target.w + 4)), h = 6;
+	const least = sizeIn(seq, { w: 14, h: 6 }), w = Math.max(least.w, Math.min(least.w > 14 ? 70 : 40, target.w + 4)), h = least.h;
 	const below = target.y + target.h + 2 + h < 98;
 	const box = { x: Math.min(100 - w, Math.max(0, target.x + target.w / 2 - w / 2)), y: below ? target.y + target.h + 2 : Math.max(0, target.y - h - 2), w, h };
 	const tr = pickTrack(p, seq, at, 2.6, 'stage');
@@ -276,7 +277,7 @@ export function captionWordsOps(p: Project, seq: Sequence, ws: readonly { text: 
 	const duration = Math.min(len, until - at);
 	if (duration <= 0) return [];
 	const tr = pickTrack(p, seq, at, duration, 'screen');
-	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration, name: 'Captions', component: componentContent('Captions', { ...style, words: ws }, LAYER_DEFAULTS.Captions.box, 'screen'), why: 'captions (quick effect)' }];
+	return [...tr.ops, { op: 'add_clip', track: tr.track, at, duration, name: 'Captions', component: componentContent('Captions', { ...style, words: ws }, captionBox(seq, LAYER_DEFAULTS.Captions.box), 'screen'), why: 'captions (quick effect)' }];
 }
 
 /** Stage-space boxes are drawn in the zoomed view: convert them to the unzoomed frame, like v1. */
@@ -293,7 +294,7 @@ export async function finishPick(pick: QuickPick, raw: { x0: number; y0: number;
 	if (!p || !seq) return;
 	const t = st.time;
 	const region: Region = { x: Math.min(raw.x0, raw.x1), y: Math.min(raw.y0, raw.y1), w: Math.abs(raw.x1 - raw.x0), h: Math.abs(raw.y1 - raw.y0) };
-	const small = Math.hypot((raw.x1 - raw.x0) * ASPECT, raw.y1 - raw.y0) < 1.6;
+	const small = Math.hypot((raw.x1 - raw.x0) * (seq.width / seq.height), raw.y1 - raw.y0) < 1.6;
 	if (pick.kind === 'box') {
 		if (region.w < 1 || region.h < 1) { useEd.setState({ status: `Drag a box for ${pick.label}` }); return; }
 		useEd.setState({ quickPick: null });
@@ -365,7 +366,7 @@ export async function dropTile(tile: Tile, at: number, point?: { x: number; y: n
 	const stage = (tile.space ?? LAYER_DEFAULTS[tile.component ?? '']?.space) === 'stage';
 	const pt = point ? (stage ? toStage(p, seq, { ...point, w: 0, h: 0 }, at) : { ...point, w: 0, h: 0 }) : undefined;
 	const g: Geometry = tile.placement === 'moment' ? { time: at } : { time: at, point: pt ? { x: pt.x, y: pt.y } : undefined };
-	if (tile.placement === 'region' && pt) { const size = tile.size ?? { w: 20, h: 12 }; g.region = { x: Math.max(0, pt.x - size.w / 2), y: Math.max(0, pt.y - size.h / 2), ...size }; }
+	if (tile.placement === 'region' && pt) { const size = sizeIn(seq, tile.size ?? { w: 20, h: 12 }); g.region = { x: Math.max(0, pt.x - size.w / 2), y: Math.max(0, pt.y - size.h / 2), ...size }; }
 	const notes = await st.run(tileOps(p, seq, tile, g), tile.label);
 	const id = notes.filter((n) => n.ok && n.id).map((n) => n.id!).pop();
 	if (id) useEd.setState({ selection: [id] });
@@ -396,7 +397,7 @@ export async function addLibrary(kind: 'idea' | 'icon' | 'sticker' | 'sfx', id: 
 		if (made) { await st.run([{ op: 'set_clip', id: made, audioType: 'sfx', alone: true }], 'Tag as SFX'); useEd.setState({ selection: [made] }); }
 		return;
 	}
-	const size = kind === 'icon' ? { w: 16, h: 28.44 } : kind === 'idea' ? { w: 36 * (seq.height / seq.width), h: 36 } : { w: 21, h: 37 };
+	const size = sizeIn(seq, kind === 'icon' ? { w: 16, h: 28.44 } : kind === 'idea' ? { w: 20.25, h: 36 } : { w: 21, h: 37 });
 	const pt = point ?? { x: 50, y: 45 };
 	const box = { x: Math.min(100 - size.w, Math.max(0, pt.x - size.w / 2)), y: Math.min(100 - size.h, Math.max(0, pt.y - size.h / 2)), ...size };
 	const len = 2.2;

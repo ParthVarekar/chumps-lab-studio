@@ -5,11 +5,12 @@
  * for. Everything else (type size, camera, timing, layout) is worked out from that here, again after every change. A film
  * made by the AI and a scene placed by hand are therefore the same thing and are edited the same way.
  */
-import { CLIP_COLORS, plainText, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
+import { boardFor, CLIP_COLORS, plainText, WIDE, type BoardSize, type ClipColor, type GroundName } from '@cls/engine/src/film/kit';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
-import { parseBox, compileOne, cuesFor, Scene, type FilmLibrary, type SoundCue } from './film';
+import { boxPlace, parseBox, compileOne, cuesFor, Scene, type FilmLibrary, type SoundCue } from './film';
 import { broken, typeSize } from './film-director';
 import { applySeqOps, type SeqOp } from './seqops';
+import { seenOf } from './shape';
 
 export interface SaidWord { text: string; start: number; end: number }
 export type ChapterCard = { type: 'chapter'; title: string };
@@ -72,7 +73,7 @@ export function makeScene(p: Project, seq: Sequence, where: { id?: string; start
 		return finish('FilmProgress', 'Progress', { sections, hide: all(seq).filter((c) => ['chapter', 'chapters', 'end'].includes(typeOf(c) ?? '') || c.component?.component === 'FilmLiveTimeline').sort((a, b) => a.start - b.start).map((c) => ({ from: r3(c.start), to: r3(c.start + c.duration) })).filter((h) => h.to > where.start + 0.02 && h.from < end - 0.02) });
 	}
 	const chapters = chapterList(seq);
-	const made = compileOne({ scene, words: said, length: where.duration, ground: source.ground, accent: source.accent, lib: projectLibrary(p), at: where.start, chapters });
+	const made = compileOne({ scene, words: said, length: where.duration, ground: source.ground, accent: source.accent, lib: { ...projectLibrary(p), board: boardFor(seq.width, seq.height) }, at: where.start, chapters });
 	return finish(made.component, made.name, made.props, made.sounds, made.issues.map((i) => i.message));
 }
 
@@ -95,17 +96,19 @@ export function sameLook(a: unknown, b: unknown): boolean {
 	}
 	return a === b;
 }
-/** Scenes that depend on the whole video (chapter cards, roadmap, progress, end card) or on the words under them, brought up to date. */
+/** Was this scene laid out for another shape of frame? */
+const otherShape = (c: Clip, seq: Sequence) => { const t = typeOf(c), b = boardFor(seq.width, seq.height), own = (c.component!.props as { board?: BoardSize }).board ?? WIDE; return t === 'window' && (own.W !== b.W || own.H !== b.H); };
+/** Scenes that depend on the whole video (chapter cards, roadmap, progress, end card), on the shape of the frame or on the words under them, brought up to date. */
 export function refreshOps(p: Project, seq: Sequence, words: SaidWord[], which: 'linked' | 'all' = 'linked'): SeqOp[] {
 	const linked = new Set(['chapter', 'chapters', 'progress', 'end']);
-	return all(seq).filter((c) => { const t = typeOf(c); return t && (which === 'all' || linked.has(t)); }).flatMap((c) => {
+	return all(seq).filter((c) => { const t = typeOf(c); return t && (which === 'all' || linked.has(t) || otherShape(c, seq)); }).flatMap((c) => {
 		const made = makeScene(p, seq, c, sourceOf(c)!, words), old = c.component!.props as Record<string, unknown>;
 		return sameLook(old, made.props) ? [] : rewriteOps(p, seq, c, sourceOf(c)!, words);
 	});
 }
 
 // ------------------------------------------------------------------ the tiles
-export interface Moment { words: SaidWord[]; footage: ReturnType<typeof footageAt>; colour: ClipColor; name: string; duration: number }
+export interface Moment { words: SaidWord[]; footage: ReturnType<typeof footageAt>; /** the part of the footage in view, when a square or vertical frame shows only part of it */ view?: string; colour: ClipColor; name: string; duration: number }
 export interface SceneTile {
 	id: string; label: string; hint: string; group: 'Type' | 'Your screen' | 'Lists and proof' | 'Structure';
 	/** 'place': a box is drawn on the picture first. */
@@ -171,7 +174,7 @@ const statement = (m: Moment, max: number, extra: Partial<Extract<Scene, { type:
 	const s = say(m, max, 'Say one thing.'), t = broken(marked(s.line.slice(0, 100)));
 	return { source: src({ type: 'statement', text: t, size: typeSize(t), lines: Math.max(1, t.split('\n').length), ...extra } as Scene, m, ground), length: Math.max(1.5, s.to - s.from + 0.85), shift: Math.max(0, s.from - 0.12) };
 };
-const frame = (m: Moment, extra: Partial<Extract<Scene, { type: 'window' }>> = {}) => ({ source: src({ type: 'window', media: m.footage?.itemId ?? '', from: m.footage?.from, speed: m.footage?.clip.speed === 1 ? undefined : m.footage?.clip.speed, ...extra } as Scene, m), length: Math.min(6, Math.max(2, m.footage?.left ?? 5)) });
+const frame = (m: Moment, extra: Partial<Extract<Scene, { type: 'window' }>> = {}) => ({ source: src({ type: 'window', media: m.footage?.itemId ?? '', from: m.footage?.from, speed: m.footage?.clip.speed === 1 ? undefined : m.footage?.clip.speed, crop: m.view, ...extra } as Scene, m), length: Math.min(6, Math.max(2, m.footage?.left ?? 5)) });
 
 /** Something small is marked from close by: the camera goes there first, or nobody can read it. */
 const small = (place: string) => { const b = parseBox(place); return !!b && b.w < 0.42 && b.h < 0.42; };
@@ -192,11 +195,11 @@ export const SCENE_TILES: SceneTile[] = [
 	{ id: 'sc-mark', group: 'Your screen', label: 'Outline + tag', hint: 'Draw a box: an outline draws itself around it, with a name', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', ...near(place!), mark: [{ on: small(place!) ? 0.9 : 0.35, at: place!, label: 'This' }] }) },
 	{ id: 'sc-dim', group: 'Your screen', label: 'Only this', hint: 'Draw a box: everything else goes dark', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', ...near(place!), mark: [{ on: small(place!) ? 0.9 : 0.35, at: place!, dim: true }] }) },
 	{ id: 'sc-pointer', group: 'Your screen', label: 'Named pointer', hint: 'Draw a box: a pointer with a name tag glides there and clicks', draw: 'place', into: 'window', needs: 'footage', write: (m, place) => frame(m, { enter: 'cut', ...near(place!), pointer: 'You', click: [{ on: small(place!) ? 1.6 : 1.2, at: place! }] }) },
-	{ id: 'sc-quiz', group: 'Your screen', label: 'Find it: 3 second game', hint: 'Draw a box around the answer. The viewer gets three seconds, then it is shown', draw: 'place', needs: 'footage', write: (m, place) => ({ source: src({ type: 'quiz', media: m.footage?.itemId ?? '', from: m.footage?.from, question: 'Can you *spot it?*', seconds: 3, clockOn: 1.2, answers: [{ at: place!, label: 'There', on: 4.4 }] }, m), length: 6.5 }) },
+	{ id: 'sc-quiz', group: 'Your screen', label: 'Find it: 3 second game', hint: 'Draw a box around the answer. The viewer gets three seconds, then it is shown', draw: 'place', needs: 'footage', write: (m, place) => ({ source: src({ type: 'quiz', media: m.footage?.itemId ?? '', from: m.footage?.from, crop: m.view, question: 'Can you *spot it?*', seconds: 3, clockOn: 1.2, answers: [{ at: place!, label: 'There', on: 4.4 }] }, m), length: 6.5 }) },
 	// ---- lists and proof
 	{ id: 'sc-stat', group: 'Lists and proof', label: 'Big number', hint: 'The number you say, rolling into place', write: (m) => { const n = numberIn(m.words); return { source: src({ type: 'stat', value: n?.value ?? '100', unit: n?.unit || 'percent', art: 'none' }, m), length: 3, shift: n ? Math.max(0, n.at.start - 0.35) : 0 }; } },
 	{ id: 'sc-switches', group: 'Lists and proof', label: 'Switch list', hint: 'Things that switch off or on as you name them', write: (m) => { const l = listed(m.words, 5), items = (l.length ? l.map((w) => ({ label: w.label.slice(0, 26), on: r3(w.at) })) : ['No setup', 'No account', 'No waiting'].map((label, i) => ({ label, on: r3(0.6 + i * 0.7) }))).map((i) => ({ ...i, to: 'on' as const })); return { source: src({ type: 'switches', items }, m), length: Math.max(3, (l.at(-1)?.end ?? 2.2) + 0.9) }; } },
-	{ id: 'sc-rapid', group: 'Lists and proof', label: 'Fast list + pictures', hint: 'Words on the left, each with its own picture on the right', needs: 'footage', write: (m) => { const l = listed(m.words, 5), names = l.length ? l.map((w) => ({ label: w.label.slice(0, 14), on: r3(w.at) })) : ['First', 'Second', 'Third'].map((label, i) => ({ label, on: r3(0.1 + i * 0.8) })); return { source: src({ type: 'rapid', items: names.map((n, i) => ({ ...n, media: m.footage?.itemId ?? '', from: r3((m.footage?.from ?? 0) + i * 1.5) })) }, m), length: Math.max(3, (l.at(-1)?.end ?? 2.4) + 0.9) }; } },
+	{ id: 'sc-rapid', group: 'Lists and proof', label: 'Fast list + pictures', hint: 'Words on the left, each with its own picture on the right', needs: 'footage', write: (m) => { const l = listed(m.words, 5), names = l.length ? l.map((w) => ({ label: w.label.slice(0, 14), on: r3(w.at) })) : ['First', 'Second', 'Third'].map((label, i) => ({ label, on: r3(0.1 + i * 0.8) })); return { source: src({ type: 'rapid', items: names.map((n, i) => ({ ...n, media: m.footage?.itemId ?? '', from: r3((m.footage?.from ?? 0) + i * 1.5), crop: m.view })) }, m), length: Math.max(3, (l.at(-1)?.end ?? 2.4) + 0.9) }; } },
 	{ id: 'sc-ask', group: 'Lists and proof', label: 'Prompt + results', hint: 'Something is typed, and the results land one by one', write: (m) => ({ source: src({ type: 'ask', prompt: say(m, 12, 'Make it shorter and add captions').line.slice(0, 88), edits: [{ label: 'First result' }, { label: 'Second result' }, { label: 'Third result' }] }, m), length: 5 }) },
 	{ id: 'sc-terminal', group: 'Lists and proof', label: 'Typed commands', hint: 'A terminal that types itself and shows what came back', write: (m) => ({ source: src({ type: 'terminal', title: 'terminal', lines: [{ cmd: 'npm install', result: 'done in 2 s', on: 0.3 }, { cmd: 'npm start', on: 1.7 }] }, m, 'ink'), length: 4 }) },
 	{ id: 'sc-meter', group: 'Lists and proof', label: 'Levels settle', hint: 'Uneven bars that all land on one line', write: (m) => ({ source: src({ type: 'meter', value: '−14', unit: 'LUFS', label: 'YouTube level', on: 1 }, m), length: 3.5 }) },
@@ -233,7 +236,8 @@ export function placeScene(p: Project, seq: Sequence, tile: SceneTile, o: { time
 	if (tile.needs === 'footage' && !footage) return { ops: [], sounds: [], issues: [], error: `${tile.label} shows your footage. Put the playhead on a recording or a picture first.` };
 	if (tile.id === 'sc-roadmap' && !chapterList(seq).length) return { ops: [], sounds: [], issues: [], error: 'The roadmap shows your chapters. Add a “Chapter dive” or two first.' };
 	// A word that was already being said belongs to the sentence before.
-	const moment: Moment = { words: wordsDuring(o.said ?? o.words.filter((w) => w.start > o.time - 0.2), o.time, o.said ? 60 : 14), footage, colour, name: p.name, duration: end - (inOrder(seq, 'chapter')[0]?.start ?? 0) };
+	const seen = footage && boardFor(seq.width, seq.height) !== WIDE ? seenOf(p, seq, footage.clip, o.time) : null;
+	const moment: Moment = { view: seen ? boxPlace(seen) : undefined, words: wordsDuring(o.said ?? o.words.filter((w) => w.start > o.time - 0.2), o.time, o.said ? 60 : 14), footage, colour, name: p.name, duration: end - (inOrder(seq, 'chapter')[0]?.start ?? 0) };
 	const { source, length, shift = 0 } = tile.write(moment, o.place), fps = seq.fps, snap = (t: number) => Math.round(t * fps) / fps;
 	const at = tile.id === 'sc-progress' ? snap(inOrder(seq, 'chapter')[0]?.start ?? 0) : snap(o.time + shift), duration = Math.max(2 / fps, snap(length));
 	const made = makeScene(p, seq, { start: at, duration }, source, o.words), tr = o.trackFor(p, seq, at, duration);

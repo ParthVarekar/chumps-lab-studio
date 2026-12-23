@@ -92,6 +92,12 @@ export class StudioClient {
 		return { state: job.state, message: job.step, report: job.report };
 	}
 
+	/** A vertical, portrait or square copy of the open sequence, or music for it. */
+	async job(route: 'reframe' | 'score', dir: string, input: Record<string, unknown>) {
+		const job = await this.wait<{ report?: unknown }>(`/api/v2/${route}`, dir, input);
+		return { state: job.state, message: job.step, report: job.report };
+	}
+
 	/** A job of the running editor, followed to its end; each step goes to stderr. */
 	private async wait<T>(route: string, dir: string, input: Record<string, unknown>) {
 		if (!this.origin) throw new Error('Start Chumps Lab Studio first: the running editor does this work.');

@@ -5,9 +5,12 @@
 import { AutoEditDialog } from './AutoEditDialog';
 import { FilmDialog } from './FilmDialog';
 import { MusicDialog } from './MusicBox';
+import { ReframeDialog } from './ReframeDialog';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Clip, Marker, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
-import type { SeqOp } from '../../shared/seqops';
+import { refreshOps } from '../../shared/scenes';
+import { applySeqOps, type SeqOp } from '../../shared/seqops';
+import { placeWords } from '../../shared/transcript';
 import './panels.css';
 import { editFromSource, newSyntheticItem } from './actions';
 import { COMMANDS, PANELS, type Command } from './commands';
@@ -91,6 +94,7 @@ export const Dialogs: React.FC = () => {
 		case 'first-run': return <FirstRunStorageDialog />;
 		case 'notices': return <NoticesDialog />;
 		case 'music': return <MusicDialog />;
+		case 'reframe': return <ReframeDialog />;
 		case 'auto-edit': return <AutoEditDialog />;
 		case 'film': return <FilmDialog />;
 	}
@@ -179,7 +183,10 @@ const SequenceSettingsDialog: React.FC = () => {
 		const h = Math.min(4320, Math.max(16, Math.round(height)));
 		const f = Math.min(120, Math.max(1, Math.round(fps)));
 		const loudVal = loudness === 'off' ? null : Number(loudness);
-		void submitOps([{ op: 'set_sequence', seq: seq.id, name: name.trim() || seq.name, width: w, height: h, fps: f, loudness: loudVal }], 'Sequence Settings', setError);
+		const ops: SeqOp[] = [{ op: 'set_sequence', seq: seq.id, name: name.trim() || seq.name, width: w, height: h, fps: f, loudness: loudVal }], st = useEd.getState(), p = st.project;
+		// Film scenes are laid out for the shape of the frame: a new shape lays them out again, in the same step.
+		if (p && (w !== seq.width || h !== seq.height)) { const q = applySeqOps(p, ops, 'user').project, s = q.sequences.find((x) => x.id === seq.id)!; ops.push(...refreshOps(q, s, placeWords(st.words, s, q.items))); }
+		void submitOps(ops, 'Sequence Settings', setError);
 	};
 
 	useDialogKeys(submit);

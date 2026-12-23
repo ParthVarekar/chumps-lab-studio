@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ClipColor } from '@cls/engine/src/film/kit';
+import { boardFor, WIDE, type ClipColor } from '@cls/engine/src/film/kit';
 import type { CamKey, R } from '@cls/engine/src/film/stage';
 import type { Project } from '@cls/engine/src/seq/schema';
 import { BEAT, boxPlace, compileFilm, FilmPlan, placeBox, ROLE_DB, voiceLines, type CompiledFilm, type FilmClip, type FilmLibrary, type Voice } from '../shared/film';
@@ -91,7 +91,7 @@ export function editable(c: FilmClip, lib: FilmLibrary, itemFor: (rel: string) =
 			if (s.crop) s.crop = box(id, s.crop);
 			if (slab.enter === 'none') s.enter = 'cut';
 			// It went on from the camera of the scene before: keep that view as its own beginning.
-			if (!s.start && cam.z > 1.02) { const q = slab.crop ?? WHOLE, w = (0.72 * 1920) / cam.z / slab.r.w, h = (0.72 * 1080) / cam.z / slab.r.h; s.start = boxPlace({ x: q.x + ((cam.x - slab.r.x) / slab.r.w - w / 2) * q.w, y: q.y + ((cam.y - slab.r.y) / slab.r.h - h / 2) * q.h, w: w * q.w, h: h * q.h }); }
+			if (!s.start && cam.z > 1.02) { const q = slab.crop ?? WHOLE, b = lib.board ?? WIDE, w = (0.72 * b.W) / cam.z / slab.r.w, h = (0.72 * b.H) / cam.z / slab.r.h; s.start = boxPlace({ x: q.x + ((cam.x - slab.r.x) / slab.r.w - w / 2) * q.w, y: q.y + ((cam.y - slab.r.y) / slab.r.h - h / 2) * q.h, w: w * q.w, h: h * q.h }); }
 			s.media = item(id);
 			return done();
 		}
@@ -181,6 +181,9 @@ export async function buildFilm(o: { plan: unknown; library: FilmLibrary; dir: s
 	const used = new Set(JSON.stringify(plan).match(/"(?:media|to|still)":"([^"]+)"/g)?.map((m) => m.split(':')[1].slice(1, -1)) ?? []);
 	const library: FilmLibrary = { ...o.library, media: Object.fromEntries(Object.entries(o.library.media).map(([id, m]) => [id, used.has(id) ? { ...m, file: adopt(m.file, 'ui-') } : m])) };
 	const files = await filmFiles(plan, work, log);
+	let project = await o.studio.open();
+	const into = project.sequences.find((s) => s.id === project.activeSequence) ?? project.sequences[0];
+	library.board = boardFor(into.width, into.height);
 	const film = compileFilm(plan, files.voice, library);
 	const chapters = film.markers.map((m) => ({ at: clock(m.at), name: m.name }));
 	const report = { duration: film.duration, scenes: film.clips.length, lines: film.voice.length, sounds: film.sounds.length, issues: film.issues, chapters, film };
@@ -189,7 +192,7 @@ export async function buildFilm(o: { plan: unknown; library: FilmLibrary; dir: s
 	wavSecondsCache.set(music, wavSeconds(path.join(o.dir, music)));
 	const voicePath = new Map(film.voice.map((v) => [v.id, v.from === undefined ? adopt(path.join(files.voiceDir, v.file), 'vo-') : v.file]));
 	const soundPath = new Map(Object.entries(files.sounds).map(([role, takes]) => [role, takes.map((t) => ({ file: adopt(path.join(files.soundDir, t.file), 'fx-'), duration: t.duration }))]));
-	let project = await o.studio.open();
+	project = await o.studio.open();
 	const known = () => new Map(project.items.map((i) => [i.path?.replace(/\\/g, '/') ?? '', i.id]));
 	const missing = [...copies].filter((c) => !known().has(c));
 	if (missing.length) { await o.studio.importMedia(missing); project = await o.studio.open(); }

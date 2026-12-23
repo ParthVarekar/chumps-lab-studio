@@ -9,6 +9,7 @@ import { activeSequence, allTracks, type Clip, type Project } from '@cls/engine/
 import { Intent, IntentPlan, type IntentRegion } from '../shared/intents';
 import { applySeqOps, seqDuration, type SeqNote, type SeqOp } from '../shared/seqops';
 import { type DeviceId, type StyleProfile } from '../shared/style';
+import { isTall, sizeIn } from '../shared/shape';
 import { ADD_TILES, defaultBoxFor, EFFECT_TILES, labelOps, pickTrack, sfxClipOps, tileOps, zoomOps } from '../src/pro/quick';
 import { COMBOS, compileComboOps } from '../src/pro/combos';
 import { loadContext, type Ctx } from './context';
@@ -92,7 +93,7 @@ function windowAt(ctx: IntentContext, at: number, requested: number, until?: num
 function titlePoint(ctx: IntentContext, span: Window, size: { w: number; h: number }, lower: boolean) {
 	const visible = ctx.screen.filter((el) => el.from < span.end && el.to > span.at);
 	const overlays = ctx.clips.filter(({ track, clip }) => !track.hidden && clip.enabled && clip.component?.space === 'screen' && clip.start < span.end && clipEnd(clip) > span.at);
-	const corners = lower ? [{ x: 27, y: 82 }, { x: 72, y: 82 }, { x: 27, y: 20 }] : [{ x: 50, y: 50 }, { x: 50, y: 77 }, { x: 50, y: 25 }];
+	const tall = isTall(ctx.sequence), corners = lower ? (tall ? [{ x: 45, y: 70 }, { x: 45, y: 18 }] : [{ x: 27, y: 82 }, { x: 72, y: 82 }, { x: 27, y: 20 }]) : tall ? [{ x: 50, y: 44 }, { x: 50, y: 68 }, { x: 50, y: 20 }] : [{ x: 50, y: 50 }, { x: 50, y: 77 }, { x: 50, y: 25 }];
 	return corners.map((point) => {
 		const box = { x: point.x - size.w / 2, y: point.y - size.h / 2, ...size };
 		return { point, cost: visible.reduce((sum, el) => sum + intersect(box, el.rect), 0) + overlays.reduce((sum, { clip }) => sum + 2 * intersect(box, clip.component!.box), 0) };
@@ -201,7 +202,7 @@ async function stepOps(project: Project, ctx: IntentContext, step: Intent, setti
 			const content = lower ? { title: step.title, subtitle: step.subtitle ?? '' } : style ? { text: copy(step.text), title: copy(step.text) } : { text: step.text };
 			const { w, h } = component === tile.component ? tile.size! : defaultBoxFor(component);
 			const size = { w, h };
-			const result = tileOps(project, s, { ...tile, component, size, props: { ...content, ...titleRecipe }, len }, { time: at, point: titlePoint(ctx, window, size, lower) });
+			const result = tileOps(project, s, { ...tile, component, size, props: { ...content, ...titleRecipe }, len }, { time: at, point: titlePoint(ctx, window, sizeIn(ctx.sequence, size), lower) });
 			const entrance = EnterPreset.safeParse(title?.enter);
 			const ops = result.map((op) => !lower && entrance.success && op.op === 'add_clip' && op.component
 				? { ...op, component: { ...op.component, enter: { ...(op.component.enter as object), preset: entrance.data } } } : op);

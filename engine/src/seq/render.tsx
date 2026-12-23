@@ -907,6 +907,9 @@ const MatteTrackSvg: React.FC<{ track: Track; seqTime: number; W: number; H: num
 	);
 };
 
+/** Is a film scene on that shows its own words? Captions step aside for it, whether they are a caption track or a clip. */
+const saysItself = (seq: Sequence, t: number) => seq.videoTracks.some((v) => !v.hidden && v.clips.some((c) => c.enabled && !!c.component && SPEAKS_FOR_ITSELF.has(c.component.component) && t >= c.start && t < c.start + c.duration));
+
 /** One clip inside its Remotion Sequence (local frame 0 = the clip start minus its transition pre-roll). */
 const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }> = ({ clip, track, w, depth }) => {
 	const frame = useCurrentFrame();
@@ -916,7 +919,7 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 	const ltc = clamp(lt, 0, clip.duration);
 	const item = clip.itemId ? items.get(clip.itemId) : undefined;
 	let content: React.ReactNode = null;
-	if (clip.component) content = <ComponentClip clip={clip} lt={ltc} />;
+	if (clip.component) content = clip.component.component === 'Captions' && saysItself(seq, clip.start + ltc) ? null : <ComponentClip clip={clip} lt={ltc} />;
 	else if (clip.graphic) content = <GraphicContent layers={clip.graphic.layers} />;
 	else if (item) {
 		if (item.kind === 'video' || item.kind === 'image') content = <MediaContent item={item} clip={clip} pre={w.pre} post={w.post} />;
@@ -996,11 +999,12 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 	const smear = ts?.smear, fid = `smear-${depth}-${clip.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 	return (
 		<>
-		<Fill style={{ ...tRest, ...over, filter: smear ? `url(#${fid})` : tRest.filter }}>
+		{/* A clip that moves as a whole moves as the frame showed it: what its own scale put outside the frame stays hidden. */}
+		<Fill style={{ ...tRest, ...over, overflow: tRest.transform ? 'hidden' : undefined, filter: smear ? `url(#${fid})` : tRest.filter }}>
 			{node}
 			{ts?.overlay ? <Fill style={{ background: ts.overlay, opacity: ts.overlayOpacity, ...ts.overlayStyle }} /> : null}
 		</Fill>
-		{twice ? <Fill key="other" style={ts?.other ? { ...ts.other, ...over } : { visibility: 'hidden' }}>{node}</Fill> : null}
+		{twice ? <Fill key="other" style={ts?.other ? { ...ts.other, ...over, overflow: 'hidden' } : { visibility: 'hidden' }}>{node}</Fill> : null}
 		{ts?.line ? <Fill key="line" style={ts.line} /> : null}
 		{smear ? <svg key="smear" width={0} height={0} style={{ position: 'absolute' }}><filter id={fid} x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={`${smear[0].toFixed(2)} ${smear[1].toFixed(2)}`} /></filter></svg> : null}
 		</>

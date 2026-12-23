@@ -15,7 +15,7 @@ import React from 'react';
 import { Easing, Img, useVideoConfig } from 'remotion';
 import { z } from 'zod';
 import { useAsset, useStudio } from '../context';
-import { at, EASE, Odometer, Words } from '../film/kit';
+import { at, EASE, Odometer, Words, wordWidth } from '../film/kit';
 import { Cursor } from '../film/stage';
 import { inkOn, landing, Plate } from '../look/flat';
 import { FlatClick } from './Effects';
@@ -51,7 +51,7 @@ export function counterRollBeats(raw: Record<string, unknown>): Record<string, n
 
 export const CounterRoll: React.FC<ComponentProps<z.infer<typeof CounterRollProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const boxW = (layer.box.w / 100) * W;
 	const boxH = (layer.box.h / 100) * H;
 	const u = outCubic(clamp01(elapsed / Math.max(0.15, props.rollDuration)));
@@ -73,9 +73,9 @@ export const CounterRoll: React.FC<ComponentProps<z.infer<typeof CounterRollProp
 	if (look.flat) {
 		const size = Math.min(fitText({ text: maxStr, withinWidth: boxW * 0.84, fontFamily: look.fontDisplay, fontWeight: '400' }).fontSize, boxH * (props.label ? 0.56 : 0.74)), open = at(elapsed, 0, 0.45);
 		return (
-			<div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: boxH * 0.05, background: props.card ? look.background : undefined, clipPath: props.card ? `inset(${(1 - open) * 50}% 0 round ${look.cardRadius * H}px)` : undefined }}>
+			<div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: boxH * 0.05, background: props.card ? look.background : undefined, clipPath: props.card ? `inset(${(1 - open) * 50}% 0 round ${look.cardRadius * S}px)` : undefined }}>
 				<Odometer value={maxStr} t={elapsed} dur={props.rollDuration} size={size} color={col} />
-				{props.label ? <span style={{ fontFamily: look.fontBody, fontWeight: 600, fontSize: Math.min(boxH * 0.14, 0.055 * H), letterSpacing: '-0.02em', color: tCol, opacity: 0.72 * at(elapsed, 0.2, 0.4) }}>{props.label}</span> : null}
+				{props.label ? <span style={{ fontFamily: look.fontBody, fontWeight: 600, fontSize: Math.min(boxH * 0.14, 0.055 * S), letterSpacing: '-0.02em', color: tCol, opacity: 0.72 * at(elapsed, 0.2, 0.4) }}>{props.label}</span> : null}
 			</div>
 		);
 	}
@@ -89,10 +89,10 @@ export const CounterRoll: React.FC<ComponentProps<z.infer<typeof CounterRollProp
 				flexDirection: 'column',
 				alignItems: 'center',
 				justifyContent: 'center',
-				gap: 0.008 * H,
+				gap: 0.008 * S,
 				background: props.card ? 'rgba(13, 16, 23, 0.9)' : undefined,
-				border: props.card ? `${Math.max(2, 0.003 * H)}px solid rgba(255,255,255,0.14)` : undefined,
-				borderRadius: props.card ? 0.016 * H : undefined,
+				border: props.card ? `${Math.max(2, 0.003 * S)}px solid rgba(255,255,255,0.14)` : undefined,
+				borderRadius: props.card ? 0.016 * S : undefined,
 				boxShadow: props.card ? look.shadow : undefined,
 				transform: `scale(${0.86 + 0.14 * pop})`,
 				opacity: clamp01(elapsed / 0.12),
@@ -116,7 +116,7 @@ export const CounterRoll: React.FC<ComponentProps<z.infer<typeof CounterRollProp
 					style={{
 						fontFamily: look.fontBody,
 						fontWeight: 800,
-						fontSize: Math.max(12, Math.min(boxH * 0.16, 0.032 * H)),
+						fontSize: Math.max(12, Math.min(boxH * 0.16, 0.032 * S)),
 						letterSpacing: '0.08em',
 						color: tCol,
 						opacity: 0.88,
@@ -150,14 +150,14 @@ export function cursorGlideBeats(raw: Record<string, unknown>): Record<string, n
 /** Smooth eased cursor moving from start to end inside its stage box, then clicking with ripple rings. */
 export const CursorGlide: React.FC<ComponentProps<z.infer<typeof CursorGlideProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const c = tone(look, props.color);
 	if (look.flat) {
 		const w = (layer.box.w / 100) * W, h = (layer.box.h / 100) * H, to = { x: props.endX / 100, y: props.endY / 100 };
 		return (
 			<div style={{ position: 'relative', width: '100%', height: '100%' }}>
-				<FlatClick x={to.x * w} y={to.y * h} t={elapsed - props.clickAt} color={c} rings={props.rings} H={H} />
-				<Cursor keys={[{ t: 0, x: props.startX / 100, y: props.startY / 100 }, { t: props.clickAt, ...to, click: true }]} slab={{ x: 0, y: 0, w, h }} cam={{ x: 0, y: 0, z: 1, rx: 0, ry: 0, rz: 0 }} t={elapsed} scale={(H / 1080) * 0.92} />
+				<FlatClick x={to.x * w} y={to.y * h} t={elapsed - props.clickAt} color={c} rings={props.rings} H={S} />
+				<Cursor keys={[{ t: 0, x: props.startX / 100, y: props.startY / 100 }, { t: props.clickAt, ...to, click: true }]} slab={{ x: 0, y: 0, w, h }} cam={{ x: 0, y: 0, z: 1, rx: 0, ry: 0, rz: 0 }} t={elapsed} scale={(S / 1080) * 0.92} />
 			</div>
 		);
 	}
@@ -203,7 +203,7 @@ const KIND_ICONS: Record<'info' | 'success' | 'warning' | 'error', string> = {
 
 export const ToastCard: React.FC<ComponentProps<z.infer<typeof ToastCardProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const barH = (layer.box.h / 100) * H;
 	const k = snap(clamp01(elapsed / 0.24));
 	const accent = tone(look, props.color);
@@ -213,7 +213,7 @@ export const ToastCard: React.FC<ComponentProps<z.infer<typeof ToastCardProps>>>
 		const c = /^#30d158$/i.test(props.color) ? { info: '#56B4FF', success: '#3BD9A8', warning: look.accent, error: look.accent2 }[props.kind] : accent, p = EASE.out(clamp01(elapsed / 0.5)), size = barH * 0.27;
 		const mark = { info: 'M12 11v6M12 7.2v.1', success: 'M6.8 12.6l3.4 3.4 7-7.4', warning: 'M12 6.8v6.4M12 16.8v.1', error: 'M8 8l8 8M16 8l-8 8' }[props.kind];
 		return (
-			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', gap: barH * 0.2, padding: `0 ${barH * 0.26}px`, boxSizing: 'border-box', background: /^#12161f$/i.test(props.background) ? look.background : bg, borderRadius: look.cardRadius * H, boxShadow: look.shadow, transform: `translateY(${(1 - p) * 0.07 * H}px)`, opacity: clamp01(elapsed / 0.12) }}>
+			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', gap: barH * 0.2, padding: `0 ${barH * 0.26}px`, boxSizing: 'border-box', background: /^#12161f$/i.test(props.background) ? look.background : bg, borderRadius: look.cardRadius * S, boxShadow: look.shadow, transform: `translateY(${(1 - p) * 0.07 * S}px)`, opacity: clamp01(elapsed / 0.12) }}>
 				<svg viewBox="0 0 24 24" width={barH * 0.48} height={barH * 0.48} style={{ flexShrink: 0 }}><circle cx={12} cy={12} r={12} fill={c} /><path d={mark} fill="none" stroke={inkOn(c)} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - at(elapsed, 0.18, 0.4)} /></svg>
 				<div style={{ display: 'flex', flexDirection: 'column', gap: barH * 0.02, overflow: 'hidden', whiteSpace: 'nowrap', fontFamily: look.fontBody, letterSpacing: '-0.02em' }}>
 					<span style={{ fontWeight: 700, fontSize: size, color: look.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>{props.title}</span>
@@ -234,13 +234,13 @@ export const ToastCard: React.FC<ComponentProps<z.infer<typeof ToastCardProps>>>
 				padding: `0 ${barH * 0.22}px`,
 				boxSizing: 'border-box',
 				background: bg,
-				borderRadius: 0.014 * H,
+				borderRadius: 0.014 * S,
 				borderLeft: `${Math.max(4, barH * 0.08)}px solid ${accent}`,
 				borderTop: '1px solid rgba(255,255,255,0.12)',
 				borderRight: '1px solid rgba(255,255,255,0.12)',
 				borderBottom: '1px solid rgba(255,255,255,0.12)',
-				boxShadow: `0 ${0.012 * H}px ${0.03 * H}px rgba(0,0,0,0.6)`,
-				transform: `translateX(${(1 - k) * 0.08 * H}px) scale(${0.95 + 0.05 * k})`,
+				boxShadow: `0 ${0.012 * S}px ${0.03 * S}px rgba(0,0,0,0.6)`,
+				transform: `translateX(${(1 - k) * 0.08 * S}px) scale(${0.95 + 0.05 * k})`,
 				opacity: k,
 			}}
 		>
@@ -287,18 +287,18 @@ export const BracketCalloutProps = z.object({
 
 export const BracketCallout: React.FC<ComponentProps<z.infer<typeof BracketCalloutProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const w = (layer.box.w / 100) * W;
 	const h = (layer.box.h / 100) * H;
 	const col = tone(look, props.color);
 	const tCol = tone(look, props.textColor);
 	const d = outCubic(clamp01(elapsed / 0.32));
 	const labelPop = clamp01((elapsed - 0.1) / 0.2);
-	const sw = Math.max(3, 0.0045 * H);
+	const sw = Math.max(3, 0.0045 * S);
 	const pad = sw * 1.4;
 	const labelText = props.uppercase ? props.text.toUpperCase() : props.text;
 	const fitted = fitText({ text: labelText, withinWidth: w * 0.84, fontFamily: look.fontBody, fontWeight: '900' });
-	const fz = Math.max(12, Math.min(fitted.fontSize, h * 0.28, 0.036 * H));
+	const fz = Math.max(12, Math.min(fitted.fontSize, h * 0.28, 0.036 * S));
 
 	let path = '';
 	let labelStyle: React.CSSProperties = { left: '50%', top: 0, transform: 'translate(-50%, -120%)' };
@@ -337,7 +337,7 @@ export const BracketCallout: React.FC<ComponentProps<z.infer<typeof BracketCallo
 					fontSize: fz,
 					lineHeight: 1.1,
 					padding: `${fz * 0.22}px ${fz * 0.45}px`,
-					borderRadius: 0.006 * H,
+					borderRadius: 0.006 * S,
 					whiteSpace: 'nowrap',
 					opacity: labelPop,
 					boxShadow: look.shadow,
@@ -365,7 +365,7 @@ export function diagramFlowBeats(): Record<string, number> {
 
 export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const boxW = (layer.box.w / 100) * W;
 	const boxH = (layer.box.h / 100) * H;
 	const p1 = landing(look, 1.3)(clamp01(elapsed / 0.25));
@@ -377,13 +377,13 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 	const fz = Math.max(12, Math.min(boxH * 0.24, boxW * 0.045));
 	if (look.flat) {
 		// Two solid blocks and a line between them; the arrow draws, then what it points at opens.
-		const size = Math.min(boxH * 0.26, boxW * 0.056), to = /^#ff6a13$/i.test(props.toColor) ? look.accent : c2, draw = at(elapsed, 0.35, 0.45, 'inOut'), sw = Math.max(3, 0.0052 * H);
+		const size = Math.min(boxH * 0.26, boxW * 0.056), to = /^#ff6a13$/i.test(props.toColor) ? look.accent : c2, draw = at(elapsed, 0.35, 0.45, 'inOut'), sw = Math.max(3, 0.0052 * S);
 		const node = (label: string, bg: string, start: number) => {
 			const p = at(elapsed, start, 0.5), fit = Math.min(size, fitText({ text: label, withinWidth: boxW * 0.24, fontFamily: look.fontDisplay, fontWeight: '400' }).fontSize);
-			return <div style={{ width: '30%', height: '56%', flexShrink: 0, background: bg, color: inkOn(bg), clipPath: `inset(0 ${(1 - p) * 100}% 0 0 round ${look.cardRadius * H}px)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: fit, letterSpacing: '-0.035em', whiteSpace: 'nowrap' }}>{label}</div>;
+			return <div style={{ width: '30%', height: '56%', flexShrink: 0, background: bg, color: inkOn(bg), clipPath: `inset(0 ${(1 - p) * 100}% 0 0 round ${look.cardRadius * S}px)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: look.fontDisplay, fontSize: fit, letterSpacing: '-0.035em', whiteSpace: 'nowrap' }}>{label}</div>;
 		};
 		return (
-			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `0 ${boxW * 0.035}px`, boxSizing: 'border-box', background: look.background, borderRadius: look.cardRadius * H, boxShadow: elapsed > 0.45 ? look.shadow : undefined, clipPath: elapsed > 0.45 ? undefined : `inset(${(1 - at(elapsed, 0, 0.42)) * 50}% 0 round ${look.cardRadius * H}px)` }}>
+			<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `0 ${boxW * 0.035}px`, boxSizing: 'border-box', background: look.background, borderRadius: look.cardRadius * S, boxShadow: elapsed > 0.45 ? look.shadow : undefined, clipPath: elapsed > 0.45 ? undefined : `inset(${(1 - at(elapsed, 0, 0.42)) * 50}% 0 round ${look.cardRadius * S}px)` }}>
 				{node(props.fromLabel, c1, 0.1)}
 				<div style={{ position: 'relative', flex: 1, height: '100%', margin: `0 ${boxW * 0.018}px`, display: 'flex', alignItems: 'center' }}>
 					<svg width="100%" height={size} style={{ overflow: 'visible' }}>
@@ -408,7 +408,7 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 				padding: `0 ${boxW * 0.03}px`,
 				boxSizing: 'border-box',
 				background: 'rgba(10, 12, 16, 0.82)',
-				borderRadius: 0.016 * H,
+				borderRadius: 0.016 * S,
 				border: '1px solid rgba(255,255,255,0.12)',
 				boxShadow: look.shadow,
 			}}
@@ -418,7 +418,7 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 					width: '28%',
 					height: '62%',
 					background: c1,
-					borderRadius: 0.012 * H,
+					borderRadius: 0.012 * S,
 					display: 'flex',
 					alignItems: 'center',
 					justifyContent: 'center',
@@ -430,7 +430,7 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 				<span style={{ fontFamily: look.fontDisplay, fontSize: fz, color: '#ffffff', textAlign: 'center', padding: '0 8px' }}>{props.fromLabel}</span>
 			</div>
 
-			<div style={{ width: '38%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.008 * H }}>
+			<div style={{ width: '38%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.008 * S }}>
 				{props.arrowLabel ? (
 					<span style={{ fontFamily: look.fontBody, fontWeight: 800, fontSize: fz * 0.65, letterSpacing: '0.08em', color: lineCol, opacity: clamp01(arrowP * 2) }}>
 						{props.arrowLabel}
@@ -447,7 +447,7 @@ export const DiagramFlow: React.FC<ComponentProps<z.infer<typeof DiagramFlowProp
 					width: '28%',
 					height: '62%',
 					background: c2,
-					borderRadius: 0.012 * H,
+					borderRadius: 0.012 * S,
 					display: 'flex',
 					alignItems: 'center',
 					justifyContent: 'center',
@@ -482,7 +482,7 @@ export function docHighlightCardBeats(raw: Record<string, unknown>): Record<stri
 
 export const DocHighlightCard: React.FC<ComponentProps<z.infer<typeof DocHighlightCardProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const cardH = (layer.box.h / 100) * H;
 	const cardW = (layer.box.w / 100) * W;
 	const pop = snap(clamp01(elapsed / 0.22));
@@ -503,10 +503,10 @@ export const DocHighlightCard: React.FC<ComponentProps<z.infer<typeof DocHighlig
 					height: '100%',
 					background: '#F4F1EA',
 					color: '#121316',
-					borderRadius: 0.012 * H,
+					borderRadius: 0.012 * S,
 					padding: `${cardH * 0.1}px ${cardW * 0.05}px`,
 					boxSizing: 'border-box',
-					boxShadow: `0 ${0.016 * H}px ${0.04 * H}px rgba(0,0,0,0.58)`,
+					boxShadow: `0 ${0.016 * S}px ${0.04 * S}px rgba(0,0,0,0.58)`,
 					display: 'flex',
 					flexDirection: 'column',
 					justifyContent: 'center',
@@ -517,7 +517,7 @@ export const DocHighlightCard: React.FC<ComponentProps<z.infer<typeof DocHighlig
 					<DocOptionalImg src={props.src.trim()} />
 				) : (
 					<>
-						<div style={{ fontFamily: look.fontBody, fontWeight: 900, fontSize: Math.max(14, cardH * 0.13), lineHeight: 1.15, color: '#0c0d10' }}>
+						<div style={{ fontFamily: look.fontBody, fontWeight: 900, fontSize: Math.max(14, Math.min(cardH * 0.13, (cardW * 0.86) / Math.max(1, ...props.headline.split(/\s+/).map((w) => wordWidth(w, 700, 0))))), lineHeight: 1.15, color: '#0c0d10' }}>
 							{props.headline}
 						</div>
 						<div style={{ fontFamily: look.fontBody, fontWeight: 500, fontSize: Math.max(11, cardH * 0.095), lineHeight: 1.45, color: '#272a30' }}>
@@ -545,19 +545,19 @@ export const DocHighlightCard: React.FC<ComponentProps<z.infer<typeof DocHighlig
 					</>
 				)}
 			</div>
-			{props.badge && look.flat ? <div style={{ position: 'absolute', top: -0.02 * H, right: 0.02 * H }}><Plate text={props.badge} t={elapsed} start={0.2} size={cardH * 0.095} bg={hlCol} tracking={-0.02} radius={0.24} from="right" /></div> : props.badge ? (
+			{props.badge && look.flat ? <div style={{ position: 'absolute', top: -0.02 * S, right: 0.02 * S }}><Plate text={props.badge} t={elapsed} start={0.2} size={cardH * 0.095} bg={hlCol} tracking={-0.02} radius={0.24} from="right" /></div> : props.badge ? (
 				<div
 					style={{
 						position: 'absolute',
-						top: -0.014 * H,
-						right: -0.014 * H,
+						top: -0.014 * S,
+						right: -0.014 * S,
 						background: hlCol,
 						color: '#0B0B0C',
 						fontFamily: look.fontBody,
 						fontWeight: 900,
 						fontSize: Math.max(11, cardH * 0.095),
-						padding: `${0.008 * H}px ${0.018 * H}px`,
-						borderRadius: 0.01 * H,
+						padding: `${0.008 * S}px ${0.018 * S}px`,
+						borderRadius: 0.01 * S,
 						boxShadow: look.shadow,
 						transform: `scale(${badgePop})`,
 						opacity: clamp01(badgePop),
@@ -588,7 +588,7 @@ export function progressBarBeats(raw: Record<string, unknown>): Record<string, n
 
 export const ProgressBar: React.FC<ComponentProps<z.infer<typeof ProgressBarProps>>> = ({ props, layer, elapsed }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const barH = (layer.box.h / 100) * H;
 	const type = Math.min(barH * 0.25, (layer.box.w / 100) * W * 0.07);
 	const fillCol = tone(look, props.color);
@@ -596,7 +596,7 @@ export const ProgressBar: React.FC<ComponentProps<z.infer<typeof ProgressBarProp
 	const u = outCubic(clamp01(elapsed / Math.max(0.15, props.fillDuration ?? 1.15)));
 	const pct = props.fromPct + (props.toPct - props.fromPct) * u;
 	if (look.flat) return (
-		<div style={{ width: '100%', height: '100%', background: /^#141821$/i.test(props.background) ? look.background : bgCol, borderRadius: look.cardRadius * H, boxShadow: look.shadow, padding: `0 ${barH * 0.26}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: barH * 0.13, transform: `translateY(${(1 - at(elapsed, 0, 0.5)) * 0.04 * H}px)`, opacity: clamp01(elapsed / 0.12) }}>
+		<div style={{ width: '100%', height: '100%', background: /^#141821$/i.test(props.background) ? look.background : bgCol, borderRadius: look.cardRadius * S, boxShadow: look.shadow, padding: `0 ${barH * 0.26}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: barH * 0.13, transform: `translateY(${(1 - at(elapsed, 0, 0.5)) * 0.04 * S}px)`, opacity: clamp01(elapsed / 0.12) }}>
 			<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontFamily: look.fontBody, fontWeight: 700, fontSize: Math.max(12, type), letterSpacing: '-0.025em', whiteSpace: 'nowrap', color: look.text }}>
 				<span>{props.label}</span>
 				{props.showPercent ? <span style={{ color: fillCol, fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</span> : null}
@@ -611,7 +611,7 @@ export const ProgressBar: React.FC<ComponentProps<z.infer<typeof ProgressBarProp
 				width: '100%',
 				height: '100%',
 				background: bgCol,
-				borderRadius: 0.014 * H,
+				borderRadius: 0.014 * S,
 				border: '1px solid rgba(255,255,255,0.14)',
 				padding: `${barH * 0.16}px ${barH * 0.25}px`,
 				boxSizing: 'border-box',
@@ -647,19 +647,19 @@ export const BeforeAfterProps = z.object({
 
 export const BeforeAfter: React.FC<ComponentProps<z.infer<typeof BeforeAfterProps>>> = ({ props, elapsed }) => {
 	const { look } = useStudio();
-	const { height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const col = tone(look, props.color);
 	const u = Easing.inOut(Easing.cubic)(clamp01(elapsed / Math.max(0.15, props.sweepDuration)));
 	const split = props.startPct + (props.endPct - props.startPct) * u;
-	const lw = Math.max(3, 0.004 * H);
+	const lw = Math.max(3, 0.004 * S), tall = H > W * 1.2, tagSize = 0.026 * S * (tall ? 1.55 : 1), tagTop = tall ? '12%' : '8%';
 
 	if (look.flat) {
-		const tag = (text: string, bg: string, side: 'left' | 'right') => <div style={{ position: 'absolute', [side]: '3.4%', bottom: '6%' }}><Plate text={text} t={elapsed} start={0.05} size={0.036 * H} bg={bg} tracking={-0.03} radius={0.2} from={side} /></div>;
+		const tag = (text: string, bg: string, side: 'left' | 'right') => <div style={{ position: 'absolute', [side]: '3.4%', bottom: tall ? '21%' : '6%' }}><Plate text={text} t={elapsed} start={0.05} size={0.036 * S * (tall ? 1.35 : 1)} bg={bg} tracking={-0.03} radius={0.2} from={side} /></div>;
 		return (
 			<div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
 				{props.dimBefore > 0 ? <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${split}%`, background: `rgba(8,9,10,${props.dimBefore})`, backdropFilter: 'saturate(0.2)', WebkitBackdropFilter: 'saturate(0.2)' }} /> : null}
-				<div style={{ position: 'absolute', left: `${split}%`, top: 0, bottom: 0, width: 0.0056 * H, background: col, transform: 'translateX(-50%)' }} />
-				<svg viewBox="0 0 24 24" width={0.056 * H} height={0.056 * H} style={{ position: 'absolute', left: `${split}%`, top: '50%', transform: 'translate(-50%, -50%)' }}><circle cx={12} cy={12} r={12} fill={col} /><path d="M9.4 7.6L5 12l4.4 4.4M14.6 7.6L19 12l-4.4 4.4" fill="none" stroke={inkOn(col)} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" /></svg>
+				<div style={{ position: 'absolute', left: `${split}%`, top: 0, bottom: 0, width: 0.0056 * S, background: col, transform: 'translateX(-50%)' }} />
+				<svg viewBox="0 0 24 24" width={0.056 * S} height={0.056 * S} style={{ position: 'absolute', left: `${split}%`, top: '50%', transform: 'translate(-50%, -50%)' }}><circle cx={12} cy={12} r={12} fill={col} /><path d="M9.4 7.6L5 12l4.4 4.4M14.6 7.6L19 12l-4.4 4.4" fill="none" stroke={inkOn(col)} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" /></svg>
 				{props.beforeLabel ? tag(props.beforeLabel, look.text, 'left') : null}
 				{props.afterLabel ? tag(props.afterLabel, col, 'right') : null}
 			</div>
@@ -672,17 +672,17 @@ export const BeforeAfter: React.FC<ComponentProps<z.infer<typeof BeforeAfterProp
 				<div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${split}%`, background: `rgba(0,0,0,${props.dimBefore})`, backdropFilter: 'saturate(0.35)' }} />
 			) : null}
 			<div style={{ position: 'absolute', left: `${split}%`, top: 0, bottom: 0, width: lw, background: col, transform: 'translateX(-50%)', boxShadow: '0 0 14px rgba(0,0,0,0.7)' }}>
-				<div style={{ position: 'absolute', top: '50%', left: '50%', width: 0.036 * H, height: 0.036 * H, borderRadius: '50%', background: col, border: `${lw}px solid #05070a`, transform: 'translate(-50%, -50%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#05070a', fontWeight: 900, fontSize: 0.018 * H }}>
+				<div style={{ position: 'absolute', top: '50%', left: '50%', width: 0.036 * S, height: 0.036 * S, borderRadius: '50%', background: col, border: `${lw}px solid #05070a`, transform: 'translate(-50%, -50%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#05070a', fontWeight: 900, fontSize: 0.018 * S }}>
 					↔
 				</div>
 			</div>
 			{props.beforeLabel ? (
-				<div style={{ position: 'absolute', left: '4%', top: '8%', background: 'rgba(0,0,0,0.72)', color: '#d0d7e3', fontFamily: look.fontBody, fontWeight: 800, fontSize: 0.026 * H, padding: `${0.007 * H}px ${0.016 * H}px`, borderRadius: 0.008 * H }}>
+				<div style={{ position: 'absolute', left: '4%', top: tagTop, background: 'rgba(0,0,0,0.72)', color: '#d0d7e3', fontFamily: look.fontBody, fontWeight: 800, fontSize: tagSize, padding: `${0.007 * S}px ${0.016 * S}px`, borderRadius: 0.008 * S }}>
 					{props.beforeLabel}
 				</div>
 			) : null}
 			{props.afterLabel ? (
-				<div style={{ position: 'absolute', right: '4%', top: '8%', background: col, color: '#05070a', fontFamily: look.fontBody, fontWeight: 900, fontSize: 0.026 * H, padding: `${0.007 * H}px ${0.016 * H}px`, borderRadius: 0.008 * H }}>
+				<div style={{ position: 'absolute', right: '4%', top: tagTop, background: col, color: '#05070a', fontFamily: look.fontBody, fontWeight: 900, fontSize: tagSize, padding: `${0.007 * S}px ${0.016 * S}px`, borderRadius: 0.008 * S }}>
 					{props.afterLabel}
 				</div>
 			) : null}
@@ -701,21 +701,22 @@ export const ChapterCardProps = z.object({
 
 export const ChapterCard: React.FC<ComponentProps<z.infer<typeof ChapterCardProps>>> = ({ props, elapsed, length }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const col = tone(look, props.color);
 	const bg = tone(look, props.background);
 	const k = snap(clamp01(elapsed / 0.3));
 	const barW = outCubic(clamp01((elapsed - 0.08) / 0.35));
 	if (look.flat) {
 		// A colour block slides over the picture and off again; near-black means "the look's accent".
-		const big = H * (props.number.length > 1 ? Math.min(0.92, 1.36 / props.number.length) : 0.92), wide = props.number.length > 1 ? 0.5 : 0.62;
+		// In a narrow frame the number stands above the title instead of beside it.
+		const narrow = W / H < 1.4, tall = H > W * 1.2, big = narrow ? Math.min((W * 0.92) / (0.6 * Math.max(1, props.number.length)), H * 0.52) : S * (props.number.length > 1 ? Math.min(0.92, 1.36 / props.number.length) : 0.92), wide = narrow ? 0.86 : props.number.length > 1 ? 0.5 : 0.62;
 		const paper = /^#0c0f16$/i.test(props.background) ? col : bg, ink = inkOn(paper), open = at(elapsed, 0, 0.5, 'inOut'), out = length > 1.2 ? length - 0.42 : undefined, shut = out === undefined ? 0 : at(elapsed, out, 0.42, 'inOut');
 		return (
 			<div style={{ width: '100%', height: '100%', overflow: 'hidden', background: paper, color: ink, clipPath: `inset(0 ${(1 - open) * 100}% 0 ${shut * 100}%)` }}>
-				{props.number ? <div style={{ position: 'absolute', right: '3.4%', top: '50%', height: big * 1.04, marginTop: -big * 0.52, overflow: 'hidden' }}><div style={{ fontFamily: look.fontDisplay, fontSize: big, lineHeight: `${big * 1.04}px`, letterSpacing: '-0.06em', color: `color-mix(in oklab, ${paper} 84%, ${ink})`, transform: `translateY(${(1 - at(elapsed, 0.2, 0.7)) * 104}%)` }}>{props.number}</div></div> : null}
-				<div style={{ position: 'absolute', left: '6.6%', bottom: '11%', width: '70%' }}>
-					<Words text={props.title} t={elapsed} start={0.3} out={out === undefined ? undefined : out - 0.12} size={0.17 * H} maxWidth={wide * W} maxLines={3} color={ink} emph={{ mode: 'color', color: ink }} />
-					{props.subtitle ? <div style={{ marginTop: 0.024 * H, fontFamily: look.fontBody, fontWeight: 600, fontSize: 0.036 * H, letterSpacing: '-0.02em', color: ink, opacity: 0.8 * at(elapsed, 0.55, 0.4) }}>{props.subtitle}</div> : null}
+				{props.number ? <div style={{ position: 'absolute', right: '3.4%', top: narrow ? (tall ? '7%' : '1%') : '50%', height: big * 1.04, marginTop: narrow ? 0 : -big * 0.52, overflow: 'hidden' }}><div style={{ fontFamily: look.fontDisplay, fontSize: big, lineHeight: `${big * 1.04}px`, letterSpacing: '-0.06em', color: `color-mix(in oklab, ${paper} 84%, ${ink})`, transform: `translateY(${(1 - at(elapsed, 0.2, 0.7)) * 104}%)` }}>{props.number}</div></div> : null}
+				<div style={{ position: 'absolute', left: '6.6%', bottom: tall ? '21%' : narrow ? '8%' : '11%', width: narrow ? '86%' : '70%' }}>
+					<Words text={props.title} t={elapsed} start={0.3} out={out === undefined ? undefined : out - 0.12} size={0.17 * S} maxWidth={wide * W} maxLines={tall ? 4 : 3} color={ink} emph={{ mode: 'color', color: ink }} />
+					{props.subtitle ? <div style={{ marginTop: 0.024 * S, fontFamily: look.fontBody, fontWeight: 600, fontSize: 0.036 * S, letterSpacing: '-0.02em', color: ink, opacity: 0.8 * at(elapsed, 0.55, 0.4) }}>{props.subtitle}</div> : null}
 				</div>
 			</div>
 		);
@@ -732,20 +733,20 @@ export const ChapterCard: React.FC<ComponentProps<z.infer<typeof ChapterCardProp
 				flexDirection: 'column',
 				alignItems: 'center',
 				justifyContent: 'center',
-				gap: 0.018 * H,
+				gap: 0.018 * S,
 				padding: `0 8%`,
 				boxSizing: 'border-box',
 			}}
 		>
-			<div style={{ fontFamily: look.fontBody, fontWeight: 900, fontSize: 0.036 * H, letterSpacing: '0.2em', color: col, transform: `translateY(${(1 - k) * 0.02 * H}px)` }}>
+			<div style={{ fontFamily: look.fontBody, fontWeight: 900, fontSize: 0.036 * S, letterSpacing: '0.2em', color: col, transform: `translateY(${(1 - k) * 0.02 * S}px)` }}>
 				CHAPTER {props.number}
 			</div>
-			<div style={{ fontFamily: look.fontDisplay, fontSize: 0.085 * H, lineHeight: 1.04, color: '#ffffff', textAlign: 'center', transform: `scale(${0.92 + 0.08 * k})` }}>
+			<div style={{ fontFamily: look.fontDisplay, fontSize: 0.085 * S, lineHeight: 1.04, color: '#ffffff', textAlign: 'center', transform: `scale(${0.92 + 0.08 * k})` }}>
 				{props.title}
 			</div>
-			<div style={{ width: `${22 * barW}%`, height: Math.max(4, 0.005 * H), background: col, borderRadius: 99 }} />
+			<div style={{ width: `${22 * barW}%`, height: Math.max(4, 0.005 * S), background: col, borderRadius: 99 }} />
 			{props.subtitle ? (
-				<div style={{ fontFamily: look.fontBody, fontWeight: 500, fontSize: 0.03 * H, color: '#b4bfd0', textAlign: 'center', opacity: k }}>
+				<div style={{ fontFamily: look.fontBody, fontWeight: 500, fontSize: 0.03 * S, color: '#b4bfd0', textAlign: 'center', opacity: k }}>
 					{props.subtitle}
 				</div>
 			) : null}

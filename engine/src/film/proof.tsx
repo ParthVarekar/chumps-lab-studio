@@ -7,7 +7,7 @@ import { useAsset } from '../context';
 import type { Layer } from '../edd/schema';
 import { Generated } from '../element/Element';
 import { ElementSpec } from '../element/spec';
-import { Abs, at, Board, BOARD_H, BOARD_W, clamp, CLIP_COLORS, EASE, FONT, ground, INK, lerp, Line, MONO, Odometer, PAPER, Words, type ClipColor, type GroundName } from './kit';
+import { Abs, at, Board, clamp, CLIP_COLORS, EASE, fillText, FONT, ground, INK, isNarrow, lerp, Line, MONO, Odometer, PAPER, safeOf, useBoard, WIDE, wordWidth, Words, type ClipColor, type GroundName } from './kit';
 import { camAt, fitBox, frameRegion, Slab, World, type CamKey } from './stage';
 import { Accent, Ground } from './statement';
 import { MediaSpec } from './window';
@@ -39,13 +39,15 @@ export const Knobs: React.FC<ComponentProps<z.infer<typeof KnobsProps>>> = ({ pr
 		return { q, v: 0, frac: lerp(0.12, 0.82, q), color: `color-mix(in oklab, ${k.to} ${q * 100}%, ${k.from})` };
 	});
 	p.knobs.forEach((k, i) => { if (vals[i].color) params[k.key] = mixHex(String(k.from), String(k.to), vals[i].q); });
-	const S = p.size, cx = p.center || !p.knobs.length ? BOARD_W / 2 : 560, e = at(t, p.startAt, 0.7);
+	// On a narrow board the element stands above its sliders, below the headline.
+	const b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), rowH = narrow ? Math.min(170, (safe.h * 0.42) / Math.max(1, p.knobs.length)) : 190, head = narrow && p.text ? fillText(p.text, { size: 130, maxWidth: safe.w, maxHeight: safe.h * 0.24 }) : { size: 92, lines: 1 }, headH = narrow && p.text ? head.lines * head.size * 1.02 + 40 : 0;
+	const S = narrow ? Math.min(p.size, safe.w, safe.h - headH - rowH * p.knobs.length - 40) : p.size, cx = narrow || p.center || !p.knobs.length ? b.W / 2 : 560, e = at(t, p.startAt, 0.7), cy = narrow ? safe.y + headH + S / 2 + (p.knobs.length ? 0 : (safe.h - headH - S) / 2) : b.H / 2 + (p.text ? 60 : 0);
 	return (
 		<Board bg={g.bg}>
-			<div style={{ position: 'absolute', left: cx - S / 2, top: BOARD_H / 2 - S / 2 + (p.text ? 60 : 0), width: S, height: S, transform: `scale(${lerp(0.9, 1, e) * scale})`, opacity: clamp(e * 4) }}><Generated props={{ spec: p.spec, params }} layer={layer as Layer} motion={motion} frame={frame} time={clock} elapsed={clock} length={length} /></div>
-			{p.text ? <Abs x={128} y={90}><Words text={p.text} t={t} cues={p.cues} size={92} maxWidth={1660} maxLines={1} color={g.fg} emph={emphFor(g)} /></Abs> : null}
+			<div style={{ position: 'absolute', left: cx - S / 2, top: cy - S / 2, width: S, height: S, transform: `scale(${lerp(0.9, 1, e) * scale})`, opacity: clamp(e * 4) }}><Generated props={{ spec: p.spec, params }} layer={layer as Layer} motion={motion} frame={frame} time={clock} elapsed={clock} length={length} /></div>
+			{p.text ? <Abs x={narrow ? safe.x : 128} y={narrow ? safe.y : 90}><Words text={p.text} t={t} cues={p.cues} size={head.size} maxWidth={narrow ? safe.w : 1660} maxLines={head.lines} color={g.fg} emph={emphFor(g)} /></Abs> : null}
 			{p.knobs.map((k, i) => {
-				const a = at(t, 0.1 + i * 0.08, 0.55), y = BOARD_H / 2 - (p.knobs.length * 190) / 2 + i * 190 + 20, v = vals[i], X = 1080, W = 700, live = t >= k.t - 0.1 && t <= k.t + k.dur + 0.15;
+				const a = at(t, 0.1 + i * 0.08, 0.55), y = narrow ? cy + S / 2 + 50 + i * rowH : b.H / 2 - (p.knobs.length * 190) / 2 + i * 190 + 20, v = vals[i], X = narrow ? safe.x + 20 : 1080, W = narrow ? safe.w - 40 : 700, live = t >= k.t - 0.1 && t <= k.t + k.dur + 0.15;
 				return (
 					<div key={i} style={{ position: 'absolute', left: X, top: y, width: W, transform: `translateX(${(1 - a) * 90}px)`, opacity: a }}>
 						<div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 60, letterSpacing: '-0.04em', color: g.fg, opacity: live || t > k.t ? 1 : 0.6, marginBottom: 22, lineHeight: 1 }}>{k.label}</div>
@@ -78,17 +80,17 @@ export const MeterProps = z.object({
 	cues: z.array(z.number()).default([]),
 });
 export const Meter: React.FC<ComponentProps<z.infer<typeof MeterProps>>> = ({ props: p, elapsed: t }) => {
-	const g = ground(p.ground as GroundName), n = 64, q = EASE.inOut(clamp((t - p.levelAt) / 0.8)), base = 900, line = 470, H = base - line;
+	const g = ground(p.ground as GroundName), b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), left = narrow ? safe.x : 128, n = narrow ? Math.floor(safe.w / 26) : 64, q = EASE.inOut(clamp((t - p.levelAt) / 0.8)), base = narrow ? safe.y + safe.h - 20 : 900, line = narrow ? base - Math.min(520, safe.h * 0.42) : 470, H = base - line;
 	return (
 		<Board bg={g.bg}>
 			{Array.from({ length: n }, (_, i) => {
 				const raw = p.levels.length ? p.levels[Math.floor((i / n) * p.levels.length)] : 0.3 + 0.9 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11 + 0.4)), wob = 0.05 * Math.sin(t * 7 + i * 1.3), from = raw * (i % 17 < 5 ? 1.7 : i % 17 < 11 ? 0.45 : 1.05), to = 0.9 + 0.1 * Math.sin(i * 2.1), h = Math.max(14, H * (lerp(from, to, clamp(q * 1.35 - (i / n) * 0.35)) + wob)), a = at(t, i * 0.008, 0.5);
-				return <div key={i} style={{ position: 'absolute', left: 128 + i * 26, top: base - h * a, width: 15, height: h * a, borderRadius: 7.5, background: h > H * 1.06 ? PAPER : INK }} />;
+				return <div key={i} style={{ position: 'absolute', left: left + i * 26, top: base - h * a, width: 15, height: h * a, borderRadius: 7.5, background: h > H * 1.06 ? PAPER : INK }} />;
 			})}
-			<div style={{ position: 'absolute', left: 128, top: line - 3, width: 1664 * at(t, 0.35, 0.8, 'inOut'), height: 6, background: INK }} />
-			<div style={{ position: 'absolute', right: 128, top: line - 74, fontFamily: FONT, fontWeight: 700, fontSize: 44, letterSpacing: '-0.03em', color: INK, opacity: at(t, 0.7, 0.4) }}>{p.label}</div>
-			<Abs x={128} y={92} style={{ display: 'flex', alignItems: 'baseline', gap: 24 }}><Odometer value={p.value} t={t} start={p.levelAt - 0.1} dur={1} size={250} color={INK} /><Line t={t} start={p.levelAt + 0.3} size={84} weight={700} color={INK}>{p.unit}</Line></Abs>
-			{p.text ? <Abs x={900} y={130}><Words text={p.text} t={t} cues={p.cues} size={76} maxWidth={890} maxLines={2} align="right" color={INK} emph={emphFor(g)} /></Abs> : null}
+			<div style={{ position: 'absolute', left, top: line - 3, width: (narrow ? safe.w : 1664) * at(t, 0.35, 0.8, 'inOut'), height: 6, background: INK }} />
+			<div style={{ position: 'absolute', right: left, top: line - 74, fontFamily: FONT, fontWeight: 700, fontSize: 44, letterSpacing: '-0.03em', color: INK, opacity: at(t, 0.7, 0.4) }}>{p.label}</div>
+			<Abs x={left} y={narrow ? safe.y + 20 : 92} style={{ display: 'flex', alignItems: 'baseline', gap: 24 }}><Odometer value={p.value} t={t} start={p.levelAt - 0.1} dur={1} size={250} color={INK} /><Line t={t} start={p.levelAt + 0.3} size={84} weight={700} color={INK}>{p.unit}</Line></Abs>
+			{p.text ? <Abs x={narrow ? left : 900} y={narrow ? safe.y + 300 : 130}><Words text={p.text} t={t} cues={p.cues} size={76} maxWidth={narrow ? safe.w : 890} maxLines={narrow ? 3 : 2} align={narrow ? 'left' : 'right'} color={INK} emph={emphFor(g)} /></Abs> : null}
 		</Board>
 	);
 };
@@ -108,14 +110,19 @@ export const StatProps = z.object({
 	cues: z.array(z.number()).default([]),
 });
 export const Stat: React.FC<ComponentProps<z.infer<typeof StatProps>>> = ({ props: p, elapsed: t }) => {
-	const g = ground(p.ground as GroundName, p.accent), left = !!(p.value || p.text), lx = left ? 1150 : 580, e = at(t, 0.02, 0.6);
-	const cue = p.value ? 0 : p.cues[0] ?? 0, wait = left && cue > 0.9 ? 1 - EASE.inOut(clamp((t - cue + 0.45) / 0.65)) : 0, art = `translateX(${(BOARD_W / 2 - lx - 330) * wait}px) scale(${1 + 0.18 * wait})`;
+	const g = ground(p.ground as GroundName, p.accent), b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), left = !!(p.value || p.text), e = at(t, 0.02, 0.6), laptop = p.art === 'laptop';
+	const cue = p.value ? 0 : p.cues[0] ?? 0, wait = left && cue > 0.9 ? 1 - EASE.inOut(clamp((t - cue + 0.45) / 0.65)) : 0;
+	// On a narrow board the number (as wide as the frame allows) stands above the laptop.
+	const chars = p.value ? wordWidth(p.value, 700, -0.05) + 0.06 : 1, size = Math.min(narrow ? 620 : 400, (narrow ? safe.w * 0.92 : laptop ? 1000 : 1700) / chars), artH = narrow && laptop ? 520 + (p.cloudAt === undefined ? 0 : 200) : 0;
+	const numH = p.value ? size + (p.unit ? 104 : 0) + (p.sub ? 80 : 0) : 0, head = narrow && p.text ? fillText(p.text, { size: 170, maxWidth: safe.w, maxHeight: safe.h - artH - numH - 60 }) : { size: 136, lines: 4 }, textH = narrow && p.text ? head.lines * head.size * 1.02 : 0;
+	const y0 = safe.y + (safe.h - numH - textH - (artH ? artH + 70 : 0)) / 2, lx = narrow ? (b.W - (left ? 660 : 760)) / 2 : left ? 1150 : 580, ly = narrow ? y0 + numH + textH + 70 + (artH - 520) : p.cloudAt === undefined ? 300 : 372;
+	const art = narrow ? `scale(${1 + 0.18 * wait})` : `translateX(${(b.W / 2 - lx - 330) * wait}px) scale(${1 + 0.18 * wait})`;
 	return (
 		<Board bg={g.bg}>
-			{p.value ? <Abs x={p.art === 'none' ? 0 : 128} y={300} w={p.art === 'none' ? BOARD_W : undefined} style={p.art === 'none' ? { textAlign: 'center' } : undefined}><Odometer value={p.value} t={t} start={p.valueAt} dur={1.1} size={400} color={g.fg} />{p.unit ? <Line t={t} start={p.valueAt + 0.35} size={78} weight={700} color={g.fg} style={{ marginTop: 6, letterSpacing: '-0.04em' }}>{p.unit}</Line> : null}{p.sub ? <Line t={t} start={p.subAt} size={48} color={g.soft} style={{ marginTop: 20 }}>{p.sub}</Line> : null}</Abs> : null}
-			{p.text ? <Abs x={128} y={BOARD_H / 2 - 230}><Words text={p.text} t={t} cues={p.cues} size={136} maxWidth={940} maxLines={4} color={g.fg} emph={emphFor(g)} /></Abs> : null}
-			{p.art === 'laptop' ? <div style={{ position: 'absolute', left: lx, top: p.cloudAt === undefined ? 300 : 372, transformOrigin: '330px 238px', transform: `${art} translateY(${(1 - e) * 160}px)`, opacity: clamp(e * 3) }}><Laptop t={t} w={left ? 660 : 760} screen={g.bg} /></div> : null}
-			{p.cloudAt !== undefined ? <div style={{ position: 'absolute', left: lx, top: 372, transformOrigin: '330px 238px', transform: art }}><Cloud t={t} cut={p.cloudAt} x={left ? 165 : 215} y={-302} ink={g.fg} /></div> : null}
+			{p.value ? <Abs x={narrow || !laptop ? 0 : 128} y={narrow ? y0 : 300} w={narrow || !laptop ? b.W : undefined} style={narrow || !laptop ? { textAlign: 'center' } : undefined}><Odometer value={p.value} t={t} start={p.valueAt} dur={1.1} size={size} color={g.fg} />{p.unit ? <Line t={t} start={p.valueAt + 0.35} size={78} weight={700} color={g.fg} style={{ marginTop: 6, letterSpacing: '-0.04em' }}>{p.unit}</Line> : null}{p.sub ? <Line t={t} start={p.subAt} size={48} color={g.soft} style={{ marginTop: 20 }}>{p.sub}</Line> : null}</Abs> : null}
+			{p.text ? <Abs x={narrow ? safe.x : 128} y={narrow ? y0 + numH : b.H / 2 - 230}><Words text={p.text} t={t} cues={p.cues} size={head.size} maxWidth={narrow ? safe.w : 940} maxLines={head.lines} color={g.fg} emph={emphFor(g)} /></Abs> : null}
+			{laptop ? <div style={{ position: 'absolute', left: lx, top: ly, transformOrigin: '330px 238px', transform: `${art} translateY(${(1 - e) * 160}px)`, opacity: clamp(e * 3) }}><Laptop t={t} w={left ? 660 : 760} screen={g.bg} /></div> : null}
+			{p.cloudAt !== undefined ? <div style={{ position: 'absolute', left: lx, top: narrow ? ly : 372, transformOrigin: '330px 238px', transform: art }}><Cloud t={t} cut={p.cloudAt} x={left ? 165 : 215} y={-302} ink={g.fg} /></div> : null}
 		</Board>
 	);
 };
@@ -163,7 +170,7 @@ export const LiveTimelineProps = z.object({
 });
 export const LiveTimeline: React.FC<ComponentProps<z.infer<typeof LiveTimelineProps>>> = ({ props: p, elapsed: t, time }) => {
 	const g = ground('ink', p.accent), slab = fitBox(16 / 9, { x: 110, y: 60, w: 1700, h: 960 }), stillSrc = useAsset(p.still ?? '');
-	const wide: Omit<CamKey, 't' | 'dur'> = { x: BOARD_W / 2, y: BOARD_H / 2, z: 1 };
+	const wide: Omit<CamKey, 't' | 'dur'> = { x: WIDE.W / 2, y: WIDE.H / 2, z: 1 };
 	const start = frameRegion(slab, p.monitor, { t: 0, dur: 0, fill: 1, max: 9 });
 	// Room above the tracks: the marker's tag lives there.
 	const tr = p.track, zoomed = frameRegion(slab, { x: tr.x - 0.012, y: tr.y - 0.062, w: tr.w + 0.024, h: tr.h + 0.07 }, { t: p.diveAt, dur: 1.15, fill: 0.985, max: 4 });
@@ -172,7 +179,7 @@ export const LiveTimeline: React.FC<ComponentProps<z.infer<typeof LiveTimelinePr
 	const px = slab.x + (tr.x + tr.w * frac) * slab.w, py = slab.y + tr.y * slab.h, ph = tr.h * slab.h;
 	const mm = Math.floor(time / 60), ss = String(Math.floor(time) % 60).padStart(2, '0'), flip = frac > 0.8;
 	return (
-		<Board bg={g.bg}>
+		<Board bg={g.bg} size={WIDE}>
 			<World cam={cam}>
 				<Slab r={slab} m={p.media} t={t} g={g} radius={16} />
 				{p.still ? <Img src={stillSrc} style={{ position: 'absolute', left: slab.x + p.monitor.x * slab.w, top: slab.y + p.monitor.y * slab.h, width: p.monitor.w * slab.w, height: p.monitor.h * slab.h, opacity: 1 - at(t, p.pullAt + 1.1, 0.35, 'linear') }} /> : null}
@@ -200,24 +207,25 @@ export const EndCardProps = z.object({
 	chapters: z.array(Accent).default(['mango', 'iris', 'rose', 'ember', 'mint', 'sky', 'lime']),
 });
 export const EndCard: React.FC<ComponentProps<z.infer<typeof EndCardProps>>> = ({ props: p, elapsed: t }) => {
-	const n = p.chapters.length + 1, W = BOARD_W - 256, gap = 14, cw = (W - gap * (n - 1)) / n, qa = at(t, p.questionAt, 0.6), blink = 0.55 + 0.45 * Math.sin(Math.max(0, t - p.questionAt) * 4.2);
+	const b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), M = narrow ? safe.x : 128, rowY = narrow ? safe.y + safe.h - 150 : 800, ask = narrow && p.question ? fillText(p.question, { size: 150, maxWidth: safe.w, maxHeight: safe.h * 0.36 }) : { size: p.chapters.length ? 76 : 104, lines: 1 };
+	const n = p.chapters.length + 1, W = b.W - M * 2, gap = 14, cw = (W - gap * (n - 1)) / n, qa = at(t, p.questionAt, 0.6), blink = 0.55 + 0.45 * Math.sin(Math.max(0, t - p.questionAt) * 4.2);
 	// The chapters play again, clip by clip, up to the one that does not exist yet.
-	const lap = Math.max(0, t - 0.9) / 5.2, head = 128 + (lap % 1) * W, playing = Math.min(n - 1, Math.floor((lap % 1) * n));
+	const lap = Math.max(0, t - 0.9) / 5.2, head = M + (lap % 1) * W, playing = Math.min(n - 1, Math.floor((lap % 1) * n));
 	return (
 		<Board bg={INK}>
-			<Abs x={128} y={150}>
+			<Abs x={M} y={narrow ? safe.y : 150}>
 				<div style={{ display: 'flex', alignItems: 'center', gap: 34 }}>
 					<div style={{ width: 132, height: 132, borderRadius: 32, background: PAPER, color: INK, display: 'grid', placeItems: 'center', fontFamily: FONT, fontWeight: 700, fontSize: 74, letterSpacing: '-0.06em', transform: `scale(${lerp(0.9, 1, at(t, 0, 0.5))})` }}>{p.mark}</div>
-					<Words text={p.name} t={t} cues={p.cues} size={132} maxWidth={1460} maxLines={1} color={PAPER} />
+					<Words text={p.name} t={t} cues={p.cues} size={narrow ? 120 : 132} maxWidth={narrow ? safe.w - 176 : 1460} maxLines={narrow ? 2 : 1} color={PAPER} />
 				</div>
 				<Line t={t} start={p.lineAt} size={54} weight={600} color="#B9BBC2" style={{ marginTop: 34 }}>{p.line}</Line>
 			</Abs>
 			{p.chapters.length ? <>
-			{p.chapters.map((c, i) => { const e = at(t, 0.15 + i * 0.05, 0.55); return <div key={i} style={{ position: 'absolute', left: 128 + i * (cw + gap), top: 800, width: cw * e, height: 150, borderRadius: 18, background: CLIP_COLORS[c as ClipColor], overflow: 'hidden', transform: `translateY(${t > 1.4 && playing === i ? -10 : 0}px)` }}><span style={{ position: 'absolute', left: 20, top: 12, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: INK }}>{i + 1}</span></div>; })}
-			<div style={{ position: 'absolute', left: 128 + (n - 1) * (cw + gap), top: 800, width: cw, height: 150, borderRadius: 18, opacity: qa, border: `5px dashed rgba(246,246,242,${blink})`, boxSizing: 'border-box' }}><span style={{ position: 'absolute', left: 16, top: 7, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: PAPER }}>{n}?</span></div>
-			{t > 0.9 ? <div style={{ position: 'absolute', left: head - 2.5, top: 776, width: 5, height: 198, borderRadius: 3, background: PAPER, opacity: at(t, 0.9, 0.3) }} /> : null}
+			{p.chapters.map((c, i) => { const e = at(t, 0.15 + i * 0.05, 0.55); return <div key={i} style={{ position: 'absolute', left: M + i * (cw + gap), top: rowY, width: cw * e, height: 150, borderRadius: 18, background: CLIP_COLORS[c as ClipColor], overflow: 'hidden', transform: `translateY(${t > 1.4 && playing === i ? -10 : 0}px)` }}><span style={{ position: 'absolute', left: 20, top: 12, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: INK }}>{i + 1}</span></div>; })}
+			<div style={{ position: 'absolute', left: M + (n - 1) * (cw + gap), top: rowY, width: cw, height: 150, borderRadius: 18, opacity: qa, border: `5px dashed rgba(246,246,242,${blink})`, boxSizing: 'border-box' }}><span style={{ position: 'absolute', left: 16, top: 7, fontFamily: FONT, fontWeight: 700, fontSize: 62, letterSpacing: '-0.04em', color: PAPER }}>{n}?</span></div>
+			{t > 0.9 ? <div style={{ position: 'absolute', left: head - 2.5, top: rowY - 24, width: 5, height: 198, borderRadius: 3, background: PAPER, opacity: at(t, 0.9, 0.3) }} /> : null}
 			</> : null}
-			{p.question ? <Abs x={128} y={p.chapters.length ? 672 : 790}><Words text={p.question} t={t} start={p.questionAt} size={p.chapters.length ? 76 : 104} maxWidth={W} maxLines={1} color={PAPER} align={p.chapters.length ? 'right' : 'left'} emph={{ mode: 'color', color: CLIP_COLORS.lime }} /></Abs> : null}
+			{p.question ? <Abs x={M} y={narrow ? safe.y + safe.h * 0.5 : p.chapters.length ? 672 : 790} style={narrow ? { transform: 'translateY(-50%)' } : undefined}><Words text={p.question} t={t} start={p.questionAt} size={ask.size} maxWidth={W} maxLines={ask.lines} color={PAPER} align={!narrow && p.chapters.length ? 'right' : 'left'} emph={{ mode: 'color', color: CLIP_COLORS.lime }} /></Abs> : null}
 		</Board>
 	);
 };
@@ -230,7 +238,7 @@ export const ProgressStripProps = z.object({
 });
 /** A thin timeline along the bottom edge: one clip per chapter, filling up as the video plays. */
 export const ProgressStrip: React.FC<ComponentProps<z.infer<typeof ProgressStripProps>>> = ({ props: p, time }) => {
-	const a = p.sections[0].start, b = p.sections[p.sections.length - 1].end, W = BOARD_W, x = (s: number) => ((s - a) / (b - a)) * W, h = p.height;
+	const a = p.sections[0].start, b = p.sections[p.sections.length - 1].end, W = useBoard().W, x = (s: number) => ((s - a) / (b - a)) * W, h = p.height;
 	const show = p.hide.reduce((v, r) => Math.min(v, time < r.from ? 1 - at(time, r.from - 0.25, 0.25, 'exit') : time < r.to ? 0 : at(time, r.to, 0.4)), clamp((time - a) / 0.4));
 	return (
 		<Board>

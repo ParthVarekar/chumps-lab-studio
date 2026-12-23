@@ -22,7 +22,7 @@ export const inkOn = (color: string): string => {
 };
 
 /** A soft dark shadow that keeps type readable on bright footage and disappears on dark footage. */
-export const lift = (size: number) => `drop-shadow(0 ${0.012 * size}px ${0.14 * size}px rgba(8,9,11,0.55))`;
+export const lift = (size: number) => `drop-shadow(0 0 ${0.022 * size}px rgba(8,9,11,0.8)) drop-shadow(0 ${0.012 * size}px ${0.12 * size}px rgba(8,9,11,0.6))`;
 
 /** Css for type that sits straight on the footage. `outline` is what a look with outlines draws, as a share of the size. */
 export const overFootage = (look: Look, size: number, outline: number): React.CSSProperties =>

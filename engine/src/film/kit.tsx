@@ -1,18 +1,29 @@
 /**
  * The film kit: the shared craft behind every film scene (chapters, statements, UI shots, quizzes…).
  *
- * Scenes are authored on a 1920×1080 board and scaled to the sequence, so one scene looks the same at 720p and 4K.
+ * Scenes are drawn on a board and scaled to the sequence, so one scene looks the same at 720p and 4K. The board is
+ * 1920×1080 for landscape video. A square or vertical video gets a board of its own shape, 1080 along the short side,
+ * and the scenes stack what stands side by side on the wide one.
  * Everything is a pure function of the scene's local time `t` (seconds), so renders are deterministic.
  *
  * Colour has one job: it says which chapter you are in. A chapter owns one clip colour (like a clip label on a
  * timeline), the type is ink on that colour, and the product's own dark UI supplies the contrast.
  */
 import { measureText } from '@remotion/layout-utils';
-import React, { useMemo } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import { Easing, useVideoConfig } from 'remotion';
 
-export const BOARD_W = 1920;
-export const BOARD_H = 1080;
+export interface BoardSize { W: number; H: number }
+export const WIDE: BoardSize = { W: 1920, H: 1080 };
+/** The board for a frame of this size. */
+export const boardFor = (width: number, height: number): BoardSize => {
+	const a = width / height;
+	return a > 1.5 ? WIDE : a >= 1 ? { W: Math.round(1080 * a), H: 1080 } : { W: 1080, H: Math.round(1080 / a) };
+};
+/** Not wide enough to put a text and a picture beside each other. */
+export const isNarrow = (b: BoardSize) => b.W < 1500;
+/** The part of a narrow board that stays clear of the edges and, in vertical video, of the names and buttons that apps lay over it. */
+export const safeOf = (b: BoardSize) => { const long = Math.max(0, b.H - 1080), top = Math.round(72 + long * 0.14), bottom = Math.round(72 + long * 0.36); return { x: 72, y: top, w: b.W - 144, h: b.H - top - bottom }; };
 
 // ------------------------------------------------------------------ numbers and curves
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -76,14 +87,22 @@ export const ground = (name: GroundName, accent: ClipColor = 'mango'): GroundTok
 export const FONT = 'Inter, "Segoe UI", sans-serif';
 export const MONO = '"JetBrains Mono", Consolas, monospace';
 
-/** A 1920×1080 board scaled to the sequence (letterboxed on other shapes). Children use board pixels. */
-export const Board: React.FC<{ bg?: string; children?: React.ReactNode }> = ({ bg, children }) => {
-	const { width: W, height: H } = useVideoConfig();
-	const s = Math.min(W / BOARD_W, H / BOARD_H);
+/** The board of the sequence being drawn. */
+export const useBoard = (): BoardSize => { const { width, height } = useVideoConfig(); return useMemo(() => boardFor(width, height), [width, height]); };
+const BoardContext = createContext<BoardSize>(WIDE);
+/** The board this is drawn on (inside a <Board>). */
+export const useOwnBoard = () => useContext(BoardContext);
+
+/** The board, scaled to the sequence. Children use board pixels. `size`: the board the scene was laid out for, when that is not the sequence's own (then it is letterboxed). */
+export const Board: React.FC<{ bg?: string; size?: BoardSize; children?: React.ReactNode }> = ({ bg, size, children }) => {
+	const { width: W, height: H } = useVideoConfig(), own = useBoard(), b = size ?? own;
+	const s = Math.min(W / b.W, H / b.H);
 	return (
-		<div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: bg }}>
-			<div style={{ position: 'absolute', left: (W - BOARD_W * s) / 2, top: (H - BOARD_H * s) / 2, width: BOARD_W, height: BOARD_H, transform: `scale(${s})`, transformOrigin: '0 0', fontFamily: FONT }}>{children}</div>
-		</div>
+		<BoardContext.Provider value={b}>
+			<div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: bg }}>
+				<div style={{ position: 'absolute', left: (W - b.W * s) / 2, top: (H - b.H * s) / 2, width: b.W, height: b.H, transform: `scale(${s})`, transformOrigin: '0 0', fontFamily: FONT }}>{children}</div>
+			</div>
+		</BoardContext.Provider>
 	);
 };
 
@@ -153,6 +172,15 @@ export const layoutText = (text: string, o: { size: number; maxWidth: number; ma
 	return { size: 18, lines: hard.flatMap((l) => wrap(l, o.maxWidth / 18)) };
 };
 
+/** The largest type (≤ `size`) that fits a box, over as many lines as that takes: for narrow boards, where height is what there is most of. */
+export const fillText = (text: string, o: { size: number; maxWidth: number; maxHeight: number; weight?: number; tracking?: number; family?: string }): { size: number; lines: number } => {
+	const base = { maxWidth: o.maxWidth, weight: o.weight ?? 700, tracking: o.tracking ?? -0.045, family: o.family ?? 'Inter' };
+	for (let size = o.size; ; size *= 0.95) {
+		const lay = layoutText(text, { ...base, size, maxLines: Math.max(1, Math.floor(o.maxHeight / (size * 1.02))) });
+		if (lay.lines.length * lay.size * 1.02 <= o.maxHeight + 1 || size < 34) return { size: lay.size, lines: lay.lines.length };
+	}
+};
+
 export interface WordsProps {
 	text: string;
 	t: number;
@@ -196,8 +224,8 @@ export const Words: React.FC<WordsProps> = ({ text, t, size, color, maxWidth, ma
 						const block = k.emph && emph?.mode === 'block';
 						const joinL = block && j > 0 && line[j - 1].emph, joinR = block && j < line.length - 1 && line[j + 1].emph;
 						return (
-							<span key={k.i} style={{ display: 'inline-block', position: 'relative', overflow: 'hidden', verticalAlign: 'top', height: s * (leading + 0.2), marginTop: -s * 0.1, padding: `${s * 0.1}px ${s * (joinR ? 0 : 0.055)}px 0 ${s * (joinL ? 0 : 0.055)}px`, marginLeft: j ? s * (0.26 + tracking) - s * (joinL ? 0 : 0.055) - (block && !joinL ? -s * 0.02 : 0) : -s * 0.055, marginRight: -s * (joinR ? 0 : 0.055), boxSizing: 'border-box' }}>
-								{block ? <span style={{ position: 'absolute', left: joinL ? -s * 0.3 : 0, right: 0, top: s * 0.16, height: s * (deep ? 1.04 : 0.92), background: emph!.color, borderRadius: `${joinL ? 0 : s * 0.08}px ${joinR ? 0 : s * 0.08}px ${joinR ? 0 : s * 0.08}px ${joinL ? 0 : s * 0.08}px`, transformOrigin: '0 50%', transform: `scaleX(${at(t, when.get(k.i)! - 0.06, 0.4)}) translateY(${-q * 120}%)` }} /> : null}
+							<span key={k.i} style={{ display: 'inline-block', position: 'relative', overflow: 'hidden', verticalAlign: 'top', height: s * (leading + 0.2), marginTop: -s * 0.1, padding: `${s * 0.1}px ${s * (joinR ? 0 : 0.055)}px 0 ${joinL ? s * (0.26 + tracking) + 1 : s * 0.055}px`, marginLeft: joinL ? -1 : j ? s * (0.26 + tracking) - s * 0.055 - (block && !joinL ? -s * 0.02 : 0) : -s * 0.055, marginRight: -s * (joinR ? 0 : 0.055), boxSizing: 'border-box' }}>
+								{block ? <span style={{ position: 'absolute', left: 0, right: 0, top: s * 0.16, height: s * (deep ? 1.04 : 0.92), background: emph!.color, borderRadius: `${joinL ? 0 : s * 0.08}px ${joinR ? 0 : s * 0.08}px ${joinR ? 0 : s * 0.08}px ${joinL ? 0 : s * 0.08}px`, transformOrigin: '0 50%', transform: `scaleX(${at(t, when.get(k.i)! - 0.06, 0.4)}) translateY(${-q * 120}%)` }} /> : null}
 								<span style={{ display: 'inline-block', position: 'relative', color: k.emph && emph ? (block ? emph.on ?? color : emph.color) : undefined, transform: `translateY(${(1 - p) * 112 - q * 118}%)`, opacity: p <= 0.001 ? 0 : 1 }}>{k.text}</span>
 							</span>
 						);

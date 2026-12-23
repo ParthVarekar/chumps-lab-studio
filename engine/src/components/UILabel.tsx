@@ -22,7 +22,7 @@ export const UILabelProps = z.object({
  */
 export const UILabel: React.FC<ComponentProps<z.infer<typeof UILabelProps>>> = ({ props, layer, motion }) => {
 	const { look } = useStudio();
-	const { width: W, height: H } = useVideoConfig();
+	const { width: W, height: H } = useVideoConfig(), S = Math.min(W, H);
 	const color = ({ text: look.text, accent: look.accent, accent2: look.accent2 } as Record<string, string>)[props.color] ?? props.color;
 	const { box } = layer;
 	const t = props.target;
@@ -30,7 +30,7 @@ export const UILabel: React.FC<ComponentProps<z.infer<typeof UILabelProps>>> = (
 	// The outline follows the zoom (it marks a UI element); the pill and the stroke keep a fixed
 	// on-screen size, otherwise a 2.5x zoom turns the label into a giant banner.
 	const zoom = useCameraScale();
-	const stroke = (0.0045 * H) / zoom;
+	const stroke = (0.0045 * S) / zoom;
 	// Target outline in the label's own coordinate space (percent of the label box).
 	const outline: React.CSSProperties = {
 		position: 'absolute',
@@ -39,15 +39,15 @@ export const UILabel: React.FC<ComponentProps<z.infer<typeof UILabelProps>>> = (
 		width: `${(t.w / box.w) * 100}%`,
 		height: `${(t.h / box.h) * 100}%`,
 		border: `${stroke}px solid ${color}`,
-		borderRadius: 0.008 * H,
+		borderRadius: 0.008 * S,
 		boxSizing: 'border-box',
 		opacity: draw,
 		transform: `scale(${1.06 - 0.06 * draw})`,
 	};
-	const fontSize = Math.min(((box.h / 100) * H) * 0.6, look.labelSize * H);
+	const fontSize = Math.min(((box.h / 100) * H) * 0.6, look.labelSize * S);
 	if (look.flat) {
 		// The mark of a film scene: a line that draws itself around the thing, and a tag with its name.
-		const w = (t.w / 100) * W, h = (t.h / 100) * H, sw = (0.0046 * H) / zoom, rad = Math.min((0.013 * H) / zoom, h / 3), size = Math.min(((box.h / 100) * H) * 0.72, 0.036 * H);
+		const w = (t.w / 100) * W, h = (t.h / 100) * H, sw = (0.0046 * S) / zoom, rad = Math.min((0.013 * S) / zoom, h / 3), size = Math.min(((box.h / 100) * H) * 0.72, 0.036 * S);
 		return (
 			<div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'visible' }}>
 				{(props as { outline?: boolean }).outline !== false ? <svg viewBox={`0 0 ${w} ${h}`} style={{ position: 'absolute', left: outline.left, top: outline.top, width: outline.width, height: outline.height, overflow: 'visible' }}><rect x={0} y={0} width={w} height={h} rx={rad} fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} /></svg> : null}
@@ -65,7 +65,7 @@ export const UILabel: React.FC<ComponentProps<z.infer<typeof UILabelProps>>> = (
 					width: '100%',
 					height: '100%',
 					background: color,
-					borderRadius: 0.01 * H,
+					borderRadius: 0.01 * S,
 					display: 'flex',
 					alignItems: 'center',
 					justifyContent: 'center',

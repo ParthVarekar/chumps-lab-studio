@@ -15,9 +15,11 @@ import { brandsIn } from '../shared/brands';
 import { CUT_SOUND } from '../shared/cuts';
 import { flatStretches, pacingOf, type Activity } from '../shared/pacing';
 import { recapOps } from '../shared/recap';
+import { fillFrame, type Point } from '../shared/reframe';
 import type { SaidWord } from '../shared/scenes';
 import type { SeqOp } from '../shared/seqops';
 import { composeStyle, projectStyleProfile, STYLE_CATALOGUE, type StyleProfile } from '../shared/style';
+import { isTall, pictureIn } from '../shared/shape';
 import { placeWords, throughClip, type TWord } from '../shared/transcript';
 import { captionWordsOps, pickTrack } from '../src/pro/quick';
 import { footageActivity } from './activity';
@@ -77,7 +79,7 @@ const heard = (words: SaidWord[]): SaidWord[] => words.map((w) => (w.text.includ
 /** The recording as the planner sees it: words, readable text and movement, all in timeline seconds. */
 export function materialOf(dir: string, p: Project, words: readonly TWord[], activity: ReadonlyMap<string, Activity>): Material {
 	const seq = activeOf(p), said = heard(placeWords(words, seq, p.items) as SaidWord[]), items = new Map(p.items.map((i) => [i.id, i]));
-	const grounded = makeIntentContext(p, loadContext(dir)), movement: Movement[] = [];
+	const grounded = makeIntentContext(p, loadContext(dir), 0, { onPicture: true }), movement: Movement[] = [];
 	const shown = seq.videoTracks.filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && !c.component && items.get(c.itemId ?? '')?.kind === 'video'));
 	for (const c of shown) {
 		const a = activity.get(items.get(c.itemId!)!.path!.replace(/\\/g, '/'));
@@ -120,6 +122,17 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 	// Whatever a person put on top of the recording stays, and nothing is laid over it.
 	const taken = seq.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress')).map((c) => ({ start: c.start, end: c.start + c.duration }));
 	const main = joinUp(schedule(material, all, style, paceOf(material.duration, style, SPEED[o.pace]), base.changes.map((c) => c.t), taken), material.duration), close = closeUps(material, main, style, taken), shots = [...main, ...close].sort((a, b) => a.at - b.at);
+	// A landscape recording in a vertical or square frame: it fills the frame, and the frame goes where the shots are about and where something happens.
+	if (seq.width / seq.height < 1.6) {
+		// Not placed by a person yet: bars above and below, or simply cut in the middle.
+		const small = (c: Clip) => { const r = !c.meta.locked && pictureIn(p, seq, c, c.start + c.duration / 2, false), mo = c.effects.find((e) => e.type === 'motion')?.params ?? {}; return !!r && !mo.position && (mo.scale === undefined || mo.scale === 100) && (r.w < 98 || r.h < 98 || (c.fit === 'fill' && r.w > 115)); };
+		if (seq.videoTracks.some((t) => !t.hidden && t.clips.some((c) => c.enabled && !c.component && !c.graphic && small(c)))) {
+			log('Following what happens, for this shape of video');
+			const points = shots.flatMap((s): Point[] => (s.kind === 'zoom' ? [{ at: s.at, end: s.end, x0: Math.max(0, (s.region.x + s.region.w / 2) / 100 - 0.06), x1: Math.min(1, (s.region.x + s.region.w / 2) / 100 + 0.06) }, ...s.marks.map((m) => ({ at: m.at, end: m.end, x0: m.box.x / 100, x1: (m.box.x + m.box.w) / 100 }))] : []));
+			p = structuredClone(p);
+			fillFrame(p, activeOf(p), { know, points, lines: material.readings.map((r) => ({ at: r.from, end: r.to, x0: r.rect.x / 100, x1: (r.rect.x + r.rect.w) / 100 })), only: small });
+		}
+	}
 	log(`Building ${shots.length} shots from ${all.length} ideas`);
 	const built = build({ project: p, words: i.words, shots, style, sounds: i.sounds, logo: (id, ink) => { try { return (iconOp(i.dir, id, 0, undefined, ink) as { props: Record<string, unknown> }).props; } catch { return null; } } });
 	p = built.project;
@@ -133,6 +146,8 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 		}
 	}
 
+	// Captions that were made for a landscape frame would sit under the title and the buttons of the app.
+	if (isTall(activeOf(p))) p = run(p, activeOf(p).captionTracks.filter((t) => t.style.position === 'bottom' && t.style.offset < 20).map((t) => ({ op: 'set_captions', track: t.id, style: { offset: 22, size: Math.max(t.style.size, Math.round(activeOf(p).width * 0.06)) } }) as SeqOp));
 	if (o.captions !== 'none') {
 		const now = activeOf(p), had = now.captionTracks.some((t) => t.segments.length) || now.videoTracks.some((t) => t.clips.some((c) => c.component?.component === 'Captions'));
 		if (!had) {

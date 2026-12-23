@@ -2,7 +2,7 @@
 import React from 'react';
 import { z } from 'zod';
 import type { ComponentProps } from '../components/types';
-import { Abs, at, Board, BOARD_H, BOARD_W, clamp, EASE, FONT, ground, INK, layoutText, lerp, Line, MONO, PAPER, wordWidth, Words, type GroundName } from './kit';
+import { Abs, at, Board, clamp, EASE, fillText, FONT, ground, INK, isNarrow, layoutText, lerp, Line, MONO, PAPER, safeOf, useBoard, wordWidth, Words, type GroundName } from './kit';
 import { fitBox, Slab, type R } from './stage';
 import { Accent, Ground } from './statement';
 import { MediaSpec } from './window';
@@ -28,21 +28,22 @@ export const ListenProps = z.object({
 });
 export const Listen: React.FC<ComponentProps<z.infer<typeof ListenProps>>> = ({ props: p, elapsed: t }) => {
 	const g = ground(p.ground as GroundName, p.accent);
-	const slab: R = { x: 1920 / 2 - 660, y: 322, w: 1320, h: 1320 / p.aspect };
+	const b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), sw = narrow ? b.W - 80 : 1320;
+	const slab: R = { x: b.W / 2 - sw / 2, y: narrow ? safe.y + safe.h * 0.36 : 322, w: sw, h: sw / p.aspect };
 	const rises = at(t, p.readAt - 0.28, 0.75), hit = p.reads[p.match.read]?.box ?? { x: 0.2, y: 0.24, w: 0.16, h: 0.05 };
 	const m = at(t, p.matchAt, 0.55), zp = EASE.inOut(clamp((t - p.zoomAt) / 0.85));
 	const target = { x: slab.x + (hit.x + hit.w / 2) * slab.w, y: slab.y + (hit.y + hit.h / 2) * slab.h };
-	const zoom = Math.exp(Math.log(1420 / (hit.w * slab.w)) * zp);
-	const cx = lerp(BOARD_W / 2, target.x, zp), cy = lerp(BOARD_H / 2, target.y, zp);
+	const zoom = Math.exp(Math.log((narrow ? b.W * 0.86 : 1420) / (hit.w * slab.w)) * zp);
+	const cx = lerp(b.W / 2, target.x, zp), cy = lerp(b.H / 2, target.y, zp);
 	const scan = clamp((t - p.readAt) / Math.max(0.6, p.matchAt - p.readAt - 0.25));
-	const waveY = lerp(BOARD_H / 2 - 70, 150, EASE.inOut(clamp((t - p.readAt + 0.6) / 0.7)));
+	const waveY = lerp(b.H / 2 - 70, narrow ? safe.y + 90 : 150, EASE.inOut(clamp((t - p.readAt + 0.6) / 0.7)));
 	const dock = EASE.inOut(clamp((t - p.readAt + 0.6) / 0.7)); // 0: only the voice, 1: docked above the screen
-	const recent = p.words.filter((w) => t >= w.start - 0.04).slice(-lerp(5, 8, Math.round(dock)));
-	const n = 76, now = Math.floor(t * 30), bar = lerp(22, 15, dock);
+	const recent = p.words.filter((w) => t >= w.start - 0.04).slice(-(narrow ? lerp(3, 5, Math.round(dock)) : lerp(5, 8, Math.round(dock))));
+	const n = narrow ? 42 : 76, now = Math.floor(t * 30), bar = lerp(22, narrow ? 19 : 15, dock);
 	return (
 		<Board bg={g.bg}>
-			<div style={{ position: 'absolute', left: BOARD_W / 2, top: BOARD_H / 2, width: 0, height: 0, transform: `scale(${zoom}) translate(${-cx}px, ${-cy}px)` }}>
-				<div style={{ position: 'absolute', transform: `translateY(${(1 - rises) * 820}px)` }}>
+			<div style={{ position: 'absolute', left: b.W / 2, top: b.H / 2, width: 0, height: 0, transform: `scale(${zoom}) translate(${-cx}px, ${-cy}px)` }}>
+				<div style={{ position: 'absolute', transform: `translateY(${(1 - rises) * (820 + (b.H - 1080) * 0.6)}px)` }}>
 					<Slab r={slab} m={p.media} t={t} g={g} radius={18}>
 						{p.reads.map((r, i) => {
 							const on = scan > r.box.y + r.box.h * 0.5 ? at(t, p.readAt + (r.box.y + r.box.h * 0.5) * (p.matchAt - p.readAt - 0.25), 0.3) : 0, hitOne = i === p.match.read;
@@ -54,17 +55,17 @@ export const Listen: React.FC<ComponentProps<z.infer<typeof ListenProps>>> = ({ 
 			</div>
 			{/* What it hears */}
 			<div style={{ position: 'absolute', left: 0, right: 0, top: waveY, height: 0, opacity: 1 - zp * 3 }}>
-				<svg width={BOARD_W} height={440} style={{ position: 'absolute', top: -220 }}>
-					{Array.from({ length: n }, (_, i) => { const lv = p.levels[now - (n - 1 - i)] ?? 0, h = 8 + lv * lerp(400, 104, dock); return <rect key={i} x={BOARD_W / 2 - (n * bar) / 2 + i * bar} y={220 - h / 2} width={bar * 0.54} height={h} rx={bar * 0.27} fill={g.fg} fillOpacity={0.25 + 0.75 * (i / n)} />; })}
+				<svg width={b.W} height={440} style={{ position: 'absolute', top: -220 }}>
+					{Array.from({ length: n }, (_, i) => { const lv = p.levels[now - (n - 1 - i)] ?? 0, h = 8 + lv * lerp(400, 104, dock); return <rect key={i} x={b.W / 2 - (n * bar) / 2 + i * bar} y={220 - h / 2} width={bar * 0.54} height={h} rx={bar * 0.27} fill={g.fg} fillOpacity={0.25 + 0.75 * (i / n)} />; })}
 				</svg>
 			</div>
 			<div style={{ position: 'absolute', left: 0, right: 0, top: waveY + lerp(250, 66, dock), display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: lerp(24, 13, dock), whiteSpace: 'nowrap', opacity: 1 - zp * 3 }}>
-				{m <= 0 ? recent.map((w, i) => <span key={`${w.text}${w.start}`} style={{ fontFamily: FONT, fontWeight: 700, fontSize: lerp(104, 44, dock), lineHeight: 1.1, letterSpacing: '-0.045em', color: g.fg, opacity: (0.28 + 0.72 * ((i + 1) / recent.length) ** 1.5) * at(t, w.start - 0.04, 0.16, 'linear'), transform: `translateY(${(1 - at(t, w.start - 0.04, 0.35)) * 16}px)` }}>{w.text}</span>)
+				{m <= 0 ? recent.map((w, i) => <span key={`${w.text}${w.start}`} style={{ fontFamily: FONT, fontWeight: 700, fontSize: lerp(narrow ? 90 : 104, narrow ? 54 : 44, dock), lineHeight: 1.1, letterSpacing: '-0.045em', color: g.fg, opacity: (0.28 + 0.72 * ((i + 1) / recent.length) ** 1.5) * at(t, w.start - 0.04, 0.16, 'linear'), transform: `translateY(${(1 - at(t, w.start - 0.04, 0.35)) * 16}px)` }}>{w.text}</span>)
 					: <span style={{ background: INK, color: g.bg, fontFamily: FONT, fontWeight: 700, fontSize: 44, letterSpacing: '-0.03em', padding: '12px 24px 14px', borderRadius: 12, transform: `scale(${lerp(0.94, 1, m)})` }}>“{p.heard}”</span>}
 			</div>
 			{m > 0 && zp < 0.15 ? (
-				<svg width={BOARD_W} height={BOARD_H} style={{ position: 'absolute', inset: 0, opacity: 1 - zp * 7 }}>
-					{(() => { const x0 = BOARD_W / 2, y0 = waveY + 142, x1 = slab.x + (hit.x + hit.w) * slab.w + 12, y1 = target.y, d = `M${x0} ${y0} C ${x0} ${y0 + 150}, ${x1 + 190} ${y1 - 30}, ${x1} ${y1}`; return <path d={d} fill="none" stroke={INK} strokeWidth={6} strokeLinecap="round" strokeDasharray={900} strokeDashoffset={900 * (1 - at(t, p.matchAt + 0.05, 0.6, 'inOut'))} />; })()}
+				<svg width={b.W} height={b.H} style={{ position: 'absolute', inset: 0, opacity: 1 - zp * 7 }}>
+					{(() => { const x0 = b.W / 2, y0 = waveY + 142, x1 = slab.x + (hit.x + hit.w) * slab.w + 12, y1 = target.y, d = `M${x0} ${y0} C ${x0} ${y0 + 150}, ${x1 + 190} ${y1 - 30}, ${x1} ${y1}`; return <path d={d} fill="none" stroke={INK} strokeWidth={6} strokeLinecap="round" strokeDasharray={900} strokeDashoffset={900 * (1 - at(t, p.matchAt + 0.05, 0.6, 'inOut'))} />; })()}
 				</svg>
 			) : null}
 		</Board>
@@ -92,39 +93,42 @@ export const Ask: React.FC<ComponentProps<z.infer<typeof AskProps>>> = ({ props:
 	const g = ground(p.ground as GroundName, p.accent);
 	const send = p.sendAt ?? p.typeAt + p.prompt.length / p.cps + 0.25, typed = p.prompt.slice(0, Math.floor(clamp((t - p.typeAt) * p.cps, 0, p.prompt.length)));
 	const up = EASE.inOut(clamp((t - send) / 0.6)), out = p.out === undefined ? 0 : at(t, p.out, 0.3, 'exit');
-	const W = 1500, x = (BOARD_W - W) / 2, rows = layoutText(p.prompt, { size: 62, maxWidth: W - 200, maxLines: 3, weight: 600, tracking: -0.035, family: 'Inter' }).lines.length;
+	const b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), fs = narrow ? 54 : 62;
+	const W = narrow ? safe.w : 1500, x = (b.W - W) / 2, rows = layoutText(p.prompt, { size: fs, maxWidth: W - 200, maxLines: narrow ? 6 : 3, weight: 600, tracking: -0.035, family: 'Inter' }).lines.length;
 	// Answers start under the bar, however many lines the request takes; the whole stack is centred.
-	const barH = 82 + Math.max(84, rows * 73.2), n = p.actions.length, rowH = Math.min(166, (BOARD_H - 190 - barH) / Math.max(1, n)), stack = barH + 26 + n * rowH - 24;
-	const barTop = n ? Math.max(76, (BOARD_H - stack) / 2 - 10) : 104, barY = lerp(p.text ? 560 : 452, barTop, up);
+	const barH = 82 + Math.max(84, rows * (narrow ? fs * 1.18 : 73.2)), n = p.actions.length, rowH = Math.min(166, ((narrow ? safe.h : b.H - 190) - barH) / Math.max(1, n)), stack = barH + 26 + n * rowH - 24;
+	const barTop = narrow ? safe.y + (n ? Math.max(0, (safe.h - stack) / 2) : 0) : n ? Math.max(76, (b.H - stack) / 2 - 10) : 104, barY = lerp(b.H / 2 + (p.text ? 20 : -88), barTop, up);
 	const caret = t < send && (t * 1.9) % 1 < 0.6;
 	const adv = p.adviceAt ?? send + 0.35, roll = Math.max(0, t - adv - 0.9) * 120;
 	return (
 		<Board bg={g.bg}>
-			{p.text ? <Abs x={x} y={250} style={{ opacity: 1 - up }}><Words text={p.text} t={t} cues={p.cues} size={96} maxWidth={W} maxLines={2} color={g.fg} emph={emphFor(g)} /></Abs> : null}
+			{p.text ? <Abs x={x} y={narrow ? b.H / 2 - 40 : 250} style={{ opacity: 1 - up, transform: narrow ? 'translateY(-100%)' : undefined }}><Words text={p.text} t={t} cues={p.cues} size={narrow ? 112 : 96} maxWidth={W} maxLines={narrow ? 5 : 2} color={g.fg} emph={emphFor(g)} /></Abs> : null}
 			<div style={{ position: 'absolute', left: x, top: barY, width: W, borderRadius: 26, background: INK, boxShadow: g.shadow, padding: '40px 44px 42px', boxSizing: 'border-box', transform: `translateY(${(1 - at(t, 0, 0.6)) * 90 - out * 500}px)`, opacity: at(t, 0, 0.2, 'linear'), display: 'flex', alignItems: 'center', gap: 22 }}>
-				<div style={{ flex: 1, fontFamily: FONT, fontWeight: 600, fontSize: 62, letterSpacing: '-0.035em', color: PAPER, lineHeight: 1.18, minHeight: 74 }}>{typed}<span style={{ display: 'inline-block', width: 5, height: 62, marginLeft: 4, marginBottom: -8, background: caret ? ground('ink', p.accent).accent : 'transparent' }} /></div>
+				<div style={{ flex: 1, fontFamily: FONT, fontWeight: 600, fontSize: fs, letterSpacing: '-0.035em', color: PAPER, lineHeight: 1.18, minHeight: 74 }}>{typed}<span style={{ display: 'inline-block', width: 5, height: fs, marginLeft: 4, marginBottom: -8, background: caret ? ground('ink', p.accent).accent : 'transparent' }} /></div>
 				<div style={{ width: 84, height: 84, borderRadius: 22, background: ground('ink', p.accent).accent, display: 'grid', placeItems: 'center', flex: 'none', transform: `scale(${t > send - 0.05 && t < send + 0.15 ? 0.9 : 1})` }}><svg width={42} height={42} viewBox="0 0 30 30"><path d="M15 25 V6 M7 13 L15 5 L23 13" fill="none" stroke={INK} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" /></svg></div>
 			</div>
 			{p.advice.length && t > adv ? (
-				<div style={{ position: 'absolute', left: x, top: 290, width: W, bottom: 0, overflow: 'hidden', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 60px, #000 80%, transparent)', maskImage: 'linear-gradient(to bottom, transparent 0, #000 60px, #000 80%, transparent)' }}>
+				<div style={{ position: 'absolute', left: x, top: narrow ? barTop + barH + 24 : 290, width: W, bottom: narrow ? b.H - safe.y - safe.h : 0, overflow: 'hidden', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 60px, #000 80%, transparent)', maskImage: 'linear-gradient(to bottom, transparent 0, #000 60px, #000 80%, transparent)' }}>
 					<div style={{ transform: `translateY(${70 - roll - out * 300}px)`, fontFamily: FONT, fontWeight: 600, fontSize: 48, lineHeight: 1.42, letterSpacing: '-0.025em', color: g.soft }}>
 						{p.advice.map((l, i) => { const s = adv + i * 0.17; return t > s ? <div key={i} style={{ opacity: at(t, s, 0.25, 'linear'), marginBottom: 16 }}>{l}</div> : null; })}
 					</div>
 				</div>
 			) : null}
-			{p.actions.length ? <Actions list={p.actions} t={t} g={g} accent={ground('ink', p.accent).accent} x={x} y={barTop + barH + 26} row={rowH} w={W} out={out} /> : null}
+			{p.actions.length ? <Actions list={p.actions} t={t} g={g} accent={ground('ink', p.accent).accent} x={x} y={barTop + barH + 26} row={rowH} w={W} out={out} narrow={narrow} /> : null}
 		</Board>
 	);
 };
-const Actions: React.FC<{ list: z.infer<typeof Action>[]; t: number; g: ReturnType<typeof ground>; accent: string; x: number; y: number; row: number; w: number; out: number }> = ({ list, t, g, accent, x, y, row, w, out }) => (
+const Actions: React.FC<{ list: z.infer<typeof Action>[]; t: number; g: ReturnType<typeof ground>; accent: string; x: number; y: number; row: number; w: number; out: number; narrow: boolean }> = ({ list, t, g, accent, x, y, row, w, out, narrow }) => (
 	<>
 		{list.map((a, i) => {
 			const p = at(t, a.t, 0.5), done = at(t, a.t + 0.45, 0.35);
 			return t < a.t ? null : (
 				<div key={i} style={{ position: 'absolute', left: x, top: y + i * row, width: w, height: row - 24, borderRadius: 22, background: INK, boxShadow: g.shadow, display: 'flex', alignItems: 'center', gap: 28, padding: '0 34px', boxSizing: 'border-box', clipPath: p < 1 ? `inset(-160px calc(${(1 - p) * 100}% - ${p * 160}px) -200px -160px)` : undefined, transform: `translateX(${(1 - p) * -40 + out * 1400}px)` }}>
 					<div style={{ width: 56, height: 56, borderRadius: 14, background: done > 0 ? accent : '#2A2C31', display: 'grid', placeItems: 'center', flex: 'none' }}><svg width={34} height={34} viewBox="0 0 34 34"><path d="M7 18 l7 7 l14 -16" fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={40} strokeDashoffset={40 * (1 - done)} /></svg></div>
-					<div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 58, letterSpacing: '-0.04em', color: PAPER }}>{a.label}</div>
-					{a.detail ? <div style={{ marginLeft: 'auto', fontFamily: MONO, fontWeight: 500, fontSize: 36, color: '#A9ABB2' }}>{a.detail}</div> : null}
+					<div style={narrow ? { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 } : { display: 'contents' }}>
+						<div style={{ fontFamily: FONT, fontWeight: 700, fontSize: narrow ? Math.min(54, (w - 160) / Math.max(1, wordWidth(a.label, 700, -0.04))) : 58, letterSpacing: '-0.04em', color: PAPER, whiteSpace: narrow ? 'nowrap' : undefined }}>{a.label}</div>
+						{a.detail ? <div style={{ marginLeft: narrow ? undefined : 'auto', fontFamily: MONO, fontWeight: 500, fontSize: narrow ? 30 : 36, color: '#A9ABB2' }}>{a.detail}</div> : null}
+					</div>
 				</div>
 			);
 		})}
@@ -141,16 +145,18 @@ export const SwitchesProps = z.object({
 	out: z.number().optional(),
 });
 export const Switches: React.FC<ComponentProps<z.infer<typeof SwitchesProps>>> = ({ props: p, elapsed: t }) => {
-	const g = ground(p.ground as GroundName, p.accent), n = p.items.length, hasText = !!p.text, solo = n === 1 && !hasText, sw = solo ? 2.1 : 1;
-	const rowH = solo ? 320 : Math.min(170, 760 / n), top = (BOARD_H - rowH * n) / 2, x = hasText ? 1010 : solo ? 200 : 420, w = hasText ? 790 : solo ? 1520 : 1080;
-	const fs = Math.min(solo ? 190 : 78, rowH * (solo ? 0.62 : 0.48), ...p.items.map((it) => (w - 148 * sw - 48) / wordWidth(it.label)));
+	const g = ground(p.ground as GroundName, p.accent), n = p.items.length, hasText = !!p.text, solo = n === 1 && !hasText, b = useBoard(), narrow = isNarrow(b), safe = safeOf(b), sw = solo ? (narrow ? 1.5 : 2.1) : 1;
+	// On a narrow board the headline stands above the list and both use the full width.
+	const rowH = solo ? 320 : narrow ? Math.min(190, (safe.h * (hasText ? 0.56 : 0.9)) / n) : Math.min(170, 760 / n), head = narrow && hasText ? fillText(p.text!, { size: 168, maxWidth: safe.w, maxHeight: safe.h - rowH * n - 60 }) : { size: 132, lines: 3 }, headH = narrow && hasText ? head.lines * head.size * 1.02 + 60 : 0;
+	const top = narrow ? safe.y + (safe.h - headH - rowH * n) / 2 + headH : (b.H - rowH * n) / 2, x = narrow ? safe.x : hasText ? 1010 : solo ? 200 : 420, w = narrow ? safe.w : hasText ? 790 : solo ? 1520 : 1080;
+	const fs = Math.min(solo ? 190 : narrow ? 88 : 78, rowH * (solo ? 0.62 : 0.48), ...p.items.map((it) => (w - 148 * sw - 48) / wordWidth(it.label)));
 	// While the headline is still to come, the list has the frame to itself; it steps aside as the first word lands.
-	const cue = p.cues[0] ?? 0, wait = hasText && cue > 1 ? 1 - EASE.inOut(clamp((t - cue + 0.45) / 0.65)) : 0, mid = (BOARD_W - w) / 2 - x;
+	const cue = p.cues[0] ?? 0, wait = hasText && cue > 1 ? 1 - EASE.inOut(clamp((t - cue + 0.45) / 0.65)) : 0, mid = (b.W - w) / 2 - x;
 	return (
 		<Board bg={g.bg}>
 			<div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.0065 * Math.min(6, t)})` }}>
-			{p.text ? <Abs x={128} y={BOARD_H / 2 - 170}><Words text={p.text} t={t} cues={p.cues} size={132} maxWidth={820} maxLines={3} color={g.fg} out={p.out} emph={emphFor(g)} /></Abs> : null}
-			<div style={{ position: 'absolute', inset: 0, transformOrigin: `${x + w / 2}px ${BOARD_H / 2}px`, transform: wait > 0 ? `translateX(${mid * wait}px) scale(${1 + 0.32 * wait})` : undefined }}>{p.items.map((it, i) => {
+			{p.text ? <Abs x={narrow ? safe.x : 128} y={narrow ? top - headH : b.H / 2 - 170}><Words text={p.text} t={t} cues={p.cues} size={head.size} maxWidth={narrow ? safe.w : 820} maxLines={head.lines} color={g.fg} out={p.out} emph={emphFor(g)} /></Abs> : null}
+			<div style={{ position: 'absolute', inset: 0, transformOrigin: `${x + w / 2}px ${b.H / 2}px`, transform: wait > 0 ? (narrow ? `translateY(${(-headH / 2) * wait}px)` : `translateX(${mid * wait}px) scale(${1 + 0.32 * wait})`) : undefined }}>{p.items.map((it, i) => {
 				const a = at(t, 0.02 + i * 0.06, 0.45), k = at(t, it.t, 0.32, 'inOut'), on = it.to === 'on' ? k : 1 - k, q = p.out === undefined ? 0 : at(t, p.out + i * 0.03, 0.26, 'exit');
 				return (
 					<div key={i} style={{ position: 'absolute', left: x, top: top + i * rowH, width: w, height: rowH, display: 'flex', alignItems: 'center', borderBottom: i < n - 1 ? `3px solid ${g.line}` : undefined, transform: `translateY(${(1 - a) * 40}px)`, opacity: a * (1 - q) }}>
@@ -182,7 +188,8 @@ export const Transcript: React.FC<ComponentProps<z.infer<typeof TranscriptProps>
 	const words = [...p.before.split(/\s+/).map((w) => ({ w, k: 0 })), ...p.cut.split(/\s+/).map((w) => ({ w, k: 1 })), ...p.after.split(/\s+/).map((w) => ({ w, k: 2 }))];
 	const total = words.reduce((a, w) => a + w.w.length + 1, 0), upto = (k: number) => words.filter((w) => w.k < k).reduce((a, w) => a + w.w.length + 1, 0) / total;
 	const a = upto(1), b = upto(2), sel = at(t, p.selectAt, 0.6, 'inOut'), gone = at(t, p.cutAt, 0.24, 'exit'), close = EASE.inOut(clamp((t - p.cutAt - 0.24) / 0.6));
-	const TX = 160, TW = 1600, TY = 772, TH = 178, tl = (f: number) => TX + f * TW, n = 200;
+	const board = useBoard(), narrow = isNarrow(board), safe = safeOf(board);
+	const TX = narrow ? safe.x : 160, TW = narrow ? safe.w : 1600, TY = narrow ? safe.y + safe.h - 250 : 772, TH = 178, tl = (f: number) => TX + f * TW, n = 200;
 	const cutWords = words.filter((w) => w.k === 1).length;
 	let ci = 0;
 	const clip = (from: number, to: number, shift: number, key: string, fade = 0) => (
@@ -193,7 +200,7 @@ export const Transcript: React.FC<ComponentProps<z.infer<typeof TranscriptProps>
 	const ph = tl(a) + (key(t, p.cutAt + 0.8) ? (t - p.cutAt - 0.8) * 60 : 0);
 	return (
 		<Board bg={g.bg}>
-			<div style={{ position: 'absolute', left: 160, top: 130, width: 1600, fontFamily: FONT, fontWeight: 700, fontSize: 82, lineHeight: 1.24, letterSpacing: '-0.04em', color: g.fg }}>
+			<div style={{ position: 'absolute', left: TX, top: narrow ? safe.y + 30 : 130, width: TW, fontFamily: FONT, fontWeight: 700, fontSize: narrow && board.H < 1300 ? 62 : 82, lineHeight: 1.24, letterSpacing: '-0.04em', color: g.fg }}>
 				{words.map((w, i) => {
 					const s = at(t, 0.05 + i * 0.022, 0.3), cutW = w.k === 1, ii = cutW ? ci++ : 0, on = cutW ? clamp(sel * cutWords - ii) : 0;
 					return <span key={i} style={{ display: 'inline-block', opacity: s * (cutW ? 1 - gone : 1), overflow: 'hidden', verticalAlign: 'top', maxWidth: cutW ? `${lerp(12, 0, close)}em` : undefined, background: on > 0 ? INK : undefined, color: on > 0 ? g.bg : undefined, padding: '0 0.13em', margin: '0 -0.02em', borderRadius: 4 }}>{w.w}</span>;
@@ -222,11 +229,13 @@ export const ShellProps = z.object({
 	title: z.string().default('agent'),
 });
 export const Shell: React.FC<ComponentProps<z.infer<typeof ShellProps>>> = ({ props: p, elapsed: t }) => {
-	const g = ground(p.ground as GroundName, p.accent), acc = ground('ink', p.accent).accent, side = !!p.media;
+	const g = ground(p.ground as GroundName, p.accent), acc = ground('ink', p.accent).accent, side = !!p.media, b = useBoard(), narrow = isNarrow(b), safe = safeOf(b);
 	// The window is as tall as what is typed in it, and the type as large as the longest command allows.
-	const wide = side ? 900 : 1560, long = Math.max(...p.lines.map((l) => Math.max(l.cmd.length + 3, (l.result?.length ?? 0) * 0.82 + 3)));
-	const fs = Math.min(side ? 46 : 66, (wide - 84) / (long * 0.575)), lh = fs * 1.42, body = p.lines.reduce((a, l) => a + lh + fs * 0.42 + (l.result ? lh * 0.86 : 0), 0) + 78;
-	const box: R = { x: side ? 64 : (BOARD_W - wide) / 2, w: wide, h: Math.min(940, 64 + body), y: 0 }; box.y = (BOARD_H - box.h) / 2;
+	const wide = narrow ? safe.w : side ? 900 : 1560, long = Math.max(...p.lines.map((l) => Math.max(l.cmd.length + 3, (l.result?.length ?? 0) * 0.82 + 3)));
+	// On a narrow board long commands wrap instead of getting too small to read, and the app stands below the terminal.
+	const fs = narrow ? Math.max(38, Math.min(60, (wide - 84) / (long * 0.575))) : Math.min(side ? 46 : 66, (wide - 84) / (long * 0.575)), lh = fs * 1.42, rows = (chars: number) => (narrow ? Math.ceil((chars * fs * 0.6) / (wide - 84)) : 1), body = p.lines.reduce((a, l) => a + lh * rows(l.cmd.length + 3) + fs * 0.42 + (l.result ? lh * 0.86 * rows(l.result.length * 0.82 + 2) : 0), 0) + 78;
+	const asp = p.mediaAspect * (p.mediaCrop ? p.mediaCrop.w / p.mediaCrop.h : 1), appH = narrow && side ? Math.min((b.W - 80) / asp, safe.h * 0.52) : 0;
+	const box: R = { x: narrow ? safe.x : side ? 64 : (b.W - wide) / 2, w: wide, h: Math.min(narrow ? safe.h - (appH ? appH + 40 : 0) : 940, 64 + body), y: 0 }; box.y = narrow ? safe.y + (safe.h - box.h - (appH ? appH + 40 : 0)) / 2 : (b.H - box.h) / 2;
 	const done = (l: { t: number; cmd: string; done?: number }) => l.done ?? l.t + l.cmd.length / p.cps + 0.12, state = [...p.lines].reverse().find((l) => l.media && t >= done(l));
 	return (
 		<Board bg={g.bg}>
@@ -245,7 +254,7 @@ export const Shell: React.FC<ComponentProps<z.infer<typeof ShellProps>>> = ({ pr
 					})}
 				</div>
 			</div>
-			{p.media && t >= p.mediaAt ? (() => { const asp = p.mediaAspect * (p.mediaCrop ? p.mediaCrop.w / p.mediaCrop.h : 1), r = fitBox(asp, { x: 1000, y: 70, w: 860, h: 940 }), e = at(t, p.mediaAt, 0.8); return <div style={{ position: 'absolute', inset: 0, transform: `translateX(${(1 - e) * 220}px)`, opacity: at(t, p.mediaAt, 0.2, 'linear') }}><Slab r={r} m={state?.media ?? p.media} t={t - p.mediaAt} crop={p.mediaCrop as R | undefined} g={g} radius={18} /></div>; })() : null}
+			{p.media && t >= p.mediaAt ? (() => { const r = fitBox(asp, narrow ? { x: 40, y: box.y + box.h + 40, w: b.W - 80, h: appH } : { x: 1000, y: 70, w: 860, h: 940 }), e = at(t, p.mediaAt, 0.8); return <div style={{ position: 'absolute', inset: 0, transform: `translateX(${(1 - e) * 220}px)`, opacity: at(t, p.mediaAt, 0.2, 'linear') }}><Slab r={r} m={state?.media ?? p.media} t={t - p.mediaAt} crop={p.mediaCrop as R | undefined} g={g} radius={18} /></div>; })() : null}
 		</Board>
 	);
 };

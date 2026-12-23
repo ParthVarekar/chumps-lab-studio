@@ -563,3 +563,17 @@ project on 23 Dec 2026.
 - `server/jobs.ts`: one small runner for background work (progress, stop, errors with a way out). The sidecar can now be stopped.
 - Checked: `score`, `recap`, `auto`, `cuts` (114 tiles), `film`, `seq` (69); the recap as frames. Not checked: how the music sounds to a
   person; I can only measure it.
+
+## 42. Vertical and square video (`T-0086`, 23 Dec 2026, Claude)
+
+- **Every tile, scene and cut checked in three shapes and three looks** (`test/sweep.mts`); what was wrong and what changed is in
+  `docs/effects/tile-sweep.md`. Landscape in the older looks is pixel for pixel as before.
+- **Film scenes have a layout per shape.** The board (`film/kit.tsx`) takes the shape of the frame; places on it are written for one
+  board (`props.board`), so a scene is laid out again when a sequence changes shape (`refreshOps`).
+- **Make a Vertical Version** (`shared/reframe.ts`, `server/reframe.ts`, Sequence menu, `cls reframe`): the whole path of the frame is
+  planned at once by dynamic programming over half seconds (what moves, what is pointed at, where lines begin, what a move costs).
+  C++ recording of 108 s: seven moves. Auto Edit uses the same for a landscape recording in a vertical sequence.
+- The assistant now knows where the screen text is when a clip is scaled or moved (`intent-context.ts` ignored Motion).
+- A menu could need two clicks after something was chosen in it; fixed.
+- Checked: `reframe` (new), all suites named in `release-check`, `effects-render` in two halves, `test/jobs-ui.mts` with a real mouse
+  (vertical version, music, one undo each). Not checked: talking heads, a real phone.
