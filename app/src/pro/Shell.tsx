@@ -22,6 +22,7 @@ import { EffectsPanel, ToolsPanel } from './panels/Library';
 import { ProgramMonitor, SourceMonitor } from './panels/Monitors';
 import { PacingPanel } from './panels/PacingPanel';
 import { ProjectPanel } from './panels/ProjectPanel';
+import { ReviewBar, ReviewPanel } from './panels/ReviewPanel';
 import { ColorClipGrid, ScopesPanel } from './panels/Scopes';
 import { StylePanel, styleColour as colourOfStyle } from './panels/StylePanel';
 import { TextPanel } from './panels/TextPanel';
@@ -37,7 +38,7 @@ type ShellPanelId = PanelId | 'inspector';
 const PANEL_COMPONENTS: Record<ShellPanelId, React.FC> = {
 	project: ProjectPanel, source: SourceMonitor, program: ProgramMonitor, timeline: TimelinePanel, tools: ToolsPanel, effects: EffectsPanel,
 	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, inspector: InspectorPanel, meters: AudioMeters,
-	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser, pacing: PacingPanel, style: StylePanel,
+	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, media: MediaBrowser, pacing: PacingPanel, style: StylePanel, review: ReviewPanel,
 };
 const TITLE: Record<string, string> = Object.fromEntries(PANELS.map((p) => [p.id, p.title]));
 TITLE.media = 'Media Browser';
@@ -429,7 +430,7 @@ export const Shell: React.FC = () => {
 	useKeyboard();
 	useEffect(() => { void init(); }, [init]);
 	// Opening a clip in the Source Monitor brings that panel forward, like Premiere.
-	useEffect(() => useEd.subscribe((s, prev) => { if (s.sourceItem && s.sourceItem !== prev.sourceItem) showPanel('source'); }), []);
+	useEffect(() => useEd.subscribe((s, prev) => { if (s.sourceItem && s.sourceItem !== prev.sourceItem) showPanel('source'); if (s.review && !prev.review) showPanel('review'); }), []);
 	// On narrow windows/stages, temporarily maximize Program Monitor while a Quick Effect awaits a draw, then restore.
 	useEffect(() => {
 		let autoMaxed = false;
@@ -479,6 +480,7 @@ export const Shell: React.FC = () => {
 					<button type="button" className="btn" onClick={() => setDiskWarnDismissed(true)}>Dismiss</button>
 				</div>
 			) : null}
+			<ReviewBar onShow={() => showPanel('review')} />
 			<div className="dock-host">
 				{project ? <DockviewReact className="cls-dock" theme={{ name: 'premiere', className: 'dockview-theme-dark cls-dock-theme', gap: 3 }} components={components} onReady={onReady} /> : <Home />}
 				{project && (dialog === 'open-project' || dialog === 'new-project') ? <Home overlay /> : null}

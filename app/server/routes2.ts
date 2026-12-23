@@ -213,6 +213,22 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			return { ...preview, rev: d.rev, version: d.diskVersion, dryRun: input.dryRun, applied: input.dryRun ? 0 : preview.ops.length, ...counts(d) };
 		},
 		'POST /api/v2/undo': (b) => historyStep(b, 'undo'),
+		// What an edit changed, piece by piece: the last one saved, or a proposal. `list` is what a person reads; the editor works it out from the two states itself.
+		'POST /api/v2/review': async (b) => {
+			const [{ ReviewInput, statesOf }, { review }] = await Promise.all([import('./review'), import('../shared/review')]), input = ReviewInput.parse(b), d = openDoc2(safeDir(input.dir)), s = statesOf(d.project, d.history, input.ops);
+			const list = review(s.before, s.after, loadContext(d.dir).words);
+			return { ...s, rev: d.rev, version: d.diskVersion, whole: list.whole, list: list.items.map(({ id, kind, at, end, title, detail }) => ({ id, kind, at, end, title, detail })) };
+		},
+		// One undo step in the end: a saved edit is taken back first and comes again without what was turned down.
+		'POST /api/v2/review/apply': async (b) => {
+			const { decide, ReviewDecision, statesOf } = await import('./review'), input = ReviewDecision.parse(b), d = openDoc2(safeDir(input.dir));
+			if (d.rev !== input.expectedRev) throw new Error('The timeline changed since this review was opened. Open it again.');
+			const s = statesOf(d.project, d.history, input.ops), done = await decide(d.dir, s, input), total = done.list.items.length;
+			if (d.rev !== input.expectedRev) throw new Error('The timeline changed while the review was being saved. Open it again.');
+			const same = s.saved && done.kept === total && !input.lock.length, note = input.note ?? `${s.note || 'AI edit'}${done.kept < total ? `, ${done.kept} of ${total} edits` : ''}`;
+			if (!same) { if (s.saved) step(d, 'undo'); if (done.kept) commit(d, done.project, 'ai', note); }
+			return { kept: done.kept, total, project: d.project, rev: d.rev, version: d.diskVersion, note: done.kept ? note : 'Everything taken back', ...counts(d), offlineItems: findOfflineItems(d.dir, d.project) };
+		},
 		'POST /api/v2/style/describe': async (b) => {
 			const { describeStyle, factsOf } = await import('./style-director');
 			const input = z.object({ dir: z.string(), messages: z.array(z.string().trim().min(1).max(1200)).max(16), asked: z.number().int().min(0).default(0), route: z.enum(['local', 'cloud']).optional(), model: z.enum(['auto', 'off']).default('auto') }).parse(b);

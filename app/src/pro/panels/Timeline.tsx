@@ -484,7 +484,7 @@ function bandOf(c: Clip, kind: 'video' | 'audio'): Band | null {
 }
 
 const ClipView: React.FC<{ clip: Clip; row: Row; project: Project; seq: Sequence; zoom: number; scrollX: number; width: number; selected: boolean; prefs: DisplayPrefs; onKfDown: (b: Band, t: number, v: number, e: React.PointerEvent) => void }> = ({ clip: c, row, project, seq, zoom, scrollX, width, selected, prefs, onKfDown }) => {
-	const dir = useEd((s) => s.dir);
+	const dir = useEd((s) => s.dir), mark = useEd((s) => s.review?.marks[c.id]);
 	const it = itemById(project, c.itemId);
 	const x = c.start * zoom - scrollX, w = Math.max(2, c.duration * zoom);
 	const color = clipColor(c, project, row.kind);
@@ -502,7 +502,7 @@ const ClipView: React.FC<{ clip: Clip; row: Row; project: Project; seq: Sequence
 		thumbStyle.backgroundPositionX = `${-(c.srcIn / it.duration) * fullW}px`;
 	} else if (it?.kind === 'color') thumbStyle.background = it.color;
 	return (
-		<div className={`tl-clip ${row.kind}${selected ? ' sel' : ''}${c.enabled ? '' : ' off'}`} style={{ left: x, width: w, ['--clip' as string]: color }} title={`${name}${linked}${speed}\n${tc(c.start, seq.fps)} – ${tc(c.start + c.duration, seq.fps)}${c.meta.reason ? `\n${c.meta.reason}` : ''}`}>
+		<div className={`tl-clip ${row.kind}${selected ? ' sel' : ''}${c.enabled ? '' : ' off'}${mark ? ` rv-${mark}` : ''}`} style={{ left: x, width: w, ['--clip' as string]: color }} title={`${name}${linked}${speed}\n${tc(c.start, seq.fps)} – ${tc(c.start + c.duration, seq.fps)}${c.meta.reason ? `\n${c.meta.reason}` : ''}`}>
 			{row.kind === 'video' && (strip?.url || it?.kind === 'color') ? <div className="clip-thumbs" style={thumbStyle} /> : null}
 			{row.kind === 'audio' && prefs.waves && it?.path && row.h >= 30 ? <Wave dir={dir} path={it.path} clip={c} zoom={zoom} scrollX={scrollX} width={width} h={row.h} /> : null}
 			<div className="clip-label">

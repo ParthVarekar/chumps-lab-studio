@@ -612,3 +612,13 @@ project on 23 Dec 2026.
   conversations hold in the finished edit. Below target: a vision model matches 10 of 16 sheets to their names.
 - The closed loop (edit in a known style, export, measure, propose) found three weaknesses of the probe and two of the rules:
   captions over a page of text, quiet effects, colour cards; and "no memes" counting against styles known for having none.
+
+## 46. Going through an edit piece by piece (`T-0044`, 23 Dec 2026, Claude)
+
+- **Review panel**: every cut, faster part, zoom, picture, text, sound and setting of an edit on its own. Keep, take back, lock, play;
+  mouse and keyboard; *Selected clips only* and *Keep audio tracks*. From Auto Edit, the assistant and the Edit menu. One undo step.
+- **`shared/review.ts`** compares two states of a project. It lays the two timelines side by side first, so a cut can be taken back
+  and everything after it moves along: shots stay within a frame of their words, captions show the words that are back, clips that were cut
+  are one clip again, and written music is written again for the new length.
+- Checked: 143 checks, among them each of 39 edits of a real Auto Edit taken back alone and 25 random mixtures, and the whole way
+  with mouse and keyboard in the editor. Docs: `docs/guide/review.md`.

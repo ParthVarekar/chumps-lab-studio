@@ -19,6 +19,7 @@ const P: Record<string, React.ReactNode> = {
 	safe: <><rect x="2" y="3" width="12" height="10" /><rect x="4" y="5" width="8" height="6" strokeDasharray="1.5 1.5" /></>,
 	trim: <><path d="M6 3v10M10 3v10" /><path d="M3 8h2M11 8h2" /></>,
 	close: <path d="M4 4l8 8M12 4l-8 8" />,
+	check: <path d="M3 8.5l3.5 3.5L13 4.5" strokeWidth="1.8" />,
 	// tools
 	select: <path d="M4 2l8 7H8l2 5-1.5.6L6.5 9.6 4 12z" fill="currentColor" stroke="none" />,
 	trackFwd: <><path d="M3 4h4M3 8h4M3 12h4" /><path d="M9 4l4 4-4 4" /></>,

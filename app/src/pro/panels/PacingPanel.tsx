@@ -10,7 +10,7 @@ import { sceneTile, type SaidWord } from '../../../shared/scenes';
 import type { SeqOp } from '../../../shared/seqops';
 import { placeWords } from '../../../shared/transcript';
 import { pictureOnWord, sceneClick, showWords, syncScenes } from '../scenes';
-import { savePref, tc, useEd, useSeq } from '../store';
+import { savePref, tc, useEd, useProject, useSeq } from '../store';
 
 const seen = new Map<string, Activity | 'reading'>();
 const pref = (k: string, d: string) => { try { return localStorage.getItem(`cls.${k}`) ?? d; } catch { return d; } };
@@ -110,7 +110,7 @@ const Row: React.FC<{ flat: Flat; fixes: Fix[]; onFix: (f: Fix) => Promise<void>
 };
 
 export const PacingPanel: React.FC = () => {
-	const p = useEd((s) => s.ghost ?? s.project), seq = useSeq(), dir = useEd((s) => s.dir), words = useEd((s) => s.words);
+	const p = useProject(), seq = useSeq(), dir = useEd((s) => s.dir), words = useEd((s) => s.words);
 	const [wanted, setWanted] = useState(() => pref('pacing.target', 'normal')), [carries, setCarries] = useState(() => pref('pacing.carries', '0') === '1'), [busy, setBusy] = useState(false);
 	const target = targetById(wanted), activity = useActivity(dir, p);
 	const said = useMemo(() => (p && seq ? placeWords(words, seq, p.items) : []), [words, seq, p?.items]), brands = useBrands(said);

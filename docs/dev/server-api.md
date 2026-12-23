@@ -12,6 +12,8 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | `POST /api/v2/open` | `{ dir, reload? }` | Loads `studio.json` and migrates `edd.json` on first open. Returns the project, transcript, session `rev` and disk `version`. `reload` re-reads from disk. |
 | `POST /api/v2/ops` | `{ dir, ops, note?, author?, dryRun?, expectedRev? }` | Applies a batch of [ops](../reference/ops.md) as one undo step. Returns a note per op. `dryRun` validates without saving. Pass `expectedRev` to apply the whole batch atomically to the previewed revision. |
 | `POST /api/v2/undo`, `POST /api/v2/redo` | `{ dir, expectedRev? }` | Walks the reversible `history2/` entries. |
+| `POST /api/v2/review` | `{ dir, ops? }` | What an edit changed, piece by piece: the last saved one, or a proposal (`ops`). Returns `before`, `after`, `rev`, and `list` with an `id`, `kind`, `at`, `end`, `title` and `detail` per change; `whole` says why an edit cannot be taken apart. |
+| `POST /api/v2/review/apply` | `{ dir, expectedRev, ops?, reject?, lock?, only?, keepAudio?, note? }` | Saves the edit without the changes in `reject`, as one undo step (a saved edit is replaced). `lock` protects changes from the AI, `only` keeps what was done to these clips, `keepAudio` leaves the audio tracks alone. |
 | `POST /api/v2/history` | `{ dir, limit? }` | Returns recent history summaries and available undo and redo counts. |
 | `POST /api/v2/frame` | `{ dir, time, width? }` | Renders a program still, returning a JPEG data URI and the session `rev`. |
 | `GET /api/v2/offline` | `?dir` | Items whose media file is missing (shown as Offline). |

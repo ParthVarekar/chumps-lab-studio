@@ -10,6 +10,7 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | [guide/editor-guide.md](guide/editor-guide.md) | The whole interface: workspaces, every panel, editing, effects and keyframes, audio, captions, graphics, the AI assistant, export |
 | [guide/quick-effects.md](guide/quick-effects.md) | The one-click effects: placing, editing their settings, what follows the zoom, every tile |
 | [guide/auto-edit.md](guide/auto-edit.md) | **Auto Edit**: a raw recording becomes an edited video with one button |
+| [guide/review.md](guide/review.md) | **Go through an edit**: keep or take back each cut, zoom, picture and sound the AI made |
 | [guide/styles.md](guide/styles.md) | **Styles**: 40 of them, how to choose one by saying what the video is for, and how to change it |
 | [style/results.md](style/results.md) | How well the styles work: adherence, differences, a blind check, a style from a video |
 | [guide/vertical.md](guide/vertical.md) | **Vertical, portrait and square**: make one from a landscape video, or start in it |

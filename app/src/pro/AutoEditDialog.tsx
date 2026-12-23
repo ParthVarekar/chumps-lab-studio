@@ -4,8 +4,10 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { aboutStyle, projectStyleProfile, STYLE_CATALOGUE, stylesByFamily } from '../../shared/style';
+import { DEVICE_WORDS as NAMES } from '../../shared/review';
 import { ENERGIES } from './MusicBox';
 import { previewOf } from './previews';
+import { openReview } from './review';
 import { savePref, useEd, useSeq } from './store';
 import { Modal } from './ui';
 
@@ -19,8 +21,6 @@ const post = async <T,>(path: string, body: unknown): Promise<T> => {
 const PACES = [['calm', 'Calm', 'Demos and live typing: the screen carries it'], ['normal', 'Normal', 'Explaining something'], ['dense', 'Dense', 'Short, fast videos and openings']] as const;
 const CAPTIONS = [['none', 'No captions'], ['line', 'Lines at the bottom'], ['pop', 'A few words at a time'], ['karaoke', 'Words light up as they are said']] as const;
 const captionName = (id: string) => (CAPTIONS.find(([k]) => k === id)?.[1] ?? id).toLowerCase();
-/** What a device is called for a person. */
-const NAMES: Record<string, string> = { statement: 'Big words', word_illustration: 'Picture on a word', go_to: 'Camera in a frame', zoom_hold: 'Camera', list: 'List', number: 'Big number', chapter: 'Chapter', highlight: 'Outline', recap: 'Recap', stamp: 'Stamp', kinetic_caption: 'Big word', typewriter_title: 'Typed line', tilted_label: 'Label', lower_third: 'Name below', step_badge: 'Step', counter_roll: 'Number', strike_replace: 'Crossed out', toast_card: 'Notice', evidence_card: 'Quote', meme: 'Sticker' };
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const pref = (k: string, d: string) => { try { return localStorage.getItem(`cls.auto.${k}`) ?? d; } catch { return d; } };
 let running: string | null = null, finished: Job | null = null;
@@ -68,6 +68,7 @@ export const AutoEditDialog: React.FC = () => {
 				<span className="grow" />
 				{busy ? <button className="btn" type="button" data-testid="auto-stop" onClick={() => void post('/api/v2/auto-edit/cancel', { jobId: job!.jobId })}>Stop</button> : null}
 				{r || job?.state === 'failed' || job?.state === 'cancelled' ? <button className="btn" type="button" onClick={() => { finished = null; setJob(null); }}>Change the settings</button> : null}
+				{r ? <button className="btn" type="button" data-testid="auto-review" title="Keep each cut, camera move, picture and sound, or take it back" onClick={() => void openReview()}>Go through the edits</button> : null}
 				<button className={`btn${r ? ' primary' : ''}`} type="button" onClick={close}>{busy ? 'Keep working in the background' : r ? 'Look at it' : 'Close'}</button>
 				{busy || r ? null : <button className="btn primary" type="button" data-testid="auto-start" disabled={!dir || !recording} onClick={() => void start()}>Edit it</button>}
 			</div>}>
@@ -79,7 +80,7 @@ export const AutoEditDialog: React.FC = () => {
 							<>
 								<p className="dim">{[`${Math.round(r.after.perMin)} changes a minute (before: ${Math.round(r.before.perMin)})`, r.saved > 0.4 ? `${r.saved.toFixed(0)} s shorter: ${[r.retakes.length ? `${r.retakes.length} retake${r.retakes.length > 1 ? 's' : ''}` : '', r.pauses ? `${r.pauses} pause${r.pauses > 1 ? 's' : ''} out` : '', r.faster ? `${r.faster} silent part${r.faster > 1 ? 's' : ''} faster` : ''].filter(Boolean).join(', ')}` : '', r.kept ? `${r.kept} of your own clips kept` : '', r.after.flat ? `${r.after.flat} flat stretch${r.after.flat > 1 ? 'es' : ''} left: see the Pacing panel` : ''].filter(Boolean).join('. ')}.</p>
 								<div className="ae-list" data-testid="auto-shots">{r.shots.map((s, i) => <button key={i} type="button" title="Go there" onClick={() => useEd.getState().seek(s.at + 0.6)}><b>{clock(s.at)}</b><span>{NAMES[s.device] ?? s.device.replaceAll('_', ' ')}</span><i>{s.why}</i></button>)}</div>
-								<p className="dim">Every shot is a normal clip: select one and change it in Effect Controls. One undo takes the whole edit back.</p>
+								<p className="dim">Every shot is a normal clip: select one and change it in Effect Controls. “Go through the edits” lets you keep or take back each one. One undo takes the whole edit back.</p>
 							</>
 						) : <div ref={logRef} className="ae-log dim">{job.log.map((l, i) => <div key={i}>{l}</div>)}</div>}
 					</>

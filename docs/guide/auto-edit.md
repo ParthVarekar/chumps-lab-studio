@@ -14,6 +14,7 @@ You get:
   ("sorry, let me say that again") is cut out with the apology.
 
 Every shot is a normal clip with the same controls as if you had made it by hand. **One undo takes the whole edit back.**
+To keep most of it and drop a few things, press *Go through the edits*: [Go through an edit](review.md).
 
 ## Settings
 

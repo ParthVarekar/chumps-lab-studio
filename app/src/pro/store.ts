@@ -9,9 +9,10 @@ import type { SystemInfo } from '@cls/engine/scripts/lib/hw';
 import { applySeqOps, type SeqNote, type SeqOp } from '../../shared/seqops';
 import { api, subscribe, type MediaItem, type ProjectInfo, type Word } from '../api';
 import type { QuickPick } from './quick';
+import type { ReviewState } from './review';
 
 export type Tool = 'select' | 'track-fwd' | 'track-back' | 'ripple' | 'roll' | 'rate' | 'razor' | 'slip' | 'slide' | 'pen' | 'hand' | 'zoom' | 'type' | 'rect' | 'ellipse';
-export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'colorGrid' | 'media' | 'pacing' | 'style';
+export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'colorGrid' | 'media' | 'pacing' | 'style' | 'review';
 export type Dialog = null | 'music' | 'reframe' | 'auto-edit' | 'new-project' | 'open-project' | 'new-sequence' | 'sequence-settings' | 'speed' | 'shortcuts' | 'about' | 'marker' | 'gain' | 'fit-clip' | 'new-item' | 'add-tracks' | 'new-bin' | 'settings' | 'notices' | 'first-run' | 'film';
 export interface HistoryEntry { rev: number; note: string; by: 'user' | 'ai'; at: number }
 export interface Clipboard { clips: { trackIndex: number; kind: 'video' | 'audio'; clip: Clip }[]; t0: number }
@@ -38,6 +39,8 @@ interface State {
 	assetBase: string;
 	project: Project | null;
 	ghost: Project | null; // live preview while dragging
+	/** An edit that is being gone through (review.ts). While it is open the timeline shows it, and nothing else can change. */
+	review: ReviewState | null;
 	rev: number;
 	canUndo: boolean;
 	canRedo: boolean;
@@ -110,13 +113,13 @@ interface State {
 
 /** Requests of ours to the server still waiting for their reply (their live-update echoes are not "external" changes). */
 let inflight = 0;
-const track = async <T,>(p: Promise<T>): Promise<T> => { inflight++; try { return await p; } finally { inflight--; } };
+export const track = async <T,>(p: Promise<T>): Promise<T> => { inflight++; try { return await p; } finally { inflight--; } };
 
 const pref = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`cls.${k}`); return v === null ? d : (JSON.parse(v) as T); } catch { return d; } };
 export const savePref = (k: string, v: unknown) => { try { localStorage.setItem(`cls.${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
 export const useEd = create<State>((set, get) => ({
-	projects: [], system: null, dir: null, assetBase: '', project: null, ghost: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
+	projects: [], system: null, dir: null, assetBase: '', project: null, ghost: null, review: null, rev: 0, canUndo: false, canRedo: false, words: [], history: [], historyAll: [], historyIndex: -1, status: '', log: '',
 	time: 0, playing: false, rate: 1,
 	selection: [], selectedTransition: null, itemSelection: [], selectedMarker: null, edits: [],
 	sourceItem: null, sourceTime: 0, sourcePlaying: false, sourceRate: 1, sourceRecent: [],
@@ -153,6 +156,7 @@ export const useEd = create<State>((set, get) => ({
 				// project; a change from someone else (the AI, a script) also goes into the history list.
 				const external = inflight === 0 && e.note !== 'undo' && e.note !== 'redo';
 				set((s) => ({ project: p, rev: e.rev, canUndo: true, history: external ? [...s.history, { rev: e.rev, note: e.note, by: e.by, at: Date.now() }].slice(-200) : s.history, ...(external ? pushAll(s, { rev: e.rev, note: e.note, by: e.by, at: Date.now() }) : {}), status: external && e.by === 'ai' ? `AI: ${e.note}` : s.status, selection: s.selection.filter((id) => allTracks(activeSequence(p)).some((t) => t.clips.some((c) => c.id === id))) }));
+				if (external && get().review) set({ review: null, status: 'The timeline was changed from outside, so the review was closed.' });
 			}
 		});
 		const q = new URLSearchParams(location.search).get('project');
@@ -163,7 +167,7 @@ export const useEd = create<State>((set, get) => ({
 		const o = await API<{ dir: string; project: Project; rev: number; assetBase: string; words: Word[]; canUndo: number; canRedo: number; offlineItems?: string[] }>('/api/v2/open', { dir });
 		const s = activeSequence(o.project);
 		const off = o.offlineItems ?? [];
-		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, offlineItems: off, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, selection: [], itemSelection: [], time: 0, history: [], historyAll: [], historyIndex: -1, ghost: null, status: off.length ? `Opened ${o.project.name} (${off.length} offline media item${off.length > 1 ? 's' : ''})` : `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
+		set({ dir: o.dir, project: o.project, rev: o.rev, assetBase: o.assetBase, words: o.words, offlineItems: off, canUndo: o.canUndo > 0, canRedo: o.canRedo > 0, review: null, selection: [], itemSelection: [], time: 0, history: [], historyAll: [], historyIndex: -1, ghost: null, status: off.length ? `Opened ${o.project.name} (${off.length} offline media item${off.length > 1 ? 's' : ''})` : `Opened ${o.project.name}`, targets: [...s.videoTracks.slice(0, 1), ...s.audioTracks.slice(0, 1)].map((t) => t.id), sourceItem: null, sourceRecent: [] });
 		const url = new URL(location.href);
 		url.searchParams.set('project', dir);
 		history.replaceState(null, '', url);
@@ -173,7 +177,7 @@ export const useEd = create<State>((set, get) => ({
 
 	run: async (ops, note, author = 'user', expectedRev) => {
 		const { dir } = get();
-		if (!dir || !ops.length) return [];
+		if (!dir || !ops.length || reviewing()) return [];
 		try {
 			const r = await track(API<{ project: Project; notes: SeqNote[]; rev: number; canUndo: number; canRedo: number; applied: number; offlineItems?: string[] }>('/api/v2/ops', { dir, ops, note, author, expectedRev }));
 			const bad = r.notes.filter((n) => !n.ok);
@@ -194,27 +198,27 @@ export const useEd = create<State>((set, get) => ({
 
 	preview: (ops) => {
 		const { project } = get();
-		if (!project || !ops) { set({ ghost: null }); return; }
+		if (!project || !ops || get().review) { set({ ghost: null }); return; }
 		const r = applySeqOps(project, ops);
 		set({ ghost: r.notes.every((n) => n.ok) ? r.project : r.notes.some((n) => n.ok) ? r.project : null });
 	},
 
 	undo: async () => {
 		const { dir } = get();
-		if (!dir) return;
+		if (!dir || reviewing()) return;
 		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number; offlineItems?: string[] }>('/api/v2/undo', { dir }));
 		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, ...(r.offlineItems ? { offlineItems: r.offlineItems } : {}), status: r.ok ? `Undo ${s.history[s.history.length - 1]?.note ?? ''}`.trim() : 'Nothing to undo', history: r.ok ? s.history.slice(0, -1) : s.history, historyIndex: r.ok ? Math.max(-1, s.historyIndex - 1) : s.historyIndex }));
 	},
 	redo: async () => {
 		const { dir } = get();
-		if (!dir) return;
+		if (!dir || reviewing()) return;
 		const r = await track(API<{ ok: boolean; rev: number; project: Project; canUndo: number; canRedo: number; offlineItems?: string[] }>('/api/v2/redo', { dir }));
 		set((s) => ({ project: r.project, rev: r.rev, canUndo: r.canUndo > 0, canRedo: r.canRedo > 0, ...(r.offlineItems ? { offlineItems: r.offlineItems } : {}), status: r.ok ? 'Redo' : 'Nothing to redo', historyIndex: r.ok ? Math.min(s.historyAll.length - 1, s.historyIndex + 1) : s.historyIndex }));
 	},
 
 	importFiles: async (files, binId = null) => {
 		const { dir } = get();
-		if (!dir || !files.length) return [];
+		if (!dir || !files.length || reviewing()) return [];
 		const done: MediaItem[] = [];
 		for (const f of files) {
 			const id = Date.now() + Math.random();
@@ -234,7 +238,7 @@ export const useEd = create<State>((set, get) => ({
 
 	relinkItem: async (itemId, file) => {
 		const { dir } = get();
-		if (!dir) return false;
+		if (!dir || reviewing()) return false;
 		const uid = Date.now() + Math.random();
 		set((s) => ({ uploads: [...s.uploads, { id: uid, name: `Relinking ${file.name}`, pct: 0 }] }));
 		try {
@@ -261,7 +265,7 @@ export const useEd = create<State>((set, get) => ({
 
 	select: (ids, additive, alone) =>
 		set((s) => {
-			const seq = s.project ? activeSequence(s.project) : null;
+			const p = s.review?.shown.project ?? s.project, seq = p ? activeSequence(p) : null;
 			let all = ids;
 			if (seq && !alone && s.linkedSelection) all = expandLinked(seq, ids);
 			const next = additive ? (all.every((i) => s.selection.includes(i)) ? s.selection.filter((i) => !all.includes(i)) : [...new Set([...s.selection, ...all])]) : all;
@@ -271,6 +275,13 @@ export const useEd = create<State>((set, get) => ({
 
 /** A new edit: drop any undone states after the cursor, append, move the cursor to it. */
 const pushAll = (s: { historyAll: HistoryEntry[]; historyIndex: number }, e: HistoryEntry) => { const all = [...s.historyAll.slice(0, s.historyIndex + 1), e].slice(-300); return { historyAll: all, historyIndex: all.length - 1 }; };
+
+/** The history after a review: the edit it was about is replaced by what was kept of it. */
+export const replaceLast = (s: { history: HistoryEntry[]; historyAll: HistoryEntry[]; historyIndex: number }, saved: boolean, e: HistoryEntry | null) => {
+	const history = saved ? s.history.slice(0, -1) : s.history, at = saved ? Math.max(-1, s.historyIndex - 1) : s.historyIndex, before = { historyAll: s.historyAll.slice(0, at + 1), historyIndex: at };
+	return e ? { history: [...history, e].slice(-200), ...pushAll(before, e) } : { history, ...before };
+};
+const reviewing = () => { if (!useEd.getState().review) return false; useEd.setState({ ghost: null, status: 'An edit is being reviewed. Apply it or close the review, then go on editing.' }); return true; };
 
 /** Ids plus their linked partners and group members. */
 export function expandLinked(seq: Sequence, ids: string[]): string[] {
@@ -285,9 +296,10 @@ export function expandLinked(seq: Sequence, ids: string[]): string[] {
 }
 
 // ------------------------------------------------------------------ small shared helpers
-export const useProject = () => useEd((s) => s.ghost ?? s.project);
-export const useSeq = (): Sequence | null => useEd((s) => { const p = s.ghost ?? s.project; return p ? activeSequence(p) : null; });
-export const seqNow = (): Sequence | null => { const s = useEd.getState(); const p = s.project; return p ? activeSequence(p) : null; };
+/** The project as it is on screen: with what is being dragged, or as the review shows it. */
+export const useProject = () => useEd((s) => s.ghost ?? s.review?.shown.project ?? s.project);
+export const useSeq = (): Sequence | null => useEd((s) => { const p = s.ghost ?? s.review?.shown.project ?? s.project; return p ? activeSequence(p) : null; });
+export const seqNow = (): Sequence | null => { const s = useEd.getState(); const p = s.review?.shown.project ?? s.project; return p ? activeSequence(p) : null; };
 export const itemById = (p: Project | null, id?: string | null): Item | undefined => (p && id ? p.items.find((i) => i.id === id) : undefined);
 export const findClip = (seq: Sequence, id: string): { track: Track; clip: Clip } | null => {
 	for (const t of allTracks(seq)) for (const c of t.clips) if (c.id === id) return { track: t, clip: c };

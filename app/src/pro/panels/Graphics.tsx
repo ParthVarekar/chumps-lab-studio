@@ -11,6 +11,7 @@ import { ElementThumb } from '../../ui/ElementThumb';
 import { Icon } from '../icons';
 import { fetchPacksSnapshot, type PacksSnapshotUi } from '../PackPrompt';
 import { pickTrack } from '../quick';
+import { openReview } from '../review';
 import { seqNow, useEd } from '../store';
 
 export function elementClipOps(project: Project, seq: Sequence, at: number, spec: unknown, params: Record<string, unknown>, name: string, seconds = 3): SeqOp[] {
@@ -132,6 +133,13 @@ export const AssistantPanel: React.FC = () => {
 		setMsgs((all) => all.map((entry) => entry.id === m.id ? { ...entry, cloudRetry: undefined } : entry));
 		void submit(m.cloudRetry, 'cloud');
 	};
+	/** Applying is left to the review; the proposal here counts as used when it is saved. */
+	const goThrough = async (m: Msg) => {
+		const st = useEd.getState();
+		if (m.dir !== st.dir || m.rev !== st.rev || !m.ops) { setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, state: 'stale' } : x))); return; }
+		if (!(await openReview({ ops: m.ops, note: m.text.slice(0, 60) }))) return;
+		const stop = useEd.subscribe((s) => { if (s.review) return; stop(); setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, state: s.rev !== m.rev ? 'applied' : 'discarded' } : x))); });
+	};
 	const decide = async (m: Msg, apply: boolean) => {
 		const st = useEd.getState();
 		st.preview(null);
@@ -166,7 +174,7 @@ export const AssistantPanel: React.FC = () => {
 							<div className="as-ops">
 								<div className="dim">{m.ops.length} change{m.ops.length > 1 ? 's' : ''}{m.notes?.some((n) => !n.ok) ? ` (${m.notes.filter((n) => !n.ok).length} can't apply: ${m.notes.find((n) => !n.ok)?.message})` : ''}</div>
 								{m.checks?.length ? <div className="dim">Checked {m.checks.join(' · ')}</div> : null}
-								{m.state === 'pending' ? <div className="as-actions"><button className="btn primary" onClick={() => void decide(m, true)}>Apply</button><button className="btn" onClick={() => void decide(m, false)}>Discard</button></div> : <div className="dim">{m.state === 'applied' ? 'Applied' : m.state === 'stale' ? 'Preview expired. Ask again.' : 'Discarded'}</div>}
+								{m.state === 'pending' ? <div className="as-actions"><button className="btn primary" onClick={() => void decide(m, true)}>Apply</button>{(m.summaries?.length ?? 0) > 1 || m.ops.length > 3 ? <button className="btn" data-testid="assistant-review" title="Keep or take back each change" onClick={() => void goThrough(m)}>Review each</button> : null}<button className="btn" onClick={() => void decide(m, false)}>Discard</button></div> : <div className="dim">{m.state === 'applied' ? 'Applied' : m.state === 'stale' ? 'Preview expired. Ask again.' : 'Discarded'}</div>}
 							</div>
 						) : null}
 						{m.cloudRetry && m.dir === dir && m.rev === rev ? (

@@ -3,6 +3,7 @@
  * only work while that panel has focus, like Premiere) and what it does. The menu bar, the keyboard and the shortcut
  * sheet are all built from this table.
  */
+import { openReview } from './review';
 import { syncScenes } from './scenes';
 import { useEffect } from 'react';
 import { activeSequence, allTracks } from '@cls/engine/src/seq/schema';
@@ -34,7 +35,7 @@ export const PANELS: { id: PanelId; title: string; key?: string }[] = [
 	{ id: 'project', title: 'Project', key: 'Shift+1' }, { id: 'source', title: 'Source', key: 'Shift+2' }, { id: 'timeline', title: 'Timeline', key: 'Shift+3' },
 	{ id: 'program', title: 'Program', key: 'Shift+4' }, { id: 'effectControls', title: 'Effect Controls', key: 'Shift+5' }, { id: 'mixer', title: 'Audio Track Mixer', key: 'Shift+6' },
 	{ id: 'effects', title: 'Effects', key: 'Shift+7' }, { id: 'media', title: 'Media Browser', key: 'Shift+8' }, { id: 'essentialSound', title: 'Essential Sound', key: 'Shift+9' },
-	{ id: 'properties', title: 'Properties' }, { id: 'tools', title: 'Tools' }, { id: 'history', title: 'History' }, { id: 'pacing', title: 'Pacing' }, { id: 'style', title: 'Style' }, { id: 'info', title: 'Info' }, { id: 'markers', title: 'Markers' },
+	{ id: 'properties', title: 'Properties' }, { id: 'tools', title: 'Tools' }, { id: 'history', title: 'History' }, { id: 'pacing', title: 'Pacing' }, { id: 'style', title: 'Style' }, { id: 'review', title: 'Review' }, { id: 'info', title: 'Info' }, { id: 'markers', title: 'Markers' },
 	{ id: 'meters', title: 'Audio Meters' }, { id: 'text', title: 'Text' }, { id: 'graphics', title: 'Graphics Templates' }, { id: 'scopes', title: 'Lumetri Scopes' }, { id: 'colorGrid', title: 'Color Clip Grid' }, { id: 'assistant', title: 'AI Assistant' },
 ];
 
@@ -106,6 +107,7 @@ export const COMMANDS: Command[] = [
 	// ---- Edit
 	{ id: 'edit.undo', label: 'Undo', menu: 'Edit', keys: ['Ctrl+Z'], enabled: () => S().canUndo, run: () => S().undo() },
 	{ id: 'edit.redo', label: 'Redo', menu: 'Edit', keys: ['Ctrl+Shift+Z', 'Ctrl+Y'], enabled: () => S().canRedo, run: () => S().redo() },
+	{ id: 'edit.review', label: 'Review the Last Edit…', menu: 'Edit', enabled: () => S().canUndo && !S().review, run: () => void openReview() },
 	{ id: 'edit.cut', label: 'Cut', menu: 'Edit', keys: ['Ctrl+X'], sep: true, enabled: hasSel, run: () => A.copySelection(true) },
 	{ id: 'edit.copy', label: 'Copy', menu: 'Edit', keys: ['Ctrl+C'], enabled: hasSel, run: () => A.copySelection() },
 	{ id: 'edit.paste', label: 'Paste', menu: 'Edit', keys: ['Ctrl+V'], enabled: () => !!S().clipboard, run: () => A.paste() },
