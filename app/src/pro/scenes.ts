@@ -4,6 +4,7 @@ import { getLook } from '@cls/engine/src/look/index';
 import type { Clip } from '@cls/engine/src/seq/schema';
 import { boxPlace, ROLE_DB } from '../../shared/film';
 import { placeScene, refreshOps, sceneAt, sceneTile, sourceOf, type SaidWord, type SceneTile } from '../../shared/scenes';
+import { recapOps } from '../../shared/recap';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { followCaptions, placeWords } from '../../shared/transcript';
 import { ideaById, ideaProps } from '../../shared/ideas';
@@ -35,6 +36,20 @@ async function soundsOf(dir: string): Promise<Sounds> {
 	return sets.get(dir) ?? {};
 }
 
+/** A short montage of earlier moments at the playhead, silent, with one sound where it begins. */
+async function recap(at?: number) {
+	const { dir } = useEd.getState();
+	if (!dir) return;
+	const { zoom } = await soundsOf(dir), st = useEd.getState(), p = st.project, seq = p?.sequences.find((s) => s.id === p.activeSequence) ?? p?.sequences[0];
+	if (!p || !seq) return;
+	const time = at ?? st.time, made = recapOps(p, seq, time, placeWords(st.words, seq, p.items), (q, s, t, len) => pickTrack(q, s, t, len, 'screen'));
+	if (made.error) { useEd.setState({ status: made.error }); return; }
+	const ops = [...made.ops], take = zoom?.[0];
+	if (take) { const tr = pickAudioTrack(applySeqOps(p, ops, 'user').project.sequences.find((x) => x.id === seq.id)!, time, take.duration); ops.push(...tr.ops, { op: 'add_clip', track: tr.track, at: time, duration: take.duration, itemId: take.itemId, name: 'zoom', audioType: 'sfx', effects: [{ type: 'volume', params: { level: ROLE_DB.zoom ?? 0 } }], why: 'Recap (scene sound)' } as unknown as SeqOp); }
+	await st.run(ops, `Recap of ${made.shots} moments`);
+	if (made.id) useEd.setState({ selection: [made.id] });
+}
+
 async function put(tile: SceneTile, region?: Region, o: { at?: number; said?: SaidWord[] } = {}) {
 	const dir = useEd.getState().dir;
 	if (!dir) return;
@@ -60,7 +75,7 @@ async function put(tile: SceneTile, region?: Region, o: { at?: number; said?: Sa
 export async function sceneDrop(id: string, at: number) {
 	const tile = sceneTile(id);
 	if (!tile) return;
-	if (tile.draw) { useEd.getState().seek(at); await sceneClick(tile); } else await put(tile, undefined, { at });
+	if (tile.montage) await recap(at); else if (tile.draw) { useEd.getState().seek(at); await sceneClick(tile); } else await put(tile, undefined, { at });
 }
 /** Words picked in the transcript, shown as a scene: it starts with the first of them and each lands as it is spoken. */
 export async function showWords(id: string, said: SaidWord[]) {
@@ -93,6 +108,7 @@ export async function syncScenes() {
 }
 
 export async function sceneClick(tile: SceneTile) {
+	if (tile.montage) { await recap(); return; }
 	if (!tile.draw) { await put(tile); return; }
 	useEd.setState({ quickPick: { kind: 'box', label: tile.label, done: (r) => void put(tile, r) }, status: `Drag a box on the Program Monitor: ${tile.label}` });
 }

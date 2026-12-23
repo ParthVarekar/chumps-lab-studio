@@ -113,6 +113,8 @@ export interface SceneTile {
 	/** Adds to the framed screen under the playhead instead of making a new scene. */
 	into?: 'window';
 	needs?: 'footage';
+	/** Not one scene but a montage (shared/recap.ts). */
+	montage?: boolean;
 	write: (m: Moment, place?: string) => { source: SceneSource; length: number; shift?: number };
 }
 
@@ -203,6 +205,7 @@ export const SCENE_TILES: SceneTile[] = [
 	{ id: 'sc-chapter', group: 'Structure', label: 'Chapter dive', hint: 'The camera dives into the next chapter. Numbers and colours keep themselves in order', write: (m) => ({ source: src({ type: 'chapter', title: (() => { const w = sentence(m.words, 6); return w.length >= 2 && ENDS.test(w[w.length - 1].text) && text(w).length <= 34 && w[0].start < 2 ? cap(text(w).replace(/[.?!,]+$/, '')) : 'Next chapter'; })() }, m), length: 2.75 }) },
 	{ id: 'sc-roadmap', group: 'Structure', label: 'Roadmap', hint: 'All chapters as clips on a timeline', write: (m) => ({ source: src({ type: 'chapters' }, m, 'ink'), length: 3.5 }) },
 	{ id: 'sc-progress', group: 'Structure', label: 'Progress strip', hint: 'A thin timeline along the bottom that fills up, chapter by chapter', write: (m) => ({ source: src({ type: 'progress' }, m, 'ink'), length: Math.max(4, m.duration) }) },
+	{ id: 'sc-recap', group: 'Structure', label: 'Recap', hint: 'Five to eight of the best moments before the playhead, cut on your words. For a conclusion over a still screen', needs: 'footage', montage: true, write: (m) => frame(m) },
 	{ id: 'sc-end', group: 'Structure', label: 'End card', hint: 'Name, link and a question for the comments, with room for YouTube’s end screen', write: (m) => ({ source: src({ type: 'end', name: cap(m.name.replace(/^_qa[-_]/, '').replace(/[-_]+/g, ' ')).slice(0, 28), mark: m.name.replace(/^_qa[-_]/, '').split(/[\s_-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'CL', line: 'Link in the description', question: 'What should I make *next?*' }, m, 'ink'), length: 8 }) },
 ];
 export const sceneTile = (id: string) => SCENE_TILES.find((t) => t.id === id);

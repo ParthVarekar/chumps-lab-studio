@@ -43,7 +43,7 @@ const flags: Record<Command, readonly string[]> = {
 	'ops list': [], 'ops schema': [], 'ops apply': ['dry-run', 'note'], 'intents list': [],
 	intent: ['dry-run', 'note'], 'plan apply': ['dry-run', 'note', 'at'], undo: [], redo: [],
 	history: ['limit'], check: ['at', 'width', 'out-dir'], export: ['preset', 'range', 'encoder', 'out'],
-	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
+	ai: ['model', 'yes', 'at'], 'auto-edit': ['style', 'pace', 'captions', 'music', 'model', 'keep-pauses', 'keep-retakes', 'keep-speed', 'dry-run'], film: ['facts', 'name', 'link', 'seconds', 'model', 'plan', 'plan-only'], guide: [],
 };
 const toggles = new Set(['plan-only', 'keep-pauses', 'keep-retakes', 'keep-speed', 'human', 'help', 'yes', 'dry-run', 'muted', 'absolute', 'ripple']);
 
@@ -337,7 +337,7 @@ export async function main(input: string[]) {
 		case 'auto-edit': {
 			const model = z.enum(['local', 'cloud', 'off', 'auto']).default('auto').parse(args.get('model'));
 			result = await client.autoEdit(dir, {
-				style: args.get('style') ?? 'current', pace: args.get('pace') ?? 'normal', captions: args.get('captions') ?? 'none', pauses: !args.yes('keep-pauses'), retakes: !args.yes('keep-retakes'), faster: !args.yes('keep-speed'),
+				style: args.get('style') ?? 'current', pace: args.get('pace') ?? 'normal', captions: args.get('captions') ?? 'none', music: args.get('music') ?? 'none', pauses: !args.yes('keep-pauses'), retakes: !args.yes('keep-retakes'), faster: !args.yes('keep-speed'),
 				model: model === 'off' ? 'off' : 'auto', ...(model === 'local' || model === 'cloud' ? { route: model } : {}), dryRun: args.yes('dry-run'),
 			});
 			break;

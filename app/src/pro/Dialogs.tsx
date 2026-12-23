@@ -4,6 +4,7 @@
  */
 import { AutoEditDialog } from './AutoEditDialog';
 import { FilmDialog } from './FilmDialog';
+import { MusicDialog } from './MusicBox';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Clip, Marker, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../shared/seqops';
@@ -89,6 +90,7 @@ export const Dialogs: React.FC = () => {
 		case 'settings': return <SettingsDialog />;
 		case 'first-run': return <FirstRunStorageDialog />;
 		case 'notices': return <NoticesDialog />;
+		case 'music': return <MusicDialog />;
 		case 'auto-edit': return <AutoEditDialog />;
 		case 'film': return <FilmDialog />;
 	}

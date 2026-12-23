@@ -14,11 +14,12 @@ import { allTracks, type Clip, type Project, type Track } from '@cls/engine/src/
 import { brandsIn } from '../shared/brands';
 import { CUT_SOUND } from '../shared/cuts';
 import { flatStretches, pacingOf, type Activity } from '../shared/pacing';
+import { recapOps } from '../shared/recap';
 import type { SaidWord } from '../shared/scenes';
 import type { SeqOp } from '../shared/seqops';
 import { composeStyle, projectStyleProfile, STYLE_CATALOGUE, type StyleProfile } from '../shared/style';
 import { placeWords, throughClip, type TWord } from '../shared/transcript';
-import { captionWordsOps } from '../src/pro/quick';
+import { captionWordsOps, pickTrack } from '../src/pro/quick';
 import { footageActivity } from './activity';
 import { activeOf, AUTO_REASON, build, run, tidy, type Sounds } from './auto-build';
 import { userEditedClips } from './auto-edit';
@@ -28,6 +29,7 @@ import { invalidateContext, loadContext } from './context';
 import { makeIntentContext } from './intent-context';
 import { icons, iconOp } from './library';
 import { activeAiMode, qwenAvailable, usesQwen } from './llm';
+import { scoreOps, sectionsFor, writeScore } from './score';
 import { ensureScreenText } from './smartzoom';
 
 type Handler = (body: any, url: URL) => unknown;
@@ -46,6 +48,7 @@ export const AutoOptions = z.object({
 	faster: z.boolean().default(true).describe('play work without words faster'),
 	retakes: z.boolean().default(true).describe('take out sentences that were said again'),
 	captions: z.enum(['none', 'line', 'pop', 'karaoke']).default('none'),
+	music: z.enum(['none', 'calm', 'normal', 'driving']).default('none').describe('write music for the finished edit'),
 	model: z.enum(['auto', 'off']).default('auto').describe('ask the AI model which lines matter'),
 	route: z.enum(['local', 'cloud']).optional(),
 	dryRun: z.boolean().default(false).describe('build and report, save nothing'),
@@ -120,6 +123,15 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 	log(`Building ${shots.length} shots from ${all.length} ideas`);
 	const built = build({ project: p, words: i.words, shots, style, sounds: i.sounds, logo: (id, ink) => { try { return (iconOp(i.dir, id, 0, undefined, ink) as { props: Record<string, unknown> }).props; } catch { return null; } } });
 	p = built.project;
+	// A long video that ends over a still screen gets its best moments back there.
+	{
+		const now = activeOf(p), last = flatStretches(pacingOf(p, now, know), 4.6).filter((f) => f.start > material.duration * 0.84 && f.start > 60
+			&& !shots.some((s) => s.n >= 0 && s.at < f.end - 0.3 && s.end > f.start + 0.3) && material.movement.filter((x) => x.t > f.start && x.t < f.end && x.moved > 0).length * 0.25 < (f.end - f.start) * 0.2).at(-1);
+		if (last && style.devices.go_to?.weight) {
+			const said = placeWords(i.words, now, p.items) as SaidWord[], r = recapOps(p, now, last.start + 0.2, said, (q, s, at, len) => pickTrack(q, s, at, len, 'screen'), { activity: know, longest: last.end - last.start - 0.3 });
+			if (r.ops.length) { p = run(p, r.ops.map((x) => ('why' in x ? { ...x, why: `${AUTO_REASON} · recap` } : x)) as SeqOp[]); built.made.push({ device: 'recap', at: last.start + 0.2, end: last.start + 0.2 + r.seconds, why: `${r.shots} earlier moments` }); }
+		}
+	}
 
 	if (o.captions !== 'none') {
 		const now = activeOf(p), had = now.captionTracks.some((t) => t.segments.length) || now.videoTracks.some((t) => t.clips.some((c) => c.component?.component === 'Captions'));
@@ -177,6 +189,12 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 				} : undefined,
 			});
 			if (entry.cancelled) throw new Error('cancelled');
+			if (o.music !== 'none') {
+				log('Writing the music');
+				const seq = activeOf(made.project), said = placeWords(words, seq, made.project.items) as SaidWord[], parts = sectionsFor(seq, said, o.music, pacingOf(made.project, seq).changes.map((c) => c.t));
+				made.project = run(made.project, scoreOps(made.project, seq, await writeScore(dir, parts), said, o.music));
+				log('Saving');
+			}
 			if (!ready && o.model === 'auto') job.log.push('No AI model is running: the rules decide which lines matter.');
 			if (deps.open(dir).rev !== rev) throw new Problem('The timeline changed while Auto Edit was working. Nothing was saved; start it again.');
 			if (!o.dryRun) deps.commit(dir, made.project, 'Auto Edit');

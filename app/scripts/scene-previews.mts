@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import type { Project } from '@cls/engine/src/seq/schema';
 import { boxPlace, type Scene } from '../shared/film';
 import { makeScene, refreshOps, SCENE_TILES, type AnyScene, type SceneSource } from '../shared/scenes';
+import { ideaById, ideaProps } from '../shared/ideas';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 import { film } from './lib/previews.mjs';
 
@@ -43,6 +44,16 @@ if (!only || only.includes('sc-progress')) {
 	const len = 2.6, sections = (['mango', 'iris', 'rose'] as const).map((color, i) => ({ start: +(t + i * 0.86).toFixed(3), end: +(t + (i + 1) * 0.86).toFixed(3), color }));
 	run([{ op: 'add_clip', track: 'V3', at: t, duration: len, name: 'Progress', component: { component: 'FilmProgress', props: { sections, hide: [], height: 92 }, box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 }, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 } } } as unknown as SeqOp, { op: 'place', itemId: 'launch', at: t, srcIn: 1, srcOut: 1 + len, video: 'V1', audio: null } as unknown as SeqOp]);
 	at.push(['sc-progress', t, len]);
+}
+// The recap: earlier moments with their pictures, cut quickly after each other.
+if (!only || only.includes('sc-recap')) {
+	const start = 300, len = 2.7, cuts = [0, 0.6, 1.15, 1.75, 2.25, len], from = [['launch', 2], ['code', 9], ['one', 0.6], ['code', 27], ['two', 0.5]] as const, box = { x: 34, y: 18, w: 32, h: 56.9, rotation: 0 };
+	from.forEach(([item, src], i) => {
+		run([{ op: 'add_clip', track: 'V1', at: start + cuts[i], duration: +(cuts[i + 1] - cuts[i]).toFixed(3), itemId: item, srcIn: src, name: `r${i}`, effects: [{ type: 'motion', params: { scale: { kf: [{ t: 0, v: 118, i: 'linear' }, { t: 0.6, v: 128, i: 'linear' }] } } }] } as unknown as SeqOp]);
+		const idea = ['', 'repeat', '', 'rocket', ''][i];
+		if (idea) run([{ op: 'add_clip', track: 'V3', at: start + cuts[i], duration: +(cuts[i + 1] - cuts[i]).toFixed(3), name: idea, component: { component: 'IdeaPicture', props: ideaProps(ideaById(idea)!, { draw: false }), box, space: 'screen', enter: { preset: 'cut', direction: 'center', durationFrames: 0 } } } as unknown as SeqOp]);
+	});
+	at.push(['sc-recap', start, len]);
 }
 film(DIR, p, at.map(([id, start, len]) => ({ id, at: start, len, still: ['sc-slice', 'sc-through'].includes(id) ? 0.44 : 0.8 })));
 process.exit(0);

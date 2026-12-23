@@ -3,6 +3,7 @@
  * Audio Meters, Audio Track Mixer and Essential Sound.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MusicBox } from '../MusicBox';
 import { EFFECT_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
 import type { Clip, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
@@ -426,7 +427,7 @@ export const EssentialSound: React.FC = () => {
 	const [duck, setDuck] = useState<DuckParams>({ targetType: 'dialogue', sensitivity: 6, duckDb: -15, fadeMs: 400 });
 
 	if (!project || !seq) return <div className="panel-empty">Open a project to use Essential Sound.</div>;
-	if (!audioClips.length) return <div className="panel-empty">Select one or more audio clips in the Timeline to tag them.</div>;
+	if (!audioClips.length) return <div className="es-none"><MusicBox /><div className="panel-empty">Select one or more audio clips in the Timeline to tag them.</div></div>;
 
 	const primary = audioClips[0];
 	const tag = primary.meta.audioType as AudioTag | undefined;

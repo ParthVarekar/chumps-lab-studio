@@ -56,6 +56,19 @@ script is also the transcript, so you can search it and cut it like any other.
 The 257 drawings are also in **Effects > Quick Effects > Pictures for ideas**, with a search. They draw themselves on a light
 tile in the colour of your look. In Effect Controls you can change the colour, take the tile away or add a word below.
 
+### Recap
+
+**Recap** (group *Structure*) puts five to eight of the best earlier moments at the playhead: silent, half a second to nine tenths each,
+cut on the words you say there, with the pictures that were on screen. It is meant for a conclusion that would otherwise play over a
+still desktop. It is one nested clip: double-click it to change a moment, undo once to take it away.
+
+## Music
+
+**Sequence > Make Music for This Video**, or the *Essential Sound* panel with nothing selected. Choose Calm, Normal or Driving. The
+music is as long as your video, changes at your chapters (else at markers, else every half minute or so at the end of a sentence),
+drives where much happens and closes at the end. It dips under your voice. It is made on your computer, so there is nothing to
+license. A minute of music takes about ten seconds; making it again replaces the earlier version, never your own music.
+
 ## Pacing: find the flat stretches
 
 The **Pacing** panel (next to Effects, or in the Window menu) shows how often the picture changes and marks every stretch

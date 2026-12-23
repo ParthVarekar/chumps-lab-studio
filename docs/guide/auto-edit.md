@@ -9,6 +9,7 @@ You get:
   you type, the camera stays close enough that the code can be read on a phone;
 - **pictures on words**: logos of the tools you name, drawings of the things you mention;
 - **lists, numbers and strong lines** as full-screen moments, spread out, never over code that is being typed;
+- **a recap** of the best moments, if a longer video ends over a still screen;
 - **no dead air:** pauses over a still screen go, silent work plays 2 to 8 times faster, and a sentence you said again
   ("sorry, let me say that again") is cut out with the apology.
 
@@ -21,6 +22,7 @@ Every shot is a normal clip with the same controls as if you had made it by hand
 | Style | *Launch film* is the look of the channel's launch film. *Chumps Lab* uses its older look and keeps to pictures and camera moves. |
 | Pace | Calm for demos, Normal for explaining, Dense for short and fast videos |
 | Captions | None, lines at the bottom, a few words at a time, or words that light up |
+| Music | None, or written for the finished edit: calm, normal or driving |
 | Pauses, retakes, silent work | Each can be left alone |
 | Ask the AI model | A local or cloud model picks the lines that matter and names chapters (for videos over 100 seconds). Without one, simple rules decide. |
 
@@ -51,7 +53,7 @@ each. Read [the film scenes guide](film-scenes.md) to change a shot.
 node app/cli/cls.mts auto-edit --project D:\ChumpsLabStudio\projects\my-video --style launch-film --pace normal
 ```
 
-`--captions line`, `--model off`, `--keep-pauses`, `--keep-retakes`, `--keep-speed` and `--dry-run` do what they say. The editor has to
+`--captions line`, `--music calm`, `--model off`, `--keep-pauses`, `--keep-retakes`, `--keep-speed` and `--dry-run` do what they say. The editor has to
 be running.
 
 ## How it works

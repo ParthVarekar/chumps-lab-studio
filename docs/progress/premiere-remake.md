@@ -551,3 +551,15 @@ project on 23 Dec 2026.
   two questions to local Qwen 9 to 14 s.
 - Checked: `auto` (new), `pacing`, `style-core`, `restyle`, `auto-edit`, `cuts`, `film`, `seq` (69), CLI; `test/auto-ui.mts` with a real
   mouse (settings, report, one undo, a second run, Stop); contact sheets of both edits. Not checked: talking-head footage, vertical video.
+
+## 41. Music for any timeline, and a recap tile (`T-0084`, `T-0085`, 23 Dec 2026, Claude)
+
+- **Music:** `server/score.ts` decides where the music changes and how it sits under the voice; the sound comes from the film's
+  synthesiser (`film_sound.py`, unchanged). A button in the Sequence menu and in Essential Sound, a choice in Auto Edit. 108 s of
+  music took 17 s to make. Measured on an exported Auto Edit: −15.0 LUFS, peak −2.6 dB; the music was as loud in the pauses as the
+  voice, so for ordinary videos it now sits 3 to 6 dB lower than in the film.
+- **Recap:** `shared/recap.ts`, tile *Structure > Recap*. Auto Edit adds one when a video of more than a minute ends over a still
+  screen with nothing else going on.
+- `server/jobs.ts`: one small runner for background work (progress, stop, errors with a way out). The sidecar can now be stopped.
+- Checked: `score`, `recap`, `auto`, `cuts` (114 tiles), `film`, `seq` (69); the recap as frames. Not checked: how the music sounds to a
+  person; I can only measure it.

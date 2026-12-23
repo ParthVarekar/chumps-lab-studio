@@ -91,6 +91,7 @@ Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel f
 | Zoom to Sequence | `\` | timeline, tools, program | `seq.zoomFit` |
 | Snap in Timeline | `S` | anywhere | `seq.snap` |
 | Linked Selection |  | anywhere | `seq.linked` |
+| Make Music for This Video… |  | anywhere | `seq.music` |
 | Sync Scenes and Captions to the Voice |  | anywhere | `seq.syncScenes` |
 | Add Tracks… |  | anywhere | `seq.addTracks` |
 | Delete Empty Tracks |  | anywhere | `seq.delEmpty` |
