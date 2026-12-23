@@ -21,12 +21,12 @@ The list behind it says what works. Save the recording as MP4, MOV, MKV or WebM.
 
 > could not be read as media
 
-The file is damaged or not finished. If you recorded with OBS, use *File > Remux Recordings* there, or copy the file again.
+The file is damaged or not finished, for example because the recording program was closed too early. Copy the file again, or make a new recording.
 
 **A recording from a phone is prepared first.** Phones record with a changing frame rate, which would let sound and picture drift apart. The program makes a
 steady copy in the project; your file stays as it is.
 
-**A clip says Offline.** Its file was moved or deleted. Right-click it in the Project panel and choose *Link Media…*.
+**A clip says Missing.** Its file was moved or deleted. Right-click it in the Project panel and choose *Find the Missing File…*.
 
 ## Auto Edit
 
@@ -71,17 +71,17 @@ Free some room on the drive with your projects. The folder `cache` inside the st
 > Retrying the export with
 
 The encoder of the graphics card failed, and the export goes on by itself with another one. If it happens often, update the driver or choose
-*Software CPU* under *Encoder*.
+*The processor* under *With*.
 
 > An export is already running.
 
 Wait for it, or cancel it on the Export page.
 
-> reference missing media files (Offline). Relink them in the Project panel before exporting.
+> no file. Find it in the Project panel first, or there will be a gap.
 
-Otherwise these clips stay black in the video.
+The recording of a clip was moved or deleted. Right-click it in the Project panel and choose *Find the Missing File…*.
 
-**The sound is louder or quieter than in the editor.** The export brings it to -14 LUFS, what YouTube uses. Switch it off under *Loudness Normalization*.
+**The sound is louder or quieter than in the editor.** The export brings it to -14 LUFS, what YouTube uses. Choose *Left alone* under *Loudness* to keep it as it is.
 
 ## Licence
 

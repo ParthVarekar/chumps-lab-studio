@@ -2,7 +2,7 @@
 
 Turn it on when nothing may leave your computer: client footage under NDA, a recording that shows secrets, or a PC without internet.
 
-*File > Settings > Strict Offline Mode*, then start the program again. In *Settings* you see that it is on.
+*File > Settings > Privacy > Strict Offline Mode*, then start the program again. In *Settings* you see that it is on.
 
 ## What it does
 

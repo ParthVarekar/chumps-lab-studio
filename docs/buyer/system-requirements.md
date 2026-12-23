@@ -24,13 +24,13 @@ Exporting again after a small change only renders what changed.
 
 ## Languages
 
-Listening works in **English** out of the box. For other languages, choose a larger Whisper model in *Settings > Speech Recognition*; you have to get
+Listening works in **English** out of the box. For other languages, choose a larger Whisper model in *Settings > Speech*; you have to get
 that model yourself. The editor itself is in English.
 
 ## An AI model is optional
 
 Auto Edit, the styles and all effects work without one. With a model, Auto Edit chooses the lines to show better, and the **AI Assistant** works: you
-write what you want changed. There are two ways, both in *File > Settings*:
+write what you want changed. There are two ways, both in *File > Settings > AI models*:
 
 - **On your PC**, with LM Studio, Ollama or llama.cpp. Free and private. It was measured with Qwen4 35B (3 billion active parameters) on a card with
   8 GB. Give the model a context length of 32768 or more; Ollama's normal setting of 4096 is too small.

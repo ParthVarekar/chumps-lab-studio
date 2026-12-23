@@ -64,7 +64,7 @@ still desktop. It is one nested clip: double-click it to change a moment, undo o
 
 ## Music
 
-**Sequence > Make Music for This Video**, or the *Essential Sound* panel with nothing selected. Choose Calm, Normal or Driving. The
+**Sequence > Make Music…**, or the *Sound* panel with nothing selected. Choose Calm, Normal or Driving. The
 music is as long as your video, changes at your chapters (else at markers, else every half minute or so at the end of a sentence),
 drives where much happens and closes at the end. It dips under your voice. It is made on your computer, so there is nothing to
 license. A minute of music takes about ten seconds; making it again replaces the earlier version, never your own music.

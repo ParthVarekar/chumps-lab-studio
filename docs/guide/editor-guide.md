@@ -1,148 +1,138 @@
-# Editor guide
+# The editor
 
-The editor works like Adobe Premiere (version 27): the same panels, tools, keys and editing model. If you know
-Premiere, you already know most of it. This guide is the tour; the complete key list is
-[Keyboard shortcuts](../reference/shortcuts.md).
+The panels, tools and keys work as in Adobe Premiere, so whoever knows Premiere can start at once. This page is the tour. Every
+key stands in [Keyboard shortcuts](../reference/shortcuts.md).
 
-![The Editing workspace](../assets/pro-editing.jpg)
+![The editor with a finished edit open](../assets/pro-editing.jpg)
+
+## The start screen
+
+- **Drop a recording here** makes a project from it, with everything at its size, and offers to edit it for you
+  ([Auto Edit](auto-edit.md)). MKV files from OBS and MOV files from a phone are fine: they are repacked in seconds, without
+  losing quality.
+- **Or start empty:** give it a name and choose the size yourself.
+- Your projects are on the right, each with a picture of its last video and how long it is. Right-click one to open its folder.
 
 ## The window
 
-- **Menu bar:** File, Edit, Clip, Sequence, Markers, Graphics and Titles, View, Window, Help. Every item is a command
-  you can also reach by its key.
-- **Header:**
-  - Home (the start screen with recent projects);
-  - **Edit | Color** modes;
-  - the project and sequence name;
-  - the workspace bar;
-  - **Quick Export** and **Export**.
-- **Workspaces** arrange the panels for a job: **Editing** (`Alt+Shift+6`), **Assembly** (`Alt+Shift+2`), **Effects**
-  (`Alt+Shift+7`), **Audio** (`Alt+Shift+3`), **Color** (`Alt+Shift+5`), **Captions and Graphics** (`Alt+Shift+4`),
-  **Essentials** (`Alt+Shift+8`) and **AI** (`Alt+Shift+9`).
-  - Changes you make to a workspace are remembered.
-  - **Window › Workspaces** has *Reset to Saved Layout* and *Save as New Workspace*.
-- **Panels** dock in tab groups. Drag a tab to re-dock or float it; close and reopen panels from **Window**.
-  - The focused panel has a blue outline, and keys that belong to one panel only work while it has focus (as in
-    Premiere).
-  - `Shift+1…9` jumps to a panel; the backquote key maximises the panel under the pointer.
-- **Status bar:** the result of the last action, the active tool, and `F1` for shortcuts.
+- **At the top:** the menus, the name of the project (click it for its size and speed), then the buttons you
+  need most: the style of the video, the safety check, **Auto Edit** and **Export**. The small arrow beside Export exports with the
+  last settings, without asking.
+- **At the bottom, on the left:** what was done last. Copying, listening and exporting show there how far they are.
+- **At the bottom, in the middle:** the workspaces, which arrange the panels for a job.
+
+| Workspace | Keys | For |
+|---|---|---|
+| Edit | `Alt+Shift+6` | Cutting: the timeline, one large picture, the settings of the clip |
+| Two Monitors | `Alt+Shift+2` | Choosing parts of a recording on the left and seeing the video on the right |
+| Effects | `Alt+Shift+7` | Effects, transitions and their settings |
+| Color | `Alt+Shift+5` | Colour, with scopes and all clips side by side |
+| Sound | `Alt+Shift+3` | The mixer, meters, and what a clip is (voice, music…) |
+| Text | `Alt+Shift+4` | The transcript, captions and titles |
+| Assistant | `Alt+Shift+9` | Asking for edits in words |
+
+Move a tab to another place to arrange the panels differently. That is remembered for each workspace. *Window > Workspaces* brings the
+original back or saves yours under a name of its own.
+
+`Shift+1` to `Shift+9` go to a panel, and the key left of the 1 makes the panel under the mouse as large as the window. The panel
+you work in has a white line at its top; keys that belong to one panel work only there.
 
 ## Panels
 
-| Panel | What it's for |
+| Panel | What it is for |
 |---|---|
-| **Project** | Your media and bins. List or icon view, search, sort, labels, hover scrub. **New Item** makes adjustment layers, colour mattes, black and transparent video, and sequences. Missing files show **Offline**: use **Link Media…** to relink. Unusual formats (ProRes, non-H.264, or **variable frame rate** detected by the two-tier header + packet-timestamp gate) automatically get a CFR H.264 proxy with audio resync under `media/_proxies/` so playback and exports stay in sync while your original file remains untouched. |
-| **Source** | Plays one clip. Mark In/Out, then Insert (`,`) or Overwrite (`.`), or drag *Video only* / *Audio only* to the timeline. J/K/L work here when it has focus. |
-| **Program** | Plays the sequence. Time ruler, In/Out, Lift (`;`) / Extract (`'`), safe margins, zoom level and **playback resolution** (Full, 1/2, 1/4: lower it on slow laptops). Select a clip to move and scale it on screen. Quick Effects are drawn here. A buffering indicator shows while video loads. |
-| **Timeline** | The sequence. Video tracks go up from the middle, audio down. Each track header has source patching, targeting, sync lock, lock, eye / mute / solo, and you can drag to resize it. Clips show label colours, filmstrips, waveforms, fx badges and opacity/volume rubber bands. Transitions sit on cuts with draggable duration handles. The time ruler stays visible while you scroll. |
-| **Tools** | Selection (`V`), Track Select forward/back (`A` / `Shift+A`), Ripple (`B`), Rolling (`N`), Rate Stretch (`R`), Razor (`C`), Slip (`Y`), Slide (`U`), Pen (`P`), Hand (`H`), Zoom (`Z`), Type (`T`), Rectangle and Ellipse. |
-| **Effects** | **Quick Effects** on top (see [quick-effects.md](quick-effects.md)), then Premiere's folders of video and audio effects and transitions, with search. Drag onto a clip (or onto a cut, for a transition), or double-click to apply to the selected clips. |
-| **Effect Controls** | The selected clip's whole effect stack:<br>• for quick effects and graphics, their own settings first (colour, size, text…);<br>• then Motion and Opacity (or Volume and Panner);<br>• then the added effects, in order.<br>Stopwatches, keyframe navigation and a mini timeline with draggable keyframes, interpolation menu, reordering, copy/paste of one effect, mask tracking, Lumetri curves and colour wheels. Selecting a transition shows its settings here. |
-| **Properties** | A simpler card view of the same clip, plus text and shape styling for graphics. |
-| **Text** | **Transcript** (select words and delete them to cut the video), **Captions** (create from the transcript, edit, style, export SRT) and **Graphics** (find and replace across titles). |
-| **Graphics Templates** | Ready-made animated elements, and the AI designer that makes new ones from a sentence. |
-| **Style** | How the whole video looks, moves and sounds: say what it is for, browse 40 styles, or adjust the one there is ([guide](styles.md)). |
-| **AI Assistant** | Ask for edits in plain words. The change arrives as a live preview you **Apply** or **Discard**. |
-| **Lumetri Scopes** | Waveform (luma/RGB), RGB parade, vectorscope and histogram of the Program frame. |
-| **Color Clip Grid** | Color mode's overview of every clip, for matching shots. |
-| **Audio Meters, Audio Track Mixer, Essential Sound** | Levels, track volume/pan/mute/solo, and the Dialogue / Music / SFX / Ambience tags with auto-ducking and loudness. |
-| **Info, Markers, History, Media Browser** | Details of the selection, the marker list, every change of the session (click one to go back to it), and browsing files on disk. |
+| **Project** | Your files and folders, as a list or as pictures. Move the mouse over a picture to look through the file. The button at the bottom makes adjustment layers, plain colours and new sequences. A file that was moved shows as **Missing**; right-click it to choose it again. |
+| **Source** | One file by itself. Mark the part you want (`I`, `O`) and put it on the timeline with `,` (insert) or `.` (overwrite), or drag it there: the picture, the sound, or both. |
+| **Program** | The video. Click something in the picture to select it, drag it, or double-click a text to write in it. If it does not play smoothly, choose 1/2 or 1/4 for the sharpness; the exported video stays sharp. |
+| **Timeline** | Pictures above, sound below. The colour of a clip says what it is: a recording, a title, a scene, a camera move, sound, music. |
+| **Tools** | Selection (`V`), Track Select (`A`, `Shift+A`), Ripple (`B`), Rolling (`N`), Rate Stretch (`R`), Razor (`C`), Slip (`Y`), Slide (`U`), Pen (`P`), Hand (`H`), Zoom (`Z`), Type (`T`), Rectangle and Ellipse. |
+| **Effects** | [Quick Effects](quick-effects.md) and [scenes](film-scenes.md) at the top, with small films of what they do. Below are the effects and transitions as Premiere sorts them. Search finds all of them. |
+| **Properties** | The most important settings of the selected clip. |
+| **Effect Controls** | All settings of the selected clip, with keyframes. |
+| **Text** | The transcript, captions and titles. |
+| **Graphics** | Animated elements, and a box in which you describe one that does not exist yet. |
+| **Style** | How the whole video looks, moves and sounds ([styles](styles.md)). |
+| **Pacing** | Where nothing happens for too long, with something that fixes it. |
+| **Review** | What an edit changed, piece by piece ([go through an edit](review.md)). |
+| **Safety Check** | Finds passwords, keys and addresses on the screen before you publish. |
+| **Assistant** | Ask for an edit in words. You see it first, and apply it or not. |
+| **Scopes**, **Clips** | Brightness and colour of the picture as curves, and every clip of the video side by side, to match them. |
+| **Mixer**, **Sound**, **Meters** | The volume of every track, what a clip is (voice, music, sounds), and how loud it is now. |
+| **Markers**, **History**, **Info** | Places you marked, everything that was changed (click a line to go back to it), and facts about the selection. |
 
-## Editing
+A panel that is not open is in the *Window* menu.
 
-- **Getting clips in:**
-  - drag from the Project panel (hold `Ctrl` to insert instead of overwrite);
-  - three- and four-point edits from the Source monitor with In/Out marks and track targeting;
-  - drag files from Explorer straight onto the timeline or the Project panel.
-- **Cutting:**
-  - `Ctrl+K` adds an edit at the playhead on the targeted tracks (`Ctrl+Shift+K` cuts all tracks);
-  - the Razor tool cuts where you click;
-  - `Q` / `W` trim the clip's start or end to the playhead.
-- **Trimming:**
-  - drag clip edges with Selection (`Ctrl` ripples, `Alt` trims one side of a linked clip);
-  - the Ripple, Rolling, Slip and Slide tools;
-  - **Trim mode** (`Shift+T`) shows both sides of the cut in the Program monitor.
-- **Removing:**
-  - `Delete` leaves a gap; `Shift+Delete` ripple-deletes;
-  - Lift and Extract remove the In–Out range.
-- **Moving:**
-  - drag clips (`Alt`-drag copies);
-  - nudge with `Alt+←/→`;
-  - snapping (`S`) shows a snap line.
-- **Linked clips:** video and audio from one file move together. Toggle linked selection in the timeline header.
-- **Speed:** **Clip › Speed/Duration** (`Ctrl+R`) sets speed, Reverse, Maintain Audio Pitch, Ripple, and Time
-  Interpolation (Frame Sampling, Frame Blending, Optical Flow). The Rate Stretch tool changes speed by dragging an
-  edge. Time remapping is keyframed speed.
-- **Markers:** `M` adds one, double-click to edit, `Shift+M` / `Ctrl+Shift+M` to jump.
-- **Nesting:** select clips → **Clip › Nest**; double-click a nested sequence to open it.
-- **Undo** (`Ctrl+Z`) and **Redo** (`Ctrl+Shift+Z`). Every change is one step, and **History** lists them all.
+## Cutting
 
-## Effects and keyframes
+- **Getting files in:** drop them on the Project panel or on the timeline, or use *File > Import…* (`Ctrl+I`).
+- **Cutting:** `Ctrl+K` cuts at the playhead, the Razor (`C`) where you click. `Q` and `W` cut away everything before or after the
+  playhead up to the next cut, and close the gap.
+- **Longer or shorter:** drag the edge of a clip. With `Ctrl` everything behind it moves along. `Shift+T` shows both sides of a cut in
+  large.
+- **Removing:** `Delete` leaves a gap, `Shift+Delete` closes it. `;` and `'` take out what is between In and Out.
+- **Moving:** drag, with `Alt` to copy. `Alt+←` and `Alt+→` move by one picture. Clips hold to cuts, markers and the playhead (`S`
+  switches that off).
+- **Picture and sound of a recording belong together.** The chain at the top of the timeline separates them for all clips,
+  *Clip > Link / Unlink* for one.
+- **Speed:** *Clip > Speed and Length…* (`Ctrl+R`), or drag an edge with Rate Stretch (`R`). The voice keeps its pitch. Backwards works
+  too, and pictures can be made up in between, so that slow motion stays smooth.
+- **Markers:** `M` sets one, a double click names it, `Shift+M` goes to the next.
+- **Several clips as one:** *Clip > Nest*. A double click on it opens what is inside.
+- **Taking back:** `Ctrl+Z`, and `Ctrl+Shift+Z` to bring it back. 300 steps, also after you closed the program.
 
-![Effects workspace with Quick Effects and a highlight's settings](../assets/pro-effects.jpg)
+## Cutting by text
 
-- **Applying:** drag an effect onto a clip (onto several selected clips at once), or select clips and double-click
-  the effect. Effects on an **adjustment layer** apply to every track below it.
-- **Order:** added effects render top to bottom, then the fixed Motion and Opacity, as in Premiere.
-  - Drag effects in Effect Controls to reorder them.
-  - The `fx` button switches one off; right-click to copy, paste or clear it.
-- **Keyframes:**
-  - click a parameter's stopwatch, then change the value at different times;
-  - use the arrows to go to the previous or next key;
-  - drag keys in the mini timeline, and right-click for linear, hold, bezier or ease.
-- **Masks:** the Mask effect has shape, feather, expansion, opacity, invert, and tracking forward/back.
-- **Keying:** Ultra Key (green/blue screen with tolerance and spill suppression) and Track Matte Key (use another
-  track's alpha or luma).
-- **Colour:** Lumetri Color (Basic Correction, Creative looks, Curves, Colour Wheels, Vignette), with Lumetri Scopes
-  to judge it. The **Color** workspace puts it all together.
-- **Transitions:**
-  - drag one onto a cut; at the start or end of the sequence it plays against black;
-  - drag its edges on the timeline to change the duration and its body to change the alignment;
-  - `Ctrl+D` applies the default video transition at the playhead's cut, `Ctrl+Shift+D` the default audio one, and
-    `Shift+D` puts default transitions on the selected clips;
-  - with too few spare frames at the cut, the duration is shortened, and Effect Controls says so.
-- Every effect, transition and parameter is listed in [reference/effects.md](../reference/effects.md).
+Open **Text**. Everything that is said stands there. Select words and press `Delete`, and they are gone from the video too. A click on
+a word goes there. If nothing has been written down yet, press **Transcribe**; it runs on your PC.
 
-## Audio
+*Settings > Speech* chooses who listens: Parakeet (fast, 25 languages) or Whisper (about 100 languages, slower).
 
-- Clip gain and volume keyframes (rubber band on the clip, or Volume in Effect Controls), track volume and pan in
-  the mixer, mute/solo.
-- Crossfades (constant power, constant gain, exponential) on audio cuts.
-- **Essential Sound:** tag clips as Dialogue, Music, SFX or Ambience. Select a music clip and click **Generate Keyframes** to duck it under dialogue (the AI assistant can do this too:
-  "duck the music under the narration"). The export normalises loudness to the sequence target (-14 LUFS by default).
-- Audio effects (EQ, compressor, limiter, reverb, delay, de-noise, de-esser…) play live in the browser preview
-  where possible and always apply in the export.
+## Effects
 
-## Captions and graphics
+![Quick Effects on the left, the settings of a highlight on the right](../assets/pro-effects.jpg)
 
-- **Speech recognition:** *Settings & Preferences › Speech Recognition* chooses between Parakeet (fast, 25 European languages) and
-  Whisper (about 100 languages, more accurate with a large model, slower; needs a whisper.cpp on your computer). *Text › Transcript ›
-  Transcribe* again uses the new choice.
-- **Captions:** Text panel › Captions › *Create captions from transcript*, with options for line length, duration
-  and line count. Edit text and timing, style them, then burn them in or export SRT on export.
-- **Titles and shapes:** the Type tool (`T`) and the Rectangle and Ellipse tools draw on the Program monitor. Style
-  them in Properties.
-- **Animated elements:** Graphics Templates, or describe one to the AI designer ("a speedometer at 78%").
+- Drag an effect onto a clip, or select clips and double-click the effect. On an **adjustment layer** it changes everything below.
+- Effects work from top to bottom. Drag them to change the order, and switch one off with the button beside its name.
+- **Keyframes:** click the stopwatch beside a value, go to another place and change the value there. Right-click a key for how it moves.
+- **Masks** keep an effect to a part of the picture and can follow something that moves.
+- **Colour:** *Color Grade* has light and colour, looks, curves, colour wheels and a vignette.
+- **Transitions:** drag one onto a cut. Its edges on the timeline change how long it is. `Ctrl+D` puts the usual one on the cut at the
+  playhead, `Shift+D` on all cuts of the selection. If there is too little recording beyond the cut, it is made shorter and says so.
 
-## AI assistant
+Every effect with its settings: [All effects](../reference/effects.md).
 
-Type a request ("zoom on the code at 0:12 for 2 seconds", "add a cross dissolve between every clip on V1", "make the
-music duck under the voice"). The assistant sees the sequence, the playhead, your selection, the transcript nearby
-and the current frame, and answers with the same commands the editor uses, previewed live. Nothing changes until you
-press **Apply**. It needs an AI model: a program on this PC (LM Studio, Ollama, llama.cpp) or an online one with your key, both in
-*File > Settings*. Under every answer stands which one gave it.
+## Sound
 
-## Export
+- Each clip has a line for its volume: drag it, or set keys with the Pen (`P`).
+- In **Sound**, say what a clip is: voice, music, a sound or background. Music can then go down by itself while somebody speaks.
+- *Sequence > Make Music…* writes music for the video, with accents on the cuts.
+- The exported video is brought to the usual loudness for YouTube (-14 LUFS).
 
-- **Export** (`Ctrl+M`) opens Export mode:
-  - **Presets:** Match Source (high or medium bitrate), YouTube 1080p, YouTube 720p, Draft (half size, fast).
-  - **Range:** entire sequence or In–Out.
-  - **Captions:** burn in, SRT, or none.
-  - **Loudness** target.
-  - **Encoder:** Auto, GPU or CPU. Auto picks the first working hardware encoder (NVENC, QSV, AMF), else x264 on the
-    CPU.
-  - It shows hardware info, a preview, warnings about offline clips, progress with an ETA, and Cancel.
-- **Quick Export** in the header exports with the last settings in one click.
-- Exports are rendered in cached chunks, so re-exporting after a small change only re-renders what changed.
-- If rendering fails on the GPU path, the export retries once on the safe CPU path and tells you.
-- Files go to the project folder (or where you choose).
+## Captions and titles
+
+- **Captions:** *Text > Captions*. They are made from the transcript. Choose how they look, correct a word, or save them as a file
+  (`.srt`) when you export.
+- **Titles:** press `T` and click into the picture to write there. Font, size and colour are in Properties.
+- **Animated elements:** choose one in Graphics, or describe it: "a speedometer at 78 %".
+
+## The assistant
+
+Write what you want: "zoom on the code at 0:12 for two seconds", "music down while I speak". The change is shown on the timeline, and
+nothing is saved until you press **Apply**. **Review each** goes through it piece by piece.
+
+It needs an AI model: a program on your PC (LM Studio, Ollama, llama.cpp), or an online one with your key. Choose it under
+*File > Settings > AI models*. Everything else in this guide works without one.
+
+## Exporting
+
+**Export** (`Ctrl+M`) shows the video and a few choices:
+
+- **Size and quality:** Best, Smaller file, 1080p, 720p, or Draft to look at quickly.
+- **What:** all of it, or from In to Out.
+- **Captions:** in the picture, as a file, or none.
+- **How:** on the graphics card if there is a suitable one, else on the processor.
+
+You can go on working while it exports. If you export again after a small change, only what changed is made again. The finished video is
+in the folder `renders` of the project; **Show it in its folder** opens it.
+
+For Premiere Pro and DaVinci Resolve there is a [timeline file](otio.md).

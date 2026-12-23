@@ -21,8 +21,8 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 |---|---|
 | `app/shared/`, `engine/src/seq/` | `tsx test/seq.test.mts` (app) |
 | The renderer, effects, components, `quick.ts` | `tsx test/effects-render.mts <out> [filter]` (app), with a filter for the area you changed |
-| UI panels, keys, editing flows | `npx tsc --noEmit` (app), then `tsx test/e2e-pro.mts` (app) |
-| Monitors, playback, keys, `audioPreview.ts` | `tsx test/playback.mts` (app) |
+| UI panels, keys, editing flows, playback | `npx tsc --noEmit`, `npx vite build`, then `tsx test/ui-all.mts` (app): every test in the browser, on a server of its own, in about two minutes. `--only cuts-ui` for one |
+| How the interface looks | `tsx test/ui-tour.mts` (app) photographs every panel, window, menu and workspace; `tsx test/ui-speed.mts` measures how smooth it is |
 | Export, `pipeline2.ts`, `hw.ts` | `tsx test/export-verify.mts` (app), in normal and `CLS_FORCE_CPU=1` mode |
 | Sidecar | `uv run pytest` (sidecar) |
 | Schemas, ops, effects, components, commands | `tsx scripts/gen-docs.mts` (app) to regenerate `docs/reference/` |
@@ -43,6 +43,11 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 | `app/test/review.test.mts` | Taking single pieces of an edit back, on a small timeline and on a real Auto Edit. |
 | `app/test/licence.test.mts`, `app/test/licence-ui.mts` | Trial, licence keys and signed licences, against a stand-in for Polar; the windows for it. |
 | `app/test/local-models.test.mts` | LM Studio, Ollama, llama.cpp, newer OpenAI models and Claude: stand-ins that refuse what the real ones refuse. |
+| `app/test/files.test.mts` | How files are sent to the player and the exporter: parts, changes, nothing outside the project, only pages of this PC, and a 40 GB recording at once. |
+| `app/test/import.test.mts`, `vfr.test.mts` | Bringing recordings in: MKV and MOV repacked bit for bit with every picture in its place, others encoded, variable frame rates in step with the sound. |
+| `app/test/history.test.mts` | What can be undone after thousands of steps. |
+| `app/test/run.test.mts` | Running other programs and work in the background: progress, stopping, and that nothing takes the editor down. |
+| `app/test/server-robustness.test.mts` | Broken and hostile requests, events, what may be opened in Windows, and how the page is cached. |
 | `app/test/help.test.mts` | The user guide in the app: links, pictures, nothing for developers, and every quoted message is one the program says. |
 | `app/test/packaged-smoke.test.mts` | The finished app in a PC made to look new: first start, example, import, edit, export, Auto Edit, command line, agent, closing. Builds it with `scripts/pack.mts` if there is none. |
 | `sidecar/tests/test_ocr_scan.py` | Reading the screen: only what changed, and nothing lost by that. |
@@ -67,7 +72,9 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 
 | File | What it checks |
 |---|---|
-| `app/test/e2e-pro.mts` | The Premiere-style editor end to end on a copy of `showcase`: workspaces and panels, tools, I/O/lift, drag to timeline, add edit, undo, effects in Effect Controls, each panel renders. |
+| `app/test/ui-all.mts` | All of the ones below that belong to the editor, a few at a time. Part of the release check (`--full`). |
+| `app/test/ui-work.mts` | One check for every bug found in December 2026: snapping, writing in the picture, dragging, undo while saving, keys after a click… |
+| `app/test/e2e-pro.mts` | The editor end to end on a copy of `showcase`: workspaces and panels, tools, In and Out, dragging to the timeline, cuts, undo, effects, each panel. |
 | `app/test/e2e.mts`, `e2e-project.mts`, `media.test.mts` | The old editor and project/media setup. |
 | `app/test/shot.mts out.png [--project] [--js] [--shot]` | Screenshots of the running editor (used for the docs images). |
 | `app/test/playback.mts [project-dir]` | Playback feel in a visible (headless) Chrome:<br>• Play → first frame under 90 ms in the Program and Source monitors;<br>• real-time playback;<br>• audio with no jumps (heard as repeats), not rebuilt on resume, drift under 45 ms;<br>• Space after clicking the Play button, holding Space and quick taps all toggle correctly;<br>• Pause leaves no audio playing. |

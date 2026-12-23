@@ -78,7 +78,7 @@ Simple brightness and contrast.
 | `brightness` | Brightness | number | `0` | -100 – 100 |  |
 | `contrast` | Contrast | number | `0` | -100 – 100 |  |
 
-#### Lumetri Color (`lumetri`)
+#### Color Grade (`lumetri`)
 
 Color correction and grading: basic correction, creative look, curves, color wheels, vignette.
 

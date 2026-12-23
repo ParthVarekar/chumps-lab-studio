@@ -44,7 +44,7 @@ What you changed stands at the top of the panel; a click takes it out. Every cha
 
 ## Good to know
 
-- Styles for phones (Shorts, Reels, TikTok) expect a vertical sequence. *Sequence > Make a Vertical Version…* makes one.
+- Styles for phones (Shorts, Reels, TikTok) expect a vertical sequence. *Sequence > Make a Version for Phones…* makes one.
 - A few styles use type that comes with Windows (Georgia, Bahnschrift, Impact and others). On a computer without it, the
   editor's own type takes over: the video still works, but looks a little different.
 - Restrictions you name ("no memes", "no flashes", "captions off") are enforced by the program itself. No model can overrule them.

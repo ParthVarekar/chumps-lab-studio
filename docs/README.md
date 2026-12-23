@@ -30,6 +30,7 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 | Doc | What's in it |
 |---|---|
 | [dev/architecture.md](dev/architecture.md) | What runs where, the data model, how an edit flows, how a frame is drawn, the export pipeline, the UI code, the AI |
+| [dev/design.md](dev/design.md) | How the interface looks and speaks: colours, type, movement, words, building blocks |
 | [dev/server-api.md](dev/server-api.md) | Every HTTP route, with its body and answer |
 | [dev/operations.md](dev/operations.md) | Environment variables, CPU vs GPU paths, files on disk, logs |
 | [dev/testing.md](dev/testing.md) | Every test and script, and what to run before pushing |

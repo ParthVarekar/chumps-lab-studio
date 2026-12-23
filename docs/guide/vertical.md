@@ -2,7 +2,7 @@
 
 ## Make one from a landscape video
 
-**Sequence > Make a Vertical Version…** Choose the shape and press *Make it*. You get a new sequence next to the old one:
+**Sequence > Make a Version for Phones…** Choose the shape and press *Make it*. You get a new sequence next to the old one:
 
 | Shape | Size | For |
 |---|---|---|

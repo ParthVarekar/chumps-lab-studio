@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-5-f5c400?style=flat-square&labelColor=eef1f5&logo=typescript&logoColor=3178c6">
   <img alt="Remotion" src="https://img.shields.io/badge/remotion-4-f5c400?style=flat-square&labelColor=eef1f5">
-  <img alt="React 18" src="https://img.shields.io/badge/react-18-f5c400?style=flat-square&labelColor=eef1f5&logo=react&logoColor=149eca">
+  <img alt="React 19" src="https://img.shields.io/badge/react-19-f5c400?style=flat-square&labelColor=eef1f5&logo=react&logoColor=149eca">
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-f5c400?style=flat-square&labelColor=eef1f5&logo=python&logoColor=3776ab">
   <img alt="Runs locally" src="https://img.shields.io/badge/AI-runs%20locally-12a26a?style=flat-square&labelColor=eef1f5">
   <img alt="Effects harness: all 189 render checks pass" src="https://img.shields.io/badge/effects-189%20of%20189%20render%20checks-12a26a?style=flat-square&labelColor=eef1f5">
@@ -27,31 +27,31 @@
 <br>
 
 <p align="center">
-  <img alt="The Editing workspace: Project, Source, Program, Timeline, Tools, AI Assistant" src="docs/assets/pro-editing.jpg" width="100%">
+  <img alt="The editor with a finished edit: files on the left, the picture in the middle, the settings of a title on the right, the timeline below" src="docs/assets/pro-editing.jpg" width="100%">
 </p>
 <p align="center">
-  <sub><b>The editor.</b> Premiere's Editing workspace: Source and Program monitors, Project panel, Tools, a track timeline, audio meters and the AI Assistant.</sub>
+  <sub><b>The editor.</b> Premiere's panels, tools and keys. The colour of a clip says what it is, and nothing else has a colour.</sub>
 </p>
 
 <p align="center">
-  <img alt="The Effects workspace: Quick Effects tiles and a highlight's settings in Effect Controls" src="docs/assets/pro-effects.jpg" width="100%">
+  <img alt="The Effects workspace: scenes and Quick Effects on the right, the settings of a highlight on the left" src="docs/assets/pro-effects.jpg" width="100%">
 </p>
 <p align="center">
-  <sub><b>Effects.</b> Quick Effects at the top of the Effects panel; a highlight's colour, shape, thickness and box in Effect Controls.</sub>
+  <sub><b>Effects.</b> Scenes and Quick Effects, each with a small film of what it does, and the settings of the highlight in the picture.</sub>
 </p>
 
 ## Features
 
 - **Works like Premiere.**
-  - **Workspaces:** Editing, Assembly, Effects, Audio, Color, Captions and Graphics, Essentials, AI.
-  - **Panels:** Project, Source and Program monitors, Timeline, Tools, Effects, Effect Controls, Properties, Lumetri
-    Scopes, audio mixer and Essential Sound, Text, History, Markers.
+  - **Workspaces:** Edit, Two Monitors, Effects, Color, Sound, Text, Assistant.
+  - **Panels:** Project, Source and Program monitors, Timeline, Tools, Effects, Effect Controls, Properties, Scopes,
+    Mixer, Sound, Text, History, Markers.
   - **Editing:** insert/overwrite, three- and four-point edits, ripple, roll, slip, slide, rate stretch, razor, trim
     mode, nesting, speed/duration with reverse and time remapping.
   - **Keys:** Premiere's default shortcuts.
 - **A full effects stack:**
   - Motion and Opacity with keyframes;
-  - blurs, colour (Lumetri with curves, wheels and looks, plus scopes), keying (Ultra Key, Track Matte Key), masks
+  - blurs, colour (light, curves, wheels and looks, with scopes), keying (Ultra Key, Track Matte Key), masks
     with tracking, transforms, stylize and more;
   - 18 video transitions with duration handles, one-sided at sequence edges;
   - audio effects that play live in the preview.

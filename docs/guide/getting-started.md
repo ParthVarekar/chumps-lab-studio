@@ -12,8 +12,8 @@ Chumps Lab Studio runs on your PC. It brings everything it needs along: no accou
 
 1. **Record your screen** and talk while you do it, with OBS or whatever you like. Mistakes are fine: say "let me say that again" and repeat the
    sentence.
-2. **Make a project** on the start screen, with a name and your recording.
-3. Press **Auto Edit**. Pauses and repeated sentences go, the camera moves to what you talk about, words and pictures come in with sound
+2. **Drop the recording on the start screen.** A project is made from it.
+3. Press **Edit it**. Pauses and repeated sentences go, the camera moves to what you talk about, words and pictures come in with sound
    ([Auto Edit](auto-edit.md)).
 4. **Go through the edits** and take back what you don't like ([how](review.md)).
 5. **Export** (`Ctrl+M`). The video is in the folder `renders` of your project.

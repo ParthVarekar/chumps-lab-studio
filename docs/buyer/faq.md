@@ -27,8 +27,7 @@ video before you publish it.
 
 ## Whose are the videos?
 
-Yours. You may publish and sell them. The sounds, fonts and icons that come along may be used in videos; what each is under stands in *Help > Third-Party
-Notices & Licences*. Logos of companies belong to those companies. For music and pictures you add yourself, you need the rights.
+Yours. You may publish and sell them. The sounds, fonts and icons that come along may be used in videos; what each is under stands in *Help > Licences of Others…*. Logos of companies belong to those companies. For music and pictures you add yourself, you need the rights.
 
 ## Can I go on in Premiere Pro or DaVinci Resolve?
 

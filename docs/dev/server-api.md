@@ -8,7 +8,9 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 
 | Method and path | Body / query | What it does |
 |---|---|---|
-| `GET /api/v2/cli`, `GET /api/v2/projects` | | Reports the CLI protocol version and Studio project root, and lists projects with an edit document. |
+| `GET /api/v2/cli` | | The CLI protocol version and the folder of the projects. |
+| `GET /api/v2/projects` | | Every project with an edit: name, folder, when it was changed, how long it is. |
+| `POST /api/v2/reveal` | `{ file, how? }` | Opens the folder of a project's file in Windows with the file marked, or plays it (`how: "play"`, media only). |
 | `POST /api/v2/open` | `{ dir, reload? }` | Loads `studio.json` and migrates `edd.json` on first open. Returns the project, transcript, session `rev` and disk `version`. `reload` re-reads from disk. |
 | `POST /api/v2/ops` | `{ dir, ops, note?, author?, dryRun?, expectedRev? }` | Applies a batch of [ops](../reference/ops.md) as one undo step. Returns a note per op. `dryRun` validates without saving. Pass `expectedRev` to apply the whole batch atomically to the previewed revision. |
 | `POST /api/v2/undo`, `POST /api/v2/redo` | `{ dir, expectedRev? }` | Walks the reversible `history2/` entries. |
@@ -29,18 +31,20 @@ The Node server (`app/server/main.ts`, v2 routes in `app/server/routes2.ts`) lis
 | `POST /api/v2/export/otio` | `{ dir, seq?, name?, overlays?, overlayMarkers? }` | `overlays: true` also pre-renders graphics to transparent ProRes 4444 files on a "CL Overlays" track (slower: it renders frames). Writes `renders/<name>.otio` (OpenTimelineIO, for Premiere Pro and DaVinci Resolve), `<name>.otio.manifest.json` and, when the sequence has captions, `<name>.srt`. Returns the manifest: what was exported, what became markers and why, and the media files used. See [guide/otio.md](../guide/otio.md). |
 | `GET /api/v2/peaks` | `?dir&path` | Audio waveform peaks of a media file (cached). |
 | `GET /api/v2/loudness` | `?dir&path&from&to` | Integrated loudness of a range (LUFS). |
-| `GET /api/v2/strip` | `?dir&path&n` | Filmstrip thumbnails of a video (cached). |
+| `GET /api/v2/strip` | `?dir&path` | One sheet with up to 120 pictures of a video, ten in a row, and how many and how wide they are (cached). |
 | `POST /api/v2/library` | `{ dir, kind, id }` | Library assets for Quick Effects. `kind` `icon` / `sticker` returns component content to place; `sfx` copies the sound into `media/` and returns its path, duration and role. |
 | `POST /api/v2/assistant` | `{ dir, message, time, selection, history?, route?, vision? }` | Returns checked preview ops and their base `rev`. `vision: true` adds rendered-frame checks. A failed local health probe returns empty ops and, when allowed and configured, `retryRoute: "cloud"` for an explicit retry. Pass `expectedRev` to `/api/v2/ops` to apply the preview. |
-| `POST /api/v2/transcribe` | `{ dir }` | Transcribes the project's audio (GPU or CPU, chosen from the probe) into `words.json`. |
+| `POST /api/v2/transcribe` | `{ dir }` | Listens to the active sequence and writes `words.json` (GPU or CPU, Parakeet or Whisper). One at a time for a project; whoever asks meanwhile gets the same answer. The event `listen` tells how far it is. |
+| `POST /api/v2/transcribe/stop` | `{ dir }` | Stops it. The transcript that is there stays. |
 | `POST /api/v2/replan` | `{ dir }` | Runs checked auto-edit on the active sequence. Returns the planner exit `code` and emits `doc2` after a successful update. The timeline changes in one undo step and export is a separate action. |
 
 ## Shared
 
 | Method and path | What it does |
 |---|---|
-| `GET /api/events` | Server-sent events: project changes after every op/undo/redo (so all open tabs stay in sync), export and transcription progress. |
+| `GET /api/events?client=…` | Server-sent events: `doc2` after every edit, undo and redo, so that all open windows stay in step; `export`, `auto`, `listen`, `import` (a recording is being made playable) and the other jobs with their progress. A client that sends the same name as `X-Client` with its edits gets those only as the answer, not as an event too. |
 | `POST /api/media/upload?dir=…&name=…` | Raw file upload into a project's `media/` (the drop-files path): the file itself is the request body (`application/octet-stream`). A form upload (`multipart/form-data`) gets 415 with the format; a file that ffprobe finds no picture (or, for audio, no sound) in is refused and removed. |
+| `POST /api/media/room` | `{ dir, name, bytes }`: says so when a file does not fit on the drive. Ask before a large upload. |
 | `GET /api/projects` | The project list for the Home screen. |
 | `POST /api/projects/new` | Creates a project folder (name, sequence size, frame rate, optional footage). |
 | `GET /api/media`, `POST /api/media/delete` | A project's media folder: list, delete a file. |

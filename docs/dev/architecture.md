@@ -130,17 +130,19 @@ to `engine/src` makes a new hash and rebuilds it.
 
 | File | Job |
 |---|---|
-| `store.ts` | The zustand store `useEd`: project, ghost, selection, playhead, history (`historyAll` / `historyIndex`), panels' shared state. `run(ops, note)` sends ops; `preview(ops)` updates the ghost. Exposed as `window.__ed` for tests. |
+| `store.ts` | The zustand store `useEd`: project, ghost, selection, playhead, history. `run(ops, note)` shows an edit at once and saves it in the background, in order with undo and redo; `preview(ops)` only shows it. Parts that did not change stay the same objects, so only what changed is drawn again. Exposed as `window.__ed` for tests. |
 | `commands.ts` | The command table behind every menu item and key ([reference/shortcuts.md](../reference/shortcuts.md)), focus-scoped keys, the keyboard handler. |
-| `Shell.tsx` | Menu bar, header, workspaces (dockview layouts saved in localStorage), Home screen, Quick Export, status bar. |
+| `Shell.tsx` | The window: menus, buttons, workspaces (dockview layouts saved in localStorage), quick export, the bar at the bottom. Panels nobody sees sleep (`React.Activity`). |
+| `Home.tsx`, `Settings.tsx` | The start screen, and the settings. |
+| `ui.tsx`, `icons.tsx`, `kinds.ts` | The building blocks ([design.md](design.md)), the icons, and what a clip is and which colour it has. |
 | `actions.ts` | Editing commands that need several ops (three-/four-point edits, lift/extract, add edit, trims, nudges, paste, nest, default transitions…). |
 | `quick.ts` | Quick Effects: builds the ops for each tile and picks tracks (stage effects under the zoom, screen effects above, zooms in between). |
 | `quickIcons.tsx` | The Quick Effects tile thumbnails: one small SVG per effect showing what it does to the picture. |
 | `panels/` | One file per panel group. `ComponentEditor.tsx` builds the settings of any component from its props schema. |
-| `Dialogs.tsx`, `ExportMode.tsx` | Dialogs (new project/sequence, speed/duration, markers…) and Export mode. |
+| `Dialogs.tsx`, `ExportMode.tsx`, `exporting.ts` | Windows (new project and sequence, speed, markers…), the export page, and the export that runs. |
 | `audioPreview.ts` | The live audio engine (all sound in the Program monitor; the Player itself is muted):<br>• one slot per audible clip at the playhead, kept loaded while paused so Play is instant;<br>• the picture is the clock: drift is eased out by nudging playback speed ±4 %, and only a real jump (over 0.3 s) is corrected with a seek;<br>• all clip audio effects, pan, reverse and pitch. |
 | `maskTrack.ts` | Mask tracking. |
-| `pro.css`, `panels.css` | Styles. |
+| `theme.css`, `shell.css`, `panels.css`, `windows.css` | Styles: values and controls, the window, the panels, dialogs. |
 
 ## AI (`app/server/llm.ts`, `assistant2.ts`, `elements.ts`)
 
