@@ -17,7 +17,7 @@ for (const [p] of PAGES) {
 ok(help('/help/../package') === null && help('/help/assets/../../.env') === null && help('/help/dev/architecture') === null, 'nothing else can be read');
 // The quoted messages, against the source code (texts there are broken up by variables, so the quotes hold the fixed part).
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const x = path.join(d, f); return statSync(x).isDirectory() ? (f === 'node_modules' ? [] : files(x)) : /\.(ts|tsx|cjs)$/.test(f) ? [x] : []; });
-const plain = (s: string) => s.replace(/\\'/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').toLowerCase(), code = plain(['server', 'src/pro', 'electron', '../engine/scripts/lib'].flatMap(files).map((f) => readFileSync(f, 'utf8')).join('\n'));
+const plain = (s: string) => s.replace(/\\'/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').toLowerCase(), code = plain(['server', 'shared', 'src/pro', 'electron', '../engine/scripts/lib'].flatMap(files).map((f) => readFileSync(f, 'utf8')).join('\n'));
 const quotes = [...readFileSync('../docs/buyer/troubleshooting.md', 'utf8').matchAll(/^> (.+)$/gm)].map((m) => m[1].trim());
 ok(quotes.length >= 15, `${quotes.length} messages are explained`);
 for (const q of quotes) ok(code.includes(plain(q)), `the program really says: ${q}`);

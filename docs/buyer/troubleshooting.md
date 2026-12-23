@@ -15,9 +15,9 @@ bought it.
 
 ## Bringing in recordings
 
-> that file type is not supported
+> This is not a video, a sound or a picture the editor can use.
 
-The list behind it says what works. Save the recording as MP4, MOV, MKV or WebM.
+The list behind it says what works. Save the recording as MP4, MOV, MKV or WebM. A whole folder can't be dropped, only the files in it.
 
 > could not be read as media
 

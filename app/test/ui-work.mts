@@ -164,7 +164,7 @@ await part('transcript', async () => {
 	check(after.n <= w.n - 3, 'Delete cuts them out of the video', { before: w.n, ...after });
 	await js(`await st().undo(); await wait(300);`);
 	check((await js<number>(`return document.querySelectorAll('.txt-word').length;`)) === w.n, 'and undo brings them back');
-	await js(`st().seek(2); await wait(200); st().playPause(true); await wait(1200);`);
+	await js(`st().seek(9); await wait(200); st().playPause(true); await wait(1200);`); // (from 8 s on somebody talks without a pause)
 	check((await js<number>(`return document.querySelectorAll('.txt-word.now').length;`)) <= 1 && (await js<boolean>(`for (let i = 0; i < 30; i++) { if (document.querySelector('.txt-word.now')) return true; await wait(50); } return false;`)), 'the word that is spoken lights up'); await js('st().playPause(false);');
 });
 
