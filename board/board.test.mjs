@@ -30,7 +30,7 @@ function fixture(t) {
 
 test('handoff travels from a legacy brief through resume, reference changes, and review', (t) => {
 	const { dir, run, exec } = fixture(t);
-	const card = JSON.parse(run('new', '--agent', 'codex', '--title', 'Fix the export', '--brief', 'Inspect the manifest.', '--json'));
+	const card = JSON.parse(run('new', '--agent', 'codex', '--assignee', 'codex', '--title', 'Fix the export', '--brief', 'Inspect the manifest.', '--json'));
 	assert.equal(card.handoff, undefined);
 	assert.doesNotMatch(run('show', card.id, '--handoff'), /Inspect the manifest/);
 	assert.match(run('show', card.id), /Inspect the manifest/);
@@ -62,7 +62,7 @@ test('handoff travels from a legacy brief through resume, reference changes, and
 
 test('web editor and CLI merge independent updates and reject a stale handoff', async (t) => {
 	const { dir, run, cleanup } = fixture(t);
-	const task = JSON.parse(run('new', '--agent', 'codex', '--title', 'Build the board', '--next', 'Write the tests.', '--json'));
+	const task = JSON.parse(run('new', '--agent', 'codex', '--assignee', 'codex', '--title', 'Build the board', '--next', 'Write the tests.', '--json'));
 	const server = spawn(process.execPath, ['board.mjs', 'serve', '--port', '0'], { cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] });
 	const closed = once(server, 'close');
 	cleanup.push(async () => { server.kill(); await closed; });

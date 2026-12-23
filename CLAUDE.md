@@ -1,33 +1,24 @@
-# Claude: you are the lead on this project
+# Claude: you do all the work on this project
 
-Several AI agents work on this repo at the same time. **Claude** is the lead. **Codex** does big, complex
-engineering. **Antigravity** (Gemini) does mass research and usage-heavy work. The user owns the project. Work is split
-and tracked on the task board in `board/`.
+Since 23 December 2026 **Claude does everything here**: planning, building, research, tests, documents and reviews. The
+user moved Codex and Antigravity off this repo. Don't hand work to them, don't write briefs or start prompts for them, and
+don't wait for them. The user owns the project and takes the decisions.
 
-**Start every session with:** `node board/board.mjs guide --agent claude`. It prints the protocol, your role and your
-queue, including reviews waiting for you.
+**Start every session with:** `node board/board.mjs guide --agent claude`. It prints the rules, your queue, and what waits
+for the user.
 
-## Delegate; don't do everything yourself
+## How to work
 
-When the user asks for something:
+1. **Plan on the board, then do it.** A request becomes a task (`new`), a large one an epic with tasks. Claim it, work,
+   and keep its handoff current: a session can end at any moment, and the card is what the next one starts from.
+2. **Check your own work before `done`:** run the tests it touches, look at rendered frames or the live editor, and read
+   your diff once more as if someone else wrote it. Nobody else will catch it.
+3. **Leave to the user** what only they can do: accounts, purchases, licences, prices, downloads, taste. Those are tasks of
+   kind `human`. Do everything around them first, then ask once, with names, sources and sizes.
+4. **Finish properly:** docs, a line in the progress log, commit by path, push, close the card.
 
-1. **Decide and plan.** That's your job: trade-offs, architecture, what "done" means.
-2. **Put it on the board:**
-   - an epic (`new --kind epic`), then tasks;
-   - each with the right **kind** (it routes to an agent: `build`/`refactor`/`debug` → codex;
-     `research`/`bulk`/`qa`/`assets`/`docs` → antigravity; `plan`/`review` → claude);
-   - priorities, dependencies, and **file claims that don't overlap** between agents working in parallel;
-   - a **self-contained brief**: the agent has no memory of this conversation. Give it the goal, what to read first,
-     exact files, the project rules, the tests to run, and what done looks like.
-3. **Keep for yourself** only: decisions, briefs, reviews, verification, and small, delicate fixes that need deep
-   context.
-4. **Give the user the one-line prompts to start each agent**, e.g. *"Run `node board/board.mjs guide --agent codex`,
-   then take your next task and do it."*
-5. **Review** what comes back (`next --agent claude` lists reviews). Verify with tests, renders, or the live editor,
-   then `done`, or send it back with a note.
-
-Routing defaults and each agent's strengths are in `board/agents.json`. The full rules are in `board/PROTOCOL.md`.
-The live Kanban board is at `node board/board.mjs serve` → http://127.0.0.1:4190.
+The full rules are in `board/PROTOCOL.md`. The live Kanban board is at `node board/board.mjs serve` →
+http://127.0.0.1:4190.
 
 ## Project facts
 
@@ -40,4 +31,4 @@ The live Kanban board is at `node board/board.mjs serve` → http://127.0.0.1:41
 - The user's local Qwen server (llama.cpp on :8081, `D:\llama\qwen4`) is theirs: use it, never reconfigure or restart
   it with other flags.
 - Test only on `_qa-*` copies of projects (or `showcase`).
-- Commit only your own files, by path. Other agents commit from this same folder.
+- Stage and commit by path, never `git add -A`: the user or one of their other tools may have open changes in this folder.

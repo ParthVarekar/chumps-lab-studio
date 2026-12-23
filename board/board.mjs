@@ -271,13 +271,15 @@ function guide(agent) {
 	if (!agent) return proto;
 	const a = CONFIG.agents[agent];
 	const { mine, reviews, queue } = ops.next(agent);
+	const waiting = all().filter((t) => (t.assignee === 'user' && ['ready', 'in_progress'].includes(t.status)) || (t.status === 'blocked' && agent !== 'user'));
 	return [
-		proto, '', `## You: ${a.name} (${a.platform})`, `Role: ${a.role}`, `Best for: ${a.best_for.join('; ')}`, a.avoid.length ? `Hand off instead: ${a.avoid.join('; ')}` : '', '',
+		proto, '', `## You: ${a.name} (${a.platform})`, `Role: ${a.role}`, a.best_for.length ? `Best for: ${a.best_for.join('; ')}` : '', a.avoid.length ? `Leave alone: ${a.avoid.join('; ')}` : '', '',
 		'## Your queue right now',
 		mine.length ? `In progress (yours): ${mine.map((t) => `${t.id} ${t.title}`).join(' | ')}` : 'Nothing in progress.',
 		...mine.filter(nextLine).map((t) => `Continue ${t.id}: ${nextLine(t)}`),
 		reviews.length ? `Waiting for your review: ${reviews.map((t) => `${t.id} ${t.title}`).join(' | ')}` : '',
 		queue.length ? `Ready for you: ${queue.map((t) => `${t.id} [${t.priority}] ${t.title}`).join(' | ')}` : 'Nothing ready for you.',
+		waiting.length ? `Waiting for the user: ${waiting.map((t) => `${t.id} [${t.priority}] ${t.title}`).join(' | ')}` : '',
 	].filter((l) => l !== '').join('\n');
 }
 

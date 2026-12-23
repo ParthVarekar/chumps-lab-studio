@@ -1,33 +1,14 @@
 # Agents working on this repo
 
-Several AI agents work here at the same time, on different platforms, in this same folder:
+Since 23 December 2026 **Claude does all the work here**: plans, builds, research, tests, docs and reviews. The user
+moved Codex and Antigravity off this repo.
 
-- **Claude:** lead; plans, decides, reviews.
-- **Codex:** big, complex engineering.
-- **Antigravity (Gemini):** mass research and usage-heavy work.
-- **The user:** the owner.
+**If you are another agent** and the user opened you in this folder: do what the user asks and nothing more. Don't take
+tasks from the board. Commit only your own files, by path, and leave a line for Claude:
+`node board/board.mjs note <id> "what I changed" --agent <you>` (or a new card with `new`).
 
-## Task board: read this first
-
-All work is split, claimed and handed over on the task board in `board/`. Use it through the CLI; never edit
-`board/tasks/*.md` by hand.
-
-1. **Start of every session:** `node board/board.mjs guide --agent <you>` (codex, antigravity or claude). It shows the
-   protocol, your role and your queue.
-2. **Take your next task:** `node board/board.mjs next --agent <you> --claim`. Read its whole brief. Change only the
-   files it claims.
-3. **While working:**
-   - `node board/board.mjs handoff <id> --agent <you> --completed "…" --next "…"` saves a resumable handoff;
-     add `--verification`, `--blockers` or `--ref <path-or-url>` as needed. Read it with `show <id> --handoff`;
-   - `node board/board.mjs note <id> "progress / decisions / questions" --agent <you>`;
-   - `node board/board.mjs heartbeat <id> --agent <you>` every few hours;
-   - if stuck, `block <id> --reason "..."`.
-4. **When finished:** commit your own files by path, push, then
-   `node board/board.mjs review <id> --summary "what changed, what you verified" --commits <hashes> --agent <you>`.
-   The lead reviews it.
-
-The full rules (file claims, shared files, delegating) are in `board/PROTOCOL.md`; routing and strengths in
-`board/agents.json`. The live Kanban board: `node board/board.mjs serve` → http://127.0.0.1:4190.
+The task board is in `board/` (`node board/board.mjs guide --agent claude`, rules in `board/PROTOCOL.md`, live view with
+`node board/board.mjs serve` → http://127.0.0.1:4190). Never edit `board/tasks/*.md` by hand.
 
 ## Project ground rules
 
@@ -43,8 +24,6 @@ The full rules (file claims, shared files, delegating) are in `board/PROTOCOL.md
   the tests your task names.
 - **Docs:** `docs/README.md` is the index. Update what you change; add a progress-log entry in
   `docs/progress/premiere-remake.md`.
-
-<!-- Codex: add the `cls` agent CLI section (task T-0004) below this line; keep the task-board section above. -->
 
 ## Edit through the cls CLI
 
