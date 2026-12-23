@@ -42,7 +42,7 @@ flowchart LR
 | **Command layer** | `app/shared/seqops.ts` (v2), `app/shared/ops.ts` (v1) | both | The only way a project changes. Pure functions, shared by the UI (for live previews), the server, the AI and tests. |
 | **Engine** | `engine/src/` | browser + headless Chrome | Remotion compositions that draw a project. The same code draws the live preview and the export. |
 | **Export pipeline** | `engine/scripts/lib/pipeline2.ts`, `hw.ts` | Node | Chunked, cached rendering + ffmpeg audio mix, loudness and encode. |
-| **Sidecar** | `sidecar/src/cls_sidecar/` | Python | Transcription (Parakeet), OCR (RapidOCR), footage analysis, the auto-edit planner and compiler, TTS (Kokoro), sound/sticker libraries, model gateway. |
+| **Sidecar** | `sidecar/src/cls_sidecar/` | Python | Transcription (Parakeet or a whisper.cpp of one's own), OCR (RapidOCR), footage analysis, the auto-edit planner and compiler, TTS (Kokoro), sound/sticker libraries, model gateway. |
 
 ## Data model
 

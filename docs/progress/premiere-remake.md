@@ -630,3 +630,12 @@ project on 23 Dec 2026.
 - Written without a package. The protocol lost its handshake in July 2026 (`2026-07-28`); the server speaks that and the four versions before.
 - In Strict Offline Mode it answers nothing, unless the agent runs here (`--local-agent`). Own provider keys were there already (section 29).
 - New for the command line: `cls review`, and `cls new` makes vertical, portrait, square and 4K projects.
+
+## 48. Word times from the sound, and Whisper as a second engine (`T-0050`, 23 Dec 2026, Claude)
+
+- **Words sit where they are said.** After a pause the recogniser was 155 to 183 ms early at the median, five frames. Now a silence that
+  ends is where the word begins (`sidecar/src/cls_sidecar/word_times.py`): 3 ms at the median, 90 % within 14 ms.
+- **Whisper** through a whisper.cpp of one's own, in *Settings > Speech Recognition*: found by itself when it is in the path, otherwise by its
+  folder; the best model there is used. Program and models are MIT, which settles the open licence question about Parakeet's training data.
+  Text that Whisper hears in silence, and its endless repetitions, are left out.
+- Numbers: `docs/ai/results.md` "Speech recognition". Tests: `test_asr_engines.py` (15), `test/whisper.test.mts` (15 checks, with the real program).

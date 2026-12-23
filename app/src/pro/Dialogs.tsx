@@ -952,6 +952,9 @@ interface SettingsSnapshotPayload {
 		cloudModel?: string;
 		aiMode: AiModePref;
 		offlineMode: boolean;
+		speechEngine: 'parakeet' | 'whisper';
+		whisperProgram?: string;
+		whisperModel?: string;
 	};
 	paths: {
 		studioRoot: string;
@@ -988,6 +991,8 @@ const SettingsDialog: React.FC = () => {
 	const [cloudBaseUrl, setCloudBaseUrl] = useState('');
 	const [cloudModel, setCloudModel] = useState('');
 	const [offlineMode, setOfflineMode] = useState(false);
+	const [speech, setSpeech] = useState<{ engine: 'parakeet' | 'whisper'; program: string; model: string }>({ engine: 'parakeet', program: '', model: '' });
+	const [whisper, setWhisper] = useState<{ ready: boolean; message: string; models: { file: string; name: string; bytes: number }[] } | null>(null);
 	const [packsSnap, setPacksSnap] = useState<PacksSnapshotUi | null>(null);
 	const [expandedPack, setExpandedPack] = useState<PackIdUi | null>(null);
 	const [secretInput, setSecretInput] = useState('');
@@ -1014,6 +1019,7 @@ const SettingsDialog: React.FC = () => {
 			setCloudBaseUrl(d.settings.cloudBaseUrl || '');
 			setCloudModel(d.settings.cloudModel || '');
 			setOfflineMode(d.settings.offlineMode);
+			setSpeech({ engine: d.settings.speechEngine, program: d.settings.whisperProgram || '', model: d.settings.whisperModel || '' });
 			const bridge = getBridge();
 			if (bridge?.secretsStatus) {
 				const st = await bridge.secretsStatus().catch(() => null);
@@ -1026,6 +1032,13 @@ const SettingsDialog: React.FC = () => {
 
 	useEffect(() => { void load(); }, []);
 	useEffect(() => { void fetchPacksSnapshot().then(setPacksSnap).catch(() => undefined); }, []);
+
+	// Says at once whether there is a Whisper in the folder that was typed.
+	useEffect(() => {
+		if (speech.engine !== 'whisper') return;
+		const t = setTimeout(() => void fetch('/api/v2/settings/whisper', { method: 'POST', headers: { 'X-Studio': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ cli: speech.program, model: speech.model }) }).then((r) => r.json()).then(setWhisper).catch(() => setWhisper(null)), 250);
+		return () => clearTimeout(t);
+	}, [speech.engine, speech.program, speech.model]);
 
 	const pickDir = async () => {
 		const bridge = getBridge();
@@ -1121,6 +1134,9 @@ const SettingsDialog: React.FC = () => {
 					cloudBaseUrl,
 					cloudModel,
 					offlineMode,
+					speechEngine: speech.engine,
+					whisperProgram: speech.program,
+					whisperModel: speech.model,
 				}),
 			});
 			const j = (await r.json()) as SettingsSnapshotPayload & { error?: string };
@@ -1281,6 +1297,35 @@ const SettingsDialog: React.FC = () => {
 								{envKeyConfigured ? ' (from environment variable)' : ` (backend: ${getBridge()?.setSecret ? 'electron-safestorage' : snap.secrets.backend})`}
 								{secretMsg ? ` — ${secretMsg}` : ''}
 							</div>
+						</div>
+
+						<div className="dlg-sep" />
+
+						<div className="set-section" data-testid="settings-speech">
+							<div className="set-sec-title">Speech Recognition</div>
+							<div className="dlg-grid">
+								<span className="dlg-lbl">Engine</span>
+								<select value={speech.engine} data-testid="settings-speech-engine" onChange={(e) => setSpeech({ ...speech, engine: e.target.value as 'parakeet' | 'whisper' })}>
+									<option value="parakeet">Parakeet: fast, 25 European languages (the Speech-to-Text pack)</option>
+									<option value="whisper">Whisper: about 100 languages, with a whisper.cpp of your own</option>
+								</select>
+								{speech.engine === 'whisper' ? (
+									<>
+										<span className="dlg-lbl">whisper.cpp Folder</span>
+										<div className="set-row">
+											<input type="text" className="dlg-wfull" data-testid="settings-whisper-program" placeholder="The folder with whisper-cli" value={speech.program} onChange={(e) => setSpeech({ ...speech, program: e.target.value, model: '' })} onKeyDown={(e) => e.stopPropagation()} />
+											{canBrowse ? <button type="button" className="btn" onClick={() => void getBridge()!.pickDirectory!(speech.program).then((d) => { if (d) setSpeech({ ...speech, program: d, model: '' }); })}>Browse…</button> : null}
+										</div>
+										<span className="dlg-lbl">Model</span>
+										<select value={speech.model} data-testid="settings-whisper-model" onChange={(e) => setSpeech({ ...speech, model: e.target.value })}>
+											<option value="">The best one that is there{whisper?.models[0] ? ` (${whisper.models[0].name})` : ''}</option>
+											{speech.model && !whisper?.models.some((m) => m.file === speech.model) ? <option value={speech.model}>{speech.model}</option> : null}
+											{whisper?.models.map((m) => <option key={m.file} value={m.file}>{m.name} ({(m.bytes / 1e9).toFixed(1)} GB)</option>)}
+										</select>
+									</>
+								) : null}
+							</div>
+							{speech.engine === 'whisper' ? <div className="dlg-note" data-testid="settings-whisper-status">{whisper ? `${whisper.message.replace(/\.?$/, '.')} ` : ''}{whisper && !whisper.ready ? 'whisper.cpp is free software: github.com/ggml-org/whisper.cpp (Releases). Models: huggingface.co/ggerganov/whisper.cpp.' : 'A large model hears technical words better, but on a processor it needs about as long as the recording.'}</div> : null}
 						</div>
 
 						<div className="dlg-sep" />

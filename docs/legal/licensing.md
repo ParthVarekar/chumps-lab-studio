@@ -97,6 +97,7 @@ distributing GPL code**, even with an LGPL `ffmpeg.exe` next to it.
 
 ## Speech and voice models
 
+- **Whisper through whisper.cpp** (ASR, since 23 Dec 2026): the program and OpenAI's models are both MIT. Whoever wants no part of the question below chooses it in the settings. Nothing of it is bundled or downloaded by the editor: it uses a whisper.cpp that is on the computer.
 - **Parakeet TDT 0.6B v3** (ASR; the ONNX export by istupakov) is CC-BY-4.0: commercial use is allowed with attribution. The monetization plan cites an open Hugging Face discussion: the model card lists the LDC Fisher corpus among the training data, which has restrictive non-member terms. **We couldn't verify how that affects the weights.** Mitigation:
   - download it on first run (never inside the installer), with the CC-BY credit;
   - offer an MIT-licensed engine (whisper.cpp / faster-whisper; T-0050) as the clean alternative.

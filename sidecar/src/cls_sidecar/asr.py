@@ -1,10 +1,12 @@
-"""Speech-to-text with word-level timestamps (Parakeet TDT 0.6B v3 via onnx-asr).
+"""Speech-to-text with word-level timestamps: Parakeet TDT 0.6B v3 via onnx-asr, or whisper.cpp (asr_whisper.py).
 
 onnx-asr handles at most ~20-30 s per call, so long audio is cut at its quietest
 points into chunks of <= MAX_CHUNK_S, each chunk is transcribed with token
 timestamps, and tokens are merged into words with absolute times.
 
-Run:  uv run python -m cls_sidecar.asr path\\to\\audio_16k.wav [--out words.json] [--cpu]
+Either way the words are set right by the sound at the end (word_times.py).
+
+Run:  uv run python -m cls_sidecar.asr path\\to\\audio_16k.wav [--out words.json] [--cpu] [--engine whisper]
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import numpy as np
 
 import cls_sidecar  # noqa: F401  (sets cache locations before model downloads)
 from cls_sidecar.paths import MODELS_DIR
+from cls_sidecar.word_times import settle
 
 MODEL_NAME = "nemo-parakeet-tdt-0.6b-v3"
 MODEL_REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
@@ -267,14 +270,21 @@ def transcribe(
     ocr: list[dict] | None = None,
     project_dir: Path | None = None,
     allow_download: bool | None = None,
+    engine: str = "parakeet",
+    whisper_cli: str | None = None,
+    whisper_model: str | None = None,
 ) -> dict:
     audio = read_wav_mono16k(path)
     if len(audio) == 0:
         return {
-            "model": MODEL_NAME, "device": "none", "quantization": quantization or "fp32", "providers": [],
+            "model": MODEL_NAME if engine == "parakeet" else "whisper.cpp", "device": "none", "quantization": quantization or "fp32", "providers": [],
             "audio_seconds": 0.0, "chunks": 0, "inference_seconds": 0.0,
             "real_time_factor": 0.0, "text": "", "words": [],
         }
+    if engine == "whisper":
+        from cls_sidecar.asr_whisper import transcribe_whisper
+
+        return _with_names(transcribe_whisper(path, audio, use_gpu=use_gpu, cli=whisper_cli, model=whisper_model), script, ocr, project_dir)
     model, providers, eff_quant, device = load_model(use_gpu, quantization, allow_download=allow_download)
     cuts = find_cuts(audio)
     words: list[Word] = []
@@ -284,6 +294,7 @@ def transcribe(
         words += tokens_to_words(list(result.tokens), list(result.timestamps), a / SAMPLE_RATE, b / SAMPLE_RATE)
     elapsed = time.perf_counter() - t0
     duration = len(audio) / SAMPLE_RATE
+    settle(words, audio, SAMPLE_RATE)
     out = {
         "model": MODEL_NAME,
         "device": device,
@@ -296,11 +307,16 @@ def transcribe(
         "text": " ".join(w.text for w in words),
         "words": [asdict(w) | {"start": round(w.start, 3), "end": round(w.end, 3)} for w in words],
     }
-    if script is not None or ocr is not None or project_dir is not None:
-        from cls_sidecar.vocab import restore_asr_result
+    return _with_names(out, script, ocr, project_dir)
 
-        out = restore_asr_result(out, script=script, ocr=ocr, project_dir=project_dir)
-    return out
+
+def _with_names(out: dict, script: list[dict] | str | None, ocr: list[dict] | None, project_dir: Path | None) -> dict:
+    """Names and technical words as they are written on the screen or in the script."""
+    if script is None and ocr is None and project_dir is None:
+        return out
+    from cls_sidecar.vocab import restore_asr_result
+
+    return restore_asr_result(out, script=script, ocr=ocr, project_dir=project_dir)
 
 
 def peak_commit_gb() -> float | None:
@@ -330,13 +346,16 @@ def main() -> None:
     ap.add_argument("--int8", action="store_true", help="use the int8-quantized model (~4x smaller)")
     ap.add_argument("--fp32", action="store_true", help="force the fp32 model even on CPU")
     ap.add_argument("--no-download", action="store_true", help="refuse downloading missing weights from Hugging Face")
+    ap.add_argument("--engine", choices=["parakeet", "whisper"], default=os.environ.get("CLS_ASR_ENGINE", "parakeet") or "parakeet")
+    ap.add_argument("--whisper-cli", help="whisper-cli of whisper.cpp, or the folder it is in")
+    ap.add_argument("--whisper-model", help="a ggml-*.bin model file (default: the best one next to the program)")
     args = ap.parse_args()
     use_gpu: bool | None = False if args.cpu else (True if args.gpu else None)
     quant: str | None = "int8" if args.int8 else ("fp32" if args.fp32 else None)
     proj_dir = args.out.parent if args.out else (args.wav.parent.parent if args.wav.parent.name in ("media", "analysis") else None)
     allow_dl = False if args.no_download else None
     try:
-        result = transcribe(args.wav, use_gpu=use_gpu, quantization=quant, project_dir=proj_dir, allow_download=allow_dl)
+        result = transcribe(args.wav, use_gpu=use_gpu, quantization=quant, project_dir=proj_dir, allow_download=allow_dl, engine=args.engine, whisper_cli=args.whisper_cli, whisper_model=args.whisper_model)
     except Exception as exc:
         if _is_truthy_env("CLS_DEBUG_TRACEBACK"):
             raise

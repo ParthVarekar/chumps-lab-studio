@@ -115,6 +115,9 @@ Premiere, you already know most of it. This guide is the tour; the complete key 
 
 ## Captions and graphics
 
+- **Speech recognition:** *Settings & Preferences › Speech Recognition* chooses between Parakeet (fast, 25 European languages) and
+  Whisper (about 100 languages, more accurate with a large model, slower; needs a whisper.cpp on your computer). *Text › Transcript ›
+  Transcribe* again uses the new choice.
 - **Captions:** Text panel › Captions › *Create captions from transcript*, with options for line length, duration
   and line count. Edit text and timing, style them, then burn them in or export SRT on export.
 - **Titles and shapes:** the Type tool (`T`) and the Rectangle and Ellipse tools draw on the Program monitor. Style

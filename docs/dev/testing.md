@@ -39,6 +39,9 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 
 | `app/test/styles.test.mts` | All styles and switches: complete, readable, in fonts that are there, really different, with a preview. |
 | `app/test/style-director.test.mts` | What the style director reads, asks, changes and never does. `style-bench.mts` and `style-requests.mts [model]` measure how often it is right. |
+| `app/test/whisper.test.mts`, `sidecar/tests/test_asr_engines.py` | Both speech engines and the word times. `CLS_WHISPER_CLI` and `CLS_WHISPER_MODEL` try a real whisper.cpp, too; `measure_word_times.py` repeats the measurement. |
+| `app/test/review.test.mts` | Taking single pieces of an edit back, on a small timeline and on a real Auto Edit. |
+| `app/test/mcp.test.mts` | The MCP server as a process, in both generations of the protocol. |
 | `app/test/style-probe.test.mts`, `sidecar/tests/test_style_probe.py` | A style from a reference video, on clips whose cuts, zooms, captions and sound are known. |
 | `app/test/captions.test.mts` | Where captions and subtitles are cut. |
 | `app/scripts/trait-effects.mts` | Every switch of a style changes a real edit (needs `projects/_qa-auto2`). |

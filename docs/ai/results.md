@@ -271,3 +271,24 @@ minute by FFmpeg scene score / hard cuts a minute. "With soft changes" also coun
 Videos whose style is known, because the editor made them: [style/results.md](../style/results.md#a-style-from-a-video). What cannot
 be measured: humour, what is shown, and why. Saying what your own video is about ("my chess video") decides between styles that
 are about equally near.
+
+## Speech recognition
+
+Two engines, chosen in *Settings > Speech Recognition*: **Parakeet** TDT 0.6B v3 (the speech pack, CC-BY-4.0) and **Whisper** through a
+whisper.cpp that is on the computer (program and models MIT). Measured on 23 December 2026 with `sidecar/tests/measure_word_times.py`: 120
+short phrases of three synthetic voices, put at known times 0.12 to 0.8 s apart, over room noise; an Intel Core 7 240H, no graphics card.
+
+| Engine | Word starts off by | 90 % within | Worst | Word ends off by | Words wrong | Time for one minute |
+|---|---:|---:|---:|---:|---:|---:|
+| Parakeet, small (int8) | 3 ms | 14 ms | 42 ms | 10 ms | 3.6 % | 4 s |
+| Whisper base.en (0.15 GB) | 3 ms | 14 ms | 42 ms | 11 ms | 2.6 % | 4 s |
+| Whisper large-v3 (3.1 GB) | 3 ms | 14 ms | 341 ms | 11 ms | 1.8 % | 74 s |
+
+- **The times come from the sound, not from the models.** By themselves they are off by 90 to 180 ms after a pause: Parakeet says words too
+  early there, Whisper too late. `word_times.py` moves the first word after a pause to where the voice sets in, and the end of the last word
+  before it to where the voice stops. Captions, zooms and cuts use these times. Older transcripts keep theirs until you transcribe again.
+- Only words next to a pause can be checked and corrected like that. Inside a phrase the two engines agree within 60 ms for half of the
+  words and within 180 ms for nine out of ten.
+- On three real recordings (300 seconds) the order of the words stays right and a quarter of them moves, by 80 to 145 ms at the median. The
+  large model gets names right that Parakeet misses ("C++", "Zorin", "forming math operations").
+- When music under the voice leaves no silence, nothing is moved.

@@ -34,6 +34,10 @@ export const AppSettingsZ = z.object({
 	cloudModel: z.string().optional(),
 	aiMode: z.enum(['auto', 'local', 'cloud', 'off']).default('auto'),
 	offlineMode: z.boolean().default(false),
+	/** Who listens: Parakeet (the speech pack) or a whisper.cpp that is on this computer (whisper.ts). */
+	speechEngine: z.enum(['parakeet', 'whisper']).default('parakeet'),
+	whisperProgram: z.string().optional(),
+	whisperModel: z.string().optional(),
 });
 
 export type AppSettings = z.infer<typeof AppSettingsZ>;
@@ -114,6 +118,7 @@ export function saveSettings(patch: Partial<AppSettings>, opts?: PathResolveOpti
 		if (clean) mergedInput.cloudBaseUrl = clean;
 		else delete mergedInput.cloudBaseUrl;
 	}
+	for (const k of ['whisperProgram', 'whisperModel'] as const) if (typeof patch[k] === 'string') { const clean = patch[k]!.trim().replace(/^"|"$/g, ''); if (clean) mergedInput[k] = clean; else delete mergedInput[k]; }
 	const next = AppSettingsZ.parse(mergedInput);
 	atomicWriteJson(paths.configFile, next);
 	return next;

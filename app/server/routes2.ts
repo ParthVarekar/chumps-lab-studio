@@ -24,6 +24,7 @@ import { resolveAppPaths } from '../shared/app-paths';
 import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { StyleBrief, StyleInputs } from '../shared/style';
 import { invalidateContext, loadContext } from './context';
+import { findWhisper, speechArgs } from './whisper';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
 import { Jobs } from './jobs';
 import { kindOf, listMedia } from './media';
@@ -514,6 +515,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				'--out',
 				outJson,
 				'--no-download',
+				...speechArgs(findWhisper()),
 				...(hw.asrMode === 'cpu-int8' ? ['--cpu', '--int8'] : []),
 			];
 			const env = buildSidecarEnv(runner, resolveAppPaths(), hw.forceCpu ? { CLS_FORCE_CPU: '1', CUDA_VISIBLE_DEVICES: '-1' } : undefined);
@@ -541,7 +543,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}
 			invalidateContext(dir);
 			const words = loadContext(dir).words;
-			return { words, device: hw.asrMode, count: words.length };
+			return { words, device: hw.asrMode, count: words.length, engine: findWhisper().chosen ? 'whisper' : 'parakeet' };
 		},
 
 		'POST /api/v2/redact/scan': async (b) => {
@@ -682,6 +684,9 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				cloudModel: z.string().optional(),
 				aiMode: z.enum(['auto', 'local', 'cloud', 'off']).optional(),
 				offlineMode: z.boolean().optional(),
+				speechEngine: z.enum(['parakeet', 'whisper']).optional(),
+				whisperProgram: z.string().max(1000).optional(),
+				whisperModel: z.string().max(1000).optional(),
 			}).parse(b);
 			const { buildSettingsSnapshot, loadSettings, saveSettings } = await import('./settings');
 			const prev = loadSettings();
@@ -699,6 +704,8 @@ export function routes2(deps: Deps): Record<string, Handler> {
 				(input.offlineMode === false && offlineGuardInstalled());
 			return { ...buildSettingsSnapshot(), runtimeOffline: offlineGuardInstalled(), restartRequired };
 		},
+
+		'POST /api/v2/settings/whisper': async (b) => (await import('./whisper')).findWhisper(z.object({ cli: z.string().max(1000).optional(), model: z.string().max(1000).optional() }).parse(b)),
 
 		'POST /api/v2/settings/secret': async (b) => {
 			const input = z.object({

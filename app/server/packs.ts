@@ -8,6 +8,7 @@
  * - Kokoro TTS (`GPL-3.0` phonemizer-fork + espeak-ng) stays out of core builds as an excluded creator pack.
  * - Raw Python tracebacks are logged to `<logsDir>/sidecar.log` and never sent to the UI.
  */
+import { findWhisper } from './whisper';
 import { createHash, createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
 import {
 	appendFileSync,
@@ -451,6 +452,12 @@ export function preflightPack(packId: PackId, opts?: PathResolveOptions): PackPr
 	}
 
 	if (packId === 'speech') {
+		// Somebody who listens with Whisper does not need the Parakeet model.
+		const whisper = findWhisper({}, opts);
+		if (whisper.chosen) {
+			const ready = runner.available && whisper.ready;
+			return { packId, ready, status: ready ? 'ready' : 'missing', reason: ready ? 'ready' : runner.available ? 'missing_model' : 'missing_runtime', message: ready ? `${whisper.message.replace(/^Ready: /, '')} listens (whisper.cpp, MIT).` : runner.available ? `Whisper is chosen in the settings. ${whisper.message}` : 'The AI sidecar runtime is not installed.', pack: def, freeDiskBytes, offlineMode, runtimeAvailable: runner.available, runtimeSource: runner.source, modelDir: whisper.model ? path.dirname(whisper.model) : targetDir };
+		}
 		const hasCommon = PARAKEET_COMMON.every((f) => existsSync(path.join(targetDir, f)));
 		const hasInt8 = hasCommon && PARAKEET_INT8.every((f) => existsSync(path.join(targetDir, f)));
 		const hasFp32 = hasCommon && PARAKEET_FP32.every((f) => existsSync(path.join(targetDir, f)));
