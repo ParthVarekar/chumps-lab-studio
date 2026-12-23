@@ -343,6 +343,7 @@ Subtitles from the transcript: pop-word, line or karaoke style. Space: `screen`.
 | `size` | number 0.03–0.32 | `0.07` | text height as a fraction of the frame |
 | `uppercase` | boolean | `true` |  |
 | `maxWords` | integer 1–10 | `4` |  |
+| `breaks` | `count` \| `sense` | `"count"` | where a caption is cut. sense: where the sentence allows it, never after "the", and in even lines; count: after maxWords words |
 
 ## Generated
 

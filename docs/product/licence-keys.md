@@ -1,7 +1,7 @@
 # Selling with licence keys
 
 State: 23 December 2026 (`T-0048`). Built and tested, and **switched off**: `app/licence.config.json` says `"on": false`. Then no export is
-limited, nothing is sent, and the word "licence" does not appear in the editor. Switching it on needs a Polar account (`T-0032`) and a price
+limited, nothing is sent, and no menu or window shows any of it (only the user guide mentions it). Switching it on needs a Polar account (`T-0032`) and a price
 (`T-0036`).
 
 ## What a customer sees

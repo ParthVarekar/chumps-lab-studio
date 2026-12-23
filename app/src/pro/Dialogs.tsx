@@ -782,7 +782,7 @@ const ShortcutsDialog: React.FC = () => {
 	const [pickedKey, setPickedKey] = useState<string | null>(null);
 
 	const entries = useMemo<ShortcutEntry[]>(() => {
-		const cmdRows: ShortcutEntry[] = COMMANDS.map((c) => ({ id: c.id, label: c.label, group: commandGroup(c), keys: c.keys ?? [] }));
+		const cmdRows: ShortcutEntry[] = COMMANDS.filter((c) => c.when?.() ?? true).map((c) => ({ id: c.id, label: c.label, group: commandGroup(c), keys: c.keys ?? [] }));
 		const winRows: ShortcutEntry[] = PANELS.filter((p) => p.key).map((p) => ({ id: `win.${p.id}`, label: `Panel: ${p.title}`, group: 'Window', keys: [p.key!] }));
 		return [...cmdRows, ...winRows];
 	}, []);

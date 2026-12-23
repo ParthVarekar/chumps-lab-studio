@@ -167,7 +167,7 @@ A motion component (see components.md) placed on the timeline: Quick Effects, ti
 | `enter` | { preset: string, direction?: string, durationFrames?: integer } | required |  |
 | `exit` | { preset: string, durationFrames?: integer } | optional |  |
 | `motion` | { dx?: number, dy?: number, scale?: number, rotate?: number, opacity?: number, ease?: string } | optional |  |
-| `look` | string \| { name: string, background: string, text: string, textStroke: number 0–1, strokeColor: string, accent: string, accent2: string, fontDisplay: string, fontBody: string, titleSize: number 0–1, labelSize: number 0–1, cardRadius: number 0–1, shadow: string, flat?: boolean, tracking?: number -0.2–0.5 } | optional |  |
+| `look` | string \| { name: string, background: string, text: string, textStroke: number 0–1, strokeColor: string, accent: string, accent2: string, fontDisplay: string, fontBody: string, titleSize: number 0–1, labelSize: number 0–1, cardRadius: number 0–1, shadow: string, flat?: boolean, displayWeight?: integer 300–900, tracking?: number -0.2–0.5, film?: { ink: string, paper: string, colors: string[], ground?: `colour` \| `ink` \| `paper`, font?: string, weight?: integer 300–900, tracking?: number -0.1–0.1, leading?: number 0.9–1.6, upper?: boolean, radius?: number 0–2 } } | optional |  |
 
 ## TextStyle
 

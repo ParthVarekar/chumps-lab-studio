@@ -444,12 +444,12 @@ try {
 	await sleep(350);
 	const aboutUi = await page.evaluate(() => {
 		const txt = (document.querySelector('.modal') as HTMLElement | null)?.innerText ?? '';
-		return { open: txt.includes('Chumps Lab Studio'), hw: txt.includes('System & Hardware') && txt.includes('Encoders') };
+		return { open: txt.includes('Chumps Lab Studio'), hw: txt.includes('Graphics card') && txt.includes('Video encoder') };
 	});
 	if (SHOTS) await page.screenshot({ path: `${SHOTS}/05-about-hardware.png` });
 	await page.keyboard.press('Escape');
 	await sleep(250);
-	ok('About & Hardware dialog displays system probe details', aboutUi.open && aboutUi.hw, JSON.stringify(aboutUi));
+	ok('About shows what this PC has', aboutUi.open && aboutUi.hw, JSON.stringify(aboutUi));
 
 	// 8h. 300+ clips timeline responsiveness test
 	const stressRes = await page.evaluate(async () => {

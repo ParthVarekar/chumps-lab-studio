@@ -3,6 +3,7 @@
 //   cd app
 //   node ../node_modules/tsx/dist/cli.mjs scripts/release-check.mts            # fast tier (~10 min)
 //   node ../node_modules/tsx/dist/cli.mjs scripts/release-check.mts --full     # + render, export and encoder checks
+//   … --lanes 1                                                               # one after the other (3 side by side otherwise)
 //   ... --only seq,otio   ... --report out.json   ... --list
 //
 // Nothing here needs the dev server, the local model or the network: the tests that look like they do call the
@@ -132,12 +133,11 @@ console.log(`release check: ${selected.length} checks (${tiers.join(' + ')}), te
 const results: Result[] = [];
 const started = Date.now();
 try {
-	for (const c of selected) {
-		process.stdout.write(`  ${c.name.padEnd(20)} … `);
-		const r = await run(c);
-		results.push(r);
-		console.log(`${r.status.toUpperCase().padEnd(7)} ${String(r.seconds).padStart(6)} s  ${r.summary}`);
-	}
+	const go = async (c: Check) => { const r = await run(c); results.push(r); console.log(`  ${c.name.padEnd(20)} ${r.status.toUpperCase().padEnd(7)} ${String(r.seconds).padStart(6)} s  ${r.summary}`); };
+	// The fast ones run side by side (each has its own project and port). Renders, and tests that look at the clock, get the PC for themselves.
+	const alone = (c: Check) => c.tier === 'full' || /^llm-|^settings$|^inspector-ui$/.test(c.name), queue = selected.filter((c) => !alone(c)), lanes = Math.max(1, Number(value('--lanes') ?? 3));
+	await Promise.all(Array.from({ length: lanes }, async () => { for (let c = queue.shift(); c; c = queue.shift()) await go(c); }));
+	for (const c of selected.filter(alone)) await go(c);
 } finally {
 	fs.rmSync(TMP, { recursive: true, force: true });
 }

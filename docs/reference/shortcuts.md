@@ -33,6 +33,7 @@ Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel f
 |---|---|---|---|
 | Undo | `Ctrl+Z` | anywhere | `edit.undo` |
 | Redo | `Ctrl+Shift+Z`, `Ctrl+Y` | anywhere | `edit.redo` |
+| Review the Last Edit… |  | anywhere | `edit.review` |
 | Cut | `Ctrl+X` | anywhere | `edit.cut` |
 | Copy | `Ctrl+C` | anywhere | `edit.copy` |
 | Paste | `Ctrl+V` | anywhere | `edit.paste` |
@@ -137,8 +138,10 @@ Not listed here (registered by the shell): workspaces `Alt+Shift+2…9`, panel f
 
 | Command | Keys | Works in | Id |
 |---|---|---|---|
+| User Guide |  | anywhere | `help.guide` |
 | Keyboard Shortcuts | `F1` | anywhere | `help.keys` |
-| Premiere reference (docs) |  | anywhere | `help.ref` |
+| Open the Example |  | anywhere | `help.example` |
+| Licence… |  | anywhere | `help.licence` |
 | Third-Party Notices & Licences… |  | anywhere | `help.notices` |
 | About Chumps Lab Studio |  | anywhere | `help.about` |
 
