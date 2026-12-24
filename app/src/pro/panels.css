@@ -142,6 +142,7 @@
 .ec-note-warn { margin: 4px 10px 6px; padding: 7px 10px; border-radius: 4px; background: var(--g3); box-shadow: inset 2px 0 0 var(--mango); color: var(--t2); line-height: 1.45; }
 .ec-track-bar { padding-left: 34px; }
 .pe-point, .pe-rect { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.pe-file .btn { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pe-rect label { display: inline-flex; gap: 2px; align-items: center; color: var(--t3); }
 .curve-ed { border-radius: 3px; cursor: crosshair; background: var(--g1); }
 .wheel-ed { position: relative; width: 74px; height: 74px; border-radius: 50%; background: radial-gradient(circle, #777 0%, rgb(120 120 120 / 0) 70%), conic-gradient(from 90deg, #f44 0deg, #ff4 60deg, #4f4 120deg, #4ff 180deg, #44f 240deg, #f4f 300deg, #f44 360deg); cursor: crosshair; }

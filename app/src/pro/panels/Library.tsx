@@ -11,6 +11,7 @@ import { api, type SfxItem, type Sticker } from '../../api';
 import { TOOL_NAMES } from '../commands';
 import { COMBOS, COMBO_BY_ID } from '../combos';
 import { Icon, Twisty, type IconName } from '../icons';
+import { effectTileOps, LIGHT_TILES, tileTargets, type EffectTile } from '../../../shared/effect-tiles';
 import { previewOf } from '../previews';
 import * as Q from '../quick';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../quick';
@@ -82,7 +83,7 @@ export const EffectsPanel: React.FC = () => {
 };
 
 // ------------------------------------------------------------------ tiles
-type QuickDrag = { kind: 'tile' | 'combo' | 'mood' | 'idea' | 'icon' | 'sticker' | 'sfx' | 'scene' | 'cut'; id: string };
+type QuickDrag = { kind: 'tile' | 'combo' | 'mood' | 'idea' | 'icon' | 'sticker' | 'sfx' | 'scene' | 'cut' | 'fx'; id: string };
 export const ALL_TILES: Tile[] = [...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES];
 const lib = { sfx: [] as SfxItem[], stickers: [] as Sticker[], loaded: false, loading: false };
 const dragging = (d: QuickDrag) => (e: React.DragEvent) => { e.dataTransfer.setData('application/x-cls-quick', JSON.stringify(d)); e.dataTransfer.effectAllowed = 'copy'; };
@@ -187,7 +188,7 @@ const QuickEffects: React.FC<{ q: string; open: Set<string>; toggle: (id: string
 	const add = async (ops: SeqOp[] | string, note: string) => { if (typeof ops === 'string') { set({ status: ops }); return; } const notes = await useEd.getState().run(ops, note), id = notes.findLast((n) => n.ok && n.id)?.id; if (id) set({ selection: [id] }); };
 	const ctx = () => { const st = useEd.getState(), p = st.project; return p ? { p, seq: activeSequence(p), t: st.time } : null; };
 
-	const scenes = SCENE_TILES.filter((t) => hit(`${t.label} ${t.hint} ${t.group} film scene`)), cuts = CUT_TILES.filter((t) => hit(`${t.label} ${t.hint} cut transition`)), combos = COMBOS.filter((c) => hit(`${c.label} ${c.hint} ${c.priority} combo sound`)), zooms = Q.ZOOM_TILES.filter((z) => hit(`${z.label} ${z.hint}`)), punch = tiles(TRANSITION_TILES.filter((t) => t.special === 'zoom-punch')), moments = tiles(TRANSITION_TILES.filter((t) => t.special !== 'zoom-punch')), marks = tiles(EFFECT_TILES), words = tiles(ADD_TILES), smart = hit('smart zoom auto offline speech ocr');
+	const scenes = SCENE_TILES.filter((t) => hit(`${t.label} ${t.hint} ${t.group} film scene`)), cuts = CUT_TILES.filter((t) => hit(`${t.label} ${t.hint} cut transition`)), light = LIGHT_TILES.filter((t) => hit(`${t.label} ${t.hint} effect light lens film`)), combos = COMBOS.filter((c) => hit(`${c.label} ${c.hint} ${c.priority} combo sound`)), zooms = Q.ZOOM_TILES.filter((z) => hit(`${z.label} ${z.hint}`)), punch = tiles(TRANSITION_TILES.filter((t) => t.special === 'zoom-punch')), moments = tiles(TRANSITION_TILES.filter((t) => t.special !== 'zoom-punch')), marks = tiles(EFFECT_TILES), words = tiles(ADD_TILES), smart = hit('smart zoom auto offline speech ocr');
 	const moods = Q.MOODS.filter((m) => hit(`${m} mood`)), caps = CAPTION_STYLES.filter((c) => hit(`${c.label} ${c.hint} captions`)), stickers = lib.stickers.filter((s) => hit(`${s.id} ${s.tags.join(' ')} sticker`)).slice(0, ql ? 60 : 36), ideas = searchIdeas(ql, ql ? 60 : 48), roles = [...new Set(lib.sfx.map((s) => s.role))], sounds = ql ? lib.sfx.filter((s) => hit(`${s.role} ${s.id}`)).slice(0, 40) : lib.sfx.filter((s) => s.role === role);
 	const group = (id: string, title: string, n: number, body: () => React.ReactNode, note?: string) => { if (!n) return null; const isOpen = open.has(id) || !!ql; return <section key={id} className="qe-group"><div className="fx-row folder qe-sub" title={note} onClick={() => toggle(id)}><Twisty open={isOpen} />{title}</div>{isOpen ? <div className="qe-grid">{body()}</div> : null}</section>; };
 	const small = (kind: 'idea' | 'icon' | 'sticker', id: string, name: string, title: string, look: React.ReactNode) => <button key={id} type="button" className={`qe-thumb${kind === 'idea' ? ' idea' : ''}`} title={`${title}. A click adds it at the playhead.`} draggable onDragStart={dragging({ kind, id })} onClick={() => void Q.addLibrary(kind, id)}>{look}<small>{name}</small></button>;
@@ -198,6 +199,7 @@ const QuickEffects: React.FC<{ q: string; open: Set<string>; toggle: (id: string
 			{pick ? <div className="qe-armed">Now show where in the picture<button type="button" className="btn mini" onClick={off}>Cancel</button></div> : null}
 			{group('qe-scenes', 'Film scenes', scenes.length, () => scenes.map((t) => { const on = pick?.kind === 'box' && pick.label === t.label; return <QuickTile key={t.id} testId={t.id} film={t.id} label={t.label} hint={t.hint} armed={on} drag={{ kind: 'scene', id: t.id }} onClick={() => (on ? off() : void sceneClick(t))} />; }), 'The scenes of the launch film, with your words and pictures in them')}
 			{group('qe-cuts', 'Cuts', cuts.length, () => cuts.map((t) => <QuickTile key={t.id} testId={t.id} film={t.id} label={t.label} hint={t.hint} drag={{ kind: 'cut', id: t.id }} onClick={() => void cutClick(t)} />), 'They go onto the cut nearest to the playhead')}
+			{group('qe-light', 'Light, lens and film', light.length, () => light.map((t) => <QuickTile key={t.id} testId={t.id} film={t.id} label={t.label} hint={t.hint} drag={{ kind: 'fx', id: t.id }} onClick={() => void effectClick(t)} />), 'They go onto the selected clip, or onto the picture at the playhead. A second click takes them off.')}
 			{group('qe-combos', 'Moves with sound', combos.length, () => combos.map((c) => { const on = pick?.kind === 'combo' && pick.combo.id === c.id; return <QuickTile key={c.id} film={c.id} label={c.label} hint={c.hint} armed={on} drag={{ kind: 'combo', id: c.id }} onClick={() => (on ? off() : void Q.comboClick(c))}><QuickIcon id={c.id} /></QuickTile>; }))}
 			{group('qe-zoom', 'Zoom', zooms.length + punch.length + (smart ? 1 : 0), () => <>
 				{zooms.map((z) => { const on = !!pick && pick.kind !== 'tile' && pick.kind === z.pick.kind && (pick.kind !== 'focus' || (z.pick.kind === 'focus' && pick.effect === z.pick.effect)); return <QuickTile key={z.id} film={z.id} label={z.label} hint={z.hint} armed={on} onClick={() => set(on ? { quickPick: null } : { quickPick: z.pick, status: z.id === 'label' ? 'Drag a box around the thing to label' : 'Drag a box in the picture' })}><QuickIcon id={z.id} /></QuickTile>; })}
@@ -256,11 +258,23 @@ const SmartZoom: React.FC = () => {
 	);
 };
 
+/** An effect tile: onto the selection, onto the clip it is dropped on, or onto the picture at the playhead. A second click takes it off. */
+async function effectClick(tile: EffectTile, at?: number, onto?: string) {
+	const st = useEd.getState(), p = st.project, seq = p && activeSequence(p);
+	if (!p || !seq) return;
+	const on = tileTargets(p, seq, tile, at ?? st.time, onto ? [onto] : at === undefined ? st.selection : []), ops = effectTileOps(tile, on);
+	if (!ops.length) { st.set({ status: `${tile.label} goes onto a picture. Select a clip, or put the playhead on one.` }); return; }
+	const off = ops.every((o) => o.op === 'remove_effect');
+	await st.run(ops, `${off ? 'Remove' : 'Add'} ${tile.label}`);
+	if (!off && !st.selection.length) st.set({ selection: on.map((c) => c.id) }); // (its values can be changed right away)
+}
+
 /** A quick-effect drag payload dropped at a time (and, on the Program Monitor, a point in % of the frame). */
-export async function dropQuick(raw: string, at: number, point?: { x: number; y: number }) {
+export async function dropQuick(raw: string, at: number, point?: { x: number; y: number }, onto?: string) {
 	const d = JSON.parse(raw) as QuickDrag;
 	if (d.kind === 'scene') { await sceneDrop(d.id, at); return; }
 	if (d.kind === 'cut') { const t = cutTile(d.id); if (t) await cutClick(t, at); return; }
+	if (d.kind === 'fx') { const t = LIGHT_TILES.find((x) => x.id === d.id); if (t) await effectClick(t, at, onto); return; }
 	if (d.kind === 'tile') { const t = ALL_TILES.find((x) => x.id === d.id); if (t) await Q.dropTile(t, at, point); return; }
 	if (d.kind === 'combo') { const c = COMBO_BY_ID[d.id]; if (c) await Q.dropCombo(c, at, point); return; }
 	if (d.kind === 'mood') { const st = useEd.getState(), p = st.project; if (p) await st.run(Q.moodOps(p, activeSequence(p), d.id, at), `Mood ${d.id}`); return; }

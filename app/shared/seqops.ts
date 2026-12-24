@@ -1040,7 +1040,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 				const lt = Math.max(0, Math.min(clip.duration, (op.at ?? clip.start) - clip.start));
 				cur.kf = setKey(cur.kf, lt, v, x.fps);
 			} else e.params[op.param] = v;
-			return { message: `${def?.label ?? op.param} = ${Array.isArray(v) ? v.map((n) => Math.round(n * 100) / 100).join(', ') : v}`, id: op.id };
+			return { message: `${def?.label ?? op.param} = ${Array.isArray(v) ? (v.length > 12 ? 'set' : v.map((n) => Math.round(n * 100) / 100).join(', ')) : v}`, id: op.id };
 		}
 		case 'animate': {
 			const { clip } = must(x, op.id);

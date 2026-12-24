@@ -19,6 +19,7 @@ import { easeBy } from '../element/motion';
 import { layerMotion } from '../motion/enter';
 import { moodEffects } from '../motion/moods';
 import { EFFECT_BY_TYPE } from './defs';
+import { type CutFilter, CutFilterDefs, drawFx, glitchCut, leakLight, mosaicCut, smearCut } from './fx';
 import { valueAt } from './keyframes';
 import { activeSequence, type CaptionTrack, type Clip, type Effect, type GraphicLayer, type Item, type Project, type Sequence, type Track, type Transition } from './schema';
 
@@ -104,23 +105,23 @@ interface TStyle {
 	other?: React.CSSProperties;
 	/** Drawn over the picture: the blade of the razor. */
 	line?: React.CSSProperties;
-	/** Motion blur along the move, in px. */
-	smear?: [number, number];
+	/** A filter over the picture while the cut lasts (fx.tsx). */
+	filter?: CutFilter;
 }
 
 /** Styles for the outgoing (A) or incoming (B) side of a transition at progress p (0..1). `single` = no other clip. */
 const INCOMING_ONLY = new Set(['card_over', 'slide', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond']);
 const OUTGOING_ONLY = new Set(['split', 'razor_slice']);
 /** Cuts that move something: they start gently, travel fast and land gently. At constant speed the same move looks like a slideshow. */
-const MOVES = new Set(['push', 'slide', 'whip', 'split', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond', 'cross_zoom', 'razor_slice', 'dive', 'colour_block', 'card_over']);
+const MOVES = new Set(['push', 'slide', 'whip', 'split', 'wipe', 'barn_doors', 'clock_wipe', 'band_wipe', 'iris_round', 'iris_box', 'iris_diamond', 'cross_zoom', 'razor_slice', 'dive', 'colour_block', 'card_over', 'spin']);
 const cutPace = Easing.bezier(0.7, 0, 0.2, 1);
 const paced = (t: Transition, p: number) => (MOVES.has(t.type) && t.params.pace !== 'linear' ? cutPace(clamp(p, 0, 1)) : p);
-function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H: number, single: boolean): TStyle {
+function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H: number, single: boolean, frame: number): TStyle {
 	if (single) {
 		// Nothing on the other side (the sequence start or end, or a gap): play the move against black, as Premiere does.
 		// Styles that only animate one side of a cut are mirrored, so a transition at a clip's tail still shows.
-		if (side === 'A' && INCOMING_ONLY.has(t.type)) return transitionStyle(t, 'B', 1 - p, W, H, false);
-		if (side === 'B' && OUTGOING_ONLY.has(t.type)) return transitionStyle(t, 'A', 1 - p, W, H, false);
+		if (side === 'A' && INCOMING_ONLY.has(t.type)) return transitionStyle(t, 'B', 1 - p, W, H, false, frame);
+		if (side === 'B' && OUTGOING_ONLY.has(t.type)) return transitionStyle(t, 'A', 1 - p, W, H, false, frame);
 		if (t.type === 'cross_zoom') {
 			const q = side === 'B' ? 1 - p : p; // 0 = settled, 1 = fully zoomed away
 			return { style: { transform: `scale(${1 + q * 3})`, filter: `blur(${(q * 30).toFixed(1)}px)`, opacity: Math.min(1, (1 - q) * 2) } };
@@ -138,7 +139,7 @@ function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H
 		}
 		case 'push':
 		case 'whip': {
-			const smear = t.type === 'whip' ? Math.sin(p * Math.PI) * 0.032 : 0, wide = smear ? ` scale(${1 + (sx ? 2.2 * smear : 0)}, ${1 + (sy ? 2.2 * smear : 0)})` : '', blur: Pick<TStyle, 'smear'> = smear > 1e-3 ? { smear: [Math.abs(sx) * smear * W, Math.abs(sy) * smear * H] } : {};
+			const smear = t.type === 'whip' ? Math.sin(p * Math.PI) * 0.032 : 0, wide = smear ? ` scale(${1 + (sx ? 2.2 * smear : 0)}, ${1 + (sy ? 2.2 * smear : 0)})` : '', blur: Pick<TStyle, 'filter'> = smear > 1e-3 ? { filter: smearCut(Math.abs(sx) * smear * W, Math.abs(sy) * smear * H) } : {};
 			if (side === 'B') return { style: { transform: `translate(${-sx * (1 - p) * W}px, ${-sy * (1 - p) * H}px)${wide}` }, ...blur };
 			return { style: { transform: `translate(${sx * p * W}px, ${sy * p * H}px)${wide}` }, ...blur };
 		}
@@ -216,6 +217,32 @@ function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H
 			if (side === 'A') return p < 0.5 ? { style: { transform: `scale(${1 + p * 6})`, filter: `blur(${(p * 40).toFixed(1)}px)` } } : { style: { opacity: 0 } };
 			return p >= 0.5 ? { style: { transform: `scale(${1 + (1 - p) * 6})`, filter: `blur(${((1 - p) * 40).toFixed(1)}px)` } } : { style: { opacity: 0 } };
 		}
+		case 'light_leak': {
+			// The light is brightest where one picture gives way to the other, so the change itself is never seen.
+			const light: Pick<TStyle, 'overlay' | 'overlayOpacity' | 'overlayStyle'> = { overlay: leakLight(p, String(t.params.color ?? 'Warm')), overlayOpacity: 1, overlayStyle: { mixBlendMode: 'screen' } };
+			if (single) return side === 'B' ? { style: { opacity: clamp(p * 2.4 - 0.7, 0, 1) }, ...light } : { style: { opacity: clamp(1.7 - p * 2.4, 0, 1) }, ...light };
+			return side === 'A' ? (p < 0.58 ? { style: {}, ...(p < 0.42 ? light : {}) } : { style: { opacity: 0 } }) : p < 0.42 ? { style: { opacity: 0 } } : { style: { opacity: smooth(0.42, 0.58, p) }, ...light };
+		}
+		case 'glitch': {
+			// Hits hardest at the change and flickers back once.
+			const a = single ? (side === 'B' ? 1 - p : p) : 1 - Math.abs(p - 0.5) * 2, mine = single ? a < 0.92 : (side === 'A') === (p < 0.5 !== (Math.abs(p - 0.5) < 0.16 && frame % 4 === 1));
+			return { style: mine ? {} : { opacity: 0 }, filter: mine && a > 0.04 ? glitchCut(a ** 1.6, W, H, frame) : undefined };
+		}
+		case 'defocus': {
+			// Out of focus, and into focus on the next picture.
+			const q = single ? (side === 'B' ? 1 - p : p) : side === 'A' ? smooth(0, 0.55, p) : 1 - smooth(0.45, 1, p), b = q * 0.034 * Math.min(W, H);
+			return { style: { opacity: single ? 1 - q : side === 'B' ? smooth(0.32, 0.68, p) : 1, transform: q > 0 ? `scale(${1 + q * 0.09})` : undefined, filter: b > 0.3 ? `blur(${b.toFixed(1)}px) brightness(${1 + q * 0.16})` : undefined } };
+		}
+		case 'spin': {
+			const way = t.params.direction === 'right' ? 1 : -1, q = side === 'A' ? Math.min(1, p * 2) : Math.max(-1, p * 2 - 2), turn = way * q * 42, rad = (Math.abs(turn) * Math.PI) / 180, b = Math.sin(clamp(p, 0, 1) * Math.PI) * 0.014 * Math.min(W, H);
+			// As large as it has to be to fill the frame at this angle.
+			const cover = Math.cos(rad) + (Math.max(W, H) / Math.min(W, H)) * Math.sin(rad), seen = single || (side === 'A') === p < 0.5;
+			return { style: { opacity: seen ? (single ? 1 - Math.abs(q) : 1) : 0, transform: `rotate(${turn.toFixed(3)}deg) scale(${cover.toFixed(4)})`, filter: b > 0.4 ? `blur(${b.toFixed(1)}px)` : undefined } };
+		}
+		case 'mosaic': {
+			const a = single ? (side === 'B' ? 1 - p : p) : 1 - Math.abs(p - 0.5) * 2;
+			return { style: { opacity: single ? 1 - a : side === 'B' ? smooth(0.4, 0.6, p) : 1 }, filter: mosaicCut(a ** 1.5, W, H) };
+		}
 		case 'additive_dissolve':
 			return side === 'B' ? { style: { opacity: p, mixBlendMode: single ? undefined : 'plus-lighter' } } : { style: { opacity: single ? 1 - p : 1 - Math.max(0, p - 0.5) * 2 } };
 		case 'film_dissolve':
@@ -228,15 +255,15 @@ function transitionStyle(t: Transition, side: 'A' | 'B', p: number, W: number, H
 }
 
 /** Combined transition styling of a clip at local time lt. */
-function transitionAt(c: Clip, w: Windows, lt: number, W: number, H: number): TStyle | null {
+function transitionAt(c: Clip, w: Windows, lt: number, W: number, H: number, frame: number): TStyle | null {
 	if (w.headWin && c.tIn && lt >= w.headWin[0] && lt < w.headWin[1]) {
 		const p = (lt - w.headWin[0]) / (w.headWin[1] - w.headWin[0]);
-		return transitionStyle(c.tIn, 'B', paced(c.tIn, p), W, H, !w.prev);
+		return transitionStyle(c.tIn, 'B', paced(c.tIn, p), W, H, !w.prev, frame);
 	}
 	if (w.tailWin && lt >= w.tailWin[0] && lt < w.tailWin[1]) {
 		const t = w.next?.tIn ?? c.tOut!;
 		const p = (lt - w.tailWin[0]) / (w.tailWin[1] - w.tailWin[0]);
-		return transitionStyle(t, 'A', paced(t, p), W, H, !w.next?.tIn);
+		return transitionStyle(t, 'A', paced(t, p), W, H, !w.next?.tIn, frame);
 	}
 	return null;
 }
@@ -585,7 +612,7 @@ function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNo
 			);
 		}
 		default:
-			return child;
+			return drawFx(e.type, child, { W, H, lt, frame: x.frame, id, P }) ?? child;
 	}
 }
 
@@ -1003,23 +1030,23 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 	const op = fixedEffect(clip, 'opacity');
 	const opacity = op && op.enabled ? param<number>(op, 'opacity', ltc, W, H) / 100 : 1;
 	const blend = op && op.enabled ? String(param(op, 'blend', ltc, W, H)) : 'normal';
-	const ts = transitionAt(clip, w, lt, W, H);
+	const ts = transitionAt(clip, w, lt, W, H, fr(clip.start + lt, fps));
 	const { opacity: tOp, mixBlendMode: tBlend, ...tRest } = ts?.style ?? {};
 	const over = { opacity: opacity * ((tOp as number | undefined) ?? 1), mixBlendMode: (tBlend ?? (blend !== 'normal' ? blend : undefined)) as React.CSSProperties['mixBlendMode'] };
 	// A picture that comes apart is drawn twice. In the preview the second copy is loaded a moment early, so it is ready when the cut begins.
 	const opens = (t?: Transition) => !!t && OUTGOING_ONLY.has(t.type), early = getRemotionEnvironment().isRendering ? 0 : 1.5;
 	const twice = !!ts?.other || (!!w.tailWin && opens(w.next?.tIn ?? clip.tOut) && lt >= w.tailWin[0] - early && lt < w.tailWin[1]) || (!!w.headWin && !w.prev && opens(clip.tIn) && lt < w.headWin[1]);
-	const smear = ts?.smear, fid = `smear-${depth}-${clip.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+	const veil = ts?.filter, fid = `cut-${depth}-${clip.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 	return (
 		<>
 		{/* A clip that moves as a whole moves as the frame showed it: what its own scale put outside the frame stays hidden. */}
-		<Fill style={{ ...tRest, ...over, overflow: tRest.transform ? 'hidden' : undefined, filter: smear ? `url(#${fid})` : tRest.filter }}>
+		<Fill style={{ ...tRest, ...over, overflow: tRest.transform ? 'hidden' : undefined, filter: veil ? `url(#${fid})` : tRest.filter }}>
 			{node}
 			{ts?.overlay ? <Fill style={{ background: ts.overlay, opacity: ts.overlayOpacity, ...ts.overlayStyle }} /> : null}
 		</Fill>
 		{twice ? <Fill key="other" style={ts?.other ? { ...ts.other, ...over, overflow: 'hidden' } : { visibility: 'hidden' }}>{node}</Fill> : null}
 		{ts?.line ? <Fill key="line" style={ts.line} /> : null}
-		{smear ? <svg key="smear" width={0} height={0} style={{ position: 'absolute' }}><filter id={fid} x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={`${smear[0].toFixed(2)} ${smear[1].toFixed(2)}`} /></filter></svg> : null}
+		{veil ? <CutFilterDefs key="filter" id={fid} of={veil} /> : null}
 		</>
 	);
 };

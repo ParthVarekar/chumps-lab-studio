@@ -8,6 +8,7 @@ import { ComponentEditor } from './ComponentEditor';
 import { SceneEditor } from './SceneEditor';
 import { BLEND_LABELS, EFFECT_BY_TYPE, TRANSITION_BY_TYPE, TRANSITIONS, type ParamDef } from '@cls/engine/src/seq/defs';
 import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
+import { fitLut, packLut, readCube } from '@cls/engine/src/seq/lut';
 import { transitionHandleStatus } from '@cls/engine/src/seq/render';
 import type { Clip, Effect, GraphicLayer, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
@@ -111,12 +112,29 @@ export const ParamEditor: React.FC<{ seq: Sequence; clip: Clip; e: Effect; p: Pa
 			const lab = ['X', 'Y', 'W', 'H'];
 			return <span className="pe-rect">{r.map((x, i) => <label key={i}>{lab[i]}<Scrub value={Math.round(x * 1000) / 10} step={0.5} min={-50} max={200} unit="%" onChange={(n, d) => { const nr = [...r]; nr[i] = n / 100; send(nr, d); }} /></label>)}</span>;
 		}
+		case 'table':
+			return <TableFile clip={clip} e={e} />;
 		case 'curve':
 			return <CurveEditor pts={(v as number[]) ?? [0, 0, 1, 1]} color={p.key === 'curveR' ? '#ff6a6a' : p.key === 'curveG' ? '#5fe07a' : p.key === 'curveB' ? '#6aa5ff' : '#f6f6f2'} onChange={(pts, d) => send(pts, d)} />;
 		case 'wheel':
 			return <ColorWheel v={(v as number[]) ?? [0, 0]} onChange={(xy, d) => send(xy, d)} />;
 	}
 	return null;
+};
+
+/** Chooses a .cube file. The project keeps what it says as numbers, so the file itself is not needed any more. */
+const TableFile: React.FC<{ clip: Clip; e: Effect }> = ({ clip, e }) => {
+	const input = useRef<HTMLInputElement>(null), name = String(e.params.file ?? '');
+	const take = async (f: File | undefined) => {
+		if (!f) return;
+		try {
+			if (f.size > 60e6) throw new Error('This file is too large for a colour table.');
+			const table = readCube(await f.text()), fit = fitLut(table), set = (param: string, value: string | number[]): SeqOp => ({ op: 'set_param', id: clip.id, effect: e.id, param, value, at: clip.start });
+			await useEd.getState().run([set('table', packLut(fit)), set('file', f.name.replace(/\.cube$/i, ''))], `Color table ${f.name}`);
+			if (fit.off.mean > 0.015) useEd.setState({ status: 'This table bends colours so much that they are shown nearly, not exactly, as it says' });
+		} catch (err) { useEd.setState({ status: `${f.name}: ${(err as Error).message}` }); }
+	};
+	return <span className="pe-file"><button type="button" className="btn mini" title={name ? 'Choose another .cube file' : 'Choose a .cube file'} onClick={() => input.current?.click()}>{name || 'Choose a .cube file'}</button><input ref={input} type="file" accept=".cube" hidden data-testid="lut-file" onChange={(ev) => { void take(ev.target.files?.[0]); ev.target.value = ''; }} /></span>;
 };
 
 type Point = [number, number];

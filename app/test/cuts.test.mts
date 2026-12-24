@@ -7,11 +7,12 @@ import { REGISTRY } from '@cls/engine/src/components/registry';
 import { inkOn } from '@cls/engine/src/look/flat';
 import { getLook, LOOKS } from '@cls/engine/src/look/index';
 import { LookTokens } from '@cls/engine/src/look/style-schema';
-import { TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
+import { EFFECT_BY_TYPE, TRANSITION_BY_TYPE } from '@cls/engine/src/seq/defs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { transitionWindows } from '@cls/engine/src/seq/render';
 import type { Project } from '@cls/engine/src/seq/schema';
 import { binOps } from '../server/film';
+import { effectTileOps, LIGHT_TILES, tileTargets } from '../shared/effect-tiles';
 import { CUT_SOUND, CUT_TILES, cutNear, cutOps, cutsOf } from '../shared/cuts';
 import { SCENE_TILES } from '../shared/scenes';
 import { applySeqOps, ownCopy, type SeqOp } from '../shared/seqops';
@@ -59,6 +60,17 @@ p = run(p, cutOps(p, seq(), slice, cutNear(p, seq(), 7)!));
 assert.ok(seq().videoTracks[0].clips.find((c) => c.start === 7)!.tIn!.duration <= 0.54 + 1 / 30, 'no longer than the shortest clip allows');
 for (const t of CUT_TILES) assert.equal(TRANSITION_BY_TYPE[t.type]?.kind, 'video', t.id);
 
+// ---- effects of light, lens and film: onto the selection or what is seen, and off again
+for (const t of LIGHT_TILES) { const def = EFFECT_BY_TYPE[t.type]; assert.equal(def?.kind, 'video', t.id); for (const [k, v] of Object.entries(t.params ?? {})) { const d = def.params.find((q) => q.key === k); assert.ok(d && (!d.options || d.options.includes(String(v))), `${t.id}: ${k}`); } }
+{
+	const [framed, blurred] = LIGHT_TILES, at = () => tileTargets(p, seq(), framed, 1), fx = () => at()[0].effects.filter((e) => e.type === 'frame');
+	assert.equal(at()[0].start, 0, 'the picture at this time'); assert.equal(tileTargets(p, seq(), framed, 1, [seq().videoTracks[0].clips[1].id])[0], seq().videoTracks[0].clips[1], 'or the selected one');
+	p = run(p, effectTileOps(framed, at())); assert.equal(fx().length, 1);
+	p = run(p, effectTileOps(blurred, at())); assert.deepEqual(fx().map((e) => e.params.background), ['The Picture, Blurred'], 'another version replaces the first');
+	p = run(p, effectTileOps(blurred, at())); assert.equal(fx().length, 0, 'a second click takes it off');
+	assert.deepEqual(tileTargets(p, seq(), framed, 500), []);
+}
+
 // ---- looks
 for (const [id, look] of Object.entries(LOOKS)) { LookTokens.parse(look); assert.equal(look.name, id); }
 assert.ok(getLook('launch').flat && !getLook('footage-first').flat && !getLook('terminal-noir').flat);
@@ -79,7 +91,7 @@ p = run(p, tidy); assert.equal(p.bins.find((b) => b.id === p.items.find((i) => i
 assert.deepEqual(binOps(p, 'Scene sounds', ['media/fx.wav']), []);
 
 // ---- every tile has its little film
-const dir = new URL('../src/pro/previews/', import.meta.url), tiles = [...SCENE_TILES, ...CUT_TILES, ...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES, ...Q.ZOOM_TILES].map((t) => t.id).concat(COMBOS.map((c) => c.id).filter((id) => id !== 'meme-punchline'), Q.MOODS.map((m) => `mood-${m}`), CAPTION_STYLES.map((c) => `cap-${c.id}`));
+const dir = new URL('../src/pro/previews/', import.meta.url), tiles = [...SCENE_TILES, ...CUT_TILES, ...LIGHT_TILES, ...ADD_TILES, ...EFFECT_TILES, ...TRANSITION_TILES, ...Q.ZOOM_TILES].map((t) => t.id).concat(COMBOS.map((c) => c.id).filter((id) => id !== 'meme-punchline'), Q.MOODS.map((m) => `mood-${m}`), CAPTION_STYLES.map((c) => `cap-${c.id}`));
 assert.deepEqual(tiles.filter((id) => !existsSync(new URL(`${id}.webp`, dir)) || !existsSync(new URL(`${id}.still.webp`, dir))), [], 'missing films: run scripts/tile-previews.mts or scene-previews.mts');
 assert.deepEqual(readdirSync(dir).filter((f) => !tiles.includes(f.replace(/(\.still)?\.webp$/, '')) && !STYLE_CATALOGUE.presets[/^style-(.+?)(\.still)?\.webp$/.exec(f)?.[1] ?? '']), [], 'films of tiles that are gone');
 const heavy = (styles: boolean) => readdirSync(dir).filter((f) => f.startsWith('style-') === styles).reduce((a, f) => a + statSync(new URL(f, dir)).size, 0);

@@ -3,7 +3,7 @@
  * the command layer (validation), the editor (Effects panel, Effect Controls) and the AI (tool descriptions).
  * How each one draws is in render.tsx; audio effects are applied by the export's ffmpeg mix.
  */
-export type ParamType = 'number' | 'percent' | 'angle' | 'point' | 'color' | 'bool' | 'select' | 'rect' | 'curve' | 'wheel';
+export type ParamType = 'number' | 'percent' | 'angle' | 'point' | 'color' | 'bool' | 'select' | 'rect' | 'curve' | 'wheel' | 'table';
 
 export interface ParamDef {
 	key: string;
@@ -138,6 +138,29 @@ export const EFFECTS: EffectDef[] = [
 		type: 'pointer', name: 'Pointer', kind: 'video', category: 'Video', description: 'The mouse pointer over a recording made in this program: smooth, as large as you like, with a mark where it clicks.',
 		params: [num('size', 'Size', 200, 50, 600, 5, '%'), num('smooth', 'Smoothness', 55, 0, 100), sel('click', 'Mark Clicks', ['Ring', 'None']), { key: 'color', label: 'Color of the Mark', type: 'color', default: '#FFB224' }, { key: 'hide', label: 'Hide While It Rests', type: 'bool', default: true, animatable: false }],
 	},
+	{
+		type: 'lut', name: 'Color Table (LUT)', kind: 'video', category: 'Color Correction', description: 'Uses a .cube file from a camera maker, a colourist or a shop.',
+		params: [{ key: 'table', label: 'File', type: 'table', default: [], animatable: false }, { key: 'file', label: 'Name', type: 'select', default: '', options: [], animatable: false, hidden: true }, pct('amount', 'Strength', 100)],
+	},
+	{
+		type: 'frame', name: 'Framed', kind: 'video', category: 'Perspective', description: 'The picture in a frame with round corners and a shadow, on a coloured background. Good for screen recordings.',
+		params: [num('padding', 'Space Around', 12, 0, 45, 1, '%'), num('radius', 'Round Corners', 22, 0, 200, 1, 'px'), pct('shadow', 'Shadow', 60), sel('background', 'Background', ['Dusk', 'Sea', 'Meadow', 'Night', 'Ink', 'Paper', 'Mango', 'Iris', 'Rose', 'Mint', 'Sky', 'The Picture, Blurred'])],
+	},
+	{ type: 'outline', name: 'Outline', kind: 'video', category: 'Stylize', description: 'A line around a title, a sticker or a keyed person.', params: [num('width', 'Width', 8, 0, 60, 0.5, 'px'), { key: 'color', label: 'Color', type: 'color', default: '#f6f6f2' }] },
+	{ type: 'rgb_split', name: 'RGB Split', kind: 'video', category: 'Stylize', description: 'Pulls red and blue apart, like a cheap lens or a bad signal.', params: [num('amount', 'Distance', 9, 0, 120, 0.5, 'px'), { key: 'angle', label: 'Angle', type: 'angle', default: 0, unit: '°' }] },
+	{ type: 'halftone', name: 'Halftone', kind: 'video', category: 'Stylize', description: 'Printed dots in two colours, as in an old newspaper or a comic.', params: [num('size', 'Dot Size', 12, 4, 60, 1, 'px'), { key: 'angle', label: 'Angle', type: 'angle', default: 45, unit: '°' }, { key: 'ink', label: 'Ink', type: 'color', default: '#121316' }, { key: 'paper', label: 'Paper', type: 'color', default: '#f6f6f2' }] },
+	{ type: 'mosaic', name: 'Mosaic', kind: 'video', category: 'Stylize', description: 'Large square tiles. With a mask it hides a face, an address or a key.', params: [num('size', 'Tile Size', 40, 2, 200, 1, 'px')] },
+	{ type: 'speed_lines', name: 'Speed Lines', kind: 'video', category: 'Generate', description: 'Lines that shoot towards a point, as in a comic.', params: [{ key: 'center', label: 'Point', type: 'point', default: [0.5, 0.5], step: 1, unit: 'px' }, num('amount', 'Number of Lines', 70, 10, 200), pct('hole', 'Free Middle', 62), { key: 'color', label: 'Color', type: 'color', default: '#f6f6f2' }] },
+	{ type: 'light_leak', name: 'Light Leak', kind: 'video', category: 'Light', description: 'Warm light that wanders over the picture, as if the camera were not quite closed.', params: [pct('strength', 'Strength', 70), sel('color', 'Color', ['Warm', 'Rose', 'Cold', 'Sun']), num('speed', 'Speed', 100, 0, 400, 5, '%')] },
+	{ type: 'light_sweep', name: 'Light Sweep', kind: 'video', category: 'Light', description: 'A gleam that runs across a title, a logo or a picture.', params: [pct('strength', 'Strength', 75), num('width', 'Width', 14, 2, 60, 1, '%'), { key: 'angle', label: 'Angle', type: 'angle', default: 20, unit: '°' }, num('every', 'Every', 3, 0.9, 30, 0.1, 's')] },
+	{ type: 'old_film', name: 'Old Film', kind: 'video', category: 'Film & Screen', description: 'Grain, dust, scratches and a picture that never stands quite still.', params: [pct('dirt', 'Dust and Grain', 60), pct('sepia', 'Yellowed', 45), pct('shake', 'Unsteady', 50)] },
+	{ type: 'vhs', name: 'VHS Tape', kind: 'video', category: 'Film & Screen', description: 'A worn video tape: colours that bleed, lines that shake, a band of noise.', params: [pct('amount', 'Amount', 70)] },
+	{ type: 'old_screen', name: 'Old Screen', kind: 'video', category: 'Film & Screen', description: 'A tube television or an arcade screen, with its lines and its curved glass.', params: [pct('lines', 'Lines', 55), pct('curve', 'Curved Glass', 45), { key: 'flicker', label: 'Flicker', type: 'bool', default: true, animatable: false }] },
+	{ type: 'handheld', name: 'Handheld Camera', kind: 'video', category: 'Distort', description: 'The gentle sway of a camera held in the hand, for shots that are too still.', params: [num('amount', 'Amount', 40, 0, 200, 1, '%'), num('speed', 'Speed', 100, 10, 400, 5, '%')] },
+	{ type: 'lens_distortion', name: 'Lens Distortion', kind: 'video', category: 'Distort', description: 'Bends the picture like a wide lens, or straightens one that is bent.', params: [num('amount', 'Bend', 30, -100, 100)] },
+	{ type: 'heat_haze', name: 'Heat Haze', kind: 'video', category: 'Distort', description: 'Air that shimmers, or a picture under water.', params: [num('amount', 'Amount', 12, 0, 120, 0.5, 'px'), num('scale', 'Size of the Waves', 100, 10, 500, 5, '%'), num('speed', 'Speed', 100, 5, 400, 5, '%')] },
+	{ type: 'mirror', name: 'Mirror', kind: 'video', category: 'Distort', description: 'One part of the picture, mirrored onto the rest.', params: [sel('mode', 'Mirror', ['Left to Right', 'Right to Left', 'Top to Bottom', 'Four Ways'])] },
+	{ type: 'tilt_shift', name: 'Tilt-Shift', kind: 'video', category: 'Blur & Sharpen', description: 'Sharp in one band, soft above and below, so that real places look like models.', params: [num('focus', 'Sharp At', 55, 0, 100, 1, '%'), num('width', 'Height of the Band', 18, 0, 100, 1, '%'), num('blur', 'Blur', 22, 0, 100, 0.5)] },
 	{ type: 'timecode', name: 'Timecode', kind: 'video', category: 'Video', description: 'Burns the timecode in.', params: [num('size', 'Size', 6, 1, 30, 0.1, '%'), sel('source', 'Time Display', ['Sequence', 'Clip']), num('x', 'Position X', 50, 0, 100, 0.1, '%'), num('y', 'Position Y', 90, 0, 100, 0.1, '%')] },
 	{ type: 'clip_name', name: 'Clip Name', kind: 'video', category: 'Video', description: 'Burns the clip name in.', params: [num('size', 'Size', 5, 1, 30, 0.1, '%'), num('x', 'Position X', 50, 0, 100, 0.1, '%'), num('y', 'Position Y', 10, 0, 100, 0.1, '%')] },
 	{ type: 'time_remapping', name: 'Time Remapping', kind: 'video', category: 'Time', description: 'Variable speed ramping across the clip (keyframe Speed %).', params: [num('speed', 'Speed', 100, 1, 1000, 1, '%')] },
@@ -194,6 +217,11 @@ export const TRANSITIONS: TransitionDef[] = [
 	{ type: 'dive', name: 'Dive', kind: 'video', category: 'Film', description: 'The camera dives into the old picture and arrives in the new one.', params: [PACE] },
 	{ type: 'colour_block', name: 'Colour Block', kind: 'video', category: 'Film', description: 'A flat colour sweeps the old picture away and leaves the new one.', params: [dir4, sel('color', 'Colour', ['mango', 'iris', 'rose', 'ember', 'mint', 'sky', 'lime', 'ink', 'paper']), PACE] },
 	{ type: 'card_over', name: 'Card Over', kind: 'video', category: 'Film', description: 'The new picture slides over the old one like a card, which steps back.', params: [dir4, PACE] },
+	{ type: 'light_leak', name: 'Light Leak', kind: 'video', category: 'Light', description: 'Light floods the picture, and when it goes the next one is there.', params: [sel('color', 'Color', ['Warm', 'Rose', 'Cold', 'Sun'])] },
+	{ type: 'defocus', name: 'Defocus', kind: 'video', category: 'Light', description: 'The lens goes out of focus and finds the next picture.', params: [] },
+	{ type: 'glitch', name: 'Glitch', kind: 'video', category: 'Film', description: 'The picture tears for a moment, as if the signal broke.', params: [] },
+	{ type: 'spin', name: 'Spin', kind: 'video', category: 'Zoom', description: 'The camera turns out of one picture and into the next.', params: [sel('direction', 'Direction', ['left', 'right']), PACE] },
+	{ type: 'mosaic', name: 'Mosaic', kind: 'video', category: 'Film', description: 'The picture falls apart into large tiles that become the next one.', params: [] },
 	{ type: 'constant_power', name: 'Constant Power', kind: 'audio', category: 'Crossfade', description: 'An even-sounding crossfade (the default).', params: [] },
 	{ type: 'constant_gain', name: 'Constant Gain', kind: 'audio', category: 'Crossfade', description: 'A linear crossfade.', params: [] },
 	{ type: 'exponential_fade', name: 'Exponential Fade', kind: 'audio', category: 'Crossfade', description: 'A smooth logarithmic fade.', params: [] },

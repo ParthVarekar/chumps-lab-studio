@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import type { Project, Sequence } from '@cls/engine/src/seq/schema';
 import { CUT_TILES, cutOps, cutsOf } from '../shared/cuts';
+import { LIGHT_TILES } from '../shared/effect-tiles';
 import { applySeqOps, type SeqOp } from '../shared/seqops';
 import { ADD_TILES, CAPTION_STYLES, EFFECT_TILES, TRANSITION_TILES, type Tile } from '../src/ui/tiles';
 import { COMBOS, compileComboOps } from '../src/pro/combos';
@@ -35,7 +36,10 @@ const under = {
 type Make = { id: string; len: number; on: keyof typeof under; still?: number; ops: (at: number) => SeqOp[] | string };
 const list: Make[] = [];
 
-for (const t of CUT_TILES) list.push({ id: t.id, len: t.len + 0.8, on: 'cut', still: t.type === 'razor_slice' ? 0.43 : t.type === 'whip' ? 0.46 : t.type === 'cross_zoom' ? 0.42 : 0.5, ops: (at) => cutOps(p, seq(), t, cutsOf(p, seq()).find((c) => Math.abs(c.at - at - (t.len + 0.8) / 2) < 0.1)!) });
+for (const t of CUT_TILES) list.push({ id: t.id, len: t.len + 0.8, on: 'cut', still: t.type === 'razor_slice' ? 0.43 : t.type === 'whip' ? 0.46 : t.type === 'cross_zoom' ? 0.42 : t.type === 'spin' ? 0.4 : t.type === 'defocus' || t.type === 'mosaic' ? 0.43 : 0.5, ops: (at) => cutOps(p, seq(), t, cutsOf(p, seq()).find((c) => Math.abs(c.at - at - (t.len + 0.8) / 2) < 0.1)!) });
+for (const t of LIGHT_TILES) list.push({ id: t.id, len: t.type === 'light_sweep' ? 1.4 : 2, on: 'launch', still: t.type === 'light_sweep' ? 0.3 : 0.5, ops: (at) => t.onTitles
+	? [{ op: 'add_clip', track: 'V2', at, duration: 2, name: 'Title', graphic: { layers: [{ id: 'o1', type: 'text', name: 'Words', text: 'Boom!', x: 960, y: 540, width: 1700, style: { font: 'Archivo Black', size: 430, weight: 900, color: '#121316', align: 'center' } }] }, effects: [{ type: t.type, params: { width: 26, color: '#FFB224' } }] } as unknown as SeqOp]
+	: [{ op: 'add_effect', ids: [seq().videoTracks[0].clips.find((c) => Math.abs(c.start - at) < 0.01)!.id], type: t.type, params: { ...t.params, ...({ rgb_split: { amount: 16 }, halftone: { size: 22 }, mosaic: { size: 56 }, handheld: { amount: 130, speed: 220 }, heat_haze: { amount: 26, scale: 130 }, lens_distortion: { amount: 70 }, tilt_shift: { blur: 34, focus: 74, width: 22 }, vhs: { amount: 100 }, old_screen: { lines: 80, curve: 60 }, old_film: { dirt: 100 } } as Record<string, object>)[t.type] } }] });
 const words: Record<string, [Record<string, unknown>, { w: number; h: number }?, { x: number; y: number }?]> = {
 	title: [{ text: 'Your *title*' }, { w: 90, h: 34 }], 'big-word': [{ text: 'Boom.' }, { w: 90, h: 44 }], header: [{ text: 'Step one', align: 'center' }, { w: 70, h: 20 }], 'lower-third': [{ title: 'Ada Lovelace', subtitle: 'Programmer' }, { w: 84, h: 34 }, { x: 46, y: 74 }],
 	'step-badge': [{ n: 1 }, { w: 26, h: 46 }], chip: [{ color: '#3BD9A8', label: 'mint' }, { w: 28, h: 50 }], code: [{}, { w: 74, h: 66 }], terminal: [{ command: 'npm start', output: ['ready'] }, { w: 84, h: 52 }], 'slide-title': [{ text: 'New section' }, { w: 84, h: 32 }],

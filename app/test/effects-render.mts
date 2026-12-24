@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { Edd, type Edd as EddT } from '@cls/engine/src/edd/schema';
 import { EFFECTS, TRANSITIONS } from '@cls/engine/src/seq/defs';
+import { fitLut, packLut } from '@cls/engine/src/seq/lut';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { activeSequence, type Project } from '@cls/engine/src/seq/schema';
 import { getBundle } from '@cls/engine/scripts/lib/pipeline';
@@ -90,15 +91,17 @@ for (const c of CAPTION_STYLES) {
 }
 
 // standard video effects with values that must show
+const TABLE = packLut(fitLut({ title: '', size: 2, at: (r, g, b) => [Math.min(1, r * 1.1 + 0.05), g * 0.95, b * 0.7 + 0.12] }));
 const VIS: Record<string, Record<string, unknown>> = {
 	brightness_contrast: { brightness: 45, contrast: 30 }, hue_saturation: { hue: 120, saturation: 180 }, lumetri: { exposure: 1, saturation: 160, look: 'Teal & Orange', vignette: -3 },
 	tint: { black: '#001133', white: '#ffcc66' }, crop: { left: 20, top: 10 }, linear_wipe: { completion: 50 }, transform: { scale: 60, rotation: 15 }, posterize: { levels: 3 },
 	basic_3d: { swivel: 35, tilt: 15 }, glow: { radius: 40, intensity: 150 }, drop_shadow: { distance: 60, color: '#ffffff', opacity: 100 }, gaussian_blur: { blurriness: 30 }, directional_blur: { length: 60 },
+	rgb_split: { amount: 24 }, light_sweep: { every: 2.6 }, handheld: { amount: 120 }, heat_haze: { amount: 30 }, outline: { width: 30 }, lut: { table: TABLE },
 	sharpen: { amount: 100 }, noise: { amount: 70 }, gradient: { blend: 40 }, color_matte_fill: { opacity: 60 }, color_key: { threshold: 90 }, vignette: { amount: 80 },
 };
 const scaled = () => { const b = baseV2(); return v2([{ op: 'set_param', id: activeSequence(b).videoTracks[0].clips[0].id, effect: 'motion', param: 'scale', value: 60 }], b); };
 for (const e of EFFECTS.filter((x) => x.kind === 'video' && !x.fixed && !x.adjustment)) {
-	if (e.type === 'drop_shadow') { cases.push({ group: 'effect', name: e.name, t: 3, differ: true, base: { key: 'scaled', make: scaled }, project: () => { const b = scaled(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: e.type, params: VIS[e.type] as never }], b); } }); continue; }
+	if (e.type === 'drop_shadow' || e.type === 'outline') { cases.push({ group: 'effect', name: e.name, t: 3, differ: true, base: { key: 'scaled', make: scaled }, project: () => { const b = scaled(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: e.type, params: VIS[e.type] as never }], b); } }); continue; }
 	if (e.type === 'track_matte_key') {
 		cases.push({
 			group: 'effect', name: e.name, t: 3, differ: true,
@@ -373,7 +376,7 @@ const media = await startMediaServer(DIR);
 const glMode = isForceCpu() ? 'swangle' : 'angle';
 const browserExecutable = findRemotionBrowser();
 const browser = await openBrowser('chrome', { ...(browserExecutable ? { browserExecutable } : {}), chromiumOptions: { gl: glMode } });
-const SCALE = 0.5;
+const SCALE = Number(process.env.CLS_STILL_SCALE ?? 0.5);
 const still = async (id: string, props: Record<string, unknown>, frame: number, out: string) => {
 	const comp = await selectComposition({ serveUrl, id, inputProps: props, puppeteerInstance: browser, logLevel: 'error' });
 	await renderStill({ composition: comp, serveUrl, frame, output: out, inputProps: props, scale: SCALE, puppeteerInstance: browser, logLevel: 'error' });

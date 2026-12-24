@@ -322,7 +322,7 @@ export const TimelinePanel: React.FC = () => {
 		const p = here(e), row = layout.rows[rowAt(p.y)] ?? null, t = Math.max(0, snapTo(p.t, new Set(), false)), s = S(), get = (k: string) => e.dataTransfer.getData(`application/x-cls-${k}`), insert = e.ctrlKey;
 		showSnap(null);
 		if (e.dataTransfer.files?.length) { await placeAll(await s.importFiles(Array.from(e.dataTransfer.files)), t, row, insert); return; }
-		if (get('quick')) { await dropQuick(get('quick'), t); return; }
+		if (get('quick')) { await dropQuick(get('quick'), t, undefined, clipAt(p)?.clip.id); return; }
 		if (get('item')) { const { itemId, only, ids } = JSON.parse(get('item')) as { itemId: string; only?: 'video' | 'audio'; ids?: string[] }; await placeAll(ids ?? [itemId], t, row, insert, only); return; }
 		const hit = clipAt(p), fx = get('effect'), tr = get('transition');
 		if (fx && hit) { void s.run([{ op: 'add_effect', ids: s.selection.includes(hit.clip.id) ? s.selection : [hit.clip.id], type: fx }], `Apply ${EFFECT_BY_TYPE[fx]?.name ?? fx}`); return; }
