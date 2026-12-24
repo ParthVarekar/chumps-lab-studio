@@ -1,7 +1,7 @@
 /**
  * Runtime storage & temp housekeeping for Chumps Lab Studio (T-0068):
  *   - Isolates TEMP/TMP under `<studioRoot>/cache/tmp`.
- *   - Cleans leftover `remotion-*` and `puppeteer_dev_chrome_profile-*` folders older than 1 hour.
+ *   - Cleans leftover `remotion-*`, `puppeteer_dev_chrome_profile-*` and `cls-fast-*` folders older than 1 hour.
  *   - Enforces the LRU chunk cache cap (`8 GB` default, `CLS_CHUNK_CACHE_MAX_GB` override).
  *   - Rotates oversized log files under `<studioRoot>/logs/`.
  *   - Checks studio & temp drives for `< 5 GB` free disk space warnings.
@@ -29,7 +29,7 @@ export {
 };
 
 export const STALE_TEMP_MAX_AGE_MS = 60 * 60 * 1000;
-export const STALE_TEMP_DIR_PATTERN = /^(?:remotion-[\w.-]+|puppeteer_dev_chrome_profile-[\w.-]+)$/i;
+export const STALE_TEMP_DIR_PATTERN = /^(?:remotion-[\w.-]+|puppeteer_dev_chrome_profile-[\w.-]+|cls-fast-[\w.-]+)$/i;
 
 export interface TempCleanupReport {
 	scannedDirs: string[];

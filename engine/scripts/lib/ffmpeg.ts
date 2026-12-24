@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import type { Writable } from 'node:stream';
 import { resolveFfmpegBinary } from '../../../app/shared/app-paths';
 
 export const ffmpegPath = () => resolveFfmpegBinary('ffmpeg');
@@ -34,13 +35,12 @@ export const shippableH264Encoders = ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h26
 export const h264Encoders = [...hardwareEncoders, ...softwareEncoders] as const;
 export type EncoderName = typeof h264Encoders[number];
 
+/** The most a video of this size, speed and quality may take, in megabits per second. */
+export const h264Bitrate = ({ width, height, fps, crf }: { width: number; height: number; fps: number; crf: number }) => Math.max(1, Math.round((crf <= 16 ? 22 : crf <= 19 ? 16 : crf <= 22 ? 11 : 6) * Math.min(4, Math.sqrt(width * height / (1920 * 1080))) * Math.sqrt(fps / 30)));
 /** Use the actual output size and frame rate when translating the quality setting to bitrate-based encoders. */
 export function h264Args(encoder: EncoderName, options: { width: number; height: number; fps: number; crf: number; preset: string; bitrate?: string }) {
-	const { width, height, fps, crf, preset } = options;
-	const hdMbps = crf <= 16 ? 22 : crf <= 19 ? 16 : crf <= 22 ? 11 : 6;
-	const sizeFactor = Math.min(4, Math.sqrt(width * height / (1920 * 1080)));
-	const rateFactor = Math.sqrt(fps / 30);
-	const bitrate = options.bitrate ?? Math.max(1, Math.round(hdMbps * sizeFactor * rateFactor)) + 'M';
+	const { crf, preset } = options;
+	const bitrate = options.bitrate ?? h264Bitrate(options) + 'M';
 	const pixelFormat = encoder === 'h264_qsv' || encoder === 'h264_mf' ? 'nv12' : 'yuv420p';
 	const settings = {
 		h264_nvenc: ['-profile:v', 'main', '-preset', 'p4', '-rc', 'vbr', '-cq', String(crf), '-b:v', bitrate, '-maxrate', bitrate],
@@ -61,6 +61,8 @@ export const h264Mp4Args = [
 	'-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
 	'-bsf:v', 'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1', '-video_track_timescale', '90000',
 ];
+/** The same for film from the browser's encoder, which puts colour samples in the middle of their four pixels. */
+export const h264FilmArgs = h264Mp4Args.map((a) => (a.startsWith('h264_metadata=') ? `${a}:chroma_sample_loc_type=1` : a));
 /**
  * Options for ffmpeg's `scale` filter that turn a source into the export's colours. Measured on interfaces, flat colour,
  * noise and a test pattern: without the rounding flags every frame comes out about two levels darker (of 255), and at the
@@ -86,4 +88,18 @@ export function runFfmpeg(args: string[]) {
 		const msg = r.error?.message || (r.stderr ?? '').trim().slice(-2000) || 'exit code ' + r.status;
 		throw new Error('ffmpeg failed: ' + msg);
 	}
+}
+
+/** The same without holding up everything else meanwhile. `feed` writes what the program reads from its input. Gives back what it said. */
+export function ffmpegJob(args: string[], feed?: (input: Writable) => Promise<void>, loglevel = 'error'): Promise<string> {
+	return new Promise((done, fail) => {
+		const child = spawn(ffmpegPath(), ['-hide_banner', '-nostats', '-loglevel', loglevel, '-y', ...args], { stdio: [feed ? 'pipe' : 'ignore', 'ignore', 'pipe'], windowsHide: true });
+		let said = '', wrong: Error | null = null;
+		child.stderr!.setEncoding('utf8').on('data', (d: string) => { said = (said + d).slice(-64_000); });
+		child.once('error', (e) => { wrong ??= e; });
+		child.once('close', (code) => { if (code === 0 && !wrong) done(said); else fail(new Error('ffmpeg failed: ' + (said.trim().slice(-2000) || wrong?.message || `exit code ${code}`))); });
+		// (When the program ends early, writing to it fails as well. What it said is the better answer.)
+		child.stdin?.on('error', () => {});
+		if (feed) feed(child.stdin!).then(() => child.stdin!.end(), (e) => { wrong = e; child.stdin!.destroy(); child.kill(); });
+	});
 }

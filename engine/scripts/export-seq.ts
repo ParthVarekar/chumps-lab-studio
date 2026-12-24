@@ -1,7 +1,7 @@
 // Export a v2 sequence (studio.json) to MP4.
 //   npx tsx scripts/export-seq.ts <project-dir> [--seq id] [--out file.mp4] [--range entire|inout|workarea|<from>-<to>]
 //        [--scale 1] [--crf 18] [--preset veryfast] [--encoder auto|gpu|cpu] [--concurrency N]
-//        [--captions burn|srt|none] [--loudness -14|off] [--no-cache] [--mark "text in the corner"]
+//        [--captions burn|srt|none] [--loudness -14|off] [--no-cache] [--mark "text in the corner"] [--way fast|shots] [--lanes N]
 // The last line printed is the output path.
 import { exportSequence } from './lib/pipeline2';
 
@@ -21,6 +21,7 @@ async function main() {
 			concurrency: flag('--concurrency') ? Number(flag('--concurrency')) : undefined,
 			audioBitrate: flag('--audio-bitrate'), captions: flag('--captions') as never, loudness: loud === 'off' ? null : loud ? Number(loud) : undefined,
 			useCache: !args.includes('--no-cache'), mark: flag('--mark'),
+			way: flag('--way') as 'fast' | 'shots' | undefined, lanes: flag('--lanes') ? Number(flag('--lanes')) : undefined,
 		});
 		console.log(`exported ${r.frames} frames (${r.renderedFrames} rendered, ${r.chunks} chunks, ${r.audioClips} audio clips, ${r.encoder}, ${r.gl}, ${r.concurrency} threads) in ${r.seconds.toFixed(1)} s`);
 		console.log(r.output);

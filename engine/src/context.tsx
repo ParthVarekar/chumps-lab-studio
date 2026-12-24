@@ -27,12 +27,12 @@ export const CameraScaleContext = createContext(1);
 export const useCameraScale = () => useContext(CameraScaleContext);
 
 /** Resolve a project-relative asset path (forward slashes) to a URL. */
-export const useAsset = (src: string): string => {
-	const { assetBase } = useStudio();
+export const assetUrl = (assetBase: string, src: string): string => {
 	if (/^(https?:|data:|blob:)/.test(src)) return src;
 	const base = assetBase.endsWith('/') ? assetBase : `${assetBase}/`;
 	return base + src.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
 };
+export const useAsset = (src: string): string => assetUrl(useStudio().assetBase, src);
 
 /**
  * Text is measured to fit its box, so nothing may render before the fonts are loaded: a measurement

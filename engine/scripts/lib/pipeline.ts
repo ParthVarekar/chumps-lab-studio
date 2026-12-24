@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { getCacheDir, resolveAppPaths, resolveRemotionBundleDir } from '../../../app/shared/app-paths';
 import { Edd, type Beat } from '../../src/edd/schema';
 import { beatFrameRange } from '../../src/edd/timing';
+import { buildFastPage, hasFastPage } from './fast';
 import { fileFingerprint, hashTree, sha256, stableStringify } from './hash';
 import { ffmpegPath, h264Args, runFfmpeg as ffmpeg } from './ffmpeg';
 import { concurrencyFor, isForceCpu, probeHardware, requireRemotionBrowser, resolveEncoder } from './hw';
@@ -112,6 +113,7 @@ export const getBundle = async (quiet = false) => {
 		const { bundle } = await import('@remotion/bundler');
 		await bundle({ entryPoint: join(ENGINE_DIR, 'src', 'index.ts'), outDir, publicDir: join(ENGINE_DIR, 'public') });
 	}
+	if (!hasFastPage(outDir)) await buildFastPage(outDir);
 	return { serveUrl: outDir, engineHash };
 };
 

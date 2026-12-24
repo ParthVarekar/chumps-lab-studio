@@ -5,6 +5,7 @@ import { IdeaPicture, IdeaPictureProps } from './Idea';
 import { BarChart, BarChartProps, Gauge, GaugeProps } from './tech/Charts';
 import { CodeBlock, CodeBlockProps, Terminal, TerminalProps, terminalBeats } from './tech/Code';
 import { NeuralNet, NeuralNetProps } from './tech/NeuralNet';
+import { KeyCaps, KeyCapsProps } from './KeyCaps';
 import { SlideTitle, SlideTitleProps, Stamp, StampProps, stampBeats, StrikeReplace, StrikeReplaceProps, strikeReplaceBeats, TiltedLabel, TiltedLabelProps, TypewriterTitle, TypewriterTitleProps, typewriterTitleBeats } from './CreatorTitles';
 import { BeforeAfter, BeforeAfterProps, BracketCallout, BracketCalloutProps, ChapterCard, ChapterCardProps, CounterRoll, CounterRollProps, counterRollBeats, CursorGlide, CursorGlideProps, cursorGlideBeats, DiagramFlow, DiagramFlowProps, diagramFlowBeats, DocHighlightCard, DocHighlightCardProps, docHighlightCardBeats, ProgressBar, ProgressBarProps, progressBarBeats, ToastCard, ToastCardProps } from './CreatorGraphics';
 import { LookalikeMask, LookalikeProps } from './LookalikeMask';
@@ -57,6 +58,7 @@ export const REGISTRY: Record<string, ComponentDef> = {
 	SlideTitle: { description: 'Bold display section title that slides in with directional motion blur and crisp dark stroke', props: SlideTitleProps, Component: SlideTitle, space: 'screen' },
 	TiltedLabel: { description: 'Energetic rotated keyword label with thick outline ("Variables", "Operators")', props: TiltedLabelProps, Component: TiltedLabel, space: 'stage' },
 	TypewriterTitle: { description: 'Typed-on title with blinking cursor (exact duration scales from text length / charsPerSecond)', props: TypewriterTitleProps, Component: TypewriterTitle, space: 'screen', beats: typewriterTitleBeats },
+	KeyCaps: { description: 'A keyboard shortcut as the keys one presses (Ctrl + K), with an optional note what it does', props: KeyCapsProps, Component: KeyCaps, space: 'screen' },
 	Stamp: { description: 'Verdict stamp ("FAILED" / "WORKS") that slams onto screen at an angle with double border', props: StampProps, Component: Stamp, space: 'screen', beats: stampBeats },
 	StrikeReplace: { description: 'Strikes through oldText and pops newText cleanly below', props: StrikeReplaceProps, Component: StrikeReplace, space: 'screen', beats: strikeReplaceBeats },
 	CounterRoll: { description: 'Animated numerical stat counter rolling cleanly from start to end with prefix/suffix/label', props: CounterRollProps, Component: CounterRoll, space: 'screen', beats: counterRollBeats },

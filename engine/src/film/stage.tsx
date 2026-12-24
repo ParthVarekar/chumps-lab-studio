@@ -4,7 +4,8 @@
  * media (0…1), so the same region works at any slab size or zoom.
  */
 import React from 'react';
-import { Freeze, Img, OffthreadVideo, Sequence, useVideoConfig } from 'remotion';
+import { Freeze, Img, Sequence, useVideoConfig } from 'remotion';
+import { Footage } from '../footage';
 import { useAsset } from '../context';
 import { at, BOLD, CASE, clamp, EASE, FONT, INK, isNarrow, lerp, rd, tk, useOwnBoard, WIDE, type BoardSize, type EaseName, type GroundTokens } from './kit';
 
@@ -70,9 +71,9 @@ export const Media: React.FC<{ m: MediaRef; t: number; style?: React.CSSProperti
 	const s = from + Math.max(0, t - delay) * speed;
 	if (t < delay || s >= until) {
 		const hold = t < delay ? from : until;
-		return <Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={Math.max(0, Math.round(hold * fps))} style={css} /></Freeze>;
+		return <Freeze frame={0}><Footage src={src} muted trimBefore={Math.max(0, Math.round(hold * fps))} style={css} /></Freeze>;
 	}
-	return <Sequence from={Math.round(delay * fps)} layout="none"><OffthreadVideo src={src} muted trimBefore={Math.max(0, Math.round(from * fps))} playbackRate={speed} style={css} /></Sequence>;
+	return <Sequence from={Math.round(delay * fps)} layout="none"><Footage src={src} muted trimBefore={Math.max(0, Math.round(from * fps))} playbackRate={speed} style={css} /></Sequence>;
 };
 
 /** The slab: product UI as an object with an edge and a shadow. `crop` shows only part of the media. */

@@ -25,6 +25,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buildFastPage, hasFastPage } from '../../engine/scripts/lib/fast';
 import { probeFfmpeg, shippableH264Encoders, type FfmpegProbeResult } from '../../engine/scripts/lib/ffmpeg';
 import { hashTree } from '../../engine/scripts/lib/hash';
 import { LicenceConfig } from '../shared/licence';
@@ -40,6 +41,7 @@ const EXTERNALS = [
 	'@remotion/compositor-*',
 	'@remotion/bundler',
 	'electron',
+	'esbuild', // (only for building; what it would build at run time is built in)
 ];
 
 const workspacePlugin: Plugin = {
@@ -145,7 +147,7 @@ export async function buildRemotionBundle(
 	if (!opts.force && existsSync(indexHtml) && existsSync(metaPath)) {
 		try {
 			const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { engineHash?: unknown };
-			if (meta?.engineHash === engineHash) {
+			if (meta?.engineHash === engineHash && hasFastPage(outDir)) {
 				return { outDir, engineHash, reused: true };
 			}
 		} catch {
@@ -166,6 +168,7 @@ export async function buildRemotionBundle(
 		if (!existsSync(path.join(tmpOut, 'index.html'))) {
 			throw new Error(`Remotion build produced no index.html in "${tmpOut}"`);
 		}
+		await buildFastPage(tmpOut, ENGINE_DIR);
 		writeFileSync(metaPathJoin(tmpOut), JSON.stringify({ engineHash, builtAt: new Date().toISOString() }, null, 2));
 		rmSync(outDir, { recursive: true, force: true });
 		renameSync(tmpOut, outDir);

@@ -35,6 +35,8 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 | `CLS_ELEMENT_MODEL` | dots-3-note-preview (free) | The element designer's model (chosen by `app/test/model-bench.mts`). |
 | `CLS_FFMPEG`, `CLS_FFPROBE` | Studio `app/bin`, then PATH | Override the respective media executable. On Windows the installer layout is `app/bin/ffmpeg.exe` and `app/bin/ffprobe.exe`. Set both to test a separate build. |
 | `CLS_H264_ENCODER` | automatic | Force a working H.264 encoder for export tests. A missing encoder or GPU encoder with CPU mode produces an error. |
+| `CLS_EXPORT_WAY` | automatic | `shots` makes every export by screenshots, as before 24 Dec 2026: slow, for comparing or if a graphics card draws nonsense. |
+| `CLS_FAST_GPU` | the strong one | `weak` lets the export draw on the built-in graphics of a laptop with two (for tests; it goes there by itself if the strong one fails). |
 | `CLS_FORCE_CPU` | off | `1` tests the 4-core CPU-only laptop path with software encoding and GL, capped render concurrency, and no local LLM. |
 
 ## CPU and GPU laptops
@@ -44,8 +46,8 @@ panel and on the Export screen) and picks paths by itself:
 
 | Work | GPU laptop | CPU-only laptop |
 |---|---|---|
-| Export encode | NVENC, then QSV, then AMF (each verified with a real one-second encode) | Media Foundation, then OpenH264, then x264 if the configured build enables GPL |
-| Export render | Remotion in Chrome with GPU GL (ANGLE) | Software GL (`swangle`), fewer render threads |
+| Export encode | in the render browser on the graphics card; else NVENC, then QSV, then AMF (each verified with a real one-second encode) | Media Foundation, then OpenH264, then x264 if the configured build enables GPL |
+| Export render | the render browser draws on the graphics card (`engine/src/fast/`), else Remotion's screenshots | Software GL (`swangle`), fewer render threads |
 | Render concurrency | from cores and free RAM | from cores and free RAM, capped |
 | Failure | tries the next working encoder and can retry frame rendering with software GL | tries the next working software encoder, then reports the failure |
 | Transcription | GPU | CPU int8 |

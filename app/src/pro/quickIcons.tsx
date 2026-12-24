@@ -300,6 +300,15 @@ const ICONS: Record<string, () => React.ReactNode> = {
 			<rect x={25} y={10.8} width={1.8} height={4.5} fill={Y} />
 		</Screen>
 	),
+	'key-caps': () => (
+		<Screen lines={false}>
+			<Lines o={0.3} />
+			<rect x={7} y={8} width={14} height={10} rx={2} fill={K} stroke="#fff" strokeOpacity={0.35} strokeWidth={0.6} />
+			<T x={14} y={14.8} size={4.6} stroke={false}>Ctrl</T>
+			<rect x={23.5} y={8} width={10} height={10} rx={2} fill={K} stroke="#fff" strokeOpacity={0.35} strokeWidth={0.6} />
+			<T x={28.5} y={15.2} size={6} stroke={false}>K</T>
+		</Screen>
+	),
 	stamp: () => (
 		<Screen lines={false}>
 			<Lines o={0.3} />

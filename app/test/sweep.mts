@@ -75,6 +75,7 @@ for (const group of groups) for (const shape of shapes) for (const look of group
 }
 const project = { ...base, items, sequences, activeSequence: sequences[0].id };
 writeFileSync(`${DIR}/studio.json`, JSON.stringify(project));
+if (process.env.SWEEP_PROJECT_ONLY) { console.log(`${sequences.length} sequences written, nothing drawn`); process.exit(0); } // (for test/fast-same.mts)
 const go = promisify(execFile), t0 = Date.now(); let next = 1;
 const draw = async (j: (typeof jobs)[number]) => { await go(process.execPath, ['../node_modules/tsx/dist/cli.mjs', 'scripts/film-sheet.ts', DIR, '--seq', j.seq, '--at', j.times.join(','), '--cols', String(j.cols), '--scale', String(j.scale), '--jobs', '2', '--out', `${OUT}/${j.name}.jpg`], { cwd: '../engine', maxBuffer: 1 << 24 }).catch((e: { stderr?: string; message: string }) => { console.log(`${j.name} failed: ${(e.stderr || e.message).trim().split('\n').slice(-14).join('\n').slice(0, 1800)}`); process.exit(1); }); };
 // The first one alone: it may have to build the bundle.

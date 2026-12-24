@@ -75,7 +75,7 @@ export const SeqOp = z.discriminatedUnion('op', [
 	z.object({ op: z.literal('activate_sequence'), id: Id }),
 	z.object({ op: z.literal('delete_sequence'), id: Id }),
 	z.object({ op: z.literal('add_item'), item: z.record(z.string(), z.unknown()) }),
-	z.object({ op: z.literal('set_item'), id: Id, name: z.string().optional(), path: z.string().optional(), duration: Sec.optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), fps: z.number().positive().optional(), hasAudio: z.boolean().optional(), hasVideo: z.boolean().optional(), label: LabelColor.nullable().optional(), binId: z.string().nullable().optional(), inPoint: Sec.nullable().optional(), outPoint: Sec.nullable().optional(), color: z.string().optional() }),
+	z.object({ op: z.literal('set_item'), id: Id, name: z.string().optional(), path: z.string().optional(), pointer: z.string().optional().describe('file with the way of the pointer, for a recording made without it'), duration: Sec.optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), fps: z.number().positive().optional(), hasAudio: z.boolean().optional(), hasVideo: z.boolean().optional(), label: LabelColor.nullable().optional(), binId: z.string().nullable().optional(), inPoint: Sec.nullable().optional(), outPoint: Sec.nullable().optional(), color: z.string().optional() }),
 	z.object({ op: z.literal('remove_item'), id: Id }),
 	z.object({ op: z.literal('add_bin'), name: z.string(), parent: z.string().nullable().optional() }),
 	z.object({ op: z.literal('set_bin'), id: Id, name: z.string().optional(), parent: z.string().nullable().optional() }),
@@ -1217,6 +1217,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			const it = x.p.items.find((i) => i.id === op.id) ?? fail(`no item ${op.id}`);
 			if (op.name !== undefined) { it.name = op.name; if (it.kind === 'sequence') { const q = x.p.sequences.find((qq) => qq.id === it.sequenceId); if (q) q.name = op.name; } }
 			if (op.path !== undefined) it.path = op.path;
+			if (op.pointer !== undefined) { if (op.pointer) it.pointer = op.pointer; else delete it.pointer; }
 			if (op.duration !== undefined) it.duration = op.duration;
 			if (op.width !== undefined) it.width = op.width;
 			if (op.height !== undefined) it.height = op.height;

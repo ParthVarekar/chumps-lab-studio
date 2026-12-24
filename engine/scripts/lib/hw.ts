@@ -250,6 +250,8 @@ let loggedFfmpeg = false;
 /** Probe the machine once and cache the result. Pass `refresh: true` to re-run, or `skipChromeGl: true` for fast CLI sync checks. */
 export async function probeHardware(opts: { outputDir?: string; refresh?: boolean; skipChromeGl?: boolean } = {}): Promise<SystemInfo> {
 	const forceCpu = isForceCpu();
+	// The editor has looked already and tells its exports (server/export-jobs.ts): trying every encoder takes a second.
+	if (!cached && !opts.refresh && process.env.CLS_HARDWARE) try { cached = JSON.parse(process.env.CLS_HARDWARE) as SystemInfo; } catch { /* then we look ourselves */ }
 	if (cached && !opts.refresh && cached.forceCpu === forceCpu) {
 		// Always refresh live free RAM & disk space even on cached probe
 		const disk = freeDiskSpaceGb(opts.outputDir ?? cached.outputDrive);

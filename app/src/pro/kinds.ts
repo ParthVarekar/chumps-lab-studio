@@ -19,7 +19,7 @@ export const LABELS: Record<string, string> = {
 };
 export const LABEL_NAMES: Record<string, string> = { iris: 'Iris', rose: 'Rose', mango: 'Mango', tan: 'Ember', caribbean: 'Mint', cerulean: 'Sky', yellow: 'Lime', lavender: 'Lavender', violet: 'Violet', purple: 'Purple', magenta: 'Magenta', blue: 'Blue', teal: 'Teal', forest: 'Forest', green: 'Green', brown: 'Brown' };
 
-const WORDS = new Set(['Title', 'KineticWord', 'Header', 'UILabel', 'StepBadge', 'LowerThird', 'Captions', 'SlideTitle', 'TiltedLabel', 'TypewriterTitle', 'Stamp', 'StrikeReplace', 'CounterRoll', 'ToastCard', 'ChapterCard', 'CodeBlock', 'Terminal', 'FilmStatement', 'FilmTranscript', 'FilmChapter', 'FilmEndCard', 'FilmSwitches', 'FilmAsk', 'FilmShell', 'FilmStat']);
+const WORDS = new Set(['Title', 'KineticWord', 'Header', 'UILabel', 'StepBadge', 'LowerThird', 'Captions', 'SlideTitle', 'TiltedLabel', 'TypewriterTitle', 'Stamp', 'KeyCaps', 'StrikeReplace', 'CounterRoll', 'ToastCard', 'ChapterCard', 'CodeBlock', 'Terminal', 'FilmStatement', 'FilmTranscript', 'FilmChapter', 'FilmEndCard', 'FilmSwitches', 'FilmAsk', 'FilmShell', 'FilmStat']);
 const MARKS = new Set(['Highlight', 'Spotlight', 'BlurRegion', 'Arrow', 'ClickRipple', 'CursorGlide', 'BracketCallout', 'Lookalike', 'FilmProgress']);
 const MOMENTS = new Set(['Flash', 'FadeBlack', 'Wipe', 'Reveal', 'Glitch', 'Vignette', 'Letterbox', 'MemeCut']);
 

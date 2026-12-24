@@ -29,6 +29,8 @@ const OUT = path.resolve(process.argv[2] ?? 'D:/ChumpsLabStudio/cache/effects-ch
 const FILTER = process.argv[3] ? new RegExp(process.argv[3], 'i') : null;
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
+// CLS_FAST_SAME=1: also draw each case through the fast export, which has to give the same picture.
+const FAST = process.env.CLS_FAST_SAME ? await import('./lib/fast-still.mjs') : null;
 const DIR = path.resolve(process.argv[4] ?? 'D:/ChumpsLabStudio/projects/showcase');
 const FOOT = 'media/footage.mp4';
 const FPS = 30, W = 1920, H = 1080, LEN = 20, SRC = 30;
@@ -389,6 +391,12 @@ for (const c of cases) {
 		if (!baseCache.has(bkey)) { const f = path.join(OUT, `_base-${bkey}.png`); await still('SequenceVideo', { project: (c.base?.make ?? baseV2)(), assetBase: media.url, noAudio: true }, frame, f); baseCache.set(bkey, f); }
 		const fv2 = path.join(OUT, `${slug}-v2.png`);
 		await still('SequenceVideo', { project: c.project(), assetBase: media.url, noAudio: true }, frame, fv2);
+		if (FAST) {
+			const p = c.project(), [f] = await FAST.fastStills(DIR, p, p.activeSequence, [frame], SCALE), n = FAST.near(f.nv12, FAST.pngNv12(fv2, f), f);
+			if ((n.worst < 22 || n.db < 34)) FAST.savePng(f, path.join(OUT, `${slug}-fast.png`));
+			console.log(`${(n.worst < 22 || n.db < 34) ? 'DIFF' : 'same'} ${c.group.padEnd(10)} ${c.name.padEnd(34)} ${n.db.toFixed(1).padStart(5)} dB, worst block ${n.worst.toFixed(1).padStart(5)} at ${n.at.join(',')}${f.under ? ', under' : ''}`);
+			continue;
+		}
 		const vsBase = psnr(fv2, baseCache.get(bkey)!);
 		let vsV1: number | undefined;
 		if (c.edd) { const fv1 = path.join(OUT, `${slug}-v1.png`); await still('EddBeat', { edd: c.edd(), assetBase: media.url, beatIndex: 0 }, frame, fv1); vsV1 = psnr(fv2, fv1); }

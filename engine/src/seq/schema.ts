@@ -210,6 +210,7 @@ export const Item = z.object({
 	binId: z.string().nullable().default(null),
 	label: LabelColor.optional(),
 	path: z.string().optional().describe('project-relative media file'),
+	pointer: z.string().optional().describe('for a screen recording made without the system pointer: the file with its way, clicks and shortcuts (drawn by the Pointer effect)'),
 	duration: z.number().nullable().default(null).describe('seconds; null for stills and synthetic items (any length)'),
 	width: z.number().nullable().default(null),
 	height: z.number().nullable().default(null),

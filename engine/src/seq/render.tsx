@@ -7,6 +7,8 @@
  */
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Audio, Easing, Freeze, getRemotionEnvironment, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Footage } from '../footage';
+import { PointerLayer } from '../components/Pointer';
 import { REGISTRY } from '../components/registry';
 import { SPEAKS_FOR_ITSELF } from '../film/index';
 import { CLIP_COLORS, filmVars, INK, PAPER } from '../film/kit';
@@ -311,7 +313,7 @@ const vignetteBg = (amount: number, mid: number, round: number, feather: number,
 };
 
 // ------------------------------------------------------------------ effect stack
-interface FxCtx { W: number; H: number; lt: number; frame: number; fps: number; clip: Clip; uid: string; seqTime: number }
+interface FxCtx { W: number; H: number; lt: number; frame: number; fps: number; clip: Clip; uid: string; seqTime: number; item?: Item }
 const Fill: React.FC<{ style?: React.CSSProperties; children?: React.ReactNode }> = ({ style, children }) => <div style={{ position: 'absolute', inset: 0, ...style }}>{children}</div>;
 
 /** Wraps `child` in one effect. Unknown or audio effects pass through. */
@@ -557,6 +559,17 @@ function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNo
 		}
 		case 'color_matte_fill':
 			return <Fill>{child}<Fill style={{ background: P<string>('color'), opacity: P<number>('opacity') / 100 }} /></Fill>;
+		case 'pointer': {
+			const it = x.item;
+			if (!it?.pointer || !it.width || !it.height) return child;
+			const kx = W / it.width, ky = H / it.height, k = x.clip.fit === 'none' ? 1 : x.clip.fit === 'fill' ? Math.max(kx, ky) : Math.min(kx, ky), w = x.clip.fit === 'stretch' ? W : it.width * k, h = x.clip.fit === 'stretch' ? H : it.height * k;
+			return (
+				<Fill>
+					{child}
+					<PointerLayer src={it.pointer} seconds={remappedSourceSec(x.clip, lt, x.fps).srcSec} box={{ x: (W - w) / 2, y: (H - h) / 2, w, h }} lines={it.height} look={{ size: P<number>('size'), smooth: P<number>('smooth'), click: P<string>('click'), color: P<string>('color'), hide: P<boolean>('hide') }} />
+				</Fill>
+			);
+		}
 		case 'timecode':
 		case 'clip_name': {
 			const size = (P<number>('size') / 100) * H;
@@ -740,7 +753,7 @@ const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number; post: number
 		if (!clip.reverse && !hasRemap && !blend) {
 			if (headDeficit <= 0.005 && !tailExceeded) {
 				const startSrc = Math.max(0, clip.srcIn - pre * clip.speed);
-				return <OffthreadVideo src={src} muted trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />;
+				return <Footage src={src} muted trimBefore={fr(startSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />;
 			}
 			// Insufficient media handles on a transition: repeat first/last source frame outside media bounds so video never slips out of sync or flashes black.
 			const headF = fr(headDeficit, fps);
@@ -752,17 +765,17 @@ const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number; post: number
 				<>
 					{headF > 0 ? (
 						<RSequence from={0} durationInFrames={headF} layout="absolute-fill">
-							<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={0} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
+							<Freeze frame={0}><Footage src={src} muted trimBefore={0} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
 						</RSequence>
 					) : null}
 					{mainEndF > headF ? (
 						<RSequence from={headF} durationInFrames={mainEndF - headF} layout="absolute-fill">
-							<OffthreadVideo src={src} muted trimBefore={fr(mainStartSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />
+							<Footage src={src} muted trimBefore={fr(mainStartSrc, fps)} playbackRate={clip.speed} style={box} pauseWhenBuffering={false} />
 						</RSequence>
 					) : null}
 					{totalF > mainEndF ? (
 						<RSequence from={mainEndF} durationInFrames={totalF - mainEndF} layout="absolute-fill">
-							<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={lastSrcF} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
+							<Freeze frame={0}><Footage src={src} muted trimBefore={lastSrcF} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
 						</RSequence>
 					) : null}
 				</>
@@ -779,14 +792,14 @@ const MediaContent: React.FC<{ item: Item; clip: Clip; pre: number; post: number
 			const alpha = clamp(exactF - f0, 0, 1);
 			return (
 				<>
-					<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={f0} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
+					<Freeze frame={0}><Footage src={src} muted trimBefore={f0} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>
 					{alpha > 0.02 && f1 !== f0 ? (
-						<Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={f1} playbackRate={1} style={{ ...box, opacity: alpha }} pauseWhenBuffering={false} /></Freeze>
+						<Freeze frame={0}><Footage src={src} muted trimBefore={f1} playbackRate={1} style={{ ...box, opacity: alpha }} pauseWhenBuffering={false} /></Freeze>
 					) : null}
 				</>
 			);
 		}
-		return <Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={Math.max(0, Math.round(exactF))} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>;
+		return <Freeze frame={0}><Footage src={src} muted trimBefore={Math.max(0, Math.round(exactF))} playbackRate={1} style={box} pauseWhenBuffering={false} /></Freeze>;
 	}
 	return null;
 };
@@ -930,7 +943,7 @@ const ClipView: React.FC<{ clip: Clip; track: Track; w: Windows; depth: number }
 			if (nested) content = <Nested seq={nested} from={-fr(clip.srcIn - w.pre, fps)} fit={clip.fit} depth={depth + 1} />;
 		}
 	}
-	const fx: FxCtx = { W, H, lt: ltc, frame, fps, clip, uid: `${depth}-${clip.id}`, seqTime: clip.start + lt };
+	const fx: FxCtx = { W, H, lt: ltc, frame, fps, clip, uid: `${depth}-${clip.id}`, seqTime: clip.start + lt, item };
 	let node: React.ReactNode = <Fill>{content}</Fill>;
 	for (const e of clip.effects) if (e.type !== 'motion' && e.type !== 'opacity' && e.type !== 'track_matte_key') node = applyEffect(e, node, fx);
 	const mo = fixedEffect(clip, 'motion');

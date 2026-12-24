@@ -41,7 +41,7 @@ flowchart LR
 | **Server** | `app/server/` | Node | Serves the UI, opens/saves projects, applies ops, export, AI, media, library. |
 | **Command layer** | `app/shared/seqops.ts` (v2), `app/shared/ops.ts` (v1) | both | The only way a project changes. Pure functions, shared by the UI (for live previews), the server, the AI and tests. |
 | **Engine** | `engine/src/` | browser + headless Chrome | Remotion compositions that draw a project. The same code draws the live preview and the export. |
-| **Export pipeline** | `engine/scripts/lib/pipeline2.ts`, `hw.ts` | Node | Chunked, cached rendering + ffmpeg audio mix, loudness and encode. |
+| **Export pipeline** | `engine/scripts/lib/pipeline2.ts`, `fast.ts`, `hw.ts`; `engine/src/fast/` | Node + render browser | Chunked, cached drawing and encoding on the graphics card, ffmpeg audio mix, loudness. |
 | **Sidecar** | `sidecar/src/cls_sidecar/` | Python | Transcription (Parakeet or a whisper.cpp of one's own), OCR (RapidOCR), footage analysis, the auto-edit planner and compiler, TTS (Kokoro), sound/sticker libraries, model gateway. |
 
 ## Data model
@@ -106,22 +106,52 @@ headless Chrome (export), which is why the preview and the export match.
 ## Export (`engine/scripts/lib/pipeline2.ts`)
 
 1. **Hardware** (`hw.ts`): working encoders (NVENC, QSV, AMF, x264, each tested with a real 1-second encode), cores,
-   free RAM and disk, and Chrome GL. Render concurrency is sized from cores and RAM.
-2. **Video in chunks** (~10 s). Each chunk is keyed by what it contains, so unchanged chunks come from the cache on
-   re-export.
-   - Plain chunks (footage without effects, optionally with burned captions) take an ffmpeg **smart-render** fast
-     path.
-   - The rest render through Remotion in headless Chrome, with GPU GL, or software GL (`swangle`) when there's no
-     GPU.
-   - Chunks are normalised to one stream format and concatenated without re-encoding.
-3. **Audio:**
-   - one ffmpeg filter graph mixes every audio clip with its gain envelope (volume keyframes, crossfades, track
-     volume, ducking);
-   - two-pass loudness normalisation brings it to the sequence target;
-   - long timelines use `-filter_complex_script`.
-4. **Mux** to MP4, plus an SRT when captions are exported as a file.
-5. On a render failure on the GPU path, it retries once on the safe CPU path (x264, software GL, low concurrency).
-   Progress and an ETA stream to the Export screen. Cancel stops it cleanly.
+   free RAM and disk. The server tells its exports what it found (`CLS_HARDWARE`), so they don't look again.
+2. **The plan:** the video in chunks of 10 s. Each is keyed by what it contains, so unchanged chunks come from the cache on
+   re-export. Two browsers draw side by side, each a stretch of its own; who is done takes half of what the slowest has left.
+3. **Four ways to make a chunk**, the first that works on this computer:
+
+   | Way | How | 1080p on an RTX 5050 |
+   |---|---|---|
+   | `film` | the render browser draws the frame on the graphics card and encodes it there, too | 100 to 320 frames a second |
+   | `fast` | the same drawing, but the pixels go to ffmpeg: no graphics card that encodes, or *Processor* was chosen | 60 to 100 |
+   | `plain` | next to `fast`: footage nobody changed goes through ffmpeg alone | 60 to 130 |
+   | `shots` | Remotion takes a screenshot of every frame | 10 to 17 |
+
+   All pieces of one video come from the same encoder. If it fails, the whole video starts over with the next one.
+4. **Audio** is mixed while the pictures are made: one ffmpeg filter graph with the gain envelope of every clip (volume
+   keyframes, crossfades, track volume, ducking), measured on the way and brought to the sequence's loudness.
+5. **Join** to MP4 without encoding again, plus an SRT when captions are exported as a file.
+
+Progress and an ETA stream to the Export screen. Cancel stops it cleanly.
+
+### Drawing without screenshots (`engine/src/fast/`)
+
+| File | Job |
+|---|---|
+| `page.tsx` | Mounts the same `SequenceVideo` as the editor in a page of our own and goes through the frames. |
+| `capture.ts` | Chrome's *HTML in canvas* (`drawElementImage`) draws the page into a canvas on the graphics card. A shader lays it over the recording and makes what the encoder wants (BT.709, limited range). |
+| `places.ts` | Every place that shows a recording. Best is *under* the page: the page has a hole there, and the shader puts the decoded picture beneath, without a copy. That is only the same if nothing between the recording and the frame changes it (a filter, a mask, a turn in space), nothing lies below it and nothing above mixes with it (`mix-blend-mode`, `backdrop-filter`); it is looked up for every frame. The blur of a moving camera is done in the shader as well. Otherwise the pixels are fetched by a worker and drawn into the page. |
+| `frames.ts` | Reads a recording forward with mediabunny and the browser's decoder, a few pictures ahead. Scouts go to the next cuts early. |
+| `film.ts` | The browser's encoder at a constant quality, with a limit for the data rate. |
+| `../footage.tsx` | The component all recordings go through: Remotion's `OffthreadVideo`, or a canvas when the page brings a reader. |
+
+Node's side is `engine/scripts/lib/fast.ts`: the render browser over a pipe (no port), its beat (`HeadlessExperimental.beginFrame`;
+left alone a browser makes 60 pictures a second at most), and a small server for the page and the media.
+
+At the start the page draws and encodes two known colours and looks at what comes back. A graphics card that gets that wrong
+is not used; a laptop's other one is tried, then the next way.
+
+What cost time, for whoever changes this (Chrome 158, all measured):
+
+- A canvas inside the page is fetched back from the graphics card for every frame unless it lives in main memory
+  (`willReadFrequently`), and it is drawn at the wrong place if its box doesn't start at 0/0, unless it has a transform of its own.
+- `texElementSubImage2D`, and `texSubImage2D` into a texture made with `texStorage2D`, go through main memory. `texImage2D` doesn't.
+- `fetch` sends raw bytes at 12 pictures a second, the same bytes in a `Blob` at 195.
+- `gl.getError()` waits for the graphics card.
+
+**Checking it:** `test/fast-same.mts <project>` compares frames of whole sequences with Remotion's screenshots, `CLS_FAST_SAME=1
+test/effects-render.mts` every effect. Run both after changes in `src/fast/` or a new version of the render browser.
 
 The engine bundle used by Remotion is built once per engine version and cached under `cache/bundles/<hash>`; a change
 to `engine/src` makes a new hash and rebuilds it.

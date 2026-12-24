@@ -1,5 +1,6 @@
 import React from 'react';
-import { AnimatedImage, Img, OffthreadVideo, Sequence, interpolate, useVideoConfig } from 'remotion';
+import { AnimatedImage, Img, Sequence, interpolate, useVideoConfig } from 'remotion';
+import { Footage } from '../footage';
 import { z } from 'zod';
 import { Rect } from '../edd/schema';
 import { toFrame } from '../edd/timing';
@@ -88,7 +89,7 @@ export const VideoClip: React.FC<ComponentProps<z.infer<typeof VideoClipProps>>>
 	return (
 		<div style={{ width: '100%', height: '100%', background: '#000', overflow: 'hidden', borderRadius: props.rounded ? 14 : 0, boxShadow: props.shadow ? '0 10px 34px rgba(0,0,0,0.55)' : undefined }}>
 			<Sequence from={toFrame(layer.enter.at, fps)} layout="none">
-				<OffthreadVideo src={src} muted trimBefore={toFrame(props.from, fps)} style={{ width: '100%', height: '100%', objectFit: props.fit }} />
+				<Footage src={src} muted trimBefore={toFrame(props.from, fps)} style={{ width: '100%', height: '100%', objectFit: props.fit }} />
 			</Sequence>
 		</div>
 	);
