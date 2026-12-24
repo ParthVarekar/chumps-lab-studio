@@ -9,6 +9,7 @@ import { syncScenes } from './scenes';
 import { useEffect } from 'react';
 import { activeSequence, allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../shared/seqops';
+import { clearBeats, hasBeats, markBeats, matchBySound, moveCutsToBeat } from './soundTools';
 import { savePicture } from './exporting';
 import * as A from './actions';
 import { savePref, seqNow, useEd, type PanelId, type Tool } from './store';
@@ -141,6 +142,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'clip.link', label: 'Link / Unlink', menu: 'Clip', keys: ['Ctrl+L'], panels: ['timeline', 'program', 'project', 'effectControls', 'properties', 'source', 'effects', 'tools', 'info', 'history', 'markers', 'text', 'graphics'], enabled: hasSel, run: A.linkToggle },
 	{ id: 'clip.group', label: 'Group', menu: 'Clip', keys: ['Ctrl+G'], enabled: () => S().selection.length > 1, run: () => A.group(true) },
 	{ id: 'clip.ungroup', label: 'Ungroup', menu: 'Clip', keys: ['Ctrl+Shift+G'], enabled: hasSel, run: () => A.group(false) },
+	{ id: 'clip.match', label: 'Match by Sound', menu: 'Clip', sep: true, enabled: () => S().selection.length > 1, run: () => void matchBySound() },
 	{ id: 'clip.nest', label: 'Nest', menu: 'Clip', sep: true, enabled: hasSel, run: A.nest },
 	{ id: 'clip.hold', label: 'Add Frame Hold', menu: 'Clip/Video Options', enabled: () => S().selection.length >= 1, run: () => { const st = S(); void st.run([{ op: 'frame_hold', id: st.selection[0], at: st.time, mode: 'add' }], 'Add Frame Hold'); } },
 	{ id: 'clip.holdSeg', label: 'Insert Frame Hold Segment', menu: 'Clip/Video Options', enabled: () => S().selection.length >= 1, run: () => { const st = S(); void st.run([{ op: 'frame_hold', id: st.selection[0], at: st.time, mode: 'segment' }], 'Insert Frame Hold Segment'); } },
@@ -171,6 +173,9 @@ export const COMMANDS: Command[] = [
 	{ id: 'seq.linked', label: 'Linked Selection', menu: 'Sequence', run: () => { const v = !S().linkedSelection; useEd.setState({ linkedSelection: v }); savePref('linked', v); }, checked: () => S().linkedSelection },
 	{ id: 'seq.reframe', label: 'Make a Version for Phones…', menu: 'Sequence', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'reframe' }) },
 	{ id: 'seq.music', label: 'Make Music…', menu: 'Sequence', enabled: hasProject, run: () => useEd.setState({ dialog: 'music' }) },
+	{ id: 'seq.beats', label: 'Mark the Beats', menu: 'Sequence', enabled: hasProject, run: () => void markBeats() },
+	{ id: 'seq.toBeat', label: 'Move Cuts to the Beat', menu: 'Sequence', enabled: hasBeats, run: () => void moveCutsToBeat() },
+	{ id: 'seq.noBeats', label: 'Take the Beats Away', menu: 'Sequence', enabled: hasBeats, run: () => void clearBeats() },
 	{ id: 'seq.syncScenes', label: 'Bring Scenes and Captions Back to the Voice', menu: 'Sequence', enabled: hasProject, run: () => void syncScenes() },
 	{ id: 'seq.addTracks', label: 'Add Tracks…', menu: 'Sequence', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'add-tracks' }) },
 	{ id: 'seq.delEmpty', label: 'Delete Empty Tracks', menu: 'Sequence', enabled: hasProject, run: () => { const seq = seqNow(); if (!seq) return; const empty = allTracks(seq).filter((t) => !t.clips.length); const keepV = seq.videoTracks.filter((t) => t.clips.length).length ? 0 : 1, keepA = seq.audioTracks.filter((t) => t.clips.length).length ? 0 : 1; const ops = [...empty.filter((t) => t.kind === 'video').slice(keepV), ...empty.filter((t) => t.kind === 'audio').slice(keepA)].reverse().map((t) => ({ op: 'remove_track', id: t.id } as SeqOp)); if (ops.length) void S().run(ops, 'Delete Empty Tracks'); } },

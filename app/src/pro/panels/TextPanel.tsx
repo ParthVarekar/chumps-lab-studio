@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { Clip, GraphicLayer, Track } from '@cls/engine/src/seq/schema';
 import { subtitles } from '@cls/engine/src/components/caption-lines';
 import type { SeqOp } from '../../../shared/seqops';
+import { FILLER_NAMES, fillerOps, fillersIn, type Filler, type FillerKind } from '../../../shared/sound-help';
 import { placeWords } from '../../../shared/transcript';
 import type { Word } from '../../api';
 import { Icon } from '../icons';
@@ -112,8 +113,25 @@ const Para = React.memo<{ words: Word[]; first: number; from: number; to: number
 ));
 Para.displayName = 'Para';
 
+/** Um, uh, things said twice, and phrases that say nothing: which of them go. */
+const Fillers: React.FC<{ words: Word[]; show: (i: number) => void; close: () => void }> = ({ words, show, close }) => {
+	const found = useMemo(() => fillersIn(words), [words]), [off, setOff] = useState<Set<number>>(new Set()), [open, setOpen] = useState<FillerKind | null>(null), kinds = (['um', 'twice', 'phrase'] as const).map((k) => ({ k, list: found.filter((f) => f.kind === k) })).filter((g) => g.list.length);
+	// Phrases are often meant, so they start without a tick.
+	useEffect(() => setOff(new Set(found.filter((f) => f.kind === 'phrase').map((f) => f.from))), [found]);
+	const go = found.filter((f) => !off.has(f.from)), time = go.reduce((a, f) => a + f.end - f.start, 0), turn = (list: Filler[], on: boolean) => setOff((o) => { const n = new Set(o); for (const f of list) if (on) n.delete(f.from); else n.add(f.from); return n; });
+	return (
+		<div className="txt-gen" data-testid="fillers">
+			{kinds.length ? kinds.map(({ k, list }) => { const on = list.filter((f) => !off.has(f.from)).length; return (
+				<div key={k}><div className="es-row"><label className="dlg-check"><input type="checkbox" data-testid={`filler-${k}`} checked={on > 0} ref={(el) => { if (el) el.indeterminate = on > 0 && on < list.length; }} onChange={(e) => turn(list, e.target.checked)} />{FILLER_NAMES[k]}</label><span className="grow" /><button type="button" className="btn mini" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>{on === list.length ? `${on}` : `${on} of ${list.length}`}</button></div>
+					{open === k ? <div className="txt-fillers">{list.map((f) => <label key={f.from} className="dlg-check"><input type="checkbox" checked={!off.has(f.from)} onChange={(e) => turn([f], e.target.checked)} /><button type="button" title="Go there" onClick={(e) => { e.preventDefault(); show(f.from); }}><i>{short(f.start)}</i> {words.slice(Math.max(0, f.from - 3), f.from).map((w) => w.text).join(' ')} <b>{f.text}</b> {words.slice(f.to + 1, f.to + 4).map((w) => w.text).join(' ')}</button></label>)}</div> : null}</div>
+			); }) : <span>Nothing of the kind is in the transcript.</span>}
+			<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}><button type="button" className="btn" onClick={close}>{kinds.length ? 'Cancel' : 'Close'}</button>{kinds.length ? <button type="button" className="btn primary" data-testid="fillers-cut" disabled={!go.length} onClick={() => { void useEd.getState().run(fillerOps(go), `Cut out ${go.length} filler${go.length === 1 ? '' : 's'}`); close(); }}>{go.length ? `Cut out ${go.length} (${time.toFixed(1)} s)` : 'Cut them out'}</button> : null}</div>
+		</div>
+	);
+};
+
 const TranscriptTab: React.FC<{ onCaptions: () => void; onImported: () => void }> = ({ onCaptions, onImported }) => {
-	const words = useTimelineWords(), dir = useEd((s) => s.dir), heard = useEd((s) => s.heard), seq = useSavedSeq(), fps = seq?.fps ?? 30, { busy, error, pack } = useListening(), [query, setQuery] = useState(''), [sel, setSel] = useState<{ a: number; b: number } | null>(null), [noPack, setNoPack] = useState(false), [at, setAt] = useState(0), file = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null), held = useRef(false), touched = useRef(0), q = query.trim().toLowerCase();
+	const words = useTimelineWords(), dir = useEd((s) => s.dir), heard = useEd((s) => s.heard), seq = useSavedSeq(), fps = seq?.fps ?? 30, { busy, error, pack } = useListening(), [hunt, setHunt] = useState(false), [query, setQuery] = useState(''), [sel, setSel] = useState<{ a: number; b: number } | null>(null), [noPack, setNoPack] = useState(false), [at, setAt] = useState(0), file = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null), held = useRef(false), touched = useRef(0), q = query.trim().toLowerCase();
 	useEffect(() => { let here = true; void fetchPacksSnapshot().then((s) => { const p = s.packs.find((x) => x.packId === 'speech'); if (here) setNoPack(!!p && !p.ready); }).catch(() => undefined); return () => { here = false; }; }, [pack]);
 	useEffect(() => setSel(null), [words]);
 	// A pause makes a paragraph; so does the end of a sentence once there is a lot of text.
@@ -131,9 +149,10 @@ const TranscriptTab: React.FC<{ onCaptions: () => void; onImported: () => void }
 			<div className="txt-bar">
 				<div className="txt-search"><Icon name="search" size={13} /><input type="search" placeholder="Find a word" aria-label="Find a word" value={query} onChange={(e) => { setQuery(e.target.value); setAt(-1); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); jump(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') { setQuery(''); (e.target as HTMLElement).blur(); } }} /></div>
 				{q ? <><span className="dim num">{matches.length ? `${Math.max(1, at + 1)} of ${matches.length}` : 'none'}</span><button type="button" className="mbtn" title="The one before" disabled={!matches.length} onClick={() => jump(-1)}><Icon name="chevLeft" size={13} /></button><button type="button" className="mbtn" title="The next one (Enter)" disabled={!matches.length} onClick={() => jump(1)}><Icon name="chevRight" size={13} /></button></> : null}
-				{words.length ? <><button type="button" className="btn" onClick={onCaptions}>Captions…</button><button type="button" className="mbtn" title="More" onClick={(e) => openMenuUnder(e.currentTarget, [{ label: 'Transcribe Again', disabled: busy, run: () => void transcribe() }, { label: 'Import Subtitles…', run: () => file.current?.click() }])}><Icon name="more" size={14} /></button></> : null}
+				{words.length ? <><button type="button" className="btn" onClick={onCaptions}>Captions…</button><button type="button" className="mbtn" title="More" onClick={(e) => openMenuUnder(e.currentTarget, [{ label: 'Transcribe Again', disabled: busy, run: () => void transcribe() }, { label: 'Find Um and Uh…', run: () => setHunt(true) }, { label: 'Import Subtitles…', run: () => file.current?.click() }])}><Icon name="more" size={14} /></button></> : null}
 			</div>
 			{pack !== null ? <PackPrompt packId="speech" initialMessage={pack} secondaryLabel="Import Subtitles" onSecondary={() => file.current?.click()} onInstalled={() => useListening.setState({ pack: null })} onClose={() => useListening.setState({ pack: null })} /> : null}
+			{hunt ? <Fillers words={words} show={(i) => { useEd.getState().seek(words[i].start); show(i); }} close={() => setHunt(false)} /> : null}
 			{error ? <div className="txt-confirm" role="alert"><span className="txt-confirm-msg">{error}</span><button type="button" className="mbtn" title="Hide this" onClick={() => useListening.setState({ error: '' })}><Icon name="close" size={12} /></button></div> : null}
 			{busy || heard !== null ? <div className="txt-gen" data-testid="listening"><span>Listening and writing down what is said{heard ? `, ${Math.round(heard * 100)} %` : ''}<button type="button" className="btn mini" onClick={() => void post2('/api/v2/transcribe/stop', { dir }).catch(() => undefined)}>Stop</button></span><Strip value={heard || undefined} label="Transcribing" /></div> : null}
 			<input ref={file} type="file" accept=".srt,.vtt,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void take(f); }} />

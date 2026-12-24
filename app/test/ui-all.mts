@@ -9,7 +9,7 @@ const TSX = path.resolve(import.meta.dirname, '../../node_modules/tsx/dist/cli.m
 /** `alone`: it measures how smooth something is, so nothing else may run meanwhile. */
 const TESTS: { name: string; args?: string[]; alone?: boolean }[] = [
 	{ name: 'playback', alone: true },
-	{ name: 'e2e-pro' }, { name: 'ui-work', args: ['--half', '1'] }, { name: 'ui-work', args: ['--half', '2'] }, { name: 'style-ui' }, { name: 'review-ui' }, { name: 'jobs-ui' }, { name: 'record-ui' }, { name: 'fx-ui' },
+	{ name: 'e2e-pro' }, { name: 'ui-work', args: ['--half', '1'] }, { name: 'ui-work', args: ['--half', '2'] }, { name: 'style-ui' }, { name: 'review-ui' }, { name: 'jobs-ui' }, { name: 'record-ui' }, { name: 'fx-ui' }, { name: 'sound-ui' },
 	{ name: 'cuts-ui' }, { name: 'scenes-ui' }, { name: 'pacing-ui' }, { name: 'licence-ui' },
 ].filter((t) => !only || only.includes(t.name));
 

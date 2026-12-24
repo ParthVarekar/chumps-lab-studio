@@ -22,6 +22,7 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { StyleBrief, StyleInputs } from '../shared/style';
 import { invalidateContext, loadContext } from './context';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
+import { BEAT_RATE, beatsOf, MATCH_RATE, matchSounds, pcm, VOICE_RATE, voiceNeeds } from './sound-tools';
 import { activateLicence, checkLicence, exportPermit, licenceStatus, removeLicence } from './licence';
 import { Jobs } from './jobs';
 import { listen, stopListening } from './listen';
@@ -129,6 +130,12 @@ export const whole: { commit: (dir: string, next: Project, note: string) => void
 
 export function routes2(deps: Deps): Record<string, Handler> {
 	const { safeDir, emit } = deps;
+	/** A stretch of a media file of the project, checked. */
+	const heardFile = (b: Record<string, unknown>, s: Record<string, unknown>) => {
+		const dir = safeDir(String(b.dir ?? '')), rel = String(s?.path ?? ''), file = path.resolve(dir, rel), kind = kindOf(rel);
+		if (!file.startsWith(dir + path.sep) || !existsSync(file) || (kind !== 'video' && kind !== 'audio')) throw new Error('This sound is not in the project.');
+		return { file, from: Math.max(0, Number(s.from) || 0), seconds: Math.min(4 * 3600, Math.max(0.5, Number(s.seconds) || 0.5)) };
+	};
 	const scans = new Jobs<RedactScanResult>('redact', emit, 'This project is being scanned already. Wait for it, or stop it first.');
 	// Warm the hardware probe once at server startup so GET /api/v2/system and AI/export routes answer immediately.
 	void probeHardware().then((hw) => console.log(`[hw] ${hw.summary}`)).catch(() => undefined);
@@ -361,6 +368,11 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		},
 		'GET /api/v2/export/:id': (_b, url) => exportJobStatus(url.pathname.split('/').at(-1)!),
 		'POST /api/v2/export/cancel': (b) => cancelExportJob(typeof b.jobId === 'string' ? b.jobId : undefined),
+
+		// Listening with arithmetic (sound-tools.ts). Each stretch is {path, from, seconds} of a file of the project.
+		'POST /api/v2/sound/beats': async (b) => { const a = heardFile(b, b); return beatsOf(await pcm(a.file, BEAT_RATE, a.from, a.seconds), a.from); },
+		'POST /api/v2/sound/match': async (b) => { const [x, y] = [heardFile(b, b.a), heardFile(b, b.b)], [p, q] = await Promise.all([x, y].map((s) => pcm(s.file, MATCH_RATE, s.from, s.seconds))); return matchSounds(p, q); },
+		'POST /api/v2/sound/voice': async (b) => { const a = heardFile(b, b); return voiceNeeds(await pcm(a.file, VOICE_RATE, a.from, Math.min(a.seconds, 300))); },
 
 		'GET /api/v2/peaks': async (_b, url) => {
 			const dir = safeDir(url.searchParams.get('dir') ?? '');

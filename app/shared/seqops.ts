@@ -36,7 +36,7 @@ export const SeqOp = z.discriminatedUnion('op', [
 	z.object({ op: z.literal('move'), ...seqRef, ids: z.array(Id).min(1), delta: Sec.default(0), trackDelta: z.number().int().default(0), mode: z.enum(['overwrite', 'insert']).default('overwrite'), alone: z.boolean().optional() }),
 	z.object({ op: z.literal('trim'), ...seqRef, id: Id, edge: z.enum(['in', 'out']), delta: Sec, ripple: z.boolean().default(false), alone: z.boolean().optional() }),
 	z.object({ op: z.literal('roll'), ...seqRef, id: Id.describe('the clip on the left of the cut'), delta: Sec, alone: z.boolean().optional() }),
-	z.object({ op: z.literal('slip'), ...seqRef, id: Id, delta: Sec.describe('positive = show later source frames'), alone: z.boolean().optional() }),
+	z.object({ op: z.literal('slip'), ...seqRef, id: Id, delta: Sec.describe('positive = show later source frames'), alone: z.boolean().optional(), exact: z.boolean().optional().describe('not in whole frames: for sounds that have to lie on each other') }),
 	z.object({ op: z.literal('slide'), ...seqRef, id: Id, delta: Sec, alone: z.boolean().optional() }),
 	z.object({ op: z.literal('rate_stretch'), ...seqRef, id: Id, edge: z.enum(['in', 'out']), delta: Sec, alone: z.boolean().optional() }),
 	z.object({ op: z.literal('razor'), ...seqRef, at: Sec, ids: z.array(Id).optional().describe('cut these clips (default: every clip under `at` on `tracks`, or on all unlocked tracks)'), tracks: z.array(Id).optional(), alone: z.boolean().optional() }),
@@ -800,7 +800,7 @@ function apply(x: Ctx, op: z.infer<typeof SeqOp>): Res {
 			const ids = expand(s, [op.id], op.alone);
 			let d = op.delta;
 			for (const id of ids) { const { clip } = must(x, id); d = Math.max(d, -clip.srcIn / clip.speed); d = Math.min(d, (mediaLimit(x, clip) - clip.srcIn) / clip.speed - clip.duration); }
-			d = sn(x, d);
+			if (!op.exact) d = sn(x, d);
 			for (const id of ids) { const { clip } = locate(s, id)!; clip.srcIn = Math.max(0, clip.srcIn + d * clip.speed); }
 			return { message: `Slipped ${(d * x.fps).toFixed(0)} frames`, id: op.id };
 		}

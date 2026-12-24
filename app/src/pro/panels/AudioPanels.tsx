@@ -5,6 +5,7 @@ import { isAnimated, valueAt } from '@cls/engine/src/seq/keyframes';
 import type { Clip, Item, Project, Sequence, Track } from '@cls/engine/src/seq/schema';
 import type { SeqOp } from '../../../shared/seqops';
 import { KINDS } from '../kinds';
+import { cleanVoice } from '../soundTools';
 import { MusicBox } from '../MusicBox';
 import { findClip, get2, itemById, reason, useEd, useProject, useSeq } from '../store';
 import { live, Range, Scrub, Strip } from '../ui';
@@ -285,6 +286,7 @@ export const EssentialSound: React.FC = () => {
 			{tag ? section('Loudness', gain ? <span className="es-num" style={{ width: 'auto' }}>{gain > 0 ? '+' : ''}{gain.toFixed(1)} dB</span> : null, <div className="es-row"><button type="button" className="btn" disabled={!!busy} onClick={() => void match()}>As loud as the others</button>{gain ? <button type="button" className="btn" onClick={() => void run(ids.map((id) => ({ op: 'set_param', id, effect: 'volume', param: 'gain', value: 0 })), 'Loudness as recorded')}>As recorded</button> : null}</div>) : null}
 			{tag === 'dialogue' ? <>
 				{section('Cleaner', null, <>
+					<div className="es-row"><button type="button" className="btn" data-testid="voice-set" disabled={!!busy} title="Listens to the voice and sets only what it needs" onClick={() => { setBusy('Listening to the voice'); void cleanVoice(ids).then((text) => setSaid({ text }), (e: unknown) => setSaid({ text: reason(e), bad: true })).finally(() => setBusy(null)); }}>Listen and set</button></div>
 					<Help label="Less noise" on={has('denoise')} value={Math.round((fxParamNum(one, 'denoise', 'amount', 40) / 10) * 2) / 2} onToggle={() => toggle('denoise', { amount: 40 })} onChange={(v, d) => put('denoise', 'amount', Math.round(v * 10), d)} />
 					<Help label="Less rumble" step={1} on={has('highpass')} value={Math.min(10, Math.max(0, Math.round((fxParamNum(one, 'highpass', 'cutoff', 80) - 80) / 7)))} onToggle={() => toggle('highpass', { cutoff: 100 })} onChange={(v, d) => put('highpass', 'cutoff', Math.round(80 + v * 7), d)} />
 					<Help label="Softer S" on={has('deesser')} value={Math.round((fxParamNum(one, 'deesser', 'amount', 50) / 10) * 2) / 2} onToggle={() => toggle('deesser', { amount: 50 })} onChange={(v, d) => put('deesser', 'amount', Math.round(v * 10), d)} />
