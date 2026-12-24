@@ -69,7 +69,7 @@ ai video editor, faceless youtube, faceless channel, ai video editing, replace v
 |---|---|---|
 | `thumbnail-1-pays-an-editor.jpg` | Owners of faceless channels | Still paying an editor? |
 | `thumbnail-2-editors.jpg` | Editors | Editors, are you next? |
-| `thumbnail-3-tutorial-makers.jpg` | People who record tutorials | Say it. It zooms. |
+| `thumbnail-3-tutorial-makers.jpg` | People who record tutorials | You talk. It zooms. |
 
 Set number 1 as the thumbnail; it follows the title most closely. Then start **Test & compare** (YouTube Studio on a
 computer) with all three and the same title. It shows each to a share of viewers and keeps the one with the most watch

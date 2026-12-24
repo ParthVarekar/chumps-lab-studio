@@ -37,16 +37,24 @@ const pages: Record<string, string> = {
 			<div style="position:absolute;left:1048px;top:0;width:12px;height:460px;background:${C.paper};box-shadow:0 0 34px rgba(246,246,242,.9)"></div>
 		</div>
 		${cursor(1066, 700, 11, C.lime, 'AI', -4)}`,
-	c: `<body style="background:${C.mango}">
-		<div class="h" style="left:76px;top:48px;font-size:226px;color:${C.ink}">Say it. <span style="background:${C.ink};color:${C.mango};border-radius:36px;padding:0 40px 28px 32px">It zooms.</span></div>
-		<div class="h" style="left:76px;top:362px;font-size:118px;color:${C.ink};background:${C.paper};border-radius:44px;padding:26px 54px 36px;letter-spacing:-.04em;box-shadow:0 22px 50px rgba(120,70,0,.35)">“the while loop”</div>
-		<div style="position:absolute;left:210px;top:512px;width:0;height:0;border-left:44px solid transparent;border-right:44px solid transparent;border-top:60px solid ${C.paper}"></div>
-		<div style="position:absolute;left:84px;top:620px;width:1900px;height:520px;background:#16182B;border-radius:44px 0 0 0;box-shadow:0 40px 90px rgba(18,19,22,.5);font-family:M;font-weight:500;letter-spacing:-.02em;font-size:128px;color:${C.paper}">
-			<div class="h" style="left:64px;top:26px;color:#565A7A">4</div>
-			<div class="h" style="left:64px;top:170px;color:#C7C9F5">5</div>
-			<div class="h" style="left:196px;top:136px;font-weight:800;border:12px solid ${C.mango};border-radius:30px;padding:24px 40px 30px">${kw('while', C.rose)} count &gt; ${kw('0', C.mango)}:</div>
-			<div class="h" style="left:64px;top:316px;color:#565A7A">6<span style="margin-left:350px;opacity:.55">${kw('print', C.sky)}(count)</span></div>
-		</div>`,
+	// The whole idea, left to right: the words are said, and a screen too small to read becomes the line that was named.
+	c: (() => {
+		const line = (n: number, text: string, y: number) => `<div class="h" style="left:30px;top:${y}px;color:#565A7A">${n}</div><div class="h" style="left:80px;top:${y}px">${text}</div>`;
+		const code = [kw('from', C.rose) + ' time ' + kw('import', C.rose) + ' sleep', '', 'count = ' + kw('10', C.mango), '', kw('while', C.rose) + ' count &gt; ' + kw('0', C.mango) + ':', '&nbsp;&nbsp;&nbsp;&nbsp;' + kw('print', C.sky) + '(count)', '&nbsp;&nbsp;&nbsp;&nbsp;count = count - 1', '&nbsp;&nbsp;&nbsp;&nbsp;sleep(1)', '', kw('print', C.sky) + '(' + kw('"Liftoff!"', C.mint) + ')'];
+		return `<body style="background:${C.mango}">
+		<div class="h" style="left:66px;top:46px;font-size:190px;color:${C.ink};display:flex;align-items:center;gap:52px">You talk.<span style="color:${C.mango};background:${C.ink};border-radius:40px;padding:16px 42px 32px 34px">It zooms.</span></div>
+		<svg width="1920" height="1080" style="position:absolute;left:0;top:0;z-index:2"><polygon points="452,712 800,500 800,900 452,748" fill="${C.ink}" opacity=".22"/><path d="M452 712 L800 500 M452 748 L800 900" stroke="${C.ink}" stroke-width="9" stroke-linecap="round" fill="none"/></svg>
+		<div style="position:absolute;left:66px;top:490px;width:560px;height:520px;background:#16182B;border-radius:30px;border:8px solid ${C.ink};overflow:hidden;font-family:M;font-weight:500;letter-spacing:-.02em;font-size:28px;color:${C.paper}">
+			<div style="position:absolute;left:28px;top:24px;display:flex;gap:12px">${[C.ember, C.mango, C.mint].map((c) => `<i style="width:20px;height:20px;border-radius:50%;background:${c}"></i>`).join('')}</div>
+			${code.map((t, n) => line(n + 1, t, 76 + n * 41)).join('')}
+			<div style="position:absolute;left:70px;top:232px;width:318px;height:44px;border:6px solid ${C.mango};border-radius:10px"></div>
+		</div>
+		<div style="position:absolute;left:66px;top:336px;z-index:3;display:flex;align-items:center;gap:26px;background:${C.paper};border:8px solid ${C.ink};border-radius:60px;padding:16px 46px 24px 40px;font-size:76px;line-height:1;letter-spacing:-.04em;color:${C.ink};white-space:nowrap">
+			<span style="display:flex;align-items:center;gap:8px;height:72px;margin-top:8px">${[26, 52, 72, 40, 62, 30].map((h) => `<i style="width:12px;height:${h}px;border-radius:6px;background:${C.ember}"></i>`).join('')}</span>“the while loop”</div>
+		<div style="position:absolute;left:800px;top:500px;width:1180px;height:400px;z-index:3;background:#16182B;border:14px solid ${C.ink};border-radius:44px;box-shadow:0 40px 80px rgba(90,50,0,.45);font-family:M;font-weight:800;letter-spacing:-.03em;color:${C.paper}">
+			<div class="h" style="left:30px;top:130px;font-size:104px;border:14px solid ${C.mango};border-radius:30px;padding:10px 20px 18px">${kw('while', C.rose)} count &gt; ${kw('0', C.mango)}:</div>
+		</div>`;
+	})(),
 };
 mkdirSync(OUT, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
