@@ -86,6 +86,9 @@ A panel that is not open is in the *Window* menu.
 Open **Text**. Everything that is said stands there. Select words and press `Delete`, and they are gone from the video too. A click on
 a word goes there. If nothing has been written down yet, press **Transcribe**; it runs on your PC.
 
+**Um and uh:** *⋯ > Find Um and Uh…* lists them, along with words that were said twice and phrases such as "you know". Take the tick from
+what should stay, then cut out the rest in one go. A short breath stays where they were.
+
 *Settings > Speech* chooses who listens: Parakeet (fast, 25 languages) or Whisper (about 100 languages, slower).
 
 ## Effects
@@ -96,7 +99,8 @@ a word goes there. If nothing has been written down yet, press **Transcribe**; i
 - Effects work from top to bottom. Drag them to change the order, and switch one off with the button beside its name.
 - **Keyframes:** click the stopwatch beside a value, go to another place and change the value there. Right-click a key for how it moves.
 - **Masks** keep an effect to a part of the picture and can follow something that moves.
-- **Colour:** *Color Grade* has light and colour, looks, curves, colour wheels and a vignette.
+- **Colour:** *Color Grade* has light and colour, looks, curves, colour wheels and a vignette. For a **LUT** from a camera maker or a shop, add
+  *Color Table (LUT)* and choose the `.cube` file. The project keeps it; the file is not needed any more.
 - **Transitions:** drag one onto a cut. Its edges on the timeline change how long it is. `Ctrl+D` puts the usual one on the cut at the
   playhead, `Shift+D` on all cuts of the selection. If there is too little recording beyond the cut, it is made shorter and says so.
 
@@ -106,6 +110,12 @@ Every effect with its settings: [All effects](../reference/effects.md).
 
 - Each clip has a line for its volume: drag it, or set keys with the Pen (`P`).
 - In **Sound**, say what a clip is: voice, music, a sound or background. Music can then go down by itself while somebody speaks.
+- **A voice:** *Sound > Listen and set* measures the noise, the hum of the mains, rumble and harsh S sounds, and sets only what the voice
+  needs. It says what it found.
+- **Screen, camera or a second microphone:** select them and choose *Clip > Match by Sound*. They are laid so that everybody says the same
+  thing at the same time, exact to a fraction of a frame.
+- **Cutting to music:** select the song and choose *Sequence > Mark the Beats*. Clips snap to the marks, and *Move Cuts to the Beat* does it
+  for all cuts, or for those between the selected clips. The orange marks are the first beat of a bar.
 - *Sequence > Make Music…* writes music for the video, with accents on the cuts.
 - The exported video is brought to the usual loudness for YouTube (-14 LUFS).
 
@@ -129,9 +139,15 @@ It needs an AI model: a program on your PC (LM Studio, Ollama, llama.cpp), or an
 **Export** (`Ctrl+M`) shows the video and a few choices:
 
 - **Size and quality:** Best, Smaller file, 1080p, 720p, or Draft to look at quickly.
-- **What:** all of it, or from In to Out.
+- **What:** a video, a **GIF**, or only the sound (**MP3** or **WAV**).
+- **Part:** all of it, or from In to Out.
 - **Captions:** in the picture, as a file, or none.
 - **How:** on the graphics card if there is a suitable one, else on the processor.
+
+**A picture for the thumbnail:** `Ctrl+Shift+E`, or the button under the video, saves the picture at the playhead.
+
+**Chapters for YouTube:** give markers a name (`M`, then a double click), or use chapter scenes. The list for the text below your video is
+on the export screen, ready to copy. Players that know chapters find them in the file, too.
 
 You can go on working while it exports. If you export again after a small change, only what changed is made again. The finished video is
 in the folder `renders` of the project; **Show it in its folder** opens it.

@@ -20,6 +20,15 @@ Not by itself. There is no account, no statistics and no upload. Three things go
 
 [Strict Offline Mode](../guide/offline-mode.md) blocks all of them.
 
+## Do I need a program for recording?
+
+No. **Record** films a screen or a window, with your microphone and your camera, and lays it on the timeline. OBS files work as well.
+
+## Does it take my LUTs?
+
+Yes, `.cube` files: add the effect *Color Table (LUT)* and choose the file. Film looks come out exactly. Tables that make a normal picture out of a
+camera's flat one (S-Log and the like) are shown to within about one hundredth.
+
 ## Does it find passwords in my recording?
 
 *Inspect* looks for keys, e-mail addresses and the like and can cover them. It is a help for looking, **not a guarantee**: it can miss things. Watch the

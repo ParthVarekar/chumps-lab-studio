@@ -21,7 +21,9 @@ Besides these: `Alt+Shift+2` to `Alt+Shift+9` change the workspace, `Shift+1` to
 | Close Project | `Ctrl+Shift+W` |  |
 | Save | `Ctrl+S` |  |
 | Import… | `Ctrl+I` |  |
+| Record… | `Ctrl+Alt+Shift+R` |  |
 | Export… | `Ctrl+M` |  |
+| Save This Picture | `Ctrl+Shift+E` |  |
 | Auto Edit… |  |  |
 | Make a Film… |  |  |
 | Settings… | `Ctrl+,` |  |
@@ -60,6 +62,7 @@ Besides these: `Alt+Shift+2` to `Alt+Shift+9` change the workspace, `Shift+1` to
 | Link / Unlink | `Ctrl+L` | Timeline, Program, Project, Effect Controls, Properties, Source, Effects, Tools, Info, History, Markers, Text, Graphics |
 | Group | `Ctrl+G` |  |
 | Ungroup | `Ctrl+Shift+G` |  |
+| Match by Sound |  |  |
 | Nest |  |  |
 | Add Frame Hold (Video Options) |  |  |
 | Insert Frame Hold Segment (Video Options) |  |  |
@@ -93,6 +96,9 @@ Besides these: `Alt+Shift+2` to `Alt+Shift+9` change the workspace, `Shift+1` to
 | Linked Selection |  |  |
 | Make a Version for Phones… |  |  |
 | Make Music… |  |  |
+| Mark the Beats |  |  |
+| Move Cuts to the Beat |  |  |
+| Take the Beats Away |  |  |
 | Bring Scenes and Captions Back to the Voice |  |  |
 | Add Tracks… |  |  |
 | Delete Empty Tracks |  |  |

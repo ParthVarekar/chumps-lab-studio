@@ -68,6 +68,24 @@ sounds and everything after it move along. Drag one part with `Alt` to give it a
 | Glitch | The picture tears for a moment, and so does the sound |
 | Progress bar | A bar fills up |
 
+## Light, lens and film
+
+These change the picture itself. A click puts one on the selected clip, or on the picture at the playhead if none is selected; a second
+click takes it off. You can also drag a tile onto a clip. How strong it is, its colour and so on stand in **Properties**.
+
+| Tile | Good for |
+|---|---|
+| Framed; Framed, blurred | Screen recordings: round corners and a shadow, on a colour or on a blurred copy of the picture itself |
+| Light leak, Light sweep | Warm openings; a gleam over a title or a logo |
+| Old film, VHS tape, Old screen | "It used to be like this" |
+| RGB split, Speed lines, Halftone | Jokes, mistakes and comic moments |
+| Mosaic | Hiding a face, an address or a key: add a **Mask** in Effect Controls and draw it around the place |
+| Handheld | Shots that are too still |
+| Tilt-shift, Wide lens, Heat haze, Mirror | Camera footage |
+| Outline | A title, a sticker or a person in front of a green screen |
+
+On an **adjustment layer** they change everything below it.
+
 ## The other groups
 
 - **Zoom:** closer, with or without a mark, a label with a line around the target, and a short punch on the beat.

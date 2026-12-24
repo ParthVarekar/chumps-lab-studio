@@ -59,7 +59,7 @@ const near = (n: number) => Number(/average:([\d.]+)/.exec(spawnSync(ffmpegPath(
 assert.ok(db > 30 && db > near(224) + 1 && db > near(226) + 1, `the picture at 7.5 s: ${db} dB, its neighbours ${near(224)} and ${near(226)}`); say('png', png, `${q.width} × ${q.height}, ${db.toFixed(1)} dB from that frame of the video, ${near(226).toFixed(1)} from the next`);
 
 // Nothing to hear is said, not written.
-p.sequences[0].audioTracks.forEach((t) => { t.clips = []; }); writeFileSync(`${DIR}/studio.json`, JSON.stringify(p));
+p = structuredClone(p); p.sequences[0].audioTracks.forEach((t) => { t.clips = []; }); writeFileSync(`${DIR}/studio.json`, JSON.stringify(p));
 const none = go('--kind', 'mp3', '--out', `${OUT}/none.mp3`); assert.equal(none.code, 1); assert.match(none.all, /no sound in this stretch/); assert.ok(!existsSync(`${OUT}/none.mp3`));
 assert.deepEqual(readdirSync(OUT).filter((x) => /\.(txt|m4a|part|mix)/.test(x)), [], 'nothing left lying around');
 rmSync(DIR, { recursive: true, force: true });

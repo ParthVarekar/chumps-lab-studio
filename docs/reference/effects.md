@@ -8,7 +8,7 @@ The library in `engine/src/seq/defs.ts` (names, Premiere categories, parameters)
 - **Adjustment-only** effects (Zoom camera, Mood) only do something on an adjustment-layer clip, where they apply to every track below.
 - Any parameter can be keyframed unless noted. Apply an effect with `add_effect`, change it with `set_param` / `set_keyframes`.
 
-Totals: 34 video effects, 14 audio effects, 25 transitions.
+Totals: 52 video effects, 14 audio effects, 30 transitions.
 
 ## Video effects
 
@@ -66,6 +66,16 @@ Sharpens edges.
 | Param | Label | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
 | `amount` | Sharpen Amount | number | `25` | 0 – 100 |  |
+
+#### Tilt-Shift (`tilt_shift`)
+
+Sharp in one band, soft above and below, so that real places look like models.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `focus` | Sharp At | number | `55` | 0 – 100 % |  |
+| `width` | Height of the Band | number | `18` | 0 – 100 % |  |
+| `blur` | Blur | number | `22` | 0 – 100 |  |
 
 ### Color Correction
 
@@ -135,6 +145,16 @@ Maps black and white to two colors.
 | `white` | Map White To | color | `"#ffffff"` |  |  |
 | `amount` | Amount to Tint | number | `100` | 0 – 100 % |  |
 
+#### Color Table (LUT) (`lut`)
+
+Uses a .cube file from a camera maker, a colourist or a shop.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `table` | File | table | `[]` |  | not keyframable |
+| `file` | Name | select:  | `""` |  | not keyframable; hidden |
+| `amount` | Strength | number | `100` | 0 – 100 % |  |
+
 ### Image Control
 
 #### Black & White (`black_white`)
@@ -201,6 +221,43 @@ Darkens the corners.
 | `roundness` | Roundness | number | `0` | -100 – 100 |  |
 | `feather` | Feather | number | `50` | 0 – 100 |  |
 
+#### Outline (`outline`)
+
+A line around a title, a sticker or a keyed person.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `width` | Width | number | `8` | 0 – 60 px |  |
+| `color` | Color | color | `"#f6f6f2"` |  |  |
+
+#### RGB Split (`rgb_split`)
+
+Pulls red and blue apart, like a cheap lens or a bad signal.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `amount` | Distance | number | `9` | 0 – 120 px |  |
+| `angle` | Angle | angle | `0` |  ° |  |
+
+#### Halftone (`halftone`)
+
+Printed dots in two colours, as in an old newspaper or a comic.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `size` | Dot Size | number | `12` | 4 – 60 px |  |
+| `angle` | Angle | angle | `45` |  ° |  |
+| `ink` | Ink | color | `"#121316"` |  |  |
+| `paper` | Paper | color | `"#f6f6f2"` |  |  |
+
+#### Mosaic (`mosaic`)
+
+Large square tiles. With a mask it hides a face, an address or a key.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `size` | Tile Size | number | `40` | 2 – 200 px |  |
+
 #### Mood (`mood`) · adjustment layers only
 
 An emotional beat: shake, colour shift and overlays (anger, sad, happy, shock, confusion, shake).
@@ -234,6 +291,17 @@ Swivel and tilt the clip in 3D.
 | `tilt` | Tilt | angle | `0` |  ° |  |
 | `distance` | Distance to Image | number | `0` | -100 – 100 |  |
 
+#### Framed (`frame`)
+
+The picture in a frame with round corners and a shadow, on a coloured background. Good for screen recordings.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `padding` | Space Around | number | `12` | 0 – 45 % |  |
+| `radius` | Round Corners | number | `22` | 0 – 200 px |  |
+| `shadow` | Shadow | number | `60` | 0 – 100 % |  |
+| `background` | Background | select: `Dusk`, `Sea`, `Meadow`, `Night`, `Ink`, `Paper`, `Mango`, `Iris`, `Rose`, `Mint`, `Sky`, `The Picture, Blurred` | `"Dusk"` |  | not keyframable |
+
 ### Distort
 
 #### Transform (`transform`)
@@ -248,6 +316,41 @@ Like Motion, but placed in the effect order (e.g. move before a blur) and with i
 | `skew` | Skew | number | `0` | -70 – 70 |  |
 | `rotation` | Rotation | angle | `0` |  |  |
 | `opacity` | Opacity | number | `100` | 0 – 100 % |  |
+
+#### Handheld Camera (`handheld`)
+
+The gentle sway of a camera held in the hand, for shots that are too still.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `amount` | Amount | number | `40` | 0 – 200 % |  |
+| `speed` | Speed | number | `100` | 10 – 400 % |  |
+
+#### Lens Distortion (`lens_distortion`)
+
+Bends the picture like a wide lens, or straightens one that is bent.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `amount` | Bend | number | `30` | -100 – 100 |  |
+
+#### Heat Haze (`heat_haze`)
+
+Air that shimmers, or a picture under water.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `amount` | Amount | number | `12` | 0 – 120 px |  |
+| `scale` | Size of the Waves | number | `100` | 10 – 500 % |  |
+| `speed` | Speed | number | `100` | 5 – 400 % |  |
+
+#### Mirror (`mirror`)
+
+One part of the picture, mirrored onto the rest.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `mode` | Mirror | select: `Left to Right`, `Right to Left`, `Top to Bottom`, `Four Ways` | `"Left to Right"` |  | not keyframable |
 
 #### Zoom (camera) (`zoom`) · adjustment layers only
 
@@ -359,7 +462,30 @@ Fills the clip with a color.
 | `color` | Color | color | `"#ff0000"` |  |  |
 | `opacity` | Opacity | number | `100` | 0 – 100 % |  |
 
+#### Speed Lines (`speed_lines`)
+
+Lines that shoot towards a point, as in a comic.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `center` | Point | point | `[0.5,0.5]` |  px |  |
+| `amount` | Number of Lines | number | `70` | 10 – 200 |  |
+| `hole` | Free Middle | number | `62` | 0 – 100 % |  |
+| `color` | Color | color | `"#f6f6f2"` |  |  |
+
 ### Video
+
+#### Pointer (`pointer`)
+
+The mouse pointer over a recording made in this program: smooth, as large as you like, with a mark where it clicks.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `size` | Size | number | `200` | 50 – 600 % |  |
+| `smooth` | Smoothness | number | `55` | 0 – 100 |  |
+| `click` | Mark Clicks | select: `Ring`, `None` | `"Ring"` |  | not keyframable |
+| `color` | Color of the Mark | color | `"#FFB224"` |  |  |
+| `hide` | Hide While It Rests | bool | `true` |  | not keyframable |
 
 #### Timecode (`timecode`)
 
@@ -381,6 +507,59 @@ Burns the clip name in.
 | `size` | Size | number | `5` | 1 – 30 % |  |
 | `x` | Position X | number | `50` | 0 – 100 % |  |
 | `y` | Position Y | number | `10` | 0 – 100 % |  |
+
+### Light
+
+#### Light Leak (`light_leak`)
+
+Warm light that wanders over the picture, as if the camera were not quite closed.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `strength` | Strength | number | `70` | 0 – 100 % |  |
+| `color` | Color | select: `Warm`, `Rose`, `Cold`, `Sun` | `"Warm"` |  | not keyframable |
+| `speed` | Speed | number | `100` | 0 – 400 % |  |
+
+#### Light Sweep (`light_sweep`)
+
+A gleam that runs across a title, a logo or a picture.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `strength` | Strength | number | `75` | 0 – 100 % |  |
+| `width` | Width | number | `14` | 2 – 60 % |  |
+| `angle` | Angle | angle | `20` |  ° |  |
+| `every` | Every | number | `3` | 0.9 – 30 s |  |
+
+### Film & Screen
+
+#### Old Film (`old_film`)
+
+Grain, dust, scratches and a picture that never stands quite still.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `dirt` | Dust and Grain | number | `60` | 0 – 100 % |  |
+| `sepia` | Yellowed | number | `45` | 0 – 100 % |  |
+| `shake` | Unsteady | number | `50` | 0 – 100 % |  |
+
+#### VHS Tape (`vhs`)
+
+A worn video tape: colours that bleed, lines that shake, a band of noise.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `amount` | Amount | number | `70` | 0 – 100 % |  |
+
+#### Old Screen (`old_screen`)
+
+A tube television or an arcade screen, with its lines and its curved glass.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `lines` | Lines | number | `55` | 0 – 100 % |  |
+| `curve` | Curved Glass | number | `45` | 0 – 100 % |  |
+| `flicker` | Flicker | bool | `true` |  | not keyframable |
 
 ### Time
 
@@ -700,6 +879,15 @@ Zooms into the outgoing clip and out of the incoming one.
 |---|---|---|---|---|---|
 | `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
 
+#### Spin (`spin`)
+
+The camera turns out of one picture and into the next.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `direction` | Direction | select: `left`, `right` | `"left"` |  | not keyframable |
+| `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
+
 ### Video: Film
 
 #### Razor Slice (`razor_slice`)
@@ -736,6 +924,34 @@ The new picture slides over the old one like a card, which steps back.
 |---|---|---|---|---|---|
 | `direction` | Direction | select: `left`, `right`, `up`, `down` | `"left"` |  | not keyframable |
 | `pace` | Pace | select: `smooth`, `linear` | `"smooth"` |  | not keyframable |
+
+#### Glitch (`glitch`)
+
+The picture tears for a moment, as if the signal broke.
+
+No parameters.
+
+#### Mosaic (`mosaic`)
+
+The picture falls apart into large tiles that become the next one.
+
+No parameters.
+
+### Video: Light
+
+#### Light Leak (`light_leak`)
+
+Light floods the picture, and when it goes the next one is there.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `color` | Color | select: `Warm`, `Rose`, `Cold`, `Sun` | `"Warm"` |  | not keyframable |
+
+#### Defocus (`defocus`)
+
+The lens goes out of focus and finds the next picture.
+
+No parameters.
 
 ### Audio: Crossfade
 

@@ -49,11 +49,16 @@
   - **Editing:** insert/overwrite, three- and four-point edits, ripple, roll, slip, slide, rate stretch, razor, trim
     mode, nesting, speed/duration with reverse and time remapping.
   - **Keys:** Premiere's default shortcuts.
+- **Records too.** Screen or window, microphone, camera and the sound of the PC. The pointer is drawn afresh: smooth, as large
+  as you like, with a ring where it clicks, and the camera moves to the clicks by itself ([guide](docs/guide/recording.md)).
 - **A full effects stack:**
   - Motion and Opacity with keyframes;
   - blurs, colour (light, curves, wheels and looks, with scopes), keying (Ultra Key, Track Matte Key), masks
     with tracking, transforms, stylize and more;
-  - 18 video transitions with duration handles, one-sided at sequence edges;
+  - light, lens, film and print: frame on a background, light leaks, VHS, halftone, tilt-shift and more, drawn the same in the
+    editor and in the export;
+  - LUTs (`.cube`);
+  - 27 video transitions with duration handles, one-sided at sequence edges;
   - audio effects that play live in the preview.
 - **Quick Effects:** the tutorial-maker's one-click effects.
   - Drag a box on the picture to zoom, highlight, circle, underline, spotlight, blur or label.
@@ -65,12 +70,16 @@
   in the transcript to cut the video.
 - **An assistant that edits.** *"zoom into the code at 0:12 and add a whoosh"*. It answers with the same commands the
   editor uses, previewed live until you Apply.
+- **Sound helps cutting.** Match camera and screen by their sound, mark the beats of a song and move cuts onto them, set a voice by
+  listening to it, take out um and uh. All of it is arithmetic on your PC.
 - **AI-designed animated elements.** *"a speedometer at 78%"*: the model writes a checked spec (never code) that you
   can tune with sliders.
 - **Exports that match the monitor:**
+  - drawn and encoded on the graphics card, without screenshots: a 1080p edit of 1:48 in under 20 seconds, 4K in a third of its length;
   - chunked, cached rendering (re-exports only redo what changed);
   - an ffmpeg fast path for plain footage;
   - loudness normalisation;
+  - GIF, MP3, WAV, a single picture, chapters for YouTube;
   - NVENC/QSV/AMF on a GPU, x264 on a CPU, chosen automatically with a safe CPU retry.
 - **Hand off to Premiere Pro or DaVinci Resolve:** export the timeline as OpenTimelineIO (`.otio`). Cuts, tracks,
   media, transitions, speed and markers carry over, and graphics and zooms arrive as markers

@@ -102,6 +102,27 @@ headless Chrome (export), which is why the preview and the export match.
   titles, callouts, code, charts, stickers, AI-designed elements (`engine/src/element/`). Reference:
   [reference/components.md](../reference/components.md).
 - **Caption tracks** are drawn on top.
+- **Light, lens, film and print** (`seq/fx.tsx`): effects made of SVG filters and gradients, so both places show the same. An effect that does
+  nothing at the moment still draws its wrapper; if the tree changed its shape, a video would be loaded again during playback (`test/fx-ui.mts`
+  watches for that). Cuts can use filters, too: `TStyle.filter`.
+- **Colour tables** (`seq/lut.ts`): a `.cube` file becomes a sum of curves over mixtures of the channels, fitted when it is chosen and kept in
+  the effect as numbers. `fitLut` takes as few parts as will do, because each filter step rounds to 8 bits.
+- **The pointer** of a recording (`seq/pointer.ts`, `components/Pointer.tsx`) is drawn from a file with its path, smoothed when it is read.
+
+## Recording
+
+`src/pro/record/worker.ts` encodes with the browser's own encoders (WebCodecs) in a worker and sends fragmented MP4 piece by piece to
+`POST /api/record/write`, so what is there can always be played. It gives the pictures an even rate: programs that film the screen only deliver
+when something changes. `server/record.ts` keeps the pieces in `cache/recording-*`, runs `cls_sidecar.pointer` beside it (positions, clicks, shape of the
+pointer, shortcuts, read from Windows without any hook), and moves everything into `media/` at the end. `shared/recording.ts` lays it on the timeline. A folder
+that is left over is a recording that was cut off; the editor offers to save it. In the desktop app `electron/record.cjs` lists screens and windows and
+shows the bar.
+
+## Listening without AI (`app/server/sound-tools.ts`)
+
+Beats (onset strength per band, tempo by autocorrelation, the beats themselves by dynamic programming), the distance between two recordings (loudness first,
+then the phase of the wave, to a tenth of a millisecond), and what a voice needs (noise in the pauses, lines at 50 or 60 Hz, rumble, hiss). They get numbers and
+give numbers; `shared/sound-help.ts` turns those into operations.
 
 ## Export (`engine/scripts/lib/pipeline2.ts`)
 

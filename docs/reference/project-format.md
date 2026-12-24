@@ -45,6 +45,7 @@ A Project panel item: media, a synthetic clip (colour matte, adjustment layer, b
 | `binId` | string | optional |  |
 | `label` | `violet` \| `iris` \| `caribbean` \| `lavender` \| `cerulean` \| `forest` \| `rose` \| `mango` \| `purple` \| `blue` \| `teal` \| `magenta` \| `tan` \| `green` \| `brown` \| `yellow` | optional |  |
 | `path` | string | optional | project-relative media file |
+| `pointer` | string | optional | for a screen recording made without the system pointer: the file with its way, clicks and shortcuts (drawn by the Pointer effect) |
 | `duration` | number | optional | seconds; null for stills and synthetic items (any length) |
 | `width` | number | optional |  |
 | `height` | number | optional |  |

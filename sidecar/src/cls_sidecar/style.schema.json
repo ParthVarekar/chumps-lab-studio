@@ -2970,7 +2970,11 @@
         "razor_slice",
         "dive",
         "colour_block",
-        "card_over"
+        "card_over",
+        "light_leak",
+        "defocus",
+        "spin",
+        "mosaic"
       ]
     },
     "__schema17": {

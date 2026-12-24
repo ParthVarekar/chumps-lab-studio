@@ -45,6 +45,11 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 | `app/test/local-models.test.mts` | LM Studio, Ollama, llama.cpp, newer OpenAI models and Claude: stand-ins that refuse what the real ones refuse. |
 | `app/test/files.test.mts` | How files are sent to the player and the exporter: parts, changes, nothing outside the project, only pages of this PC, and a 40 GB recording at once. |
 | `app/test/import.test.mts`, `vfr.test.mts` | Bringing recordings in: MKV and MOV repacked bit for bit with every picture in its place, others encoded, variable frame rates in step with the sound. |
+| `app/test/record.test.mts`, `record-ui.mts`, `record-desktop.mts` | Recording: pieces, pauses, an even rate, the pointer, one that was cut off; in Chrome with pretend devices; in the desktop app with the real screen for three seconds, which are deleted at once (run by hand). |
+| `app/test/lut.test.mts`, `fx-ui.mts` | Colour tables: read as they are meant, shown nearly as they say. The effect tiles in the editor, and that a video is never loaded again while it plays. |
+| `app/test/export-kinds.test.mts` | GIF, MP3, WAV, one picture, chapters: what is really in the files. |
+| `app/test/sound-tools.test.mts`, `sound-ui.mts` | Beats of made-up songs, a talk and its noisy copy, voices with known faults, fillers; the same with mouse and menus. |
+| `app/test/fast-same.mts` | The fast export against screenshots, picture by picture (by hand, on any project). |
 | `app/test/history.test.mts` | What can be undone after thousands of steps. |
 | `app/test/rescue.test.mts` | Project files that are empty, cut off, full of zeros or missing, damaged steps and transcripts, and a file somebody else is reading: nothing is lost. |
 | `app/test/run.test.mts` | Running other programs and work in the background: progress, stopping, and that nothing takes the editor down. |

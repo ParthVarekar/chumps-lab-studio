@@ -123,6 +123,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `id` | string | required |  |
 | `delta` | number | required | positive = show later source frames |
 | `alone` | boolean | optional |  |
+| `exact` | boolean | optional | not in whole frames: for sounds that have to lie on each other |
 
 ### slide
 
@@ -513,6 +514,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `id` | string | required |  |
 | `name` | string | optional |  |
 | `path` | string | optional |  |
+| `pointer` | string | optional | file with the way of the pointer, for a recording made without it |
 | `duration` | number | optional |  |
 | `width` | number ≥ 0 | optional |  |
 | `height` | number ≥ 0 | optional |  |

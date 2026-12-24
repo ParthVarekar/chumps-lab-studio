@@ -29,6 +29,8 @@ the camera already moves to where you clicked.
 The pointer is not in the recording. The editor draws it, so it can be larger and calmer than the real one. Cuts, speed and zooms take
 it along.
 
+*Properties > Framed* (or the tile **Framed** in Effects) puts the recording into a frame on a coloured background.
+
 If you use **Auto Edit** afterwards, its own camera moves take the place of the zooms.
 
 ## Choices

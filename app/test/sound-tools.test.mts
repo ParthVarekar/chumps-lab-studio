@@ -65,7 +65,7 @@ let p = emptyProject('s', 1280, 720, 30); for (const id of ['screen', 'camera', 
 {
 	const q = run(p, [{ op: 'place', itemId: 'screen', at: 2, srcIn: 5, srcOut: 65 }, { op: 'place', itemId: 'camera', at: 40, srcIn: 0, srcOut: 50, video: 'V2', audio: 'A2' }] as SeqOp[]), s = q.sequences[0], clip = (t: number) => s.videoTracks[t].clips[0];
 	for (const [offset, long] of [[3.2173, 100], [-1.4, 100], [-9.71, 100], [10, 100], [3.35, 50]]) {
-		const own = long < 100 ? ownCopy(q) : q; own.items.find((i) => i.id === 'camera')!.duration = long; // (the last one is used to its very end)
+		const own = structuredClone(q); own.items.find((i) => i.id === 'camera')!.duration = long; // (the last one is used to its very end)
 		const d = run(own, matchOps(s, clip(0), clip(1), offset, long)).sequences[0], v = d.videoTracks[1].clips[0], a = d.audioTracks[1].clips[0];
 		// The second 7 of the camera has to be heard where it lies on the screen recording.
 		const at = v.start + (7.0 + Math.max(0, -offset) - v.srcIn), want = 2 + offset + 7.0 + Math.max(0, -offset); assert.ok(Math.abs(at - want) < 0.0011, `${offset}: ${at} instead of ${want}`); assert.ok(Math.abs(v.start * 30 - Math.round(v.start * 30)) < 0.05, 'on a whole frame'); assert.deepEqual([r3(a.start), r3(a.srcIn)], [r3(v.start), r3(v.srcIn)], 'picture and sound together');

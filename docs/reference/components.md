@@ -7,7 +7,7 @@ Animated building blocks drawn by React/Remotion (`engine/src/components/`, regi
 - **Space:** `stage` components sit on the footage and move with zooms (they go on a track below the zoom adjustment layer); `screen` components stay put on the screen (above it).
 - **Colour props** take a theme colour that follows the project look (`accent`, `accent2`, `text`, `ink`, `white`, `black`) or any CSS colour.
 
-[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [IdeaPicture](#ideapicture) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated) · [SlideTitle](#slidetitle) · [TiltedLabel](#tiltedlabel) · [TypewriterTitle](#typewritertitle) · [Stamp](#stamp) · [StrikeReplace](#strikereplace) · [CounterRoll](#counterroll) · [CursorGlide](#cursorglide) · [ToastCard](#toastcard) · [BracketCallout](#bracketcallout) · [DiagramFlow](#diagramflow) · [DocHighlightCard](#dochighlightcard) · [ProgressBar](#progressbar) · [BeforeAfter](#beforeafter) · [ChapterCard](#chaptercard) · [Lookalike](#lookalike) · [FilmStatement](#filmstatement) · [FilmChapter](#filmchapter) · [FilmWindow](#filmwindow) · [FilmListen](#filmlisten) · [FilmAsk](#filmask) · [FilmSwitches](#filmswitches) · [FilmTranscript](#filmtranscript) · [FilmShell](#filmshell) · [FilmQuiz](#filmquiz) · [FilmVote](#filmvote) · [FilmRapid](#filmrapid) · [FilmKnobs](#filmknobs) · [FilmMeter](#filmmeter) · [FilmStat](#filmstat) · [FilmLiveTimeline](#filmlivetimeline) · [FilmEndCard](#filmendcard) · [FilmProgress](#filmprogress)
+[Title](#title) · [KineticWord](#kineticword) · [Header](#header) · [PopImage](#popimage) · [IdeaPicture](#ideapicture) · [EvidenceCard](#evidencecard) · [MemeSticker](#memesticker) · [VideoClip](#videoclip) · [MemeCut](#memecut) · [UILabel](#uilabel) · [ColorChip](#colorchip) · [CodeBlock](#codeblock) · [Terminal](#terminal) · [BarChart](#barchart) · [Gauge](#gauge) · [NeuralNet](#neuralnet) · [Highlight](#highlight) · [Spotlight](#spotlight) · [BlurRegion](#blurregion) · [Arrow](#arrow) · [ClickRipple](#clickripple) · [StepBadge](#stepbadge) · [LowerThird](#lowerthird) · [Flash](#flash) · [FadeBlack](#fadeblack) · [Wipe](#wipe) · [Reveal](#reveal) · [Glitch](#glitch) · [Vignette](#vignette) · [Letterbox](#letterbox) · [Captions](#captions) · [Generated](#generated) · [SlideTitle](#slidetitle) · [TiltedLabel](#tiltedlabel) · [TypewriterTitle](#typewritertitle) · [KeyCaps](#keycaps) · [Stamp](#stamp) · [StrikeReplace](#strikereplace) · [CounterRoll](#counterroll) · [CursorGlide](#cursorglide) · [ToastCard](#toastcard) · [BracketCallout](#bracketcallout) · [DiagramFlow](#diagramflow) · [DocHighlightCard](#dochighlightcard) · [ProgressBar](#progressbar) · [BeforeAfter](#beforeafter) · [ChapterCard](#chaptercard) · [Lookalike](#lookalike) · [FilmStatement](#filmstatement) · [FilmChapter](#filmchapter) · [FilmWindow](#filmwindow) · [FilmListen](#filmlisten) · [FilmAsk](#filmask) · [FilmSwitches](#filmswitches) · [FilmTranscript](#filmtranscript) · [FilmShell](#filmshell) · [FilmQuiz](#filmquiz) · [FilmVote](#filmvote) · [FilmRapid](#filmrapid) · [FilmKnobs](#filmknobs) · [FilmMeter](#filmmeter) · [FilmStat](#filmstat) · [FilmLiveTimeline](#filmlivetimeline) · [FilmEndCard](#filmendcard) · [FilmProgress](#filmprogress)
 
 ## Title
 
@@ -393,6 +393,16 @@ Typed-on title with blinking cursor (exact duration scales from text length / ch
 | `showCursor` | boolean | `true` |  |
 | `mono` | boolean | `false` |  |
 | `backdrop` | boolean | `false` |  |
+
+## KeyCaps
+
+A keyboard shortcut as the keys one presses (Ctrl + K), with an optional note what it does. Space: `screen`.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `keys` | string[] | `["Ctrl","K"]` | one entry for each key, as it is written on the keyboard |
+| `note` | string | `""` | what it does, small beside the keys |
+| `dark` | boolean | `true` | dark keys; off for light ones |
 
 ## Stamp
 

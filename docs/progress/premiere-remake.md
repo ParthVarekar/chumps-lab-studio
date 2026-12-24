@@ -733,3 +733,37 @@ An edit is on screen before it is saved, panels nobody sees sleep, and what move
 
 **Tests:** all page tests run with one command now and belong to the release check (`editor`). New: files, import, history, rescue, 44 checks with real mouse and keys.
 The fast tests, the page tests, the exports on graphics card and processor and the finished app for customers pass.
+
+## 56. What the others have, and faster than they do it (`T-0093` to `T-0098`, 24 Dec 2026, Claude)
+
+The owner asked for research into what the editor should be able to do, and for doing it. What came out of the research: screen recorders that zoom to the clicks
+are what tutorial makers buy, and the best known runs on a Mac only; Premiere got 90 effects of light and film; waiting for exports is what everybody complains about.
+
+**Exports without screenshots** ([architecture.md](../dev/architecture.md), "Drawing without screenshots"). The browser that draws the frames hands them to the
+encoder on the graphics card, and recordings are laid under the page there. Nothing is copied through main memory any more.
+
+| | before | now |
+|---|---|---|
+| An Auto Edit of 1:48, 1080p | about 220 s | 17 to 21 s |
+| One minute of 4K | 233 s | 22 s |
+| Ten minutes of 4K (18,000 pictures) | 1,282 s | 106 s, memory level at 4 GB |
+| 30 s of that Auto Edit | 60 s | 6.5 s; on the Intel graphics of the same laptop 12 to 14 s |
+| Without any graphics card | 9.1 pictures a second | 8.5 |
+
+996 frames of all tiles, scenes and cuts in three shapes and all effects were compared with the old way; the differences are cleaner edges of small type and rounding.
+
+**A recorder** ([recording.md](../guide/recording.md)): screen or window, microphone, camera, sound of the PC; pause; an even frame rate; written to the disk as it goes, and
+what a power cut leaves can be saved. The pointer is not filmed but noted (`sidecar/src/cls_sidecar/pointer.py`) and drawn by the effect *Pointer*. Zooms go to the clicks.
+In the desktop app a small bar controls it, which Windows keeps out of the picture.
+
+**17 effects and 5 cuts** (`engine/src/seq/fx.tsx`), made of the browser's own filters so that the preview and the export agree everywhere, and **LUTs**: a browser cannot look
+up a three-dimensional table in a filter, so the table is taken apart into curves over mixtures of the channels when it is chosen (`seq/lut.ts`). On a real frame a film look
+is off by 0.6 of 255 on average.
+
+**GIF, MP3, WAV, PNG and chapters** (`exportGif`, `exportSound`, `exportPicture` in `pipeline2.ts`, `seq/chapters.ts`).
+
+**Sound** (`app/server/sound-tools.ts`, no AI): recordings of the same moment are matched to a tenth of a millisecond, beats are found to within 2 ms, and a voice gets only the
+filters it needs. Um, uh, stumbles and empty phrases are listed from the transcript and cut in one go.
+
+**Not done:** HEVC and AV1 (the encoders of the browser could), stabilising, several cameras at once, automatic use of the clicks by Auto Edit (it replaces the zooms with its own).
+

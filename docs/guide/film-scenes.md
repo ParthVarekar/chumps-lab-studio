@@ -106,6 +106,9 @@ Click another tile to swap both.
 | **Colour block** | Between chapters |
 | **Card over** | The next item of a list |
 | **Whip** | Same topic, faster |
+| **Light leak**, **Out of focus** | A new mood, or a memory |
+| **Glitch** | Something goes wrong |
+| **Spin**, **Tiles** | Quick changes in a montage |
 | **Dissolve**, **Through black** | Time passes |
 
 Cuts that move start gently, travel fast and land softly. For the old constant speed, select the transition and set

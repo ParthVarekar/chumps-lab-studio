@@ -18,6 +18,11 @@ Measured on the PC above, **without** using its graphics card:
 | Starting | 2 seconds (about 15 the very first time) |
 | Auto Edit of a recording of 2:24 | 2:30; with little free memory 5:10 |
 | Listening to 2:21 of speech | 10 seconds |
+| Exporting 1:48 with effects, 1080p | 17 to 21 seconds on the graphics card of the test PC (RTX 5050 laptop) |
+| Exporting 30 seconds of it on the Intel graphics of that PC | 12 to 14 seconds |
+| Exporting one minute of 4K | 22 seconds on that card |
+| Exporting without any graphics card | About 9 pictures a second: one minute takes 3 to 4 |
+| Recording the screen, 1920 × 1200 | 30 pictures a second, all of them in time. 60 can be chosen, but was not measured |
 | Exporting one minute in 1080p that is full of effects | about 2:20 |
 
 Exporting again after a small change only renders what changed.
