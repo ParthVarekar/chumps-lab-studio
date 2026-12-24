@@ -1,3 +1,5 @@
+> The current upload sheet, for the title "Can AI Really Replace Faceless Editors?", is [upload/youtube-upload.md](upload/youtube-upload.md).
+
 # YouTube pack: "An AI edited this video"
 
 Everything needed to upload the launch film. Length 5:03, 1440p, 60 fps.

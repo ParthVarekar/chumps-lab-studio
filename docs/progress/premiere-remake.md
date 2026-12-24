@@ -802,3 +802,7 @@ had never been tried.
   guide uses (it copied three).
 - **Checked:** every link and section anchor of all documents, the guide test, and the pages as the app shows them.
 
+
+## 59. YouTube upload pack (`T-0103`, 25 Dec 2026, Claude)
+
+Three new thumbnails (3840×2160) for the title "Can AI Really Replace Faceless Editors?" and an upload sheet in `docs/launch/upload/`. YouTube now asks for AI-generated music to be disclosed, so the sheet says to tick "AI use".
