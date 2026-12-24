@@ -347,6 +347,12 @@ const Fill: React.FC<{ style?: React.CSSProperties; children?: React.ReactNode }
 /** Where the whole of a recording lies in the frame, before Motion. */
 function placeOf(it: Item, c: Clip, W: number, H: number) { const kx = W / it.width!, ky = H / it.height!, k = c.fit === 'none' ? 1 : c.fit === 'fill' ? Math.max(kx, ky) : Math.min(kx, ky), w = c.fit === 'stretch' ? W : it.width! * k, h = c.fit === 'stretch' ? H : it.height! * k; return { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
 
+/** All pieces that were cut from one steadied clip are enlarged alike, or the picture would jump a little at every cut. */
+const SteadyClip: React.FC<Omit<React.ComponentProps<typeof Steady>, 'from' | 'to'>> = (p) => {
+	const { seq } = useSeq(), [from, to] = useMemo(() => { const like = seq.videoTracks.flatMap((t) => t.clips).filter((c) => c.effects.some((e) => e.type === 'steady' && e.params.file === p.src)); return [Math.min(...like.map((c) => c.srcIn)), Math.max(...like.map((c) => c.srcIn + c.duration * c.speed))]; }, [seq, p.src]);
+	return <Steady {...p} from={Number.isFinite(from) ? from : p.seconds} to={Number.isFinite(to) ? to : p.seconds} />;
+};
+
 /** Wraps `child` in one effect. Unknown or audio effects pass through. */
 function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNode {
 	if (!e.enabled) return child;
@@ -593,8 +599,7 @@ function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNo
 		case 'steady': {
 			const it = x.item, c = x.clip;
 			if (!it?.width || !it.height) return child;
-			const b = placeOf(it, c, W, H), end = c.srcIn + c.duration * c.speed;
-			return <Steady src={P<string>('file')} seconds={remappedSourceSec(c, lt, x.fps).srcSec} from={c.srcIn} to={end} box={b} frame={{ W, H }} smooth={P<number>('smooth')} most={P<number>('most')}>{child}</Steady>;
+			return <SteadyClip src={P<string>('file')} seconds={remappedSourceSec(c, lt, x.fps).srcSec} box={placeOf(it, c, W, H)} frame={{ W, H }} smooth={P<number>('smooth')} most={P<number>('most')}>{child}</SteadyClip>;
 		}
 		case 'pointer': {
 			const it = x.item;

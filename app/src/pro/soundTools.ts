@@ -19,7 +19,8 @@ const stretch = (c: Heard) => ({ path: c.item.path!, from: c.clip.srcIn, seconds
 export async function matchAll(p: Project, ids: readonly string[]): Promise<{ ops: SeqOp[]; not: string[]; tried: number }> {
 	const dir = S().dir!, seq = activeSequence(p), list = heard(seq, [...ids, ...allTracks(seq).flatMap((t) => t.clips).filter((c) => c.linkId && ids.some((id) => allTracks(seq).some((t) => t.clips.some((x) => x.id === id && x.linkId === c.linkId)))).map((c) => c.id)]).sort((a, b) => b.clip.duration - a.clip.duration), [ref, ...others] = list;
 	if (list.some((c) => Math.abs(c.clip.speed - 1) > 1e-6 || c.clip.reverse)) throw new Error('Set the speed of these clips to 100 % first');
-	let now = p; const ops: SeqOp[] = [], not: string[] = [];
+	const has = (id: string) => list.some((c) => c.clip.id === id || (!!c.clip.linkId && allTracks(seq).some((t) => t.clips.some((x) => x.id === id && x.linkId === c.clip.linkId))));
+	let now = p; const ops: SeqOp[] = [], not = ids.filter((id) => !has(id)).map((id) => allTracks(seq).flatMap((t) => t.clips).find((c) => c.id === id)?.name ?? id); // (without a sound there is nothing to go by)
 	const found = await Promise.all(others.map((o) => post2<{ offset: number; sure: number } | null>('/api/v2/sound/match', { dir, a: stretch(ref), b: stretch(o) })));
 	for (const [i, o] of others.entries()) {
 		const m = found[i]; if (!m || m.sure < 1) { not.push(o.clip.name || o.item.name); continue; }

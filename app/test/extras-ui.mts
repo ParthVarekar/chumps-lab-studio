@@ -44,6 +44,10 @@ try {
 	await js(`const c = vids().filter((c) => c.enabled && c.meta.camera)[0]; S().set({ selection: [c.id] })`); await menu('Clip', 'Steady the Camera');
 	check(await until(`return vids().some((c) => c.effects.some((e) => e.type === 'steady' && /^media\\/steady\\/.+json$/.test(e.params.file)))`, 40000), 'a clip is held still from the menu', await js('return S().status')); check((await page.evaluate(`fetch(window.__ed.getState().assetBase + '/' + window.__ed.getState().project.sequences[0].videoTracks.flatMap((t) => t.clips).flatMap((c) => c.effects).find((e) => e.type === 'steady').params.file).then((r) => r.json()).then((j) => j.path.length)`) as number) > 60, 'its shake was measured');
 
+	// Cut in two, both halves are enlarged alike.
+	const sizes = await js<number[]>(`const c = vids().find((c) => c.effects.some((e) => e.type === 'steady')); await S().run([{ op: 'razor', at: c.start + 1, ids: [c.id], alone: true }], 'cut'); const size = async (t) => { S().seek(t); await new Promise((r) => setTimeout(r, 700)); const m = [...document.querySelectorAll('.pro-app [style*="rotate("]')].map((e) => /scale\\(([\\d.]+)\\)/.exec(e.style.transform)).filter(Boolean); return m.length ? Number(m[0][1]) : 0; }; return [await size(c.start + 0.5), await size(c.start + 1.5)];`);
+	check(sizes[0] > 1 && Math.abs(sizes[0] - sizes[1]) < 0.002, 'and cut in two, both pieces are as large as each other', sizes);
+
 	await page.evaluate('window.__ed.setState({ exportOpen: true })'); await page.waitForSelector('[data-testid=export-kind]', { timeout: 10000 }); await page.select('[data-testid=export-kind]', 'hevc'); await sleep(200); check(/two thirds of the size/.test(await page.$eval('.ex-settings', (e) => (e as HTMLElement).innerText)) && /Quality/.test(await page.$eval('.ex-settings', (e) => (e as HTMLElement).innerText)), 'the export screen offers smaller files');
 	check(!errors.length, 'no error on the page', errors);
 } catch (e) { check(false, `it broke: ${(e as Error).message.slice(0, 500)}`); }
