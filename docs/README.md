@@ -8,7 +8,7 @@ Start with **Getting started**, then the **Editor guide**. Developers: **Archite
 |---|---|
 | [guide/getting-started.md](guide/getting-started.md) | Install, start, where files go, your first edit, troubleshooting |
 | [guide/editor-guide.md](guide/editor-guide.md) | The whole interface: workspaces, every panel, editing, effects and keyframes, audio, captions, graphics, the AI assistant, export |
-| [guide/recording.md](guide/recording.md) | **Record** the screen, a camera and the microphone, with zooms to where you click |
+| [guide/recording.md](guide/recording.md) | **Record** the screen, a camera and the microphone, and zoom in with a shortcut while you do |
 | [guide/quick-effects.md](guide/quick-effects.md) | The one-click effects: placing, editing their settings, what follows the zoom, every tile |
 | [guide/auto-edit.md](guide/auto-edit.md) | **Auto Edit**: a raw recording becomes an edited video with one button |
 | [guide/review.md](guide/review.md) | **Go through an edit**: keep or take back each cut, zoom, picture and sound the AI made |

@@ -3,7 +3,7 @@
  * as a round picture in the corner, the sound of the PC on a track of its own, zooms to where was clicked, and the shortcuts that
  * were pressed. All of it is ordinary: every piece can be moved, changed or deleted.
  */
-import { keysToShow, zoomsFromClicks, type ClickZoom, type PointerTrack } from '@cls/engine/src/seq/pointer';
+import { keysToShow, zoomsFromClicks, zoomsFromKeys, type ClickZoom, type PointerTrack } from '@cls/engine/src/seq/pointer';
 import { sequenceDuration, type Clip, type Item, type Project, type Sequence } from '@cls/engine/src/seq/schema';
 import { fills } from './cuts';
 import { applySeqOps, type SeqOp } from './seqops';
@@ -11,6 +11,9 @@ import { zoomOps } from '../src/pro/quick';
 
 /** Zooms with this reason were made from clicks. Auto Edit makes its own camera moves first and then puts these where nothing else happens. */
 export const CLICK_REASON = 'Auto edit · zoom_hold · where you clicked';
+/** These were asked for with a key press at that very moment: they stay, whatever Auto Edit does. */
+export const KEY_REASON = 'Zoom by shortcut';
+export interface ZoomWish { by: 'keys' | 'clicks' | 'none'; /** How long a zoom by shortcut lasts; 0: until the next press. */ seconds: number; /** 2: twice as large. */ amount: number }
 const clickZoom = (p: Project, seq: Sequence, at: number, len: number, z: ClickZoom): SeqOp[] => zoomOps(p, seq, at, len, { x: z.view[0] * 100, y: z.view[1] * 100, w: z.view[2] * 100, h: z.view[3] * 100 }, z.clicks > 1 ? `Zoom · ${z.clicks} clicks` : 'Zoom · click').map((o) => (o.op === 'add_clip' ? { ...o, why: CLICK_REASON } : o));
 
 /** What came with a recording on the first track and belongs to it: its camera, the shortcuts that were pressed. Nobody has laid them over it. */
@@ -31,7 +34,7 @@ export function clickZooms(project: Project, seqId: string, tracks: Tracks, auth
 	let p = project; const made: { at: number; end: number }[] = [], seqNow = () => p.sequences.find((s) => s.id === seqId)!, first = seqNow(), with_ = companions(first), items = new Map(p.items.map((i) => [i.id, i]));
 	const busy = first.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips).filter((c) => c.enabled && !with_.has(c.id) && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress' && (c.component || c.graphic || items.get(c.itemId ?? '')?.kind !== 'adjustment' || c.effects.some((e) => e.type === 'zoom'))).map((c) => [c.start - 0.5, c.start + c.duration + 0.5]);
 	for (const c of first.videoTracks[0].clips) {
-		const track = tracks.get(c.itemId ?? ''); if (!track || !c.enabled || !fills(p, c)) continue;
+		const track = tracks.get(c.itemId ?? ''); if (!track || (track.by && track.by !== 'clicks') || !c.enabled || !fills(p, c)) continue;
 		for (const z of zoomsFromClicks(track, items.get(c.itemId!)?.duration ?? 0)) {
 			const a = Math.max(z.from, c.srcIn), b = Math.min(z.to, c.srcIn + c.duration * c.speed), at = c.start + (a - c.srcIn) / c.speed; let end = c.start + (b - c.srcIn) / c.speed;
 			// A scene that comes a little later cuts the zoom short; one that is there already leaves no room for it.
@@ -68,7 +71,11 @@ export interface Taken {
 	track: PointerTrack | null;
 	/** Seconds to leave out at the beginning and at the end. */
 	skip: [number, number];
-	zooms: boolean; keys: boolean;
+	zoom: ZoomWish; keys: boolean;
+	/** Draw the pointer: the recording was made without it. */
+	pointer: boolean;
+	/** dB that make the voice as loud as it should be. */
+	gain?: number;
 	/** The sequence takes the size and speed of the recording: only in a project where nothing was yet. */
 	fit: boolean; fps: number;
 }
@@ -84,7 +91,8 @@ export function recordingOps(project: Project, seqId: string, r: Taken): SeqOp[]
 	run([{ op: 'place', seq: seqId, itemId: r.screen, at, srcIn: from, srcOut: to, mode: 'overwrite', video: 'V1' }]);
 	const clip = (id: string, kind: 'video' | 'audio') => seqNow()[kind === 'video' ? 'videoTracks' : 'audioTracks'].flatMap((t) => t.clips).filter((c) => c.itemId === id && Math.abs(c.start - at) < 0.05).at(-1);
 	const main = clip(r.screen, 'video')!, long = main.duration, linked = [main.id];
-	if (r.track) run([{ op: 'add_effect', seq: seqId, ids: [main.id], type: 'pointer' }]);
+	if (r.track && r.pointer) run([{ op: 'add_effect', seq: seqId, ids: [main.id], type: 'pointer' }]);
+	const voice = clip(r.screen, 'audio'); if (voice && r.gain) run([{ op: 'set_param', seq: seqId, id: voice.id, effect: 'volume', param: 'gain', value: r.gain }]);
 
 	if (r.sound) {
 		// A track of its own, so that it can be made quieter than the voice.
@@ -94,11 +102,11 @@ export function recordingOps(project: Project, seqId: string, r: Taken): SeqOp[]
 		const c = clip(r.sound, 'audio'); if (c) linked.push(c.id);
 	}
 
-	const zooms = r.track && r.zooms ? zoomsFromClicks(r.track, to).filter((z) => z.to > from + 0.4).map((z) => ({ ...z, from: Math.max(from, z.from) })) : [];
+	const zooms = (!r.track || r.zoom.by === 'none' ? [] : r.zoom.by === 'keys' ? zoomsFromKeys(r.track, to, r.zoom) : zoomsFromClicks(r.track, to, { amount: r.zoom.amount })).filter((z) => z.to > from + 0.4).map((z) => ({ ...z, from: Math.max(from, z.from) }));
 	for (const z of zooms) {
 		const len = Math.min(z.to, to) - z.from;
 		if (len < 0.6) continue;
-		run(clickZoom(p, seqNow(), at + z.from - from, len, z));
+		run(clickZoom(p, seqNow(), at + z.from - from, len, z).map((o) => (o.op === 'add_clip' && r.zoom.by === 'keys' ? { ...o, name: 'Zoom · shortcut', why: KEY_REASON } : o)));
 	}
 
 	if (r.camera) {

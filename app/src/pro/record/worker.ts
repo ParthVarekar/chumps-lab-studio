@@ -8,6 +8,7 @@
  * second (the server appends it to a file), so that length needs no memory.
  */
 import { EncodedAudioPacketSource, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget } from 'mediabunny';
+import { atRate, SoundClock } from './soundclock';
 
 export interface VideoPart { stream: ReadableStream<VideoFrame>; width: number; height: number; fps: number }
 export interface AudioPart { stream: ReadableStream<AudioData>; rate: number; channels: number }
@@ -83,53 +84,66 @@ async function film(part: VideoPart, add: (p: EncodedPacket, m?: EncodedVideoChu
 	};
 }
 
-async function sound(part: AudioPart, main: boolean, add: (p: EncodedPacket, m?: EncodedAudioChunkMetadata) => Promise<void>) {
-	const { rate, channels } = part;
+/** A sound and what it really is. What a track says about itself is what was asked for; its first piece is what comes. */
+async function listen(part: AudioPart): Promise<{ reader: ReadableStreamDefaultReader<AudioData>; first: AudioData | null; rate: number; channels: number }> {
+	const reader = part.stream.getReader(), coming = reader.read(), first = await Promise.race([coming.then((r) => r.value ?? null), new Promise<undefined>((r) => setTimeout(r, 400))]);
+	if (first === undefined) { // (Nothing yet: a headset that has to wake up, or a PC on which nothing plays. It is not waited for, and what comes later is taken.)
+		const next = reader.read.bind(reader); let waiting: typeof coming | null = coming;
+		reader.read = (() => { const w = waiting; waiting = null; return w ?? next(); }) as typeof reader.read;
+	}
+	return { reader, first: first ?? null, rate: first?.sampleRate ?? part.rate, channels: Math.min(2, first?.numberOfChannels ?? part.channels) };
+}
+
+async function sound({ reader, first, rate, channels }: Awaited<ReturnType<typeof listen>>, main: boolean, add: (p: EncodedPacket, m?: EncodedAudioChunkMetadata) => Promise<void>) {
 	let config: AudioEncoderConfig | null = null;
 	for (const codec of ['mp4a.40.2', 'opus']) { const c = { codec, sampleRate: rate, numberOfChannels: channels, bitrate: 192_000 }; try { if ((await AudioEncoder.isConfigSupported(c)).supported) { config = c; break; } } catch { /* the next one */ } }
 	if (!config) throw new Error('This computer has no way to record sound.');
-	let writing: Promise<unknown> = Promise.resolve(), over = false, samples = 0, offset: number | null = null;
+	let writing: Promise<unknown> = Promise.resolve(), over = false, samples = 0, pieces = 0; const times = new SoundClock();
 	const encoder = new AudioEncoder({ output: (c, m) => { const p = EncodedPacket.fromEncodedChunk(c); writing = writing.then(() => add(p, m)).catch(fail); }, error: fail });
 	encoder.configure(config);
 	const put = (data: Float32Array<ArrayBuffer>, frames: number) => { const a = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: frames, numberOfChannels: channels, timestamp: Math.round((samples / rate) * 1e6), data }); encoder.encode(a); a.close(); samples += frames; };
 	const silence = (frames: number) => { for (let left = frames; left > 0; left -= rate) put(new Float32Array(Math.min(left, rate) * channels), Math.min(left, rate)); };
-	const reader = part.stream.getReader();
 	const reading = (async () => {
-		for (;;) {
-			const { value: a, done } = await reader.read();
-			if (done || over) { a?.close(); return; }
+		for (let kept = first; ; kept = null) {
+			const { value: a, done } = kept ? { value: kept, done: false } : await reader.read();
+			if (done || over || !a) { a?.close(); return; }
 			const t = now(), long = a.numberOfFrames / a.sampleRate;
-			// The clock of the sound card and that of the PC don't run alike. Its own times say how far apart two pieces are, the PC's when it all began.
-			offset ??= t - long - a.timestamp / 1e6;
-			const start = a.timestamp / 1e6 + offset;
+			const start = times.heard(a.timestamp / 1e6, long, t); pieces++;
 			if (!began || pausedAt || start + long < began) { a.close(); continue; }
-			const data = new Float32Array(a.numberOfFrames * channels);
+			let data = new Float32Array(a.numberOfFrames * channels), frames = a.numberOfFrames;
 			for (let c = 0; c < channels; c++) a.copyTo(data.subarray(c * a.numberOfFrames, (c + 1) * a.numberOfFrames), { planeIndex: Math.min(c, a.numberOfChannels - 1), format: 'f32-planar' });
-			const frames = a.numberOfFrames, behind = Math.round(recorded(start) * rate) - samples; a.close();
+			if (a.sampleRate !== rate) ({ data, frames } = atRate(data, channels, a.sampleRate, rate));
+			const behind = Math.round(recorded(start) * rate) - samples; a.close();
 			if (main) { let top = 0; for (let i = 0; i < frames; i += 4) top = Math.max(top, Math.abs(data[i])); level = Math.max(top, level * 0.85); }
 			if (behind > rate * 0.06) silence(behind); // (something is missing: a pause, or a hiccup of the sound card)
 			if (behind < -rate * 0.06) continue; // (too much: this piece is left out, a hundredth of a second)
 			put(data, frames);
 		}
 	})().catch((e) => { if (!over) fail(e); });
-	return { close: async () => { over = true; await reader.cancel().catch(() => {}); await reading; await encoder.flush().catch(fail); if (encoder.state !== 'closed') encoder.close(); await writing; } };
+	return {
+		/** A few pieces say when they are heard; one alone may have waited in line. */
+		ready: async () => { for (let i = 0; pieces < 12 && !stopping && i < (pieces ? 24 : 4); i++) await new Promise((d) => setTimeout(d, 25)); },
+		/** Where nothing comes (a microphone that was pulled out or never says a thing) there is silence. The file waits for every sound it has: without this nothing would be saved. */
+		fill: (t: number) => { const behind = Math.floor((recorded(t) - 0.5) * rate) - samples; if (behind > rate) silence(behind); },
+		close: async () => { over = true; await reader.cancel().catch(() => {}); await reading; await encoder.flush().catch(fail); if (encoder.state !== 'closed') encoder.close(); await writing; },
+	};
 }
 
 async function start(url: string, files: FilePart[]) {
-	const films: Awaited<ReturnType<typeof film>>[] = [];
-	for (const f of files) {
+	const films: Awaited<ReturnType<typeof film>>[] = [], sounds: Awaited<ReturnType<typeof sound>>[] = [], heard = await Promise.all(files.map((f) => (f.audio ? listen(f.audio) : null)));
+	for (const [i, f] of files.entries()) {
 		// In pieces of a second, each complete in itself: a file that ends in the middle is whole up to the piece before.
 		const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: 1 }), target: new StreamTarget(sender(url, f.name)) }), parts: { close: () => Promise<void> }[] = [];
-		const v = f.video ? new EncodedVideoPacketSource('avc') : null, a = f.audio ? new EncodedAudioPacketSource((await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: f.audio.rate, numberOfChannels: f.audio.channels, bitrate: 192_000 }).catch(() => ({ supported: false }))).supported ? 'aac' : 'opus') : null;
+		const v = f.video ? new EncodedVideoPacketSource('avc') : null, from = heard[i], a = from ? new EncodedAudioPacketSource((await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: from.rate, numberOfChannels: from.channels, bitrate: 192_000 }).catch(() => ({ supported: false }))).supported ? 'aac' : 'opus') : null;
 		if (v) output.addVideoTrack(v, { frameRate: f.video!.fps });
 		if (a) output.addAudioTrack(a);
 		await output.start();
 		if (v) { const m = await film(f.video!, (p, meta) => v.add(p, meta)); films.push(m); parts.push({ close: async () => { await m.close(); v.close(); } }); }
-		if (a) { const m = await sound(f.audio!, f.name === 'screen', (p, meta) => a.add(p, meta)); parts.push({ close: async () => { await m.close(); a.close(); } }); }
+		if (a) { const m = await sound(from!, f.name === 'screen', (p, meta) => a.add(p, meta)); sounds.push(m); parts.push({ close: async () => { await m.close(); a.close(); } }); }
 		names.push(f.name);
 		closers.push(async () => { await Promise.all(parts.map((p) => p.close())); await output.finalize(); });
 	}
-	await Promise.all(films.map((m) => m.first()));
+	await Promise.all([...films.map((m) => m.first()), ...sounds.map((m) => m.ready())]);
 	if (stopping) return;
 	began = now();
 	say({ type: 'began', at: began });
@@ -137,7 +151,7 @@ async function start(url: string, files: FilePart[]) {
 	const tick = () => {
 		if (stopping) return;
 		const t = now();
-		try { if (!pausedAt) for (const m of films) m.beat(t); } catch (e) { fail(e); return; }
+		try { if (!pausedAt) { for (const m of films) m.beat(t); for (const m of sounds) m.fill(t); } } catch (e) { fail(e); return; }
 		if (t - told > 0.1) { told = t; say({ type: 'state', seconds: recorded(t), bytes, level, late }); level *= 0.6; }
 		setTimeout(tick, 5);
 	};

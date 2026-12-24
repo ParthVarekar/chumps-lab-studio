@@ -28,11 +28,27 @@ steady copy in the project; your file stays as it is.
 
 **A clip says Missing.** Its file was moved or deleted. Right-click it in the Project panel and choose *Find the Missing File…*.
 
+## Recording
+
+> The recording is saved, but there is no voice on it.
+
+If you did speak, another microphone was chosen, or Windows keeps it from the program. Choose it in the Record window: the bar beside it moves when it hears
+you. In Windows, look at *Settings > Privacy & security > Microphone* and allow it for desktop apps.
+
+> Choose another shortcut for zooming.
+
+Another program uses these keys already. Click on them in the Record window and press others, with `Ctrl` or `Alt`, or `F1` to `F12`.
+
 ## Auto Edit
 
 > Nobody speaks in this sequence. Auto Edit follows the voice, so it needs a recording with speech.
 
-Check that the recording has your voice on it: some recorders put the microphone on a second track.
+Check that the recording has your voice on it: some recorders put the microphone on a second track. If you made it with **Record**, look at
+[Your voice](../guide/recording.md#your-voice).
+
+> Qwen is not running
+
+Start the program that runs it and load a Qwen model, or choose **No model** in the Auto Edit window. That always works.
 
 > An Auto Edit is already running. Wait for it, or stop it first.
 

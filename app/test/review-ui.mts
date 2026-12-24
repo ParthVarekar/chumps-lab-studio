@@ -30,7 +30,7 @@ const rows = (kind: string) => page.evaluate((k) => (Array.from(document.querySe
 const raw = await state();
 await press('[data-testid="header-auto-btn"]'); await until('the dialog', () => has('[data-testid="auto-start"]')); await sleep(250);
 await page.select('[data-testid="auto-style"]', 'pro-product-demo');
-await page.evaluate(() => { const m = (Array.from(document.querySelectorAll('.ae-checks input')) as HTMLInputElement[]).at(-1)!; if (m.checked) m.click(); });
+await page.evaluate(() => (document.querySelector('[data-testid=auto-mind-off]') as HTMLInputElement).click()); // (the rules choose: no model is needed for this)
 await press('[data-testid="auto-start"]');
 await until('the edit', () => has('[data-testid="auto-review"]'), 120000);
 const made = await state();

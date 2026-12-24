@@ -156,6 +156,10 @@ app.whenReady().then(async () => {
 		if (dialog.showMessageBoxSync(mainWin, { type: 'question', message: 'Something is still running', detail: 'An export or another piece of work is not finished. It stops when the window closes.', buttons: ['Keep it open', 'Close anyway'], defaultId: 0, cancelId: 0, noLink: true }) === 1) e.preventDefault();
 	});
 	mainWin.webContents.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && mainWin) { console.error('[window] the page ended:', d.reason); mainWin.webContents.reload(); } });
+	// The choices somebody made in the page (see preload.cjs).
+	const prefsFile = path.join(paths.configDir, 'prefs.json');
+	ipcMain.on('prefs:load', (e) => { try { e.returnValue = JSON.parse(fs.readFileSync(prefsFile, 'utf8')); } catch { e.returnValue = {}; } });
+	ipcMain.on('prefs:save', (_e, text) => { if (typeof text === 'string' && text.length < 5e6) try { fs.mkdirSync(paths.configDir, { recursive: true }); fs.writeFileSync(`${prefsFile}.part`, text); fs.renameSync(`${prefsFile}.part`, prefsFile); } catch { /* next time */ } });
 	setupRecording({ window: () => mainWin });
 	ipcMain.on('window:titlebar', (_e, color) => { if (mainWin && /^#[0-9a-f]{6}$/i.test(String(color))) try { mainWin.setTitleBarOverlay({ color, symbolColor: '#c4c5c4', height: 40 }); } catch { /* not on this system */ } });
 	void mainWin.loadURL(splash('Starting…'));

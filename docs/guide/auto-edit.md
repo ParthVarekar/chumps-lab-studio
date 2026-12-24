@@ -25,11 +25,26 @@ To keep most of it and drop a few things, press *Go through the edits*: [Go thro
 | Captions | As in the style, or none, lines at the bottom, a few words at a time, words that light up |
 | Music | As in the style, or none, or written for the finished edit: calm, normal or driving |
 | Pauses, retakes, silent work | Each can be left alone |
-| Ask the AI model | A local or cloud model picks the lines that matter and names chapters (for videos over 100 seconds). Without one, simple rules decide. |
+| Who chooses the lines that matter | Nobody, Qwen or your online AI: see below |
+
+### Who chooses the lines that matter
+
+A few sentences carry a video. They become big type, and a model can also name the chapters of videos over 100 seconds. You choose who
+picks them:
+
+| | |
+|---|---|
+| **No model** | Fixed rules. It takes no time and always works. |
+| **Qwen** | The AI model on your PC, so nothing leaves it. It adds 10 to 30 seconds. Set it up in *Settings > AI models*. |
+| **My online AI** | An online model with a key of your own (*Settings > AI models*). What is said in the video is sent there. |
+
+Whoever you choose decides alone. If they cannot be reached or give no usable answer, Auto Edit says why and changes nothing; it never asks
+somebody else instead. Choose another way and press **Edit it** again. The report says who has chosen.
 
 ## What it leaves alone
 
-- Clips you made, changed or locked stay, and nothing is laid over them.
+- Clips you made, changed or locked stay, and nothing is laid over them. A silent part with a zoom from your shortcut or a short clip of yours
+  over it is neither cut out nor played faster.
 - Running it again replaces only its own clips that you did not touch.
 - If you change the timeline while it works, or press **Stop**, nothing is saved.
 
@@ -41,7 +56,7 @@ each. Read [the film scenes guide](film-scenes.md) to change a shot.
 ## What to expect
 
 - The first run listens to the recording and reads its screen. That can take as long as the recording itself. Later runs take
-  seconds, or about ten more with a local model.
+  seconds, or 10 to 30 more with Qwen.
 - Measured on two recordings: 34 seconds of Python went from 0 to 32 visible changes a minute; 2:24 of C++ over web pages became
   1:48 with 35 changes a minute.
 - It follows your voice. A recording without speech is not edited.
@@ -56,7 +71,7 @@ each. Read [the film scenes guide](film-scenes.md) to change a shot.
 node app/cli/cls.mts auto-edit --project D:\ChumpsLabStudio\projects\my-video --style launch-film --pace normal
 ```
 
-`--captions line`, `--music calm`, `--model off`, `--keep-pauses`, `--keep-retakes`, `--keep-speed` and `--dry-run` do what they say. The editor has to
+`--captions line`, `--music calm`, `--model off` (or `qwen`, `key`), `--keep-pauses`, `--keep-retakes`, `--keep-speed` and `--dry-run` do what they say. The editor has to
 be running.
 
 ### How it works

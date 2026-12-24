@@ -20,10 +20,10 @@ import { run } from './run';
 
 const FILES = ['screen', 'camera', 'sound'] as const;
 type FileName = (typeof FILES)[number];
-interface Going { id: string; dir: string; folder: string; helper: ChildProcess | null; pointer: boolean; writing: Promise<unknown> }
+interface Going { by?: 'keys' | 'clicks' | 'none'; id: string; dir: string; folder: string; helper: ChildProcess | null; pointer: boolean; writing: Promise<unknown> }
 const going = new Map<string, Going>();
 
-export const StartRecording = z.object({ dir: z.string(), target: z.string().max(200).default('').describe('what is recorded, as Chrome names it: screen:0:0 or window:<handle>:0'), pointer: z.boolean().default(true), keys: z.boolean().default(false) });
+export const StartRecording = z.object({ dir: z.string(), target: z.string().max(200).default('').describe('what is recorded, as Chrome names it: screen:0:0 or window:<handle>:0'), pointer: z.boolean().default(true), keys: z.boolean().default(false), by: z.enum(['keys', 'clicks', 'none']).optional().describe('what zooms are made of'), zoom: z.string().max(40).default('').describe('the shortcut that zooms in at the pointer, such as Ctrl+Shift+L') });
 export const FinishRecording = z.object({
 	id: z.string(), name: z.string().min(1).max(120),
 	began: z.number().describe('when the first picture was taken, seconds since 1970'),
@@ -31,14 +31,26 @@ export const FinishRecording = z.object({
 	files: z.array(z.enum(FILES)).min(1), width: z.number().int().positive(), height: z.number().int().positive(),
 	fullRange: z.boolean().default(false).describe('what the browser says about the colours it wrote'),
 });
-export type Recorded = { files: { kind: FileName; path: string; name: string }[]; pointer: string | null; clicks: number };
+export type Recorded = { files: { kind: FileName; path: string; name: string }[]; pointer: string | null; clicks: number; /** How loud the voice came out, and what makes it as loud as it should be. */ voice: Voice | null };
+export interface Voice { loudness: number; /** dB */ gain: number; /** Nobody is to be heard. */ silent: boolean }
+/**
+ * The loudness people expect of a voice, without going over the top. Where nobody speaks nothing is made louder: a room only hums, always equally loud, while somebody who speaks gets
+ * louder and quieter all the time (measured over pieces of 0.4 s: less than 1 dB for steady noise, 9 and more for speech). The first twenty minutes say enough.
+ */
+export async function voiceOf(file: string): Promise<Voice | null> {
+	const moments: number[] = [], said = (await run(ffmpegPath(), ['-hide_banner', '-nostats', '-t', '1200', '-i', file, '-map', '0:a:0', '-af', 'ebur128=peak=sample:framelog=info', '-f', 'null', '-'], { line: (l) => { const m = /\bt:\s*([\d.]+).*?\bM:\s*(-?[\d.]+|-inf|nan)/.exec(l); if (m && Number(m[1]) > 0.45) moments.push(Math.max(-90, Number(m[2]) || -90)); } })).stderr, sum = said.split('Summary:')[1]; if (!sum) return null;
+	const loudness = Number(/I:\s*(-?[\d.]+) LUFS/.exec(sum)?.[1] ?? -70), peak = Number(/Peak:\s*(-?[\d.]+) dBFS/.exec(sum)?.[1] ?? 0);
+	moments.sort((a, b) => a - b); const at = (part: number) => moments[Math.round(part * (moments.length - 1))] ?? -90, silent = !(loudness > -58) || (moments.length > 20 && at(0.95) - at(0.1) < 5);
+	const gain = Math.round(Math.max(-12, Math.min(26, -16 - loudness, -1 - peak)) * 10) / 10;
+	return { loudness, silent, gain: silent || Math.abs(gain) < 1 ? 0 : gain };
+}
 
 /** The helper that follows the pointer. Without it (no Python part, not Windows) the recording simply keeps the system's pointer. */
-function startHelper(folder: string, target: string, keys: boolean): Promise<ChildProcess | null> {
+function startHelper(folder: string, target: string, keys: boolean, zoom: string): Promise<ChildProcess | null> {
 	const runner = resolveSidecarRunner();
 	if (!runner.available || process.platform !== 'win32' || !/^(screen|window):-?\d+/.test(target)) return Promise.resolve(null);
 	return new Promise((done) => {
-		const child = spawn(runner.command, [...runner.baseArgs, '-m', 'cls_sidecar.pointer', path.join(folder, 'pointer.jsonl'), '--target', target, ...(keys ? ['--keys'] : [])], { cwd: runner.cwd || path.join(resolveAppPaths().repoRoot, 'sidecar'), env: buildSidecarEnv(runner, resolveAppPaths()), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+		const child = spawn(runner.command, [...runner.baseArgs, '-m', 'cls_sidecar.pointer', path.join(folder, 'pointer.jsonl'), '--target', target, ...(keys ? ['--keys'] : []), ...(/^[\w+]{1,40}$/.test(zoom) ? ['--zoom', zoom] : [])], { cwd: runner.cwd || path.join(resolveAppPaths().repoRoot, 'sidecar'), env: buildSidecarEnv(runner, resolveAppPaths()), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
 		const late = setTimeout(() => { child.kill(); done(null); }, 6000);
 		child.once('error', () => { clearTimeout(late); done(null); });
 		child.once('exit', () => { clearTimeout(late); done(null); });
@@ -55,11 +67,11 @@ const stopHelper = (g: Going) => new Promise<void>((done) => {
 });
 
 export async function startRecording(b: z.input<typeof StartRecording>, dir: string): Promise<{ id: string; pointer: boolean }> {
-	const { target, pointer, keys } = StartRecording.parse(b), id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, folder = path.join(dir, 'cache', `recording-${id}`);
+	const { target, pointer, keys, zoom, by } = StartRecording.parse(b), id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, folder = path.join(dir, 'cache', `recording-${id}`);
 	mkdirSync(folder, { recursive: true });
-	const helper = pointer ? await startHelper(folder, target, keys) : null;
-	going.set(id, { id, dir, folder, helper, pointer: !!helper, writing: Promise.resolve() });
-	writeFileSync(path.join(folder, 'about.json'), JSON.stringify({ id, target, started: Date.now() / 1000 }));
+	const helper = pointer ? await startHelper(folder, target, keys, by === 'keys' ? zoom : '') : null;
+	going.set(id, { id, dir, folder, helper, by, pointer: !!helper, writing: Promise.resolve() });
+	writeFileSync(path.join(folder, 'about.json'), JSON.stringify({ id, target, by, started: Date.now() / 1000 }));
 	return { id, pointer: !!helper };
 }
 
@@ -104,6 +116,7 @@ export async function finishRecording(input: z.input<typeof FinishRecording>): P
 	await stopHelper(g); await g.writing;
 	const media = path.join(g.dir, 'media'), name = freeName(media, b.name), files: Recorded['files'] = [];
 	mkdirSync(media, { recursive: true });
+	const voice = voiceOf(path.join(g.folder, 'screen.mp4')).catch(() => null); // (while the files are put in order: nobody waits for it)
 	for (const kind of b.files) {
 		const from = path.join(g.folder, `${kind}.mp4`), to = `${name}${LABEL[kind]}.${kind === 'sound' ? 'm4a' : 'mp4'}`;
 		if (!existsSync(from) || statSync(from).size < 1000) { if (kind === 'screen') throw new Error('Nothing was recorded.'); continue; }
@@ -113,12 +126,13 @@ export async function finishRecording(input: z.input<typeof FinishRecording>): P
 	let pointer: string | null = null, clicks = 0;
 	const way = path.join(g.folder, 'pointer.jsonl');
 	if (g.pointer && existsSync(way)) {
-		const track = pointerTrack(readFileSync(way, 'utf8'), { began: b.began, pauses: b.pauses, width: b.width, height: b.height });
+		const track = pointerTrack(readFileSync(way, 'utf8'), { began: b.began, pauses: b.pauses, width: b.width, height: b.height, by: g.by });
 		if (track.path.length) { pointer = `media/${name}.pointer.json`; clicks = track.clicks.length; writeFileSync(path.join(g.dir, pointer), JSON.stringify(track)); }
 	}
+	const heard = await voice; // (it reads what is deleted now)
 	going.delete(b.id);
 	rmSync(g.folder, { recursive: true, force: true });
-	return { files, pointer, clicks };
+	return { files, pointer, clicks, voice: heard };
 }
 
 /** Recordings that were cut off: the program or the PC went down while they ran. */

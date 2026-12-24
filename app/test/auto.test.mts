@@ -5,8 +5,10 @@ import { activeOf, build, retakesIn, run, tidy } from '../server/auto-build';
 import { fromSentence } from '../server/auto-picks';
 import { around, candidates, closeUps, frameOf, joinUp, nameOf, paceOf, schedule, stillAround, strength, targetFor, tokensOf, typedLines, workBetween, type Material, type Movement, type Reading, type Shot } from '../server/auto-shots';
 import { pacingOf } from '../shared/pacing';
+import { KEY_REASON } from '../shared/recording';
 import { sourceOf } from '../shared/scenes';
 import { composeStyle } from '../shared/style';
+import { zoomOps } from '../src/pro/quick';
 
 const style = composeStyle({ preset: 'launch-film' });
 const say = (text: string, at: number, gap = 0.3) => text.split(' ').map((w, i) => ({ text: w, start: +(at + i * gap).toFixed(3), end: +(at + i * gap + 0.25).toFixed(3) }));
@@ -66,6 +68,16 @@ const quick = tidy(p, tw, active, { maxPause: 0.6, faster: true, retakes: false 
 assert.ok(quick.faster >= 1 && quick.pauses === 0, 'work without words plays faster instead'); assert.ok(activeOf(quick.project).videoTracks[0].clips.some((c) => c.speed > 1.9));
 assert.equal(tidy(p, tw, still, { maxPause: null, faster: false, retakes: false }).saved, 0, 'nothing is asked for, nothing is done');
 assert.ok(tidy(p, tw, active, { maxPause: null, faster: true, retakes: false }).faster >= 1, 'silent work can play faster while pauses stay');
+
+{
+	// A zoom from the shortcut and a title of one's own lie over silent work: there it stays at its speed, and each stands on the same moment of the recording. A line over everything holds nothing up.
+	const seq = activeOf(p).id, lay = (at: number, len: number, name: string, why: string) => zoomOps(p, activeOf(p), at, len, { x: 25, y: 25, w: 50, h: 50 }, name).map((o) => (o.op === 'add_clip' ? { ...o, seq, why } : o));
+	const laid = run(p, [...lay(14, 3, 'Zoom · shortcut', KEY_REASON), ...lay(26, 4, 'my own', 'mine')]), over = run(laid, [{ op: 'add_track', kind: 'video' } as never, { op: 'add_clip', track: 'V3', at: 0, duration: 40, itemId: 'adj', name: 'over everything' } as never]);
+	for (const [what, moves] of [['silent work', active], ['a still screen', still]] as const) {
+		const done = tidy(over, tw, moves, { maxPause: 0.6, faster: true, retakes: false }), now = activeOf(done.project), rec = now.videoTracks[0].clips; assert.ok(done.saved > 8, `${what}: around them it is still tidied (${done.saved} s)`);
+		for (const [name, at, len] of [['Zoom · shortcut', 14, 3], ['my own', 26, 4]] as const) { const c = now.videoTracks.flatMap((t) => t.clips).find((x) => x.name === name)!; assert.ok(c, `${what}: ${name} is still there`); const under = rec.find((r) => r.start <= c.start + 0.01 && r.start + r.duration >= c.start + c.duration - 0.01)!; assert.ok(Math.abs(c.duration - len) < 0.05, `${what}: ${name} is as long as before`); assert.ok(under && under.speed === 1 && Math.abs(under.srcIn + c.start - under.start - at) < 0.05, `${what}: ${name} stands on its moment`); }
+	}
+}
 
 // ---- building
 const wordsOf = words.map((w) => ({ ...w, media: 'media/rec.mp4', src: [w.start, w.end] as [number, number] })), short = run(p, [{ op: 'extract', from: 24, to: 40 } as never]);

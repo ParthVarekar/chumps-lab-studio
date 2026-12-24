@@ -33,7 +33,8 @@ import { invalidateContext, loadContext, savedWords } from './context';
 import { makeIntentContext } from './intent-context';
 import { icons, iconOp, memeCatalog, stickerOp } from './library';
 import { listen, stopListening } from './listen';
-import { modelReady } from './llm';
+import { explainCloudError, keyName, qwenOnly, qwenState } from './llm';
+import { askSubscription, subscriptionReady, subscriptions, subscriptionsAllowed } from './subscriptions';
 import { scoreOps, sectionsFor, writeScore } from './score';
 
 /** How much louder or quieter than in the launch film's edits a style has its music. */
@@ -57,8 +58,7 @@ export const AutoOptions = z.object({
 	retakes: z.boolean().default(true).describe('take out sentences that were said again'),
 	captions: z.enum(['style', 'none', 'line', 'pop', 'karaoke']).default('style').describe('"style": what the style uses'),
 	music: z.enum(['style', 'none', 'calm', 'normal', 'driving']).default('style').describe('write music for the finished edit; "style": as the style wants it'),
-	model: z.enum(['auto', 'off']).default('auto').describe('ask the AI model which lines matter'),
-	route: z.enum(['local', 'cloud']).optional(),
+	model: z.enum(['auto', 'off', 'qwen', 'claude-code', 'codex', 'key']).default('auto').describe('who chooses the lines that matter. off: fixed rules; qwen: Qwen on this PC; claude-code, codex: the subscription of the owner; key: the online model with a key; auto: Qwen if this PC has it, otherwise the rules. Whoever is named decides, or nothing is changed: nobody else takes over'),
 	dryRun: z.boolean().default(false).describe('build and report, save nothing'),
 });
 export type AutoOptions = z.infer<typeof AutoOptions>;
@@ -215,6 +215,9 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 				const r = await listen(dir, doc.project, deps.emit, (share) => { job.step = `Listening to what is said, ${Math.round(share * 100)} %`; deps.emit({ type: 'auto', jobId: id, state: 'progress', step: job.step }); });
 				if (r.error) throw new Problem(r.error, r.code, r.packId);
 			}
+			// Whoever was asked for gets ready while the screen is read (Qwen has to load). If they cannot be had at all, that is said now and not after minutes.
+			const mind = o.model !== 'auto' ? o.model : ['on', 'starts'].includes((await qwenState()).state) ? 'qwen' : 'off', ready: Promise<string> | null = mind === 'off' ? null : mind === 'qwen' ? qwenOnly({ signal: entry.stop.signal }) : mind === 'key' ? Promise.resolve(keyName()).then((n) => n ?? Promise.reject(new Error('No online model is set up. Add your key in Settings > AI models, or choose another way.'))) : subscriptionReady(mind); ready?.catch(() => undefined);
+			try { await Promise.race([ready, new Promise((r) => setTimeout(r, 2500))]); } catch (e) { throw new Problem((e as Error).message); }
 			log('Reading the screen');
 			// Without the reading pack the camera still follows what moves.
 			await ensureScreenText(dir, doc.project, { signal: entry.stop.signal, done: (part) => { job.step = `Reading the screen, ${Math.round(part * 100)} %`; deps.emit({ type: 'auto', jobId: id, state: 'progress', step: job.step }); } }).catch((e: Error) => { job.log.push(`The text on the screen could not be read, so the camera follows movement instead (${e.message.split('\n')[0].slice(0, 120)})`); });
@@ -226,15 +229,18 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 			doc = deps.open(dir);
 			const rev = doc.rev, words = savedWords<TWord>(dir) ?? [];
 			log('Taking out what nobody needs');
-			const ready = o.model === 'auto' && (await modelReady(o.route));
+			let name = '';
+			if (ready) { if (mind === 'qwen') log('Waiting for Qwen'); try { name = await ready; } catch (e) { if (entry.cancelled) throw e; throw new Problem((e as Error).message); } }
 			const made = await makeEdit({
 				dir, project: doc.project, words, activity, options: o, sounds, log,
-				picks: ready ? async (said) => {
-					log('Choosing the lines that matter');
-					try { const r = await askPicks(said, { route: o.route, cancelled: () => entry.cancelled }); return { picks: r.picks, notes: r.notes, model: `${r.calls} question${r.calls > 1 ? 's' : ''}, ${(r.ms / 1000).toFixed(0)} s` }; } catch (e) {
+				picks: name ? async (said) => {
+					log(`${name} chooses the lines that matter`);
+					// Once more if it stumbles. Then nobody else takes over: no other model, and not the rules in secret.
+					for (let attempt = 1; ; attempt++) try { const r = await askPicks(said, { route: mind === 'key' ? 'cloud' : 'local', cancelled: () => entry.cancelled, ...(mind === 'claude-code' || mind === 'codex' ? { ask: (m, form) => askSubscription(mind, m, form, entry.stop.signal) } : {}) }); return { picks: r.picks, notes: r.notes, model: `${name}: ${r.calls} question${r.calls > 1 ? 's' : ''}, ${(r.ms / 1000).toFixed(0)} s` }; } catch (e) {
 						if (entry.cancelled) throw e;
-						job.log.push(`The AI model did not answer, so the rules decide (${(e as Error).message.slice(0, 120)})`);
-						return null;
+						const said = (mind === 'key' ? explainCloudError(e) : (e as Error).message).split('\n')[0].slice(0, 220).replace(/[.\s]+$/, ''), hopeless = /limit of|its limit|not signed in|not installed|not accept the key/.test(said);
+						if (attempt > 1 || hopeless) throw new Problem(hopeless ? `${said}.` : `${name} could not choose: ${said}. Nothing was changed. Try again, or choose another way.`);
+						log(`Asking ${name} once more`);
 					}
 				} : undefined,
 			});
@@ -246,7 +252,6 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 				made.project = run(made.project, scoreOps(made.project, seq, await writeScore(dir, parts), said, energy, o.music === 'style' ? musicOffset(made.style) : 0));
 				log('Saving');
 			}
-			if (!ready && o.model === 'auto') job.log.push('No AI model is running: the rules decide which lines matter.');
 			if (deps.open(dir).rev !== rev) throw new Problem('The timeline changed while Auto Edit was working. Nothing was saved; start it again.');
 			if (!o.dryRun) deps.commit(dir, made.project, 'Auto Edit');
 			job.report = made.report;
@@ -262,6 +267,7 @@ export function autoRoutes(routes: Record<string, Handler>, deps: AutoDeps): Rec
 	};
 	const find = (b: unknown) => { const j = jobs.get(z.object({ jobId: z.string() }).parse(b).jobId); if (!j) throw new Error('That Auto Edit is not known any more.'); return j; };
 	return {
+		'GET /api/v2/auto-edit/minds': async () => ({ qwen: await qwenState(), key: keyName(), plans: subscriptionsAllowed() ? await subscriptions() : null }),
 		'POST /api/v2/auto-edit': (b) => {
 			const o = AutoOptions.parse(b), dir = deps.safeDir(o.dir);
 			if ([...jobs.values()].some((j) => j.job.state === 'running')) throw new Error('An Auto Edit is already running. Wait for it, or stop it first.');

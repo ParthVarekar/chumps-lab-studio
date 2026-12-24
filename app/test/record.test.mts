@@ -8,11 +8,12 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFil
 import type { IncomingMessage } from 'node:http';
 import { ffmpegPath } from '@cls/engine/scripts/lib/ffmpeg';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
-import { keysToShow, pointerAt, pointerTrack, zoomsFromClicks, type PointerTrack } from '@cls/engine/src/seq/pointer';
+import { keysToShow, pointerAt, pointerTrack, zoomsFromClicks, PointerTrack, zoomsFromKeys } from '@cls/engine/src/seq/pointer';
 import { Project } from '@cls/engine/src/seq/schema';
 import { probeFile } from '../server/media';
-import { cancelRecording, finishRecording, leftRecordings, resumeLeft, startRecording, writeRecording } from '../server/record';
-import { clickZooms, companions, keepInFront, ownClickZooms, recordingOps } from '../shared/recording';
+import { cancelRecording, finishRecording, leftRecordings, resumeLeft, startRecording, writeRecording, voiceOf } from '../server/record';
+import { atRate, SoundClock } from '../src/pro/record/soundclock';
+import { clickZooms, companions, keepInFront, KEY_REASON, ownClickZooms, recordingOps } from '../shared/recording';
 import { componentContent } from '../src/pro/quick';
 import { applySeqOps } from '../shared/seqops';
 
@@ -60,10 +61,36 @@ await cancelRecording(lost.id); assert.equal(leftRecordings(DIR).length, 0); ok(
 const p = Project.parse(emptyProject('_qa-record2', 1920, 1080, 30)), item = (id: string, f: (typeof done.files)[number], w: number, h: number, sound: boolean) => ({ op: 'add_item', item: { id, name: f.name, kind: 'video', path: f.path, duration: 15, width: w, height: h, fps: 30, hasAudio: sound, hasVideo: true, binId: null, ...(sound ? { pointer: 'media/My first recording.pointer.json' } : {}) } });
 writeFileSync(`${DIR}/media/My first recording.pointer.json`, JSON.stringify(track satisfies PointerTrack));
 let q = applySeqOps(p, [item('i1', done.files[0], 1920, 1080, true), item('i2', done.files[1], 1280, 720, false)] as never).project;
-const ops = recordingOps(q, q.activeSequence, { screen: 'i1', camera: 'i2', track, skip: [0.5, 1], zooms: true, keys: true, fit: true, fps: 30 }), after = applySeqOps(q, ops, 'ai'); assert.ok(after.notes.every((x) => x.ok), after.notes.find((x) => !x.ok)?.message); q = after.project;
+const ops = recordingOps(q, q.activeSequence, { screen: 'i1', camera: 'i2', track, skip: [0.5, 1], zoom: { by: 'clicks', seconds: 3, amount: 1.8 }, pointer: true, keys: true, fit: true, fps: 30 }), after = applySeqOps(q, ops, 'ai'); assert.ok(after.notes.every((x) => x.ok), after.notes.find((x) => !x.ok)?.message); q = after.project;
 const seq = q.sequences[0], all = seq.videoTracks.flatMap((t, i) => t.clips.map((c) => ({ i, c }))), screen = all.find((x) => x.c.itemId === 'i1')!, camera = all.find((x) => x.c.itemId === 'i2')!, zoom = all.filter((x) => x.c.effects.some((e) => e.type === 'zoom')), keys = all.filter((x) => x.c.component?.component === 'KeyCaps');
 assert.equal(screen.c.srcIn, 0.5); assert.ok(Math.abs(screen.c.duration - 13.5) < 0.05); assert.ok(screen.c.effects.some((e) => e.type === 'pointer')); ok('beginning and end are left out, and the pointer belongs to the clip');
 assert.equal(zoom.length, 3); assert.ok(zoom.every((z) => z.i > screen.i && z.i < camera.i)); assert.equal(keys.length, 2); assert.ok(keys.every((k) => k.i > camera.i)); assert.ok(Math.abs(keys[0].c.start - 6.5) < 0.05); ok('zooms lie between the screen and the camera, shortcuts on top at their moment');
+{
+	// When a piece of sound was heard. In the desktop app the first piece counts since the microphone was opened, the others since now (measured: 5.57 s, then 0.01, 0.02 …): this left out every voice.
+	const c = new SoundClock(), at = (stamp: number, now: number) => Math.round(c.heard(stamp, 0.01, now) * 1000) / 1000;
+	assert.equal(at(5.569, 100.012), 100.002); const later = Array.from({ length: 50 }, (_, i) => at(i * 0.01, 100.022 + i * 0.01 + (i % 7 === 3 ? 0.03 : 0))); assert.ok(later.every((v, i) => Math.abs(v - (100.012 + i * 0.01)) < 0.0011), later.join(' '));
+	// It was held up for a second and comes all at once: it keeps its place. And a sound card that runs slow by a thousandth is followed.
+	assert.deepEqual([at(0.5, 101.6), at(0.51, 101.6), at(1.6, 101.622)], [100.512, 100.522, 101.612]);
+	const slow = new SoundClock(); let off = 0; for (let i = 0; i < 6000; i++) { const real = i * 0.01; off = Math.abs(slow.heard(real * 0.999, 0.01, real + 0.02) - (real + 0.01)); } assert.ok(off < 0.011, String(off)); ok('every piece of sound finds its moment, whatever it counts from');
+	// A headset that is plugged in meanwhile brings another rate: 16,000 becomes 48,000, two channels, the same tone.
+	const tone = (rate: number, frames: number) => Float32Array.from({ length: frames * 2 }, (_, i) => Math.sin((2 * Math.PI * (i < frames ? 440 : 220) * (i % frames)) / rate)), up = atRate(tone(16000, 160), 2, 16000, 48000), want = tone(48000, 480);
+	assert.equal(up.frames, 480); assert.ok(up.data.every((v, i) => i % 480 > 476 || Math.abs(v - want[i]) < 0.005)); ok('sound of another rate keeps its pitch');
+}
+{
+	// The shortcut: noted with the place of the pointer, a pause left out, each zoom as long as asked or up to the next press.
+	const lines = [['at', T0, 0, 0, 1920, 1080], ['m', T0 + 0.5, 960, 540, 'arrow'], ['z', T0 + 2], ['m', T0 + 3, 1900, 1070, 'arrow'], ['z', T0 + 4], ['z', T0 + 6], ['z', T0 + 9]].map((l) => JSON.stringify(l)).join('\n'), t = pointerTrack(lines, { began: T0, pauses: [[T0 + 5, T0 + 7]], width: 1920, height: 1080, by: 'keys' });
+	assert.deepEqual(t.zooms, [[2, 0.5, 0.5], [4, 0.9896, 0.9907], [7, 0.9896, 0.9907]]); assert.equal(t.by, 'keys'); PointerTrack.parse(t);
+	assert.deepEqual(zoomsFromKeys(t, 15, { seconds: 3, amount: 2 }).map((z) => [z.from, z.to, ...z.view]), [[2, 4, 0.25, 0.25, 0.5, 0.5], [4, 7, 0.5, 0.5, 0.5, 0.5], [7, 10, 0.5, 0.5, 0.5, 0.5]]);
+	assert.deepEqual(zoomsFromKeys(t, 15, { seconds: 0, amount: 2 }).map((z) => [z.from, z.to]), [[2, 4], [7, 15]], 'in, out, and in to the end'); assert.deepEqual(zoomsFromKeys({ ...t, zooms: [[2, 0.5, 0.5], [5, 1.6, 0.5], [8, -0.4, 0.5], [9, 0.2, 0.2], [11, 0.3, 0.3]] }, 15, { seconds: 0, amount: 2 }).map((z) => [z.from, z.to]), [[2, 5], [9, 11]], 'out also beside the picture, in only inside'); assert.deepEqual(zoomsFromKeys({ ...t, zooms: undefined }, 15, { seconds: 3, amount: 2 }), []);
+	const o = recordingOps(applySeqOps(p, [item('i1', done.files[0], 1920, 1080, true)] as never).project, p.activeSequence, { screen: 'i1', track: t, skip: [0, 0], zoom: { by: 'keys', seconds: 3, amount: 2 }, pointer: false, keys: false, gain: 14.5, fit: true, fps: 30 }), made = o.filter((x) => x.op === 'add_clip') as unknown as { at: number; duration: number; name: string; why: string }[];
+	assert.deepEqual(made.map((m) => [Math.round(m.at), Math.round(m.duration), m.name, m.why]), [[2, 2, 'Zoom · shortcut', KEY_REASON], [4, 3, 'Zoom · shortcut', KEY_REASON], [7, 3, 'Zoom · shortcut', KEY_REASON]]); assert.ok(!o.some((x) => x.op === 'add_effect'), 'no pointer is drawn over one that is in the picture'); assert.ok(o.some((x) => x.op === 'set_param' && x.param === 'gain' && x.value === 14.5)); ok('the shortcut zooms to the pointer, for as long as asked');
+	const whole = applySeqOps(applySeqOps(p, [item('i1', done.files[0], 1920, 1080, true)] as never).project, o).project, tracks = new Map([['i1', t]]); assert.deepEqual(ownClickZooms(whole, whole.sequences[0], tracks), []); assert.equal(clickZooms(whole, whole.activeSequence, tracks).made.length, 0); ok('Auto Edit leaves these zooms alone and makes none of the clicks');
+}
+{
+	// A voice as a laptop delivers it, one that is loud enough, and silence.
+	const sound = async (source: string) => { const f = `${DIR}/cache/voice.wav`; spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-t', '8', '-i', source, f]); return (await voiceOf(f))!; }, voice = (level: string) => sound(`sine=220,volume='if(lt(mod(t,1.9),1.3),1,0.05)':eval=frame,volume=${level}`), low = await voice('-24dB'), good = await voice('0dB'), none = await voice('-90dB'), hum = await sound('anoisesrc=c=pink:a=0.02:d=8');
+	assert.ok(low.gain > 15 && !low.silent, JSON.stringify(low)); assert.ok(good.gain < low.gain - 10, JSON.stringify(good)); assert.deepEqual([none.silent, none.gain], [true, 0]); assert.ok(hum.silent && hum.gain === 0 && hum.loudness > -55, JSON.stringify(hum)); ok(`a quiet voice is made louder (${low.loudness} LUFS: ${low.gain} dB), silence and a humming room are not`);
+}
 {
 	// Auto Edit and a recording: what belongs to it, zooms where nothing else happens, and the face in front.
 	const id = q.activeSequence, own = companions(seq); assert.deepEqual([...own].sort(), [camera.c.id, ...keys.map((k) => k.c.id)].sort()); assert.equal(ownClickZooms(q, seq, new Map([['i1', track]])).length, 3);

@@ -22,7 +22,12 @@ Not by itself. There is no account, no statistics and no upload. Three things go
 
 ## Do I need a program for recording?
 
-No. **Record** films a screen or a window, with your microphone and your camera, and lays it on the timeline. OBS files work as well.
+No. **Record** films a screen or a window, with your microphone and your camera, and lays it on the timeline. Press a shortcut while you record, and the
+video zooms in where your pointer is. OBS files work as well.
+
+## Do I need an AI model?
+
+No. Auto Edit works without one: fixed rules choose the lines that matter. You can let Qwen on your PC choose instead, or an online model with a key of your own.
 
 ## Does it work with several cameras?
 

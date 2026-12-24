@@ -10,6 +10,8 @@ export interface RunOptions {
 	maxBuffer?: number;
 	/** Nobody waits for it in front of the screen: other programs, the editor first, go before it. */
 	calm?: boolean;
+	/** What it reads from its input. */
+	input?: string;
 	/** Every line of the error output as it comes: progress. */
 	line?: (s: string) => void;
 }
@@ -26,14 +28,15 @@ export function killTree(pid: number | undefined): void {
 
 export function run(command: string, args: readonly string[], o: RunOptions = {}): Promise<Ran> {
 	return new Promise((resolve) => {
-		const child = spawn(command, [...args], { cwd: o.cwd, env: o.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), out: Buffer[] = [], most = o.maxBuffer ?? 64e6;
+		const child = spawn(command, [...args], { cwd: o.cwd, env: o.env, windowsHide: true, stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }), out: Buffer[] = [], most = o.maxBuffer ?? 64e6;
 		let size = 0, err = '', rest = '', error: Error | undefined;
 		const stop = (why: string | Error) => { if (error) return; error = why instanceof Error ? why : new Error(why); if (child.exitCode === null && child.signalCode === null) killTree(child.pid); }, cancelled = () => stop('cancelled');
 		const timer = o.timeout ? setTimeout(() => stop(`It took longer than ${Math.round(o.timeout! / 1000)} seconds.`), o.timeout) : undefined;
 		if (o.calm && child.pid) try { setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* it has ended already, or we may not */ }
 		if (o.signal?.aborted) cancelled(); else o.signal?.addEventListener('abort', cancelled, { once: true });
-		child.stdout.on('data', (b: Buffer) => { size += b.length; if (size > most) stop('The program wrote too much output.'); else out.push(b); });
-		child.stderr.on('data', (b: Buffer) => {
+		child.stdin?.on('error', () => { /* it has ended before it read everything; what it said tells why */ }); child.stdin?.end(o.input);
+		child.stdout!.on('data', (b: Buffer) => { size += b.length; if (size > most) stop('The program wrote too much output.'); else out.push(b); });
+		child.stderr!.on('data', (b: Buffer) => {
 			const s = b.toString();
 			err = (err + s).slice(-200_000);
 			if (!o.line) return;

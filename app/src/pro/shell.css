@@ -290,6 +290,13 @@
 .rec-dev { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rec-dev select { flex: 1; min-width: 180px; }
 .rec-cam { width: 128px; height: 72px; object-fit: cover; border-radius: 4px; background: var(--g0); transform: scaleX(-1); }
+.rec .dlg-lbl:has(+ .rec-zoom), .rec .dlg-lbl:has(+ .rec-checks) { align-self: start; padding-top: 6px; }
+.rec-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rec-zoom .dim { flex-basis: 100%; }
+.rec-keys { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rec-keys kbd { font: inherit; }
+.rec-keys .btn.on { background: var(--paper); color: var(--ink); }
+.rec-dev .check { flex-basis: 100%; }
 .rec-checks { display: grid; gap: 7px; justify-items: start; }
 .rec-sources { max-height: 60vh; overflow: auto; }
 .rec-sources h4 { margin: 0 0 8px; color: var(--t1); font: 700 13px/1.2 var(--show); }

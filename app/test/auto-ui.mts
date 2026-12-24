@@ -19,10 +19,13 @@ const state = () => page.evaluate(() => { const st = (window as any).__ed.getSta
 const raw = await state();
 await press('[data-testid="header-auto-btn"]'); await until('the dialog', () => page.evaluate(() => !!document.querySelector('[data-testid="auto-start"]'))); await sleep(250); await shot('1-settings');
 await page.select('[data-testid="auto-style"]', 'launch-film');
-await page.evaluate(() => { const m = (Array.from(document.querySelectorAll('.ae-checks input')) as HTMLInputElement[]).at(-1)!; if (m.checked) m.click(); });
+// Who chooses the lines: three ways, none of which is ever taken away because another is missing. (Here none: the others are tried in minds.test.mts.)
+await until('who is there', () => page.evaluate(() => !/…$/.test(document.querySelector('[data-testid=auto-mind-mine]')!.closest('label')!.textContent ?? '…')), 15000);
+assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.ae-mind-row b'), (b) => b.textContent)).then((l) => [l[0], l[1], /^My (AI plan|online AI)$/.test(l[2] ?? '')]), ['No model', 'Qwen', true]);
+await press('[data-testid="auto-mind-off"]'); assert.ok(await page.evaluate(() => (document.querySelector('[data-testid=auto-mind-off]') as HTMLInputElement).checked && !(document.querySelector('[data-testid=auto-start]') as HTMLButtonElement).disabled)); await shot('1b-no-model');
 await press('[data-testid="auto-start"]');
 await until('the edit', () => page.evaluate(() => !!document.querySelector('[data-testid="auto-shots"]')), 90000); await sleep(400); await shot('2-report');
-const done = await state();
+const done = await state(); assert.match(await page.evaluate(() => (document.querySelector('.modal') as HTMLElement).innerText), /Fixed rules chose the lines that matter, no model\./); assert.equal(await page.evaluate(() => localStorage.getItem('cls.auto.mind')?.replace(/"/g, '')), 'off', 'the choice is remembered');
 assert.ok(done.clips > raw.clips + 5, `clips were made (${raw.clips} → ${done.clips})`); assert.equal(done.look, 'launch'); assert.equal(done.style, 'launch-film');
 await press('[data-testid="auto-shots"] button', 2); await sleep(500); assert.ok((await state()).time > 1, 'a shot in the list moves the playhead');
 await press('.modal-foot .btn.primary'); await until('the dialog to close', () => page.evaluate(() => !document.querySelector('.modal'))); await sleep(900); await shot('3-timeline');

@@ -126,6 +126,14 @@ pointer, shortcuts, read from Windows without any hook), and moves everything in
 that is left over is a recording that was cut off; the editor offers to save it. In the desktop app `electron/record.cjs` lists screens and windows and
 shows the bar.
 
+- **Sound** (`soundclock.ts`): every piece says when it was heard, but the browser of the desktop app changes on the way since when it counts. So no single piece is believed: the
+  shortest way of the last seconds, from being heard to arriving, says how the two clocks lie to each other. Where nothing comes there is silence, or the file would wait for it and
+  nothing would be on the disk. At the end `voiceOf` measures the loudness; the correction is the *Volume* of the clip.
+- **The shortcut that zooms:** `electron/record.cjs` takes it from Windows (`globalShortcut`) and draws the frame in a window that recordings leave out. What the edit is made of is noted by
+  `cls_sidecar.pointer` alone (`["z", time]`), which sees the keys all the same; `viewAround` in `engine/src/seq/pointer.ts` and `pressed` in `record.cjs` calculate the same frame.
+- **Settings** made in windows of the page lie in the browser's storage, which belongs to one address with its port. If the usual port is taken, the app gets another one, so
+  `electron/preload.cjs` also keeps them in `prefs.json`.
+
 ## Listening without AI (`app/server/sound-tools.ts`)
 
 Beats (onset strength per band, tempo by autocorrelation, the beats themselves by dynamic programming), the distance between two recordings (loudness first,
@@ -212,6 +220,11 @@ to `engine/src` makes a new hash and rebuilds it.
   the ops produced by the intent compiler. Instructions, stable sequence summary, and changing candidate IDs sit in
   separate messages. The compiler applies edits to a clone, checks the result, and sends just the failed step back for
   repair. The user applies the checked preview against its original project revision.
+- **Who chooses in Auto Edit** (`auto-jobs.ts`, `auto-picks.ts`): nobody (rules), Qwen (`qwenOnly` in `llm.ts`), an online model with a key, or the owner's subscription. Whoever was chosen
+  decides, or the job fails and nothing changes; there is no step to somebody else. `subscriptions.ts` asks through the provider's own program (`claude`, `codex`): the question on its input,
+  no tools, an empty folder, none of our environment, and without the settings of its user, which can lead Claude Code to another provider. It is on only with `<studio root>/owner.json`
+  (`{ "subscriptions": true }`): a product that is sold may not do this with its users' plans (T-0101).
+- **The form of an answer:** only the local model is held to a schema by a grammar. Online models are told it in the prompt (`toldForm`).
 - **Element designer** (`elements.ts`, `engine/src/element/`) gives the model a stable guide and worked examples,
   then the context and brief. It normalizes common generated numeric expressions and checks the shape, formulas,
   and rendered motion before returning a spec for the `Generated` component.

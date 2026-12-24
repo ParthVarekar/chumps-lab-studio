@@ -10,6 +10,7 @@ import { ROLE_DB } from '../shared/film';
 import { typeSize, broken } from '../shared/film-director';
 import { ideaById, ideaProps } from '../shared/ideas';
 import { pacingOf, sentencesOf, speedOps, type ActivityOf } from '../shared/pacing';
+import { companions, KEY_REASON } from '../shared/recording';
 import { closeOn, inFrame, windowCrop } from '../shared/reframe';
 import { boxIn, captionBox, isTall, pictureBox } from '../shared/shape';
 import { colourAt, footageAt, groundOf, marked, placeScene, refreshOps, sceneTile, type SaidWord, type SceneSource, type SceneTile } from '../shared/scenes';
@@ -53,6 +54,8 @@ export function retakesIn(words: readonly SaidWord[]): { from: number; to: numbe
 /**
  * Retakes go, a pause in which nothing moves becomes a breath, and work without words plays faster. Everything on the
  * timeline moves up together. Works from the end to the beginning, so the times in front of it stay right.
+ *
+ * Where somebody zoomed with the shortcut or laid something over the picture there is something to look at, words or not: that piece stays as long as it is.
  */
 export function tidy(p: Project, words: readonly TWord[], activity: ActivityOf, o: { /** the breath that stays of a pause; null leaves pauses alone */ maxPause: number | null; faster: boolean; retakes: boolean }): Tidied {
 	const breath = o.maxPause ?? 0.6;
@@ -62,14 +65,20 @@ export function tidy(p: Project, words: readonly TWord[], activity: ActivityOf, 
 	const busy = pacingOf(p, seq, activity).busy, works = (a: number, b: number) => busy.filter((t) => t > a && t < b).length * 0.25 / Math.max(0.25, b - a);
 	type Job = { from: number; to: number; factor?: number; text?: string };
 	const jobs: Job[] = o.retakes ? retakesIn(said) : [], gone = (t: number) => jobs.some((j) => !j.factor && t >= j.from && t <= j.to);
+	const came = companions(seq), shown = seq.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips).filter((c) => c.enabled && !came.has(c.id) && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress')
+		.flatMap((c) => (c.duration <= 12 ? [[c.start - 0.2, end(c) + 0.2]] : c.meta.reason === KEY_REASON ? [[c.start - 0.2, c.start + 5]] : [])).sort((a, b) => a[0] - b[0]); // (what lies over a whole video only gets shorter with it)
 	const edges = [{ start: 0, end: 0 }, ...said.filter((w) => !gone((w.start + w.end) / 2)), { start: length, end: length }];
 	for (let i = 0; i + 1 < edges.length; i++) {
 		const a = edges[i].end, b = edges[i + 1].start, first = i === 0, last = i + 2 === edges.length;
 		if (jobs.some((j) => j.from < b && j.to > a)) continue;
-		const from = r3(a + (first ? 0 : last ? 1.4 : breath * 0.45)), to = r3(b - (first ? 0.25 : last ? 0 : breath * 0.55));
-		if (to - from < (first ? 0.4 : 0.35)) continue;
-		if (works(from, to) < 0.12) { if (o.maxPause !== null) jobs.push({ from, to }); }
-		else if (o.faster && to - from > 2.4) jobs.push({ from, to, factor: Math.min(8, Math.max(2, Math.round((to - from) / 1.6))) });
+		let from = r3(a + (first ? 0 : last ? 1.4 : breath * 0.45)); const stop = r3(b - (first ? 0.25 : last ? 0 : breath * 0.55)), pieces: [number, number][] = [];
+		for (const [x, y] of shown) { if (y <= from || x >= stop) continue; if (x > from) pieces.push([from, r3(x)]); from = r3(Math.max(from, y)); }
+		if (from < stop) pieces.push([from, stop]);
+		for (const [from, to] of pieces) {
+			if (to - from < (first ? 0.4 : 0.35)) continue;
+			if (works(from, to) < 0.12) { if (o.maxPause !== null) jobs.push({ from, to }); }
+			else if (o.faster && to - from > 2.4) jobs.push({ from, to, factor: Math.min(8, Math.max(2, Math.round((to - from) / 1.6))) });
+		}
 	}
 	for (const j of jobs.sort((a, b) => b.from - a.from)) {
 		const now = activeOf(out.project);

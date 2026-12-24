@@ -353,10 +353,11 @@ export async function main(input: string[], body?: unknown) {
 			break;
 		}
 		case 'auto-edit': {
-			const model = z.enum(['local', 'cloud', 'off', 'auto']).default('auto').parse(args.get('model'));
+			// (local and cloud are the older names)
+			const model = z.enum(['auto', 'off', 'qwen', 'key', 'claude-code', 'codex', 'local', 'cloud']).default('auto').transform((v) => (v === 'local' ? 'qwen' : v === 'cloud' ? 'key' : v)).parse(args.get('model'));
 			result = await client.autoEdit(dir, {
 				style: args.get('style') ?? 'current', pace: args.get('pace') ?? 'normal', captions: args.get('captions') ?? 'style', music: args.get('music') ?? 'style', pauses: !args.yes('keep-pauses'), retakes: !args.yes('keep-retakes'), faster: !args.yes('keep-speed'),
-				model: model === 'off' ? 'off' : 'auto', ...(model === 'local' || model === 'cloud' ? { route: model } : {}), dryRun: args.yes('dry-run'),
+				model, dryRun: args.yes('dry-run'),
 			});
 			break;
 		}

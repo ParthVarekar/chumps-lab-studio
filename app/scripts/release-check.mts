@@ -42,7 +42,7 @@ const CHECKS: Check[] = [
 		['auto-edit', 'test/auto-edit.test.mts'], ['license-guard', 'test/license-guard.test.mts'],
 		['offline', 'test/offline.test.mts'], ['otio', 'test/otio.test.mts'], ['vfr', 'test/vfr.test.mts'],
 		['redact', 'test/redact.test.mts'], ['run', 'test/run.test.mts'], ['smartzoom', 'test/smartzoom.test.mts'], ['combo-sync', 'test/combo-sync.mts'],
-		['llm-availability', 'test/llm-availability.test.mts'], ['llm-autostart', 'test/llm-autostart.test.mts'],
+		['llm-availability', 'test/llm-availability.test.mts'], ['llm-autostart', 'test/llm-autostart.test.mts'], ['minds', 'test/minds.test.mts'],
 		['settings', 'test/settings.test.mts'], ['inspector-ui', 'test/inspector-ui.test.mts'],
 		['files', 'test/files.test.mts'], ['history', 'test/history.test.mts'], ['rescue', 'test/rescue.test.mts'], ['import', 'test/import.test.mts'], ['record', 'test/record.test.mts'], ['lut', 'test/lut.test.mts'], ['export-kinds', 'test/export-kinds.test.mts'], ['sound-tools', 'test/sound-tools.test.mts'], ['cameras', 'test/cameras.test.mts'], ['steady', 'test/steady.test.mts'],
 	] as const).map(([name, file]) => ({ name, tier: 'fast' as Tier, minutes: 15, ...tsx(file) })),
@@ -142,7 +142,8 @@ try {
 	await Promise.all(Array.from({ length: lanes }, async () => { for (let c = queue.shift(); c; c = queue.shift()) await go(c); }));
 	for (const c of selected.filter(alone)) await go(c);
 } finally {
-	fs.rmSync(TMP, { recursive: true, force: true });
+	// (A program that is still closing may hold a file. What was found out counts more than an empty folder.)
+	try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.log(`  (left behind: ${TMP}, ${(e as Error).message.slice(0, 80)})`); }
 }
 
 const failed = results.filter((r) => r.status !== 'pass');

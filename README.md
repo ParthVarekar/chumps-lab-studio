@@ -50,7 +50,7 @@
     mode, nesting, speed/duration with reverse and time remapping.
   - **Keys:** Premiere's default shortcuts.
 - **Records too.** Screen or window, microphone, camera and the sound of the PC. The pointer is drawn afresh: smooth, as large
-  as you like, with a ring where it clicks, and the camera moves to the clicks by itself ([guide](docs/guide/recording.md)).
+  as you like, with a ring where it clicks. A shortcut you choose zooms in where it is while you record ([guide](docs/guide/recording.md)).
 - **A full effects stack:**
   - Motion and Opacity with keyframes;
   - blurs, colour (light, curves, wheels and looks, with scopes), keying (Ultra Key, Track Matte Key), masks

@@ -355,6 +355,32 @@ export async function modelReady(route?: ChatOptions['route']): Promise<boolean>
 	return up || (!usesQwen(route) && cloudRetryAvailable());
 }
 
+/** For the choice in the Auto Edit window. on: it answers; starts: this PC can start it; other: another model is loaded; missing: there is none. */
+export async function qwenState(): Promise<{ state: 'on' | 'starts' | 'other' | 'missing'; name?: string }> {
+	if (activeAiMode() === 'off') return { state: 'missing' };
+	const name = () => localName().split(/[\\/]/).pop()!.replace(/\.gguf$/i, '');
+	if (await qwenAvailable()) return /qwen|qwq/i.test(qwenModelId) ? { state: 'on', name: name() } : { state: 'other', name: name() };
+	return process.platform === 'win32' && existsSync(QWEN_START) && activeQwenUrl() === QWEN_START_URL ? { state: 'starts', name: QWEN_NAME } : { state: 'missing' };
+}
+/** The online model with a key of one's own, if one is set up and allowed. */
+export const keyName = (): string | null => (cloudRetryAvailable() ? { openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Anthropic', custom: 'my own server' }[loadSettings().cloudProvider] : null);
+/**
+ * Where Qwen is chosen for Auto Edit, Qwen decides and no other model. Where this PC has Qwen's launcher it is started, and this waits until it answers.
+ * Throws a sentence that can be shown.
+ */
+export async function qwenOnly(o: { waitMs?: number; signal?: AbortSignal } = {}): Promise<string> {
+	if (activeAiMode() === 'off') throw new Error('AI is turned off in Settings. Turn it on, or choose “No model” in the Auto Edit window.');
+	let up = await qwenAvailable();
+	if (!up) {
+		if (!startLocalModelInBackground()) throw new Error(`Qwen is not running: nothing answers at ${activeQwenUrl()}. Start the program that runs it, load a Qwen model, and try again. Or choose another way in the Auto Edit window.`);
+		const began = Date.now();
+		while (!up && Date.now() - began < (o.waitMs ?? 120_000)) { o.signal?.throwIfAborted(); await new Promise((r) => setTimeout(r, 1500)); resetQwenHealth(); up = await qwenAvailable(); }
+		if (!up) throw new Error('Qwen was started, but it does not answer. Look at its window and try again, or choose another way in the Auto Edit window.');
+	}
+	if (!/qwen|qwq/i.test(qwenModelId)) throw new Error(`The model that is loaded is ${qwenModelId.split(/[\\/]/).pop()}. Load a Qwen model and try again, or choose another way in the Auto Edit window.`);
+	return localName().split(/[\\/]/).pop()!.replace(/\.gguf$/i, '');
+}
+
 /** Read a prompt into the local model's cache without generating an answer (1 token), so a request that starts the same way is fast.
  *  Does nothing unless Qwen is already running and local models are allowed: it never starts the server just to warm it. */
 export async function warmLocal(messages: ChatMessage[]): Promise<void> {
@@ -446,7 +472,14 @@ export async function chatJson(messages: ChatMessage[], o: ChatOptions & { fallb
 /** Some models (no response_format support) answer ```json { ... } ```: hand back just the JSON. */
 export const unfence = (s: string): string => { const m = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(s); return m ? m[1] : s; };
 
-async function cloudJson(messages: ChatMessage[], o: ChatOptions): Promise<{ text: string; model: string }> {
+/** Only the model on this PC is held to the form of its answer, letter by letter. The others are told what it is. (Before, they had to guess, and what they guessed could not be used.) */
+const toldForm = (messages: ChatMessage[], form: unknown): ChatMessage[] => {
+	const text = `Your answer is one JSON object of exactly this form, given as a JSON schema:\n${JSON.stringify(form)}`, first = messages.findIndex((m) => m.role === 'system' && typeof m.content === 'string');
+	return first < 0 ? [{ role: 'system', content: text }, ...messages] : messages.map((m, i) => (i === first ? { ...m, content: `${m.content as string}\n\n${text}` } : m));
+};
+
+async function cloudJson(asked: ChatMessage[], o: ChatOptions): Promise<{ text: string; model: string }> {
+	const messages = o.mode === 'json' && o.strictSchema ? toldForm(asked, o.strictSchema) : asked;
 	assistantSignal()?.throwIfAborted();
 	const settings = loadSettings();
 	const prov = settings.cloudProvider;

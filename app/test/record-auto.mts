@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 import { activeSequence, type Clip, type Project, type Track } from '@cls/engine/src/seq/schema';
-import { recordingOps } from '../shared/recording';
+import { KEY_REASON, recordingOps } from '../shared/recording';
 import { applySeqOps } from '../shared/seqops';
 
 const args = process.argv.slice(2), value = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined), port = value('--port') ?? process.env.CLS_WEB_PORT ?? '4173', DIR = 'D:/ChumpsLabStudio/projects/_qa-recauto', FROM = 'D:/ChumpsLabStudio/projects/showcase/media';
@@ -23,7 +23,8 @@ writeFileSync(`${DIR}/media/Recording.pointer.json`, JSON.stringify(track));
 let p: Project = emptyProject('_qa-recauto', 1920, 1080, 30);
 const item = (id: string, file: string, w: number, h: number, sound: boolean, more = {}) => p.items.push({ id, name: file, kind: 'video', binId: null, path: `media/${file}`, duration: long, width: w, height: h, fps: 30, hasAudio: sound, hasVideo: true, inPoint: null, outPoint: null, markers: [], created: 0, ...more } as never);
 item('rec', 'Recording.mp4', width, height, true, { pointer: 'media/Recording.pointer.json' }); item('cam', 'Camera.mp4', 640, 480, false);
-p = applySeqOps(p, recordingOps(p, p.activeSequence, { screen: 'rec', camera: 'cam', track: track as never, skip: [0, 0], zooms: true, keys: false, fit: false, fps: 30 })).project;
+const bare = structuredClone(p);
+p = applySeqOps(p, recordingOps(p, p.activeSequence, { screen: 'rec', camera: 'cam', track: track as never, skip: [0, 0], zoom: { by: 'clicks', seconds: 3, amount: 1.8 }, pointer: true, keys: false, fit: false, fps: 30 })).project;
 writeFileSync(`${DIR}/project.json`, JSON.stringify({ name: '_qa-recauto' })); writeFileSync(`${DIR}/studio.json`, JSON.stringify(p));
 const clipsOf = (q: Project, id: string): { track: Track; clip: Clip }[] => { const s = activeSequence(q); return s.videoTracks.flatMap((t) => t.clips.filter((c) => c.itemId === id).map((clip) => ({ track: t, clip }))); }, reasons = (q: Project) => activeSequence(q).videoTracks.flatMap((t) => t.clips).map((c) => c.meta.reason ?? ''), zoomsBefore = reasons(p).filter((r) => /where you clicked/.test(r)).length;
 try {
@@ -44,6 +45,16 @@ try {
 	check(face.length === 1 && row((c) => c.component?.component === 'FilmWindow' || c.effects.some((e) => e.type === 'zoom')).every((i) => i < face[0]) && row((c) => c.component?.component === 'FilmStatement' && !(c.component.props as { over?: boolean }).over).every((i) => i > face[0]), 'the face stays in front of zooms and frames, and makes way for type', seq.videoTracks.map((v) => `${v.id} ${v.name}: ${[...new Set(v.clips.map((c) => c.component?.component ?? c.itemId))].join(' ')}`));
 	console.log(`${end.toFixed(1)} s of ${long.toFixed(1)} s, ${windows.length} framed scenes, ${reasons(q).filter((r) => /^Auto edit/.test(r)).length} things made, ${left} zooms to clicks left`);
 	writeFileSync(`${DIR}/scenes.json`, JSON.stringify(windows.map((c) => ({ start: c.start, duration: c.duration, props: c.component!.props }))));
+	// The same recording with zooms from the shortcut. A person laid them, so Auto Edit keeps every one, on the very moment it was pressed, and lays nothing over it.
+	{
+		const presses = [6.2, 33, 61, 90].filter((s) => s < long - 6), keyed = { ...track, by: 'keys', zooms: presses.map((s) => { const at = path[Math.round(s * 30)]; return [s, at[1], at[2]]; }) }; writeFileSync(`${DIR}/media/Recording.pointer.json`, JSON.stringify(keyed));
+		const k = applySeqOps(bare, recordingOps(bare, bare.activeSequence, { screen: 'rec', camera: 'cam', track: keyed as never, skip: [0, 0], zoom: { by: 'keys', seconds: 3, amount: 2 }, pointer: true, keys: false, fit: false, fps: 30 })).project; writeFileSync(`${DIR}/studio.json`, JSON.stringify(k)); await api('/api/v2/open', { dir: DIR, reload: true });
+		const mine = (x: Project) => activeSequence(x).videoTracks.flatMap((v) => v.clips).filter((c) => c.meta.reason === KEY_REASON); check(mine(k).length === presses.length, 'the shortcut made its zooms', mine(k).length);
+		const { jobId: second } = await api<{ jobId: string }>('/api/v2/auto-edit', { dir: DIR, style: 'launch-film', model: 'off' }); let e: { state: string; message?: string }; for (;;) { e = await api('/api/v2/auto-edit/status', { jobId: second }); if (e.state !== 'running') break; await new Promise((r) => setTimeout(r, 300)); }
+		const after = JSON.parse(readFileSync(`${DIR}/studio.json`, 'utf8')) as Project, kept = mine(after), screen = clipsOf(after, 'rec'), moment = kept.map((z) => { const a = at(screen, z.start + 0.05); return a ? a.srcIn + (z.start - a.start) * a.speed : -1; }), others = activeSequence(after).videoTracks.flatMap((v) => v.clips).filter((c) => /^Auto edit/.test(c.meta.reason ?? '') && (c.effects.some((x) => x.type === 'zoom') || c.component?.component === 'FilmWindow'));
+		check(e.state === 'done' && kept.length === presses.length && moment.every((m, i) => Math.abs(m - presses[i]) < 0.1), 'after Auto Edit they still stand on the moment they were pressed', { state: e.state, moment, presses, kept: kept.map((z) => [z.start, z.duration]) });
+		check(kept.every((z) => !others.some((o) => o.start < z.start + z.duration - 0.05 && o.start + o.duration > z.start + 0.05)), 'and nothing else zooms there', kept.map((z) => [z.start, z.duration]));
+	}
 	if (value('--frames')) {
 		const out = value('--frames')!; mkdirSync(out, { recursive: true });
 		const times = [...windows.slice(0, 5).map((c) => c.start + c.duration * 0.6), end * 0.2, end * 0.5, end * 0.8];

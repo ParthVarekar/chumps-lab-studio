@@ -14,10 +14,14 @@ export const PointerTrack = z.object({
 	clicks: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])),
 	/** t, "Ctrl+K" */
 	keys: z.array(z.tuple([z.number(), z.string()])),
+	/** t, x, y: where the pointer was when the shortcut for zooming was pressed. */
+	zooms: z.array(z.tuple([z.number(), z.number(), z.number()])).optional(),
+	/** What was asked to make zooms of. (Recordings from before that knew only clicks.) */
+	by: z.enum(['keys', 'clicks', 'none']).optional(),
 });
 export type PointerTrack = z.infer<typeof PointerTrack>;
 
-export interface RecordingTimes { /** Seconds since 1970. */ began: number; pauses: [number, number][]; width: number; height: number }
+export interface RecordingTimes { /** Seconds since 1970. */ began: number; pauses: [number, number][]; width: number; height: number; by?: PointerTrack['by'] }
 
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
@@ -30,7 +34,7 @@ export function pointerTrack(notes: string, rec: RecordingTimes): PointerTrack {
 		return s < 0 ? null : s;
 	};
 	let at: [number, number, number, number] | null = null, last: [number, number, number, number] | null = null;
-	const points: [number, number, number, number][] = [], clicks: PointerTrack['clicks'] = [], keys: PointerTrack['keys'] = [], down = new Map<number, number>();
+	const points: [number, number, number, number][] = [], clicks: PointerTrack['clicks'] = [], keys: PointerTrack['keys'] = [], zooms: [number, number, number][] = [], down = new Map<number, number>();
 	for (const line of notes.split('\n')) {
 		let n: unknown[]; try { n = JSON.parse(line) as unknown[]; } catch { continue; } // (the last line of a recording that was cut off may be half a one)
 		const [what, t] = n as [string, number];
@@ -50,8 +54,9 @@ export function pointerTrack(notes: string, rec: RecordingTimes): PointerTrack {
 		if (what === 'd' && last) { down.set(n[2] as number, clicks.length); clicks.push([r4(w), last[1], last[2], n[2] as number, r4(w + 0.1)]); }
 		else if (what === 'u') { const i = down.get(n[2] as number); if (i !== undefined) { clicks[i][4] = r4(w); down.delete(n[2] as number); } }
 		else if (what === 'k') keys.push([r4(w), n[2] as string]);
+		else if (what === 'z' && last) zooms.push([r4(w), last[1], last[2]]);
 	}
-	return { v: 1, path: thin(points), clicks, keys };
+	return { v: 1, path: thin(points), clicks, keys, zooms, ...(rec.by ? { by: rec.by } : {}) };
 }
 
 /** Leaves out points that lie on the straight line between their neighbours, to half a pixel of full HD. */
@@ -115,6 +120,20 @@ export function zoomsFromClicks(track: PointerTrack, duration: number, o: { amou
 		if (last && last.to - last.from < 0.6) out.pop();
 		out.push(z);
 	}
+	return out;
+}
+/** The part of the picture a zoom shows: around a place, but never beyond an edge. (The desktop app draws the same frame while it records: electron/record.cjs.) */
+export const viewAround = (x: number, y: number, amount: number): [number, number, number, number] => { const s = 1 / amount, at = (v: number) => r4(Math.min(1 - s, Math.max(0, v - s / 2))); return [at(x), at(y), r4(s), r4(s)]; };
+/** Zooms to where the pointer was when the shortcut was pressed. `seconds`: how long each lasts; 0: until it is pressed again. A press while one lasts goes straight on to the new place. */
+export function zoomsFromKeys(track: PointerTrack, duration: number, o: { seconds: number; amount: number }): ClickZoom[] {
+	const seen = ([t, x, y]: [number, number, number]) => t < duration - 0.3 && x >= -0.05 && x <= 1.05 && y >= -0.05 && y <= 1.05, all = (track.zooms ?? []).filter(seen), out: ClickZoom[] = [];
+	if (o.seconds <= 0) {
+		// In and out by turns. Out goes anywhere, also with the pointer beside the picture.
+		let open: [number, number, number] | null = null; const close = (to: number) => { if (open && to - open[0] >= 0.5) out.push({ from: open[0], to: Math.min(duration, to), view: viewAround(open[1], open[2], o.amount), clicks: 1 }); open = null; };
+		for (const z of track.zooms ?? []) if (open) close(z[0]); else if (seen(z)) open = z;
+		close(duration); return out;
+	}
+	for (const [t, x, y] of all) { const last = out[out.length - 1]; if (last && t < last.to) { if (t - last.from < 0.5) out.pop(); else last.to = t; } out.push({ from: t, to: Math.min(duration, t + o.seconds), view: viewAround(x, y, o.amount), clicks: 1 }); }
 	return out;
 }
 /** Shortcuts worth showing: not the ones everybody presses all the time without a reason to talk about, and not one twice in a row. */

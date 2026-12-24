@@ -118,6 +118,13 @@
 .ae-style img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 3px; background: var(--ink); }
 .ae-style b { display: block; margin-bottom: 4px; color: var(--t1); font: 700 19px/1.1 var(--show); letter-spacing: -0.035em; }
 .ae-checks { display: grid; gap: 2px; }
+.ae-mind { display: grid; gap: 4px; margin-top: 14px; }
+.ae-mind > .dlg-lbl { margin-bottom: 2px; max-width: none; }
+.ae-mind-row { display: grid; grid-template-columns: 18px 96px minmax(0, 1fr); align-items: baseline; gap: 2px 8px; padding: 8px 11px; border-radius: 4px; background: var(--g3); color: var(--t3); line-height: 1.45; }
+.ae-mind-row b { color: var(--t1); font-weight: 600; }
+.ae-mind-row.on { box-shadow: inset 3px 0 0 var(--paper); color: var(--t2); }
+.ae-mind-row input { align-self: center; margin: 0; accent-color: var(--paper); }
+.ae-mind-row select { grid-column: 3; margin-top: 4px; justify-self: start; }
 .ae-step { display: flex; flex-direction: column; gap: 10px; }
 .ae-step b { color: var(--t1); font: 700 19px/1.15 var(--show); letter-spacing: -0.035em; }
 .ae-log { height: 210px; overflow: auto; line-height: 1.7; color: var(--t3); }

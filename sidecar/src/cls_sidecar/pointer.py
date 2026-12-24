@@ -13,6 +13,7 @@ One JSON list per line, times in seconds since 1970 (the page that records uses 
     ["m", t, x, y, shape]      the pointer; shape is arrow, text, hand, size, other or none (hidden)
     ["d", t, button] ["u", t, button]     a button goes down, up: 1 left, 2 right, 3 middle
     ["k", t, "Ctrl+Shift+P"]   a shortcut
+    ["z", t]                   the shortcut for zooming in at the pointer
 It ends when its input closes or says "stop".
 """
 
@@ -106,11 +107,19 @@ def screens(user: ctypes.WinDLL) -> dict[int, tuple[int, int, int, int]]:
     return found
 
 
+def parse(shortcut: str) -> tuple[set[str], int] | None:
+    """The keys to hold and the code of the one to press. None: not a shortcut this can watch."""
+    *hold, press = [p.strip() for p in shortcut.split("+")] if shortcut.strip() else [""]
+    code = next((c for c, n in {**NAMES, **FUNCTION}.items() if n == press.upper() or n == press), None)
+    return (set(hold), code) if code and set(hold) <= {"Ctrl", "Alt", "Shift", "Win"} else None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Notes the way of the pointer, clicks and shortcuts while the screen is recorded.")
     ap.add_argument("out")
     ap.add_argument("--target", default="screen:0:0")
     ap.add_argument("--keys", action="store_true", help="also shortcuts")
+    ap.add_argument("--zoom", default="", help="the shortcut that zooms, such as Ctrl+Shift+L")
     ap.add_argument("--seconds", type=float, default=0, help="stop by itself (for tests)")
     args = ap.parse_args()
     if sys.platform != "win32":
@@ -135,6 +144,7 @@ def main() -> int:
         place: tuple[int, int, int, int] | None = None
         buttons = {1: False, 2: False, 4: False}
         held: set[int] = set()
+        zoom, zooming = parse(args.zoom), False
         looked = saved = 0.0
         for code in (*buttons, *NAMES, *FUNCTION):
             desktop.key(code)  # what was pressed before this does not count
@@ -159,6 +169,13 @@ def main() -> int:
                 if not down and (was or tapped):
                     note("u", round(t, 4), name)
                 buttons[code] = down
+            if zoom:
+                hold = {n for n, k in (("Ctrl", CTRL), ("Alt", ALT), ("Shift", SHIFT)) if desktop.key(k)[0]} | ({"Win"} if any(desktop.key(k)[0] for k in WIN) else set())
+                down, tapped = desktop.key(zoom[1])
+                if (down or tapped) and hold == zoom[0] and not zooming:
+                    note("z", round(t, 4))
+                    print("[pointer] zoom", flush=True)
+                zooming = down
             if args.keys:
                 # The right Alt key writes characters such as @ and € on many keyboards: that is typing.
                 strong = [n for n, k in (("Ctrl", CTRL), ("Alt", ALT)) if desktop.key(k)[0]] + (["Win"] if any(desktop.key(k)[0] for k in WIN) else [])
@@ -167,7 +184,7 @@ def main() -> int:
                     strong.append("Shift")
                 for code, name in look.items():
                     down, _ = desktop.key(code)
-                    if down and code not in held:
+                    if down and code not in held and not (zoom and code == zoom[1] and set(strong) == zoom[0]):
                         note("k", round(t, 4), "+".join([*strong, name]))
                     (held.add if down else held.discard)(code)
                 if not strong:

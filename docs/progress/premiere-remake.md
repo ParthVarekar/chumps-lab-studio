@@ -777,3 +777,17 @@ exported file, without a black edge. **Several cameras**: matched by sound, swit
 
 **Not done:** AV1.
 
+## 57. What the first real recording showed (`T-0100`, 24 Dec 2026, Claude)
+
+The user recorded for the first time and heard nothing. The tests had used Chrome's pretend microphone, and the one in the desktop app had it switched off, so the only case that counts
+had never been tried.
+
+- **The voice.** In the desktop app the first piece of sound counts since the microphone was opened (5.6 s, 8 s, 14 s), the next one since now. The recorder believed the first, so all
+  others were "long past" and were left out. Now no single piece is believed (`soundclock.ts`). While at it: a dead microphone no longer keeps the file from being written, the small bar
+  shows the level and says when it hears nothing, the voice is taken as in a call (13 to 20 dB louder on the user's laptop) and brought to a normal loudness, and a humming room is not.
+- **Zoom by a shortcut** instead of by clicks: `Ctrl+Shift+L` or whatever is set, at the pointer, for 2 to 10 seconds or until pressed again. A yellow frame shows what will be enlarged;
+  it is not in the recording. Sound and picture are 19 to 52 ms apart, the way of the test's click through the speakers included.
+- **Three choices in Auto Edit:** no model, Qwen, or one's own online AI (on the owner's PC also the subscriptions of ChatGPT and Claude). None is ever replaced by another in secret.
+- **Found on the way:** online models were never told which form their answer should have, so they always failed and the rules took over silently, in Auto Edit as well as in choosing a
+  style and planning a film. Playing a silent part faster cut away zooms and clips a person had laid on it. `cls auto-edit --model cloud` still sent an old setting.
+
