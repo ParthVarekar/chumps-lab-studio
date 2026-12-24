@@ -63,6 +63,16 @@ export const h264Mp4Args = [
 ];
 /** The same for film from the browser's encoder, which puts colour samples in the middle of their four pixels. */
 export const h264FilmArgs = h264Mp4Args.map((a) => (a.startsWith('h264_metadata=') ? `${a}:chroma_sample_loc_type=1` : a));
+/** The HEVC encoder of the same graphics card. Those for the processor that may be given away take too long to be of use. */
+export const HEVC_OF: Partial<Record<EncoderName, string>> = { h264_nvenc: 'hevc_nvenc', h264_qsv: 'hevc_qsv', h264_amf: 'hevc_amf' };
+export function hevcArgs(encoder: EncoderName, options: { width: number; height: number; fps: number; crf: number }): string[] {
+	const name = HEVC_OF[encoder]!, q = String(options.crf + 3), most = Math.max(1, Math.round(h264Bitrate(options) * 0.6)) + 'M';
+	const settings = name === 'hevc_nvenc' ? ['-preset', 'p4', '-rc', 'vbr', '-cq', q, '-b:v', most, '-maxrate', most] : name === 'hevc_qsv' ? ['-global_quality', q] : ['-rc', 'cqp', '-qp_i', q, '-qp_p', q];
+	return ['-c:v', name, ...settings, '-pix_fmt', name === 'hevc_qsv' ? 'nv12' : 'yuv420p'];
+}
+/** Labels for the pieces of a video (see h264Mp4Args); `hvc1` is the name under which Apple's players know it. */
+const forHevc = (args: string[]) => [...args.map((a) => a.replace('h264_metadata=', 'hevc_metadata=')), '-tag:v', 'hvc1'];
+export const mp4ArgsOf = (codec: 'h264' | 'hevc') => (codec === 'hevc' ? forHevc(h264Mp4Args) : h264Mp4Args), filmArgsOf = (codec: 'h264' | 'hevc') => (codec === 'hevc' ? forHevc(h264FilmArgs) : h264FilmArgs);
 /**
  * Options for ffmpeg's `scale` filter that turn a source into the export's colours. Measured on interfaces, flat colour,
  * noise and a test pattern: without the rounding flags every frame comes out about two levels darker (of 255), and at the

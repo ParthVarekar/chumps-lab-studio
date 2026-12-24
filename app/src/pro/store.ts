@@ -15,7 +15,7 @@ import type { ReviewState } from './review';
 import { live } from './ui';
 
 export type Tool = 'select' | 'track-fwd' | 'track-back' | 'ripple' | 'roll' | 'rate' | 'razor' | 'slip' | 'slide' | 'pen' | 'hand' | 'zoom' | 'type' | 'rect' | 'ellipse';
-export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'colorGrid' | 'media' | 'pacing' | 'style' | 'review';
+export type PanelId = 'project' | 'source' | 'program' | 'timeline' | 'tools' | 'effects' | 'effectControls' | 'properties' | 'history' | 'info' | 'markers' | 'meters' | 'mixer' | 'essentialSound' | 'text' | 'graphics' | 'assistant' | 'scopes' | 'colorGrid' | 'media' | 'pacing' | 'style' | 'review' | 'cameras';
 export type Dialog = null | 'record' | 'music' | 'reframe' | 'auto-edit' | 'new-project' | 'open-project' | 'new-sequence' | 'sequence-settings' | 'speed' | 'shortcuts' | 'about' | 'marker' | 'gain' | 'fit-clip' | 'new-item' | 'add-tracks' | 'new-bin' | 'settings' | 'notices' | 'first-run' | 'film' | 'licence';
 export interface HistoryEntry { rev: number; note: string; by: 'user' | 'ai'; at: number }
 export interface Clipboard { clips: { trackIndex: number; kind: 'video' | 'audio'; clip: Clip }[]; t0: number }

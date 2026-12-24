@@ -216,6 +216,7 @@ Common fields: most v2 ops accept `seq` (sequence id; default = the active seque
 | `props` | record<string, any> | optional | component props (merged; null removes one) |
 | `box` | { x?: number, y?: number, w?: number, h?: number, rotation?: number } | optional |  |
 | `audioType` | `dialogue` \| `music` \| `sfx` \| `ambience` | optional | Essential Sound tag |
+| `camera` | string | optional | one of several cameras: set/number, such as c1/2 |
 | `alone` | boolean | optional |  |
 
 ### frame_hold

@@ -11,6 +11,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { brandsIn } from '../shared/brands';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
 import { Project } from '@cls/engine/src/seq/schema';
@@ -22,6 +23,7 @@ import { applySeqOps, SeqOp, type SeqNote } from '../shared/seqops';
 import { StyleBrief, StyleInputs } from '../shared/style';
 import { invalidateContext, loadContext } from './context';
 import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs';
+import { sidecar } from './sidecar';
 import { BEAT_RATE, beatsOf, MATCH_RATE, matchSounds, pcm, VOICE_RATE, voiceNeeds } from './sound-tools';
 import { activateLicence, checkLicence, exportPermit, licenceStatus, removeLicence } from './licence';
 import { Jobs } from './jobs';
@@ -131,10 +133,10 @@ export const whole: { commit: (dir: string, next: Project, note: string) => void
 export function routes2(deps: Deps): Record<string, Handler> {
 	const { safeDir, emit } = deps;
 	/** A stretch of a media file of the project, checked. */
-	const heardFile = (b: Record<string, unknown>, s: Record<string, unknown>) => {
+	const heardFile = (b: Record<string, unknown>, s: Record<string, unknown>, seen = false) => {
 		const dir = safeDir(String(b.dir ?? '')), rel = String(s?.path ?? ''), file = path.resolve(dir, rel), kind = kindOf(rel);
-		if (!file.startsWith(dir + path.sep) || !existsSync(file) || (kind !== 'video' && kind !== 'audio')) throw new Error('This sound is not in the project.');
-		return { file, from: Math.max(0, Number(s.from) || 0), seconds: Math.min(4 * 3600, Math.max(0.5, Number(s.seconds) || 0.5)) };
+		if (!file.startsWith(dir + path.sep) || !existsSync(file) || (kind !== 'video' && (seen || kind !== 'audio'))) throw new Error(seen ? 'This recording is not in the project.' : 'This sound is not in the project.');
+		return { file, rel, from: Math.max(0, Number(s.from) || 0), seconds: Math.min(4 * 3600, Math.max(0.5, Number(s.seconds) || 0.5)) };
 	};
 	const scans = new Jobs<RedactScanResult>('redact', emit, 'This project is being scanned already. Wait for it, or stop it first.');
 	// Warm the hardware probe once at server startup so GET /api/v2/system and AI/export routes answer immediately.
@@ -350,7 +352,7 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (b.loudness !== undefined) args.push('--loudness', b.loudness === null ? 'off' : String(Number(b.loudness)));
 			if (b.useCache === false) args.push('--no-cache');
 			const kind = ['gif', 'mp3', 'wav', 'png'].includes(String(b.kind)) ? String(b.kind) : 'mp4';
-			if (kind !== 'mp4') args.push('--kind', kind);
+			if (kind !== 'mp4') args.push('--kind', kind); else if (b.codec === 'hevc') args.push('--codec', 'hevc');
 			if (kind === 'gif' && b.gif) args.push('--gif', `${Math.min(1920, Math.max(64, Math.round(Number(b.gif.width)) || 720))}x${Math.min(30, Math.max(4, Math.round(Number(b.gif.fps)) || 15))}`);
 			if (kind === 'png') args.push('--at', String(Math.max(0, Number(b.at) || 0)));
 			if (b.name) {
@@ -368,6 +370,13 @@ export function routes2(deps: Deps): Record<string, Handler> {
 		},
 		'GET /api/v2/export/:id': (_b, url) => exportJobStatus(url.pathname.split('/').at(-1)!),
 		'POST /api/v2/export/cancel': (b) => cancelExportJob(typeof b.jobId === 'string' ? b.jobId : undefined),
+
+		// How the camera of a clip shook, for the effect that holds it still. Measured once for each stretch; the numbers lie beside the recording.
+		'POST /api/v2/steady': async (b) => {
+			const a = heardFile(b, b, true), key = createHash('sha256').update(JSON.stringify([a.rel, statSync(a.file).size, a.from.toFixed(2), a.seconds.toFixed(2)])).digest('hex').slice(0, 10), out = `media/steady/${path.basename(a.rel).replace(/\.\w+$/, '').replace(/[^\w.-]+/g, '_').slice(0, 60)}-${key}.json`;
+			if (!existsSync(path.join(safeDir(b.dir), out))) await sidecar(['cls_sidecar.steady', a.file, path.join(safeDir(b.dir), out), '--width', String(Math.round(Number(b.width)) || 1920), '--height', String(Math.round(Number(b.height)) || 1080), '--fps', String(Number(b.fps) || 30), '--from', a.from.toFixed(4), '--seconds', a.seconds.toFixed(4)], undefined, { line: (s) => { const m = /^steady: (\d+)\/(\d+)/.exec(s); if (m) emit({ type: 'steady', dir: b.dir, done: Number(m[1]) / Number(m[2]) }); } });
+			return { file: out };
+		},
 
 		// Listening with arithmetic (sound-tools.ts). Each stretch is {path, from, seconds} of a file of the project.
 		'POST /api/v2/sound/beats': async (b) => { const a = heardFile(b, b); return beatsOf(await pcm(a.file, BEAT_RATE, a.from, a.seconds), a.from); },

@@ -102,6 +102,11 @@ const VIS: Record<string, Record<string, unknown>> = {
 const scaled = () => { const b = baseV2(); return v2([{ op: 'set_param', id: activeSequence(b).videoTracks[0].clips[0].id, effect: 'motion', param: 'scale', value: 60 }], b); };
 for (const e of EFFECTS.filter((x) => x.kind === 'video' && !x.fixed && !x.adjustment)) {
 	if (e.type === 'drop_shadow' || e.type === 'outline') { cases.push({ group: 'effect', name: e.name, t: 3, differ: true, base: { key: 'scaled', make: scaled }, project: () => { const b = scaled(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: e.type, params: VIS[e.type] as never }], b); } }); continue; }
+	if (e.type === 'steady') { // it needs to know how the camera shook
+		const way = { v: 1, fps: 30, from: 0, path: Array.from({ length: 1800 }, (_, i) => [0.02 * Math.sin(i * 0.8), 0.015 * Math.sin(i * 0.55 + 1), 0.012 * Math.sin(i * 0.7), 0]) };
+		cases.push({ group: 'effect', name: e.name, t: 3, differ: true, project: () => { const b = baseV2(); return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'steady', params: { file: `data:application/json,${encodeURIComponent(JSON.stringify(way))}` } }], b); } });
+		continue;
+	}
 	if (e.type === 'pointer') { // it draws what was noted while recording
 		const way = { v: 1, path: Array.from({ length: 200 }, (_, i) => [i * 0.25, 0.4 + (i % 8) * 0.02, 0.5, 0]), clicks: [[SRC + 2.9, 0.44, 0.5, 1, SRC + 3]], keys: [] };
 		cases.push({ group: 'effect', name: e.name, t: 3, differ: true, project: () => { const b = baseV2(); b.items.find((i) => i.id === 'foot')!.pointer = `data:application/json,${encodeURIComponent(JSON.stringify(way))}`; return v2([{ op: 'add_effect', ids: [activeSequence(b).videoTracks[0].clips[0].id], type: 'pointer', params: { size: 400 } }], b); } });

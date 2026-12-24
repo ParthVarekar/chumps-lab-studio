@@ -9,6 +9,8 @@ import { syncScenes } from './scenes';
 import { useEffect } from 'react';
 import { activeSequence, allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../shared/seqops';
+import { camerasHere, switchCamera, useAsCameras } from './cameras';
+import { steadyCamera } from './steady';
 import { clearBeats, hasBeats, markBeats, matchBySound, moveCutsToBeat } from './soundTools';
 import { savePicture } from './exporting';
 import * as A from './actions';
@@ -41,7 +43,7 @@ export const PANELS: { id: PanelId; title: string; key?: string }[] = [
 	{ id: 'program', title: 'Program', key: 'Shift+4' }, { id: 'effectControls', title: 'Effect Controls', key: 'Shift+5' }, { id: 'mixer', title: 'Mixer', key: 'Shift+6' },
 	{ id: 'effects', title: 'Effects', key: 'Shift+7' }, { id: 'text', title: 'Text', key: 'Shift+8' }, { id: 'essentialSound', title: 'Sound', key: 'Shift+9' },
 	{ id: 'properties', title: 'Properties' }, { id: 'tools', title: 'Tools' }, { id: 'history', title: 'History' }, { id: 'pacing', title: 'Pacing' }, { id: 'style', title: 'Style' }, { id: 'review', title: 'Review' }, { id: 'info', title: 'Info' }, { id: 'markers', title: 'Markers' },
-	{ id: 'meters', title: 'Meters' }, { id: 'graphics', title: 'Graphics' }, { id: 'scopes', title: 'Scopes' }, { id: 'colorGrid', title: 'Clips' }, { id: 'assistant', title: 'Assistant' },
+	{ id: 'meters', title: 'Meters' }, { id: 'graphics', title: 'Graphics' }, { id: 'scopes', title: 'Scopes' }, { id: 'cameras', title: 'Cameras' }, { id: 'colorGrid', title: 'Clips' }, { id: 'assistant', title: 'Assistant' },
 ];
 
 /** Shuttle (J K L): each press of J or L doubles the speed in that direction, K stops. Drives Source when focused. */
@@ -143,6 +145,10 @@ export const COMMANDS: Command[] = [
 	{ id: 'clip.group', label: 'Group', menu: 'Clip', keys: ['Ctrl+G'], enabled: () => S().selection.length > 1, run: () => A.group(true) },
 	{ id: 'clip.ungroup', label: 'Ungroup', menu: 'Clip', keys: ['Ctrl+Shift+G'], enabled: hasSel, run: () => A.group(false) },
 	{ id: 'clip.match', label: 'Match by Sound', menu: 'Clip', sep: true, enabled: () => S().selection.length > 1, run: () => void matchBySound() },
+	{ id: 'clip.cameras', label: 'Use as Cameras', menu: 'Clip', enabled: () => S().selection.length > 1, run: () => void useAsCameras() },
+	...Array.from({ length: 9 }, (_, i): Command => ({ id: `cam.${i + 1}`, label: `Camera ${i + 1}`, keys: [String(i + 1)], hidden: true, enabled: camerasHere, run: () => void switchCamera(i + 1) })),
+	...Array.from({ length: 9 }, (_, i): Command => ({ id: `cam.whole.${i + 1}`, label: `Camera ${i + 1} for this piece`, keys: [`Alt+${i + 1}`], hidden: true, enabled: camerasHere, run: () => void switchCamera(i + 1, true) })),
+	{ id: 'clip.steady', label: 'Steady the Camera', menu: 'Clip', enabled: hasSel, run: () => void steadyCamera() },
 	{ id: 'clip.nest', label: 'Nest', menu: 'Clip', sep: true, enabled: hasSel, run: A.nest },
 	{ id: 'clip.hold', label: 'Add Frame Hold', menu: 'Clip/Video Options', enabled: () => S().selection.length >= 1, run: () => { const st = S(); void st.run([{ op: 'frame_hold', id: st.selection[0], at: st.time, mode: 'add' }], 'Add Frame Hold'); } },
 	{ id: 'clip.holdSeg', label: 'Insert Frame Hold Segment', menu: 'Clip/Video Options', enabled: () => S().selection.length >= 1, run: () => { const st = S(); void st.run([{ op: 'frame_hold', id: st.selection[0], at: st.time, mode: 'segment' }], 'Insert Frame Hold Segment'); } },

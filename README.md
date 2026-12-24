@@ -70,6 +70,8 @@
   in the transcript to cut the video.
 - **An assistant that edits.** *"zoom into the code at 0:12 and add a whoosh"*. It answers with the same commands the
   editor uses, previewed live until you Apply.
+- **Several cameras.** Matched by their sound, cut with the number keys while it plays, or by who speaks. **Shaky footage** is held still
+  ([guide](docs/guide/editor-guide.md#several-cameras)).
 - **Sound helps cutting.** Match camera and screen by their sound, mark the beats of a song and move cuts onto them, set a voice by
   listening to it, take out um and uh. All of it is arithmetic on your PC.
 - **AI-designed animated elements.** *"a speedometer at 78%"*: the model writes a checked spec (never code) that you
@@ -79,7 +81,7 @@
   - chunked, cached rendering (re-exports only redo what changed);
   - an ffmpeg fast path for plain footage;
   - loudness normalisation;
-  - GIF, MP3, WAV, a single picture, chapters for YouTube;
+  - HEVC for smaller files, GIF, MP3, WAV, a single picture, chapters for YouTube;
   - NVENC/QSV/AMF on a GPU, x264 on a CPU, chosen automatically with a safe CPU retry.
 - **Hand off to Premiere Pro or DaVinci Resolve:** export the timeline as OpenTimelineIO (`.otio`). Cuts, tracks,
   media, transitions, speed and markers carry over, and graphics and zooms arrive as markers

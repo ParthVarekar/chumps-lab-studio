@@ -47,6 +47,7 @@ prints one pass/fail table, in about 4 minutes. None of them needs the dev serve
 | `app/test/import.test.mts`, `vfr.test.mts` | Bringing recordings in: MKV and MOV repacked bit for bit with every picture in its place, others encoded, variable frame rates in step with the sound. |
 | `app/test/record.test.mts`, `record-ui.mts`, `record-desktop.mts` | Recording: pieces, pauses, an even rate, the pointer, one that was cut off; in Chrome with pretend devices; in the desktop app with the real screen for three seconds, which are deleted at once (run by hand). |
 | `app/test/record-auto.mts` | From a recording to a finished Auto Edit: camera and screen at the same moment everywhere, the pointer in framed scenes, the face in front (needs the server; by hand, three minutes). |
+| `app/test/steady.test.mts`, `cameras.test.mts`, `extras-ui.mts` | Footage whose shake is known, measured and held still in the export; sets of cameras, switching, who speaks; all of it and HEVC with mouse and keys. |
 | `app/test/colour-labels.test.mts` | Recordings that say how their colours are meant, in every way or not at all, look the same in the editor and in both exports. |
 | `app/test/lut.test.mts`, `fx-ui.mts` | Colour tables: read as they are meant, shown nearly as they say. The effect tiles in the editor, and that a video is never loaded again while it plays. |
 | `app/test/export-kinds.test.mts` | GIF, MP3, WAV, one picture, chapters: what is really in the files. |

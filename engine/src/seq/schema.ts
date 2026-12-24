@@ -112,6 +112,7 @@ export const ClipMeta = z.object({
 	reason: z.string().optional(),
 	locked: z.boolean().optional().describe('AI passes must not change it'),
 	audioType: z.enum(['dialogue', 'music', 'sfx', 'ambience']).optional().describe('Essential Sound tag of an audio clip'),
+	camera: z.string().optional().describe('one of several cameras that filmed the same thing: set/number, such as c1/2'),
 	comboStep: z.string().optional().describe('step key of this clip within its combo group'),
 	sync: ClipSync.optional().describe('keeps this clip anchored to another step inside the same groupId'),
 }).extend(ClipProvenance.partial().shape);

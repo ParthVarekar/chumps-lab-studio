@@ -3,7 +3,7 @@
  * the command layer (validation), the editor (Effects panel, Effect Controls) and the AI (tool descriptions).
  * How each one draws is in render.tsx; audio effects are applied by the export's ffmpeg mix.
  */
-export type ParamType = 'number' | 'percent' | 'angle' | 'point' | 'color' | 'bool' | 'select' | 'rect' | 'curve' | 'wheel' | 'table';
+export type ParamType = 'number' | 'percent' | 'angle' | 'point' | 'color' | 'bool' | 'select' | 'rect' | 'curve' | 'wheel' | 'table' | 'shake';
 
 export interface ParamDef {
 	key: string;
@@ -156,6 +156,10 @@ export const EFFECTS: EffectDef[] = [
 	{ type: 'old_film', name: 'Old Film', kind: 'video', category: 'Film & Screen', description: 'Grain, dust, scratches and a picture that never stands quite still.', params: [pct('dirt', 'Dust and Grain', 60), pct('sepia', 'Yellowed', 45), pct('shake', 'Unsteady', 50)] },
 	{ type: 'vhs', name: 'VHS Tape', kind: 'video', category: 'Film & Screen', description: 'A worn video tape: colours that bleed, lines that shake, a band of noise.', params: [pct('amount', 'Amount', 70)] },
 	{ type: 'old_screen', name: 'Old Screen', kind: 'video', category: 'Film & Screen', description: 'A tube television or an arcade screen, with its lines and its curved glass.', params: [pct('lines', 'Lines', 55), pct('curve', 'Curved Glass', 45), { key: 'flicker', label: 'Flicker', type: 'bool', default: true, animatable: false }] },
+	{
+		type: 'steady', name: 'Steady Camera', kind: 'video', category: 'Distort', description: 'Takes the shake out of camera footage. It looks at the recording once, on this PC.',
+		params: [{ key: 'file', label: 'Shake', type: 'shake', default: '', animatable: false }, { ...num('smooth', 'Smoothness', 50, 0, 100), animatable: false }, { ...num('most', 'Closer by at Most', 15, 0, 50, 1, '%'), animatable: false }],
+	},
 	{ type: 'handheld', name: 'Handheld Camera', kind: 'video', category: 'Distort', description: 'The gentle sway of a camera held in the hand, for shots that are too still.', params: [num('amount', 'Amount', 40, 0, 200, 1, '%'), num('speed', 'Speed', 100, 10, 400, 5, '%')] },
 	{ type: 'lens_distortion', name: 'Lens Distortion', kind: 'video', category: 'Distort', description: 'Bends the picture like a wide lens, or straightens one that is bent.', params: [num('amount', 'Bend', 30, -100, 100)] },
 	{ type: 'heat_haze', name: 'Heat Haze', kind: 'video', category: 'Distort', description: 'Air that shimmers, or a picture under water.', params: [num('amount', 'Amount', 12, 0, 120, 0.5, 'px'), num('scale', 'Size of the Waves', 100, 10, 500, 5, '%'), num('speed', 'Speed', 100, 5, 400, 5, '%')] },

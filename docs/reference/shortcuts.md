@@ -63,6 +63,8 @@ Besides these: `Alt+Shift+2` to `Alt+Shift+9` change the workspace, `Shift+1` to
 | Group | `Ctrl+G` |  |
 | Ungroup | `Ctrl+Shift+G` |  |
 | Match by Sound |  |  |
+| Use as Cameras |  |  |
+| Steady the Camera |  |  |
 | Nest |  |  |
 | Add Frame Hold (Video Options) |  |  |
 | Insert Frame Hold Segment (Video Options) |  |  |
@@ -155,6 +157,24 @@ Besides these: `Alt+Shift+2` to `Alt+Shift+9` change the workspace, `Shift+1` to
 | Command | Keys | Only in |
 |---|---|---|
 | Sequence Settings… |  |  |
+| Camera 1 | `1` |  |
+| Camera 2 | `2` |  |
+| Camera 3 | `3` |  |
+| Camera 4 | `4` |  |
+| Camera 5 | `5` |  |
+| Camera 6 | `6` |  |
+| Camera 7 | `7` |  |
+| Camera 8 | `8` |  |
+| Camera 9 | `9` |  |
+| Camera 1 for this piece | `Alt+1` |  |
+| Camera 2 for this piece | `Alt+2` |  |
+| Camera 3 for this piece | `Alt+3` |  |
+| Camera 4 for this piece | `Alt+4` |  |
+| Camera 5 for this piece | `Alt+5` |  |
+| Camera 6 for this piece | `Alt+6` |  |
+| Camera 7 for this piece | `Alt+7` |  |
+| Camera 8 for this piece | `Alt+8` |  |
+| Camera 9 for this piece | `Alt+9` |  |
 | Select Clip at Playhead | `D` | Timeline, Program |
 | Selection Tool | `V` |  |
 | Track Select Forward Tool | `A` |  |

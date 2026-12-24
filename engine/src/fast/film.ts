@@ -15,12 +15,15 @@ export interface FilmWish {
 
 /** H.264 names the largest picture and rate a player has to cope with. */
 const level = (w: number, h: number, fps: number) => { const blocks = Math.ceil(w / 16) * Math.ceil(h / 16), rate = blocks * fps; return blocks <= 8192 && rate <= 245760 ? '28' : blocks <= 8704 && rate <= 522240 ? '2a' : rate <= 983040 && blocks <= 36864 ? '33' : '34'; };
-export const filmConfig = (width: number, height: number, fps: number): VideoEncoderConfig => ({ codec: `avc1.6400${level(width, height, fps)}`, width, height, framerate: fps, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality', bitrateMode: 'quantizer', avc: { format: 'avc' } });
+/** HEVC: about half as large at the same quality. */
+export type Codec = 'h264' | 'hevc';
+const hevcLevel = (w: number, h: number, fps: number) => { const rate = w * h * fps; return w * h <= 2228224 && rate <= 133693440 ? 123 : w * h <= 8912896 && rate <= 534773760 ? 153 : w * h <= 8912896 ? 156 : 186; };
+export const filmConfig = (width: number, height: number, fps: number, codec: Codec = 'h264'): VideoEncoderConfig => ({ codec: codec === 'hevc' ? `hvc1.1.6.L${hevcLevel(width, height, fps)}.B0` : `avc1.6400${level(width, height, fps)}`, width, height, framerate: fps, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality', bitrateMode: 'quantizer', ...(codec === 'hevc' ? { hevc: { format: 'hevc' } } : { avc: { format: 'avc' } }) } as VideoEncoderConfig);
 
 export interface Film { add(picture: VideoFrame): Promise<void>; finish(): Promise<ArrayBuffer>; stop(): void }
 
 export async function openFilm(config: VideoEncoderConfig, wish: FilmWish): Promise<Film> {
-	const fps = config.framerate!, target = new BufferTarget(), output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target }), source = new EncodedVideoPacketSource('avc');
+	const fps = config.framerate!, target = new BufferTarget(), output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target }), source = new EncodedVideoPacketSource(config.codec.startsWith('hvc1') ? 'hevc' : 'avc');
 	output.addVideoTrack(source, { frameRate: fps });
 	await output.start();
 	let wrong: Error | null = null, writing: Promise<void> = Promise.resolve(), n = 0, q = wish.q;
@@ -41,7 +44,7 @@ export async function openFilm(config: VideoEncoderConfig, wish: FilmWish): Prom
 	return {
 		async add(picture) {
 			check();
-			encoder.encode(picture, { keyFrame: n % (fps * 5) === 0, avc: { quantizer: q } } as VideoEncoderEncodeOptions);
+			encoder.encode(picture, { keyFrame: n % (fps * 5) === 0, avc: { quantizer: q }, hevc: { quantizer: q } } as VideoEncoderEncodeOptions);
 			picture.close(); n++;
 			while (encoder.encodeQueueSize > 6 && !wrong) await new Promise<void>((done) => { encoder.addEventListener('dequeue', () => done(), { once: true }); setTimeout(done, 200); });
 		},
@@ -59,12 +62,12 @@ export async function tryFilm(config: VideoEncoderConfig, capture: Capture, shoo
 		const encoder = new VideoEncoder({ output: (c, m) => { chunks.push(c); meta ??= m; }, error: () => { wrong = true; } });
 		try {
 			encoder.configure(config);
-			for (let i = 0; i < 3; i++) { const p = await shoot(); encoder.encode(p, { keyFrame: i === 0, avc: { quantizer: 10 } } as VideoEncoderEncodeOptions); p.close(); }
+			for (let i = 0; i < 3; i++) { const p = await shoot(); encoder.encode(p, { keyFrame: i === 0, avc: { quantizer: 10 }, hevc: { quantizer: 10 } } as VideoEncoderEncodeOptions); p.close(); }
 			await encoder.flush();
 			if (wrong || chunks.length !== 3 || !meta?.decoderConfig) return false;
 			let last: VideoFrame | null = null;
 			const decoder = new VideoDecoder({ output: (f) => { last?.close(); last = f; }, error: () => { wrong = true; } });
-			decoder.configure({ ...meta.decoderConfig, hardwareAcceleration: 'prefer-software' });
+			decoder.configure({ ...meta.decoderConfig, hardwareAcceleration: config.codec.startsWith('hvc1') ? 'no-preference' : 'prefer-software' }); // (HEVC is only ever decoded by the graphics card)
 			for (const c of chunks) decoder.decode(c);
 			await decoder.flush(); decoder.close();
 			const f = last as VideoFrame | null;

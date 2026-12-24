@@ -24,6 +24,10 @@ Not by itself. There is no account, no statistics and no upload. Three things go
 
 No. **Record** films a screen or a window, with your microphone and your camera, and lays it on the timeline. OBS files work as well.
 
+## Does it work with several cameras?
+
+Yes, with up to nine. They are matched by their sound, and you cut between them with the number keys while it plays, or let the program choose whoever speaks.
+
 ## Does it take my LUTs?
 
 Yes, `.cube` files: add the effect *Color Table (LUT)* and choose the file. Film looks come out exactly. Tables that make a normal picture out of a

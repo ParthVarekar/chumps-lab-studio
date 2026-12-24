@@ -101,10 +101,21 @@ what should stay, then cut out the rest in one go. A short breath stays where th
 - **Masks** keep an effect to a part of the picture and can follow something that moves.
 - **Colour:** *Color Grade* has light and colour, looks, curves, colour wheels and a vignette. For a **LUT** from a camera maker or a shop, add
   *Color Table (LUT)* and choose the `.cube` file. The project keeps it; the file is not needed any more.
+- **Shaky footage:** select the clip and choose *Clip > Steady the Camera*. It looks at the recording once, on your PC, and says when it is
+  done. *Smoothness* and how much closer the picture may go are in Properties. The same command takes it off again.
 - **Transitions:** drag one onto a cut. Its edges on the timeline change how long it is. `Ctrl+D` puts the usual one on the cut at the
   playhead, `Shift+D` on all cuts of the selection. If there is too little recording beyond the cut, it is made shorter and says so.
 
 Every effect with its settings: [All effects](../reference/effects.md).
+
+## Several cameras
+
+1. Put the clips of all cameras on the timeline, in any order, and select them.
+2. *Clip > Use as Cameras*. They are laid over each other by their sound, each on a track of its own. The first is seen and heard.
+3. The **Cameras** panel shows what all of them see. Press `1`, `2`, `3`… or click a picture to cut to that camera, also while it plays.
+
+`Alt` and a number changes the piece under the playhead without a new cut. **Let the sound choose** cuts to whoever speaks: the camera in
+which it gets loudest. The pieces that are not seen stay on the timeline, dimmed, so every choice can be changed later.
 
 ## Sound
 
@@ -139,7 +150,8 @@ It needs an AI model: a program on your PC (LM Studio, Ollama, llama.cpp), or an
 **Export** (`Ctrl+M`) shows the video and a few choices:
 
 - **Size and quality:** Best, Smaller file, 1080p, 720p, or Draft to look at quickly.
-- **What:** a video, a **GIF**, or only the sound (**MP3** or **WAV**).
+- **What:** a video, the same as a **smaller file** (HEVC: two thirds of the size for screen recordings, half or less for camera footage, made by the
+  graphics card), a **GIF**, or only the sound (**MP3** or **WAV**).
 - **Part:** all of it, or from In to Out.
 - **Captions:** in the picture, as a file, or none.
 - **How:** on the graphics card if there is a suitable one, else on the processor.

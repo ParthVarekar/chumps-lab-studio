@@ -1,5 +1,5 @@
 /** Commands that listen first: match recordings by their sound, mark the beats of a song, set what a voice needs. */
-import { activeSequence, allTracks, type Clip, type Item, type Sequence, type Track } from '@cls/engine/src/seq/schema';
+import { activeSequence, allTracks, type Clip, type Item, type Project, type Sequence, type Track } from '@cls/engine/src/seq/schema';
 import { beatMarks, beatOps, cutsToBeats, matchOps, voiceOps, voiceWords, type VoiceNeeds } from '../../shared/sound-help';
 import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { post2, reason, useEd } from './store';
@@ -15,23 +15,27 @@ function heard(seq: Sequence, ids: readonly string[]): Heard[] {
 }
 const stretch = (c: Heard) => ({ path: c.item.path!, from: c.clip.srcIn, seconds: c.clip.duration * c.clip.speed });
 
+/** The changes that lay recordings over each other by what is heard in them. `not`: those in which nothing in common was heard. */
+export async function matchAll(p: Project, ids: readonly string[]): Promise<{ ops: SeqOp[]; not: string[]; tried: number }> {
+	const dir = S().dir!, seq = activeSequence(p), list = heard(seq, [...ids, ...allTracks(seq).flatMap((t) => t.clips).filter((c) => c.linkId && ids.some((id) => allTracks(seq).some((t) => t.clips.some((x) => x.id === id && x.linkId === c.linkId)))).map((c) => c.id)]).sort((a, b) => b.clip.duration - a.clip.duration), [ref, ...others] = list;
+	if (list.some((c) => Math.abs(c.clip.speed - 1) > 1e-6 || c.clip.reverse)) throw new Error('Set the speed of these clips to 100 % first');
+	let now = p; const ops: SeqOp[] = [], not: string[] = [];
+	const found = await Promise.all(others.map((o) => post2<{ offset: number; sure: number } | null>('/api/v2/sound/match', { dir, a: stretch(ref), b: stretch(o) })));
+	for (const [i, o] of others.entries()) {
+		const m = found[i]; if (!m || m.sure < 1) { not.push(o.clip.name || o.item.name); continue; }
+		const mine = matchOps(seq, ref.clip, o.clip, m.offset, o.item.duration ?? undefined); if (!mine.length) continue;
+		const r = applySeqOps(now, mine), bad = r.notes.find((n) => !n.ok); if (bad) throw new Error(bad.message); now = r.project; ops.push(...mine);
+	}
+	return { ops, not, tried: others.length };
+}
 /** Clip > Match by Sound: the longest stays, the others move until everybody says the same thing at the same time. */
 export async function matchBySound(): Promise<void> {
-	const st = S(), dir = st.dir, p = st.project, seq = p && activeSequence(p); if (!dir || !p || !seq) return;
-	const list = heard(seq, st.selection).sort((a, b) => b.clip.duration - a.clip.duration), [ref, ...others] = list;
-	if (!others.length) return say('Select two or more recordings of the same moment first, for example the screen and the camera');
-	if (list.some((c) => Math.abs(c.clip.speed - 1) > 1e-6 || c.clip.reverse)) return say('Set the speed of these clips to 100 % first');
+	const st = S(), p = st.project, seq = p && activeSequence(p); if (!st.dir || !p || !seq) return;
+	if (heard(seq, st.selection).length < 2) return say('Select two or more recordings of the same moment first, for example the screen and the camera');
 	say('Listening to where they say the same…');
 	try {
-		let now = p; const ops: SeqOp[] = [], not: string[] = [];
-		for (const o of others) {
-			const m = await post2<{ offset: number; sure: number } | null>('/api/v2/sound/match', { dir, a: stretch(ref), b: stretch(o) });
-			if (!m || m.sure < 1) { not.push(o.clip.name || o.item.name); continue; }
-			const mine = matchOps(seq, ref.clip, o.clip, m.offset, o.item.duration ?? undefined); if (!mine.length) continue;
-			const r = applySeqOps(now, mine); if (r.notes.some((n) => !n.ok)) throw new Error(r.notes.find((n) => !n.ok)!.message); now = r.project; ops.push(...mine);
-		}
-		if (ops.length) await st.run(ops, 'Match by sound');
-		say(not.length === others.length ? `Nothing in common was heard. Are they of the same moment?` : `${ops.length ? 'They lie on each other now' : 'They lay on each other already'}${not.length ? `. Not matched: ${not.join(', ')}` : ''}`);
+		const { ops, not, tried } = await matchAll(p, st.selection); if (ops.length) await st.run(ops, 'Match by sound');
+		say(not.length === tried ? 'Nothing in common was heard. Are they of the same moment?' : `${ops.length ? 'They lie on each other now' : 'They lay on each other already'}${not.length ? `. Not matched: ${not.join(', ')}` : ''}`);
 	} catch (e) { say(reason(e)); }
 }
 

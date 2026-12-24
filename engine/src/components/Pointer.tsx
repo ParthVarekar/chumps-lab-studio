@@ -3,31 +3,10 @@
  * smoothly, show where it clicks, and go away while nothing happens. It belongs to the clip as an effect, so cuts, speed,
  * zooms and moves of the recording take it along.
  */
-import React, { createContext, useContext, useLayoutEffect, useState } from 'react';
-import { useDelayRender } from 'remotion';
+import React, { createContext, useContext } from 'react';
 import { CameraScaleContext, useAsset, useCameraScale } from '../context';
+import { useNotes } from './notes';
 import { pointerAt, POINTER_SHAPES, type PointerTrack } from '../seq/pointer';
-
-const known = new Map<string, PointerTrack | null>(), loading = new Map<string, Promise<PointerTrack | null>>();
-const load = (url: string) => {
-	let job = loading.get(url);
-	if (!job) {
-		job = fetch(url).then(async (r) => (r.ok ? ((await r.json()) as PointerTrack) : null)).catch(() => null).then((t) => { known.set(url, t?.path ? t : null); return known.get(url)!; });
-		loading.set(url, job);
-	}
-	return job;
-};
-function useTrack(url: string): PointerTrack | null {
-	const [track, set] = useState(() => known.get(url) ?? null), { delayRender, continueRender } = useDelayRender();
-	useLayoutEffect(() => {
-		if (known.has(url)) { set(known.get(url)!); return; }
-		const hold = delayRender('The way of the pointer');
-		let here = true;
-		void load(url).then((t) => { if (here) set(t); continueRender(hold); });
-		return () => { here = false; continueRender(hold); };
-	}, [url, delayRender, continueRender]);
-	return track;
-}
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (p: number) => 1 - (1 - clamp(p)) ** 3;
@@ -43,7 +22,7 @@ const SHAPES: Record<string, { d: string; w?: number }> = {
 export interface PointerLook { /** 100 is as large as Windows draws it. */ size: number; /** 0 to 100 */ smooth: number; click: string; color: string; hide: boolean }
 /** `box` is where the whole recording lies in the frame, `seconds` the moment of the recording that is shown. */
 export const PointerLayer: React.FC<{ src: string; seconds: number; box: { x: number; y: number; w: number; h: number }; lines: number; look: PointerLook }> = ({ src, seconds: t, box, lines, look }) => {
-	const track = useTrack(useAsset(src)), camera = useCameraScale();
+	const track = useNotes<PointerTrack>(useAsset(src), 'The way of the pointer'), camera = useCameraScale();
 	if (!track) return null;
 	const at = pointerAt(track, t, (look.smooth / 100) * 0.32);
 	if (!at || POINTER_SHAPES[at.shape] === 'none' || at.x < -0.02 || at.x > 1.02 || at.y < -0.02 || at.y > 1.02) return null;

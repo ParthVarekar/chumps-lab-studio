@@ -560,3 +560,16 @@ ol.as-text { padding-left: 18px; white-space: normal; }
 .insp-dec-btn.reject.on { background: var(--ember); color: var(--ink); }
 .insp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line); flex: none; }
 .insp-foot-meta { color: var(--t3); }
+
+/* ---- several cameras */
+.cam-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cam-grid { flex: 1; min-height: 0; display: grid; grid-auto-rows: max-content; align-content: center; justify-content: center; gap: 8px; padding: 10px; overflow: auto; }
+.cam-tile { position: relative; display: block; padding: 0; border: 0; border-radius: 3px; overflow: hidden; background: #000; color: var(--paper); aspect-ratio: 16 / 9; }
+.cam-tile video { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cam-tile.on { outline: 3px solid var(--paper); }
+.cam-tile:hover:not(.on) { outline: 1px solid var(--t3); }
+.cam-tile b, .cam-tile span { position: absolute; bottom: 0; padding: 3px 8px; background: var(--ink); font: 700 13px/1.3 var(--show); }
+.cam-tile b { left: 0; } .cam-tile span { left: 25px; right: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 500; background: linear-gradient(90deg, var(--ink), transparent); }
+.cam-tile.on b { background: var(--paper); color: var(--ink); }
+.cam-bar { display: flex; align-items: center; gap: 12px; padding: 0 10px 10px; }
+.cam-none { flex-direction: column; gap: 12px; } .cam-none p { max-width: 38ch; margin: 0; }

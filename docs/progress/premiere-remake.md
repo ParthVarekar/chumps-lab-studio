@@ -771,5 +771,9 @@ clicks where it has no plan of its own.
 
 **Found by the slow checks:** recordings that don't say how their colours are meant came out in the colours of old television when no graphics card helped, and small ones in the wrong ones when one did.
 
-**Not done:** HEVC and AV1 (the encoders of the browser could), stabilising, several cameras at once.
+**The three that were left** (same evening): **HEVC** through the graphics card's encoder, with H.264 and a word about it where there is none. Measured at equal quality it saves
+little on screen recordings (4 to 14 %) and two thirds on moving camera pictures; as set, files are two thirds and a third to a half of their size. **Steady Camera**: 94 % of a known shake is gone in the
+exported file, without a black edge. **Several cameras**: matched by sound, switched with 1 to 9 while it plays, or by who speaks.
+
+**Not done:** AV1.
 

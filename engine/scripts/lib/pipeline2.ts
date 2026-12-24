@@ -20,7 +20,7 @@ import { dbToGain, transitionWindows } from '../../src/seq/render';
 import { Project, sequenceDuration, Track, type Clip, type Effect, type Sequence } from '../../src/seq/schema';
 import { hasFastPage, openFast, type FastSession } from './fast';
 import { fileFingerprint, sha256, stableStringify } from './hash';
-import { ffmpegJob, ffmpegPath, h264Args, h264Bitrate, h264FilmArgs, h264Mp4Args, runFfmpeg as ffmpeg, sourceMatrix, toBt709 } from './ffmpeg';
+import { ffmpegJob, ffmpegPath, filmArgsOf, h264Args, h264Bitrate, HEVC_OF, hevcArgs, mp4ArgsOf, runFfmpeg as ffmpeg, sourceMatrix, toBt709 } from './ffmpeg';
 import { concurrencyFor, encoderChoices, encoderLabel, evaluateDiskWarnings, freeDiskSpaceGb, isHardwareEncoder, LOW_DISK_WARNING_GB, probeHardware, requireRemotionBrowser, resolveEncoder, type EncoderMode, type EncoderName } from './hw';
 import { startMediaServer } from './media-server';
 import { getBundle } from './pipeline';
@@ -136,6 +136,8 @@ export interface ExportOptions {
 	kind?: ExportKind;
 	gif?: { width: number; fps: number };
 	at?: number;
+	/** hevc is about half as large at the same quality. Only graphics cards make it fast enough; without one the video is H.264, and says so. */
+	codec?: 'h264' | 'hevc';
 	/** `shots` makes every frame by screenshot, as before (also: CLS_EXPORT_WAY=shots). For comparing, and if somebody's graphics card ever draws nonsense. */
 	way?: 'fast' | 'shots';
 	log?: (s: string) => void;
@@ -502,7 +504,8 @@ export async function exportSequence(o: ExportOptions) {
 	const encPick = resolveEncoder(hw, mode);
 	/** `browser`: the render browser's own, which is the graphics card's and needs no picture carried to it. */
 	type Encoder = EncoderName | 'browser';
-	const candidates: Encoder[] = encoderChoices(hw, mode);
+	let codec = o.codec ?? 'h264';
+	let candidates: Encoder[] = encoderChoices(hw, mode).filter((e) => codec === 'h264' || HEVC_OF[e]);
 	let activeEncoder: Encoder = encPick.encoder;
 	let encoderIndex = 0;
 	let glMode: 'angle' | 'swangle' = hw.forceCpu ? 'swangle' : hw.chromeGl;
@@ -597,27 +600,27 @@ export async function exportSequence(o: ExportOptions) {
 
 	// ---------------------------------------------------------------- the ways
 	const baseProps = { project: renderProject, sequenceId: seq.id, noAudio: true, hideCaptions: captions !== 'burn' };
-	const encArgs = () => h264Args(activeEncoder as EncoderName, encoderSettings), ffmpegEncoder = encPick.encoder;
+	const encArgs = () => (codec === 'hevc' ? hevcArgs : h264Args)(activeEncoder as EncoderName, encoderSettings), ffmpegEncoder = encPick.encoder;
 	/** The same quality in the terms of the browser's encoder, and the same limit for the data rate as ffmpeg's. */
-	const wish = { q: Math.max(8, Math.min(40, crf - 3)), most: h264Bitrate(encoderSettings) };
+	const wishNow = () => (codec === 'hevc' ? { q: Math.max(10, Math.min(42, crf)), most: Math.max(1, h264Bitrate(encoderSettings) * 0.6) } : { q: Math.max(8, Math.min(40, crf - 3)), most: h264Bitrate(encoderSettings) });
 
 	let fastOff = (o.way ?? (process.env.CLS_EXPORT_WAY === 'shots' ? 'shots' : 'fast')) === 'shots' || !hasFastPage(serveUrl);
 	/** The strong graphics card first; if it does not get a picture out, the other one of a laptop may. */
 	let gpu: 'strong' | 'weak' | undefined;
 	const openSession = async (start: number) => { try { return await openWith(start); } catch (e) { if (gpu === 'weak' || hw.forceCpu) throw e; gpu = 'weak'; log(`trying the other graphics card (${e instanceof Error ? e.message.slice(0, 120) : e})`); return openWith(start); } };
-	const openWith = (start: number) => openFast({ start, gpu, bundle: serveUrl, browser: browserExecutable, projectDir, props: baseProps, width: seq.width, height: seq.height, fps, frames: Math.max(1, Math.round(full * fps)), outWidth: W, outHeight: H, software: hw.forceCpu, noFilm: hw.forceCpu || mode === 'cpu' || !!process.env.CLS_H264_ENCODER?.trim() });
+	const openWith = (start: number) => openFast({ start, gpu, codec, bundle: serveUrl, browser: browserExecutable, projectDir, props: baseProps, width: seq.width, height: seq.height, fps, frames: Math.max(1, Math.round(full * fps)), outWidth: W, outHeight: H, software: hw.forceCpu, noFilm: hw.forceCpu || mode === 'cpu' || !!process.env.CLS_H264_ENCODER?.trim() });
 	async function filmChunk(c: Chunk, session: FastSession, part: string) {
 		const raw = `${part}.raw.mp4`;
 		try {
-			await session.film(c.a, c.b, wish, raw, (n) => count(c, n));
-			await ffmpegJob(['-i', raw, '-c', 'copy', ...h264FilmArgs, part]); // (only to label the colours as they are)
+			await session.film(c.a, c.b, wishNow(), raw, (n) => count(c, n));
+			await ffmpegJob(['-i', raw, '-c', 'copy', ...filmArgsOf(codec), part]); // (only to label the colours as they are)
 		} catch (e) { throw /encoder failed/.test((e as Error).message) ? new H264EncodingError(e) : e; } finally { rmSync(raw, { force: true }); }
 	}
 	async function fastChunk(c: Chunk, session: FastSession, part: string) {
 		const size = ['-f', 'rawvideo', '-pix_fmt', 'nv12', '-s', `${session.stride}x${H}`, '-framerate', String(fps), '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-i', 'pipe:0'];
 		let drawing: Error | null = null;
 		try {
-			await ffmpegJob([...size, ...(session.stride === W ? [] : ['-vf', `crop=${W}:${H}:0:0`]), ...encArgs(), ...h264Mp4Args, '-frames:v', String(c.b - c.a), part], async (input) => {
+			await ffmpegJob([...size, ...(session.stride === W ? [] : ['-vf', `crop=${W}:${H}:0:0`]), ...encArgs(), ...mp4ArgsOf(codec), '-frames:v', String(c.b - c.a), part], async (input) => {
 				let ended = false, go = () => {}; input.once('close', () => { ended = true; go(); }); input.on('drain', () => go());
 				try {
 					await session.render(c.a, c.b, async (parts, index) => {
@@ -724,7 +727,7 @@ export async function exportSequence(o: ExportOptions) {
 			} else {
 				ffArgs.push('-vf', baseVf, '-map', '0:v');
 			}
-			await ffmpegJob([...ffArgs, '-an', ...encArgs(), ...h264Mp4Args, '-r', String(fps), '-frames:v', String(c.b - c.a), part]);
+			await ffmpegJob([...ffArgs, '-an', ...encArgs(), ...mp4ArgsOf(codec), '-r', String(fps), '-frames:v', String(c.b - c.a), part]);
 		} finally {
 			for (const p of capPngs) rmSync(p, { force: true });
 		}
@@ -738,7 +741,7 @@ export async function exportSequence(o: ExportOptions) {
 	async function makeAll() {
 		const film = activeEncoder === 'browser';
 		// (Pieces are only put together with pieces of the same encoder and settings.)
-		const encTag = `${activeEncoder}-${sha256(stableStringify(film ? { wish, gpu: hw.gpu?.name, driver: hw.gpu?.driver, browser: statSync(browserExecutable).mtimeMs } : { encArgs: encArgs(), version: hw.ffmpegVersion, path: ffmpegPath() })).slice(0, 12)}`;
+		const encTag = `${activeEncoder}-${sha256(stableStringify(film ? { wish: wishNow(), ...(codec === 'hevc' ? { codec } : {}), gpu: hw.gpu?.name, driver: hw.gpu?.driver, browser: statSync(browserExecutable).mtimeMs } : { encArgs: encArgs(), version: hw.ffmpegVersion, path: ffmpegPath() })).slice(0, 12)}`;
 		finished = rendered = 0; going.clear(); made.cached = made.film = made.plain = made.fast = made.shots = 0;
 		const drawn: Chunk[] = [], plain: Chunk[] = [], late: Chunk[] = [];
 		let stop: unknown = null;
@@ -807,14 +810,23 @@ export async function exportSequence(o: ExportOptions) {
 	}
 	/** Opened first of all, to see what this computer can do. */
 	let spareSession: FastSession | null = null;
+	/** Nothing here makes HEVC: then all of it in H.264, because pieces of two kinds cannot be put together. */
+	const toH264 = async () => {
+		codec = 'h264'; candidates = encoderChoices(hw, mode); encoderIndex = 0; activeEncoder = candidates[0];
+		fallbackNotice = [fallbackNotice, 'This PC cannot make the smaller kind of video (HEVC), so it is H.264: as good, but larger.'].filter(Boolean).join(' '); log(`notice: ${fallbackNotice}`);
+		await spareSession?.close(); spareSession = null;
+		if (!fastOff) try { spareSession = await openSession(fa); if (spareSession.canFilm) { candidates.unshift('browser'); activeEncoder = 'browser'; } } catch { fastOff = true; }
+	};
 	try {
 		if (!fastOff) {
 			try { spareSession = await openSession(fa); } catch (e) { fastOff = true; log(`fast way not possible here (${e instanceof Error ? e.message.slice(0, 160) : e})`); }
 			if (spareSession?.canFilm) { candidates.unshift('browser'); activeEncoder = 'browser'; }
 		}
+		if (codec === 'hevc' && (fastOff || !candidates.length)) await toH264();
 		for (;;) {
 			try { await makeAll(); break; } catch (err) {
 				const next = err instanceof H264EncodingError ? candidates[++encoderIndex] : undefined;
+				if (codec === 'hevc' && err instanceof H264EncodingError && (!next || fastOff)) { log(`HEVC failed (${(err as Error).message.slice(0, 160)})`); await toH264(); continue; }
 				if (!next) throw err;
 				if (activeEncoder === 'browser') log(`encoding in the browser failed (${(err as Error).message.slice(0, 160)}), going on with ${next}`); // (nobody has to know: the result is the same)
 				else { fallbackNotice = `${activeEncoder} failed (${(err as Error).message.slice(0, 120)}). Retrying the export with ${next}.`; log(`notice: ${fallbackNotice}`); }
@@ -837,7 +849,7 @@ export async function exportSequence(o: ExportOptions) {
 		writeFileSync(list, files.map((f) => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
 		const chapters = chaptersOf(seq, from, to), named = chapters.length > 1;
 		if (named) writeFileSync(`${out}.chapters.txt`, chapterFile(chapters, span));
-		await ffmpegJob(['-f', 'concat', '-safe', '0', '-i', list, '-i', soundFile, ...(named ? ['-f', 'ffmetadata', '-i', `${out}.chapters.txt`, '-map_chapters', '2'] : []), '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', span.toFixed(3), '-movflags', '+faststart', out]);
+		await ffmpegJob(['-f', 'concat', '-safe', '0', '-i', list, '-i', soundFile, ...(named ? ['-f', 'ffmetadata', '-i', `${out}.chapters.txt`, '-map_chapters', '2'] : []), '-map', '0:v', '-map', '1:a', '-c', 'copy', ...(codec === 'hevc' ? ['-tag:v', 'hvc1'] : []), '-t', span.toFixed(3), '-movflags', '+faststart', out]);
 	} finally {
 		rmSync(list, { force: true });
 		rmSync(`${out}.chapters.txt`, { force: true });
@@ -854,7 +866,7 @@ export async function exportSequence(o: ExportOptions) {
 		// Cache eviction is best-effort after export finishes.
 	}
 	const report = {
-		output: out, width: W, height: H, from, to, frames: fb - fa, renderedFrames: rendered, chunks: plan.length, made,
+		output: out, codec, width: W, height: H, from, to, frames: fb - fa, renderedFrames: rendered, chunks: plan.length, made,
 		audioClips, seconds: (performance.now() - t0) / 1000,
 		encoder: activeEncoder === 'browser' ? ffmpegEncoder : activeEncoder, hardware: activeEncoder === 'browser' || isHardwareEncoder(activeEncoder), gl: glMode, concurrency, forceCpu: hw.forceCpu,
 		...(fallbackNotice ? { notice: fallbackNotice } : {}),

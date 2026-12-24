@@ -68,6 +68,7 @@ export interface FastOptions {
 	gpu?: 'strong' | 'weak';
 	/** Leave the encoding to ffmpeg. */
 	noFilm?: boolean;
+	codec?: 'h264' | 'hevc';
 	/** The frame it will begin with. */
 	start?: number;
 }
@@ -165,7 +166,7 @@ export async function openFast(o: FastOptions): Promise<FastSession> {
 			if (a.exceptionDetails) throw new Error((a.exceptionDetails.exception?.description ?? a.exceptionDetails.text).split('\n')[0].replace(/^Error: /, ''));
 			return a.result.value;
 		};
-		const { stride, film } = await call<{ stride: number; film: boolean }>('open', { props: { ...o.props, assetBase: `${base}/media/`, noAudio: true }, width: o.width, height: o.height, fps: o.fps, frames: o.frames, outWidth: o.outWidth, outHeight: o.outHeight, noFilm: o.noFilm, start: o.start });
+		const { stride, film } = await call<{ stride: number; film: boolean }>('open', { props: { ...o.props, assetBase: `${base}/media/`, noAudio: true }, width: o.width, height: o.height, fps: o.fps, frames: o.frames, outWidth: o.outWidth, outHeight: o.outHeight, noFilm: o.noFilm, codec: o.codec, start: o.start });
 		return {
 			stride, close, canFilm: film,
 			async film(from, to, wish, file, tell) {

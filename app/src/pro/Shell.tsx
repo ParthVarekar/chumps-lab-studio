@@ -15,6 +15,7 @@ import { Dialogs } from './Dialogs';
 import { PRESETS } from '../../shared/export-presets';
 import { ExportMode } from './ExportMode';
 import { isExporting, startExport } from './exporting';
+import { CamerasPanel } from './panels/CamerasPanel';
 import { Home } from './Home';
 import { RecordBar } from './record/RecordDialog';
 import { Icon, Mark } from './icons';
@@ -43,7 +44,7 @@ type ShellPanelId = PanelId | 'inspector';
 const PANEL_COMPONENTS: Partial<Record<ShellPanelId, React.FC>> = {
 	project: ProjectPanel, source: SourceMonitor, program: ProgramMonitor, timeline: TimelinePanel, tools: ToolsPanel, effects: EffectsPanel,
 	effectControls: EffectControls, properties: PropertiesPanel, history: HistoryPanel, info: InfoPanel, markers: MarkersPanel, inspector: InspectorPanel, meters: AudioMeters,
-	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, pacing: PacingPanel, style: StylePanel, review: ReviewPanel,
+	mixer: AudioTrackMixer, essentialSound: EssentialSound, text: TextPanel, graphics: GraphicsTemplates, assistant: AssistantPanel, scopes: ScopesPanel, colorGrid: ColorClipGrid, pacing: PacingPanel, style: StylePanel, review: ReviewPanel, cameras: CamerasPanel,
 };
 const TITLE: Record<string, string> = { ...Object.fromEntries(PANELS.map((p) => [p.id, p.title])), inspector: 'Safety Check' };
 

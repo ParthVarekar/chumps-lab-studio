@@ -10,6 +10,7 @@ import { AbsoluteFill, Audio, Easing, Freeze, getRemotionEnvironment, Img, Offth
 import { Footage } from '../footage';
 import { PointerLayer, PointersContext, type PointerLook } from '../components/Pointer';
 import { REGISTRY } from '../components/registry';
+import { Steady } from '../components/Steady';
 import { SPEAKS_FOR_ITSELF } from '../film/index';
 import { CLIP_COLORS, filmVars, INK, PAPER } from '../film/kit';
 import { getLook } from '../look/looks';
@@ -343,6 +344,9 @@ const vignetteBg = (amount: number, mid: number, round: number, feather: number,
 interface FxCtx { W: number; H: number; lt: number; frame: number; fps: number; clip: Clip; uid: string; seqTime: number; item?: Item }
 const Fill: React.FC<{ style?: React.CSSProperties; children?: React.ReactNode }> = ({ style, children }) => <div style={{ position: 'absolute', inset: 0, ...style }}>{children}</div>;
 
+/** Where the whole of a recording lies in the frame, before Motion. */
+function placeOf(it: Item, c: Clip, W: number, H: number) { const kx = W / it.width!, ky = H / it.height!, k = c.fit === 'none' ? 1 : c.fit === 'fill' ? Math.max(kx, ky) : Math.min(kx, ky), w = c.fit === 'stretch' ? W : it.width! * k, h = c.fit === 'stretch' ? H : it.height! * k; return { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
+
 /** Wraps `child` in one effect. Unknown or audio effects pass through. */
 function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNode {
 	if (!e.enabled) return child;
@@ -586,14 +590,20 @@ function applyEffect(e: Effect, child: React.ReactNode, x: FxCtx): React.ReactNo
 		}
 		case 'color_matte_fill':
 			return <Fill>{child}<Fill style={{ background: P<string>('color'), opacity: P<number>('opacity') / 100 }} /></Fill>;
+		case 'steady': {
+			const it = x.item, c = x.clip;
+			if (!it?.width || !it.height) return child;
+			const b = placeOf(it, c, W, H), end = c.srcIn + c.duration * c.speed;
+			return <Steady src={P<string>('file')} seconds={remappedSourceSec(c, lt, x.fps).srcSec} from={c.srcIn} to={end} box={b} frame={{ W, H }} smooth={P<number>('smooth')} most={P<number>('most')}>{child}</Steady>;
+		}
 		case 'pointer': {
 			const it = x.item;
 			if (!it?.pointer || !it.width || !it.height) return child;
-			const kx = W / it.width, ky = H / it.height, k = x.clip.fit === 'none' ? 1 : x.clip.fit === 'fill' ? Math.max(kx, ky) : Math.min(kx, ky), w = x.clip.fit === 'stretch' ? W : it.width * k, h = x.clip.fit === 'stretch' ? H : it.height * k;
+			const box = placeOf(it, x.clip, W, H);
 			return (
 				<Fill>
 					{child}
-					<PointerLayer src={it.pointer} seconds={remappedSourceSec(x.clip, lt, x.fps).srcSec} box={{ x: (W - w) / 2, y: (H - h) / 2, w, h }} lines={it.height} look={{ size: P<number>('size'), smooth: P<number>('smooth'), click: P<string>('click'), color: P<string>('color'), hide: P<boolean>('hide') }} />
+					<PointerLayer src={it.pointer} seconds={remappedSourceSec(x.clip, lt, x.fps).srcSec} box={box} lines={it.height} look={{ size: P<number>('size'), smooth: P<number>('smooth'), click: P<string>('click'), color: P<string>('color'), hide: P<boolean>('hide') }} />
 				</Fill>
 			);
 		}

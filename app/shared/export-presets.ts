@@ -9,6 +9,7 @@ export const PRESETS = [
 /** What can come out of an edit. (A single picture has a button of its own under the video.) */
 export const KINDS = [
 	{ id: 'mp4', name: 'Video (MP4)', note: 'For YouTube and everywhere else' },
+	{ id: 'hevc', name: 'Video, smaller file (HEVC)', note: 'As sharp to the eye in two thirds of the size, for camera footage in half. YouTube, phones and new PCs play it; some older programs do not' },
 	{ id: 'gif', name: 'Moving picture (GIF)', note: 'For places where no video can be put' },
 	{ id: 'mp3', name: 'Only the sound (MP3)', note: 'What is heard, as a file for a podcast. It plays everywhere' },
 	{ id: 'wav', name: 'Only the sound (WAV)', note: 'What is heard, without any loss, for working on in another program' },

@@ -58,6 +58,11 @@ const q = probe(png.out).streams[0]; assert.deepEqual([q.codec_name, q.width, q.
 const near = (n: number) => Number(/average:([\d.]+)/.exec(spawnSync(ffmpegPath(), ['-hide_banner', '-i', png.out, '-i', film.out, '-filter_complex', `[0:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[a];[1:v]select=eq(n\\,${n}),format=yuv420p[b];[a][b]psnr`, '-frames:v', '1', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1]), db = near(225);
 assert.ok(db > 30 && db > near(224) + 1 && db > near(226) + 1, `the picture at 7.5 s: ${db} dB, its neighbours ${near(224)} and ${near(226)}`); say('png', png, `${q.width} × ${q.height}, ${db.toFixed(1)} dB from that frame of the video, ${near(226).toFixed(1)} from the next`);
 
+// Smaller files: HEVC where a graphics card makes it, otherwise H.264 and a word about it.
+const small = go('--codec', 'hevc', '--range', '0-14', '--out', `${OUT}/small.mp4`); assert.equal(small.code, 0, small.all.slice(-800)); const sv = probe(small.out).streams.find((s) => s.codec_type === 'video')!;
+if (sv.codec_name === 'hevc') assert.deepEqual([sv.codec_tag_string, sv.color_space, sv.color_range, sv.nb_read_frames], ['hvc1', 'bt709', 'tv', '420']); else { assert.equal(sv.codec_name, 'h264'); assert.match(small.all, /notice: .*cannot make the smaller kind of video/); } say('hevc', small, `${sv.codec_name}, ${sv.nb_read_frames} pictures`);
+const plain = spawnSync(process.execPath, ['../node_modules/tsx/dist/cli.mjs', 'scripts/export-seq.ts', DIR, '--codec', 'hevc', '--range', '0-1', '--out', `${OUT}/cpu.mp4`], { cwd: '../engine', encoding: 'utf8', env: { ...process.env, CLS_FORCE_CPU: '1' } }); assert.equal(plain.status, 0); assert.match(plain.stdout, /cannot make the smaller kind of video/); assert.equal(probe(`${OUT}/cpu.mp4`).streams[0].codec_name, 'h264');
+
 // Nothing to hear is said, not written.
 p = structuredClone(p); p.sequences[0].audioTracks.forEach((t) => { t.clips = []; }); writeFileSync(`${DIR}/studio.json`, JSON.stringify(p));
 const none = go('--kind', 'mp3', '--out', `${OUT}/none.mp3`); assert.equal(none.code, 1); assert.match(none.all, /no sound in this stretch/); assert.ok(!existsSync(`${OUT}/none.mp3`));

@@ -8,7 +8,7 @@ The library in `engine/src/seq/defs.ts` (names, Premiere categories, parameters)
 - **Adjustment-only** effects (Zoom camera, Mood) only do something on an adjustment-layer clip, where they apply to every track below.
 - Any parameter can be keyframed unless noted. Apply an effect with `add_effect`, change it with `set_param` / `set_keyframes`.
 
-Totals: 52 video effects, 14 audio effects, 30 transitions.
+Totals: 53 video effects, 14 audio effects, 30 transitions.
 
 ## Video effects
 
@@ -316,6 +316,16 @@ Like Motion, but placed in the effect order (e.g. move before a blur) and with i
 | `skew` | Skew | number | `0` | -70 – 70 |  |
 | `rotation` | Rotation | angle | `0` |  |  |
 | `opacity` | Opacity | number | `100` | 0 – 100 % |  |
+
+#### Steady Camera (`steady`)
+
+Takes the shake out of camera footage. It looks at the recording once, on this PC.
+
+| Param | Label | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `file` | Shake | shake | `""` |  | not keyframable |
+| `smooth` | Smoothness | number | `50` | 0 – 100 | not keyframable |
+| `most` | Closer by at Most | number | `15` | 0 – 50 % | not keyframable |
 
 #### Handheld Camera (`handheld`)
 

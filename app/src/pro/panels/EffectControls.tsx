@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sourceOf } from '../../../shared/scenes';
+import { measureShake } from '../steady';
 import { ComponentEditor } from './ComponentEditor';
 import { SceneEditor } from './SceneEditor';
 import { BLEND_LABELS, EFFECT_BY_TYPE, TRANSITION_BY_TYPE, TRANSITIONS, type ParamDef } from '@cls/engine/src/seq/defs';
@@ -112,6 +113,8 @@ export const ParamEditor: React.FC<{ seq: Sequence; clip: Clip; e: Effect; p: Pa
 			const lab = ['X', 'Y', 'W', 'H'];
 			return <span className="pe-rect">{r.map((x, i) => <label key={i}>{lab[i]}<Scrub value={Math.round(x * 1000) / 10} step={0.5} min={-50} max={200} unit="%" onChange={(n, d) => { const nr = [...r]; nr[i] = n / 100; send(nr, d); }} /></label>)}</span>;
 		}
+		case 'shake':
+			return <ShakeFile clip={clip} e={e} />;
 		case 'table':
 			return <TableFile clip={clip} e={e} />;
 		case 'curve':
@@ -122,6 +125,11 @@ export const ParamEditor: React.FC<{ seq: Sequence; clip: Clip; e: Effect; p: Pa
 	return null;
 };
 
+/** Looks at the recording once, and again when somebody wants (the clip has become longer). */
+const ShakeFile: React.FC<{ clip: Clip; e: Effect }> = ({ clip, e }) => {
+	const [busy, setBusy] = useState(false), look = async () => { setBusy(true); try { const file = await measureShake(clip); await useEd.getState().run([{ op: 'set_param', id: clip.id, effect: e.id, param: 'file', value: file, at: clip.start }], 'Look at the shake'); } catch (err) { useEd.setState({ status: (err as Error).message }); } setBusy(false); };
+	return <span className="pe-file"><button type="button" className="btn mini" disabled={busy} data-testid="shake-look" title="Looks at how the camera of this clip shakes" onClick={() => void look()}>{busy ? 'Looking…' : e.params.file ? 'Look again' : 'Look at the clip'}</button></span>;
+};
 /** Chooses a .cube file. The project keeps what it says as numbers, so the file itself is not needed any more. */
 const TableFile: React.FC<{ clip: Clip; e: Effect }> = ({ clip, e }) => {
 	const input = useRef<HTMLInputElement>(null), name = String(e.params.file ?? '');

@@ -109,6 +109,14 @@ headless Chrome (export), which is why the preview and the export match.
   the effect as numbers. `fitLut` takes as few parts as will do, because each filter step rounds to 8 bits.
 - **The pointer** of a recording (`seq/pointer.ts`, `components/Pointer.tsx`) is drawn from a file with its path, smoothed when it is read.
 
+- **Steady Camera** (`seq/steady.ts`, `components/Steady.tsx`): `cls_sidecar.steady` notes once how the camera moved from picture to picture; the effect moves each
+  picture by the difference to a smoothed way, and enlarges it by what that uncovers, no more than allowed.
+
+## Several cameras (`app/shared/cameras.ts`)
+
+No clip type of its own: the clips of a set lie over each other in time and carry `meta.camera` ("c1/2"). In each piece one is enabled. Switching is a razor cut through
+all of them (`alone`, so that the sound stays whole) and `set_clip enabled`. So everything else in the editor, the export included, needs to know nothing about it.
+
 ## Recording
 
 `src/pro/record/worker.ts` encodes with the browser's own encoders (WebCodecs) in a worker and sends fragmented MP4 piece by piece to

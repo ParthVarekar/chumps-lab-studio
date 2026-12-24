@@ -12,10 +12,10 @@ import { assetUrl } from '../context';
 import { FootageReaderContext } from '../footage';
 import { SequenceVideo, transitionWindows, type SequenceVideoProps } from '../seq/render';
 import { openCapture, type Capture, type PaintCanvas, type Under } from './capture';
-import { filmConfig, openFilm, tryFilm, type FilmWish } from './film';
+import { type Codec, filmConfig, openFilm, tryFilm, type FilmWish } from './film';
 import { decoded, prepare, reader, scout, settle } from './places';
 
-interface Open { props: SequenceVideoProps; width: number; height: number; fps: number; frames: number; outWidth: number; outHeight: number; noFilm?: boolean; /** The frame it will begin with, so that nothing has to be looked up for another one first. */ start?: number }
+interface Open { props: SequenceVideoProps; width: number; height: number; fps: number; frames: number; outWidth: number; outHeight: number; noFilm?: boolean; codec?: Codec; /** The frame it will begin with, so that nothing has to be looked up for another one first. */ start?: number }
 interface Render { from: number; to: number; send: string; /** Encode here and send a finished piece of film. Otherwise the pictures are sent, for ffmpeg. */ film?: FilmWish }
 const scope = window as unknown as { remotion_renderReady: boolean; remotion_delayRenderTimeouts: Record<string, { label: string | null }>; remotion_delayRenderHandles: number[]; remotion_puppeteerTimeout: number; remotion_attempt: number; remotion_cancelledError?: string };
 
@@ -71,7 +71,7 @@ async function trial(o: Open, capture: Capture): Promise<boolean> {
 		const b = await (await painted(capture, () => capture.take(stage, under))).got;
 		for (const { x, y, yuv: c } of wanted) { const u = h * capture.stride + (y >> 1) * capture.stride + (x >> 1) * 2, is = [b[y * capture.stride + x], b[u], b[u + 1]]; if (is.some((v, i) => Math.abs(v - c[i]) > 3)) throw new Error(`this graphics card draws wrong colours (${is} instead of ${c.map(Math.round)})`); }
 		let n = 0;
-		return !o.noFilm && await tryFilm(filmConfig(w, h, o.fps), capture, async () => (await painted(capture, () => capture.shoot(stage, under, Math.round((n++ * 1e6) / o.fps), Math.round(1e6 / o.fps)))).got, wanted);
+		return !o.noFilm && await tryFilm(filmConfig(w, h, o.fps, o.codec), capture, async () => (await painted(capture, () => capture.shoot(stage, under, Math.round((n++ * 1e6) / o.fps), Math.round(1e6 / o.fps)))).got, wanted);
 	} finally { picture.close(); stage.remove(); }
 }
 
@@ -131,7 +131,7 @@ const told = (window as unknown as { clsDone?: (n: string) => void });
 async function render(r: Render) {
 	const { o, stage, capture } = opened!, root = stage.firstElementChild!.firstElementChild as HTMLElement;
 	const spent = { react: 0, ready: 0, paint: 0, take: 0, send: 0, under: 0, frames: 0 };
-	const film = r.film ? await openFilm(filmConfig(o.outWidth, o.outHeight, o.fps), r.film) : null;
+	const film = r.film ? await openFilm(filmConfig(o.outWidth, o.outHeight, o.fps, o.codec), r.film) : null;
 	const coming = beginnings(o).filter((b) => b.frame > r.from && b.frame < r.to + 45), sending = new Set<Promise<void>>();
 	let lost: Error | null = null;
 	const send = async (what: string, body: Blob) => { const answer = await fetch(`${r.send}?${what}`, { method: 'POST', body }); if (!answer.ok) throw new Error(`what was sent did not arrive (${answer.status})`); };
