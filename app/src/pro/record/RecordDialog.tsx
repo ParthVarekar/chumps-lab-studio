@@ -34,6 +34,18 @@ async function lay(r: NonNullable<Awaited<ReturnType<typeof stopRecording>>>, o:
 	return { zooms: ops.filter((x) => x.op === 'add_clip' && x.name?.startsWith('Zoom')).length, clicks: r.clicks };
 }
 
+/** A recording that was cut off (the power, a crash) lies in the project still. */
+interface Left { id: string; started: number; bytes: number }
+const ask = async <T,>(method: string, path: string, body?: unknown): Promise<T> => { const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Studio': '1' }, ...(body ? { body: JSON.stringify(body) } : {}) }), d = (await r.json().catch(() => ({}))) as T & { error?: string }; if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`); return d; };
+async function rescue(l: Left) {
+	const dir = useEd.getState().dir!;
+	await ask('POST', '/api/v2/record/resume', { dir, id: l.id });
+	const r = await ask<{ files: { kind: 'screen' | 'camera' | 'sound'; path: string; name: string }[]; pointer: string | null; clicks: number }>('POST', '/api/v2/record/finish', { id: l.id, name: `Recording ${new Date(l.started * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} (saved)`, began: l.started, files: ['screen', 'camera', 'sound'], width: 1920, height: 1080 });
+	// Where it began to the hundredth of a second is not known any more, so the pointer could be off: it stays out.
+	await lay({ ...r, pointer: null, skip: [0, 0], seconds: 0, fps: 30, width: 0, height: 0 }, { zooms: false, keys: false });
+	useEd.setState({ status: 'The recording is saved up to the moment it was cut off' });
+}
+
 export async function finish(): Promise<void> {
 	const o = { zooms: pref('zooms', true), keys: pref('keys', true) }, r = await stopRecording(recordingName());
 	if (!r) return;
@@ -145,9 +157,15 @@ export const RecordDialog: React.FC = () => {
 
 /** While it records: the time, whether the microphone hears something, pause and stop. */
 export const RecordBar: React.FC = () => {
+	const dir = useEd((s) => s.dir), [left, setLeft] = useState<Left | null>(null), [busy, setBusy] = useState(false);
+	useEffect(() => { setLeft(null); if (dir && useRecorder.getState().phase === 'off') void ask<{ recordings: Left[] }>('GET', `/api/v2/record/left?dir=${encodeURIComponent(dir)}`).then((d) => { if (useEd.getState().dir === dir) setLeft(d.recordings[0] ?? null); }).catch(() => undefined); }, [dir]);
 	const { phase, seconds, level, late, error } = useRecorder(), on = phase === 'recording' || phase === 'paused' || phase === 'saving';
 	useEffect(() => { if (!on) return; const was = document.title; const t = setInterval(() => { const s = useRecorder.getState(); document.title = `${s.phase === 'paused' ? 'Paused' : '●'} ${clock(s.seconds)}`; }, 500); const stay = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener('beforeunload', stay); return () => { clearInterval(t); document.title = was; window.removeEventListener('beforeunload', stay); }; }, [on]);
 	if (error && phase === 'off') return <div className="rec-bar bad" role="alert"><span>{error}</span><button type="button" className="btn" onClick={() => useRecorder.setState({ error: null })}>All right</button></div>;
+	if (!on && left) {
+		const act = (f: () => Promise<unknown>) => { setBusy(true); void f().then(() => setLeft(null), (e: Error) => { setLeft(null); useRecorder.setState({ error: `The recording could not be saved: ${e.message}` }); }).finally(() => setBusy(false)); };
+		return <div className="rec-bar bad" role="alert" data-testid="record-left"><span>A recording of {new Date(left.started * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} was cut off. What there is of it can be saved.</span><span className="grow" /><button type="button" className="btn" disabled={busy} onClick={() => act(async () => { await ask('POST', '/api/v2/record/resume', { dir, id: left.id }); await ask('POST', '/api/v2/record/cancel', { id: left.id }); })}>Throw away</button><button type="button" className="btn" data-testid="record-rescue" disabled={busy} onClick={() => act(() => rescue(left))}>Save it</button></div>;
+	}
 	if (!on) return null;
 	return (
 		<div className="rec-bar" role="status" data-testid="record-bar">

@@ -10,6 +10,7 @@ key stands in [Keyboard shortcuts](../reference/shortcuts.md).
 - **Drop a recording here** makes a project from it, with everything at its size, and offers to edit it for you
   ([Auto Edit](auto-edit.md)). MKV files from OBS and MOV files from a phone are fine: they are repacked in seconds, without
   losing quality.
+- **Record your screen** makes a project and records into it, with microphone and camera ([Record](recording.md)).
 - **Or start empty:** give it a name and choose the size yourself.
 - Your projects are on the right, each with a picture of its last video and how long it is. Right-click one to open its folder.
 

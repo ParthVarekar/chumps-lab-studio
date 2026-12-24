@@ -7,7 +7,7 @@ import path from 'node:path';
 import { getResourcesDir } from '../shared/app-paths';
 
 export const PAGES: [file: string, title: string][] = [
-	['buyer/README', 'Welcome'], ['guide/getting-started', 'Getting started'], ['guide/auto-edit', 'Auto Edit'], ['guide/review', 'Go through an edit'], ['guide/styles', 'Styles'], ['guide/vertical', 'Vertical and square'],
+	['buyer/README', 'Welcome'], ['guide/getting-started', 'Getting started'], ['guide/recording', 'Record'], ['guide/auto-edit', 'Auto Edit'], ['guide/review', 'Go through an edit'], ['guide/styles', 'Styles'], ['guide/vertical', 'Vertical and square'],
 	['guide/editor-guide', 'The editor'], ['guide/quick-effects', 'Quick Effects'], ['guide/film-scenes', 'Film scenes'], ['reference/shortcuts', 'Keyboard shortcuts'], ['reference/effects', 'All effects'], ['guide/otio', 'Premiere and Resolve'],
 	['guide/offline-mode', 'Strict Offline Mode'], ['buyer/system-requirements', 'What your PC needs'], ['buyer/faq', 'Questions and answers'], ['buyer/troubleshooting', 'Troubleshooting'],
 ];

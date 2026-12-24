@@ -3,7 +3,7 @@
 //   node ../node_modules/tsx/dist/cli.mjs test/record-ui.mts [--port 4173]     (from app/, with the editor running; makes projects/_qa-record)
 import puppeteer from 'puppeteer-core';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { emptyProject } from '@cls/engine/src/seq/migrate';
 
 const args = process.argv.slice(2), port = args.includes('--port') ? args[args.indexOf('--port') + 1] : process.env.CLS_WEB_PORT ?? '4173', DIR = 'D:/ChumpsLabStudio/projects/_qa-record', sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -47,6 +47,14 @@ try {
 	await page.click('[data-testid=header-record-btn]'); await page.waitForSelector('[data-testid=record-start]:not([disabled])'); await page.click('[data-testid=record-start]'); await page.waitForSelector('[data-testid=record-bar]', { timeout: 20000 }); await sleep(800);
 	await page.click('[data-testid=record-discard]'); await sleep(900);
 	check(!(await page.$('[data-testid=record-bar]')) && !readdirSync(`${DIR}/cache`).some((f) => f.startsWith('recording-')) && readdirSync(`${DIR}/media`).filter((f) => /\.mp4$/.test(f)).length === 2, 'a recording that is thrown away is gone', readdirSync(`${DIR}/media`));
+	// The power went off in the middle of a recording.
+	const lost = `${DIR}/cache/recording-lost9`, whole = `${DIR}/whole.mp4`; mkdirSync(lost, { recursive: true });
+	spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-t', '8', '-i', 'testsrc2=s=1280x720:r=30', '-f', 'lavfi', '-t', '8', '-i', 'sine=300', '-c:v', 'libx264', '-g', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', 'frag_keyframe+empty_moov', whole]);
+	const all = readFileSync(whole); writeFileSync(`${lost}/screen.mp4`, all.subarray(0, Math.round(all.length * 0.6))); writeFileSync(`${lost}/about.json`, JSON.stringify({ started: Date.now() / 1000 - 3600 })); rmSync(whole);
+	await page.reload({ waitUntil: 'load' }); await page.waitForSelector('[data-testid=record-rescue]', { timeout: 20000 }); await page.click('[data-testid=record-rescue]');
+	await page.waitForFunction('window.__ed.getState().project.items.some((i) => /saved/.test(i.name)) && !document.querySelector("[data-testid=record-left]")', { timeout: 30000 });
+	const saved = (await page.evaluate('(() => { const p = window.__ed.getState().project, i = p.items.find((x) => /saved/.test(x.name)); return { d: i.duration, on: p.sequences[0].videoTracks[0].clips.filter((c) => c.itemId === i.id).length }; })()')) as { d: number; on: number };
+	check(saved.d > 3 && saved.d < 7 && saved.on === 1, 'a recording that was cut off can be saved', saved);
 	check(!errors.length, 'no error on the page', errors);
 } catch (e) { check(false, `it broke: ${(e as Error).message.slice(0, 300)}`); }
 await browser.close();

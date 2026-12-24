@@ -10,7 +10,7 @@ Chumps Lab Studio runs on your PC. It brings everything it needs along: no accou
 
 ## Your first video
 
-1. **Record your screen** and talk while you do it, with OBS or whatever you like. Mistakes are fine: say "let me say that again" and repeat the
+1. **Record your screen** and talk while you do it, here in the program ([Record](recording.md)) or with OBS. Mistakes are fine: say "let me say that again" and repeat the
    sentence.
 2. **Drop the recording on the start screen.** A project is made from it.
 3. Press **Edit it**. Pauses and repeated sentences go, the camera moves to what you talk about, words and pictures come in with sound
