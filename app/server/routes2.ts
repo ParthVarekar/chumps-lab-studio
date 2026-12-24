@@ -4,7 +4,7 @@
  *   POST /api/v2/ops       {dir, ops, author?, dryRun?} → applied project + one note per op (pushed to every editor over SSE)
  *   POST /api/v2/undo|redo {dir}
  *   POST /api/v2/import    {dir, paths?}               → adds files in media/ to the project as items
- *   POST /api/v2/export    {dir, ...options}           → renders an MP4 (logs stream over SSE)
+ *   POST /api/v2/export    {dir, kind?, ...options}    → an MP4, or a GIF, MP3, WAV, PNG (logs stream over SSE)
  *   GET  /api/v2/peaks     ?dir&path                    → audio peaks of a media file (for waveforms)
  *   GET  /api/v2/strip     ?dir&path                    → a sheet of pictures spread over a recording (for timeline clips)
  *   GET  /api/v2/schema                                 → JSON Schema of the ops (for AI clients)
@@ -342,15 +342,19 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			if (b.captions) args.push('--captions', String(b.captions).replace(/[^a-z]/g, ''));
 			if (b.loudness !== undefined) args.push('--loudness', b.loudness === null ? 'off' : String(Number(b.loudness)));
 			if (b.useCache === false) args.push('--no-cache');
+			const kind = ['gif', 'mp3', 'wav', 'png'].includes(String(b.kind)) ? String(b.kind) : 'mp4';
+			if (kind !== 'mp4') args.push('--kind', kind);
+			if (kind === 'gif' && b.gif) args.push('--gif', `${Math.min(1920, Math.max(64, Math.round(Number(b.gif.width)) || 720))}x${Math.min(30, Math.max(4, Math.round(Number(b.gif.fps)) || 15))}`);
+			if (kind === 'png') args.push('--at', String(Math.max(0, Number(b.at) || 0)));
 			if (b.name) {
-				const safe = String(b.name).replace(/[^\p{L}\p{N} _.()-]+/gu, '_').replace(/\.mp4$/i, '').slice(0, 100) || 'export';
-				args.push('--out', path.join(dir, 'renders', `${safe}.mp4`));
+				const safe = String(b.name).replace(/[^\p{L}\p{N} _.()-]+/gu, '_').replace(/\.(mp4|gif|mp3|wav|png)$/i, '').slice(0, 100) || 'export';
+				args.push('--out', path.join(dir, 'renders', `${safe}.${kind}`));
 			}
 			const permit = await exportPermit(dir, b.seq ? String(b.seq) : undefined);
 			if (permit.mark) args.push('--mark', permit.mark);
 			const job = startExportJob(worker.cwd, args, emit);
 			const done = job.completion.then(async () => {
-				if (job.status.state === 'done') { if (await permit.finished()) emit({ type: 'licence' }); if (permit.note) job.status.notice = [job.status.notice, permit.note].filter(Boolean).join(' '); }
+				if (job.status.state === 'done') { if (kind !== 'png' && await permit.finished()) emit({ type: 'licence' }); if (permit.note) job.status.notice = [job.status.notice, permit.note].filter(Boolean).join(' '); }
 				return { ...job.status };
 			});
 			return b.async === true ? { ...job.status } : done;

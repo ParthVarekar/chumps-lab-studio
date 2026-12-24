@@ -152,6 +152,7 @@
 .ex-settings label:not(.check), .ex-range { display: grid; grid-template-columns: 106px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 30px; color: var(--t3); }
 .ex-settings label > span:not(.check) { color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-small { color: var(--t3); line-height: 1.5; margin: 4px 0 6px; }
+.ex-chapters { max-height: 180px; margin: 0 0 8px; padding: 9px 11px; overflow: auto; border-radius: 4px; background: var(--g3); color: var(--t1); font: 400 12px/1.6 var(--ui, inherit); white-space: pre-wrap; user-select: text; }
 .ex-settings summary { margin: 24px 0 8px; color: var(--t1); font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
 .ex-settings summary::before { content: ''; width: 5px; height: 8px; background: var(--t3); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .ex-settings details[open] summary::before { transform: rotate(90deg); }

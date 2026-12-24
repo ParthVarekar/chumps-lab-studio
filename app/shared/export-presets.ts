@@ -6,6 +6,17 @@ export const PRESETS = [
 	{ id: 'draft', name: 'Draft', scale: 0.5, crf: 26, preset: 'ultrafast', note: 'Half size and quick, for checking the cut' },
 ] as const;
 
+/** What can come out of an edit. (A single picture has a button of its own under the video.) */
+export const KINDS = [
+	{ id: 'mp4', name: 'Video (MP4)', note: 'For YouTube and everywhere else' },
+	{ id: 'gif', name: 'Moving picture (GIF)', note: 'For places where no video can be put' },
+	{ id: 'mp3', name: 'Only the sound (MP3)', note: 'What is heard, as a file for a podcast. It plays everywhere' },
+	{ id: 'wav', name: 'Only the sound (WAV)', note: 'What is heard, without any loss, for working on in another program' },
+] as const;
+export const GIFS = [
+	{ id: 'small', name: 'Small', width: 480, fps: 12 }, { id: 'medium', name: 'Medium', width: 720, fps: 15 }, { id: 'large', name: 'Large', width: 1080, fps: 20 },
+] as const;
+
 export function exportPreset(id: string, height: number) {
 	const preset = PRESETS.find((entry) => entry.id === id);
 	if (!preset) throw new Error('Unknown export preset: ' + id);

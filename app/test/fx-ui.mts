@@ -56,6 +56,17 @@ try {
 		const mean = spawnSync('ffmpeg', ['-v', 'error', '-i', `${DIR}/seen.png`, '-vf', `crop=${box[2] - 8}:${Math.round(box[3] * 0.5)}:${box[0] + 4}:${box[1] + 4},scale=1:1:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']).stdout;
 		check(mean.length === 3 && mean[0] < 6 && mean[1] > 60 && mean[2] > 40, 'and the picture has its colours', [...mean]);
 	}
+	// The export screen: other kinds of files, and the chapters. Then the picture at the playhead as a file.
+	await page.evaluate('window.__ed.getState().run([{ op: "add_marker", at: 0, name: "Bars" }, { op: "add_marker", at: 1, name: "too soon" }], "markers")');
+	await page.evaluate('window.__ed.setState({ exportOpen: true })'); await page.waitForSelector('[data-testid=export-kind]', { timeout: 10000 });
+	check(!!(await page.$('[data-testid=export-chapters]')), 'the export screen has a place for chapters');
+	await page.select('[data-testid=export-kind]', 'gif'); await sleep(200); check(!!(await page.$('[data-testid=export-gif]')) && !(await page.$('[data-testid=export-chapters]')) && !(await page.evaluate('/Loudness/.test(document.querySelector(".ex-settings").innerText)')), 'a GIF asks for its size, not for loudness');
+	if (value('--shot2')) await page.screenshot({ path: value('--shot2') as `${string}.png` });
+	await page.select('[data-testid=export-kind]', 'mp3'); await sleep(200); check(!(await page.$('[data-testid=export-gif]')) && await page.evaluate('/Loudness/.test(document.querySelector(".ex-settings").innerText) && !/Quality/.test(document.querySelector(".ex-settings").innerText)') as boolean, 'the sound alone asks for loudness, not for quality');
+	await page.keyboard.press('Escape'); await sleep(300); await page.evaluate('document.activeElement?.blur?.()');
+	await page.keyboard.down('Control'); await page.keyboard.down('Shift'); await page.keyboard.press('KeyE'); await page.keyboard.up('Shift'); await page.keyboard.up('Control');
+	check(await until('/\\.png$/.test(window.__ed.getState().exporting?.output ?? "")', 60000), 'Ctrl+Shift+E saves the picture at the playhead', await page.evaluate('window.__ed.getState().exporting'));
+	check(/picture in its folder/.test(await page.$eval('[data-testid=export-reveal]', (e) => e.textContent ?? '').catch(() => '')), 'and offers to show it');
 	check(!errors.length, 'no error on the page', errors);
 } catch (e) { check(false, `it broke: ${(e as Error).message.slice(0, 500)}`); }
 await browser.close(); rmSync(DIR, { recursive: true, force: true });

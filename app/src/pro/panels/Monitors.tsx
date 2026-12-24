@@ -16,6 +16,7 @@ import { itemColor, MARKER_COLORS } from '../kinds';
 import { finishPick, nextTrackId, styleZoomTarget, toStage } from '../quick';
 import { findClip, itemById, savePref, seqNow, tc, useEd, useProject, useSeq } from '../store';
 import { live, Strip } from '../ui';
+import { savePicture } from '../exporting';
 import { dropQuick } from './Library';
 import { usePeaks } from './media';
 import { Timecode } from './Timeline';
@@ -160,6 +161,7 @@ export const ProgramMonitor: React.FC = () => {
 					<Btn icon="extract" title="Take In to Out away and close the gap (')" className="mon-extra" onClick={() => void A.liftExtract('extract')} />
 				</div>
 				<div className="mon-side end">
+					<Btn icon="camera" title="Save this picture as a file (Ctrl+Shift+E)" className="mon-extra" onClick={savePicture} />
 					<Btn icon="trim" title="Trim at the cut (Shift+T)" on={trimMode} className="mon-extra" onClick={() => set({ trimMode: !trimMode })} />
 					<Btn icon="safe" title="Show what phones and players may cover" on={safe} onClick={() => set({ safeMargins: !safe })} />
 					<span className="tc dim" style={{ cursor: 'default' }} title={long === dur ? 'How long the sequence is' : 'How long it is from In to Out'}>{tc(long, fps)}</span>

@@ -285,7 +285,7 @@ const WorkLine: React.FC = () => {
 			{one ? <span className="sb-export">{one.say}{going.length > 1 ? `, ${going.length - 1} more` : ''}<Strip value={one.share} /></span> : null}
 			{works.map((w) => <button key={w.route} type="button" className="sb-export" data-testid="work" title="Show it" onClick={() => open(w)}>{w.job?.state === 'running' ? <>{w.name}: {w.job.step}<Strip value={w.job.progress} /></> : <b>{w.name} {w.job?.state === 'done' ? 'is ready. Look at it' : 'did not work. See why'}</b>}</button>)}
 			{exporting && !exporting.output && !exporting.failed && !exporting.cancelled ? <button type="button" className="sb-export" title="Show it" onClick={() => useEd.setState({ exportOpen: true })}>Exporting {exporting.total > 1 ? `${Math.round((exporting.done / exporting.total) * 100)} %` : ''}<Strip value={exporting.total > 1 ? exporting.done / exporting.total : undefined} /></button>
-				: exporting?.output ? <button type="button" className="sb-export" data-testid="export-reveal" onClick={() => void reveal(exporting.output!)}><Icon name="reveal" size={14} /> Show the video in its folder</button> : null}
+				: exporting?.output ? <button type="button" className="sb-export" data-testid="export-reveal" onClick={() => void reveal(exporting.output!)}><Icon name="reveal" size={14} /> {`Show the ${/\.png$/i.test(exporting.output) ? 'picture' : /\.(mp3|wav)$/i.test(exporting.output) ? 'sound' : /\.gif$/i.test(exporting.output) ? 'GIF' : 'video'} in its folder`}</button> : null}
 		</>
 	);
 };

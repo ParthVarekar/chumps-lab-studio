@@ -9,6 +9,7 @@ import { syncScenes } from './scenes';
 import { useEffect } from 'react';
 import { activeSequence, allTracks } from '@cls/engine/src/seq/schema';
 import { seqDuration, type SeqOp } from '../../shared/seqops';
+import { savePicture } from './exporting';
 import * as A from './actions';
 import { savePref, seqNow, useEd, type PanelId, type Tool } from './store';
 import { ask } from './ui';
@@ -106,6 +107,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'file.import', label: 'Import…', menu: 'File', keys: ['Ctrl+I'], sep: true, enabled: hasProject, run: openFilePicker },
 	{ id: 'file.record', label: 'Record…', menu: 'File', keys: ['Ctrl+Alt+Shift+R'], enabled: hasProject, run: () => useEd.setState({ dialog: 'record' }) },
 	{ id: 'file.export', label: 'Export…', menu: 'File', keys: ['Ctrl+M'], enabled: hasProject, run: () => useEd.setState({ exportOpen: true }) },
+	{ id: 'file.picture', label: 'Save This Picture', menu: 'File', keys: ['Ctrl+Shift+E'], enabled: hasProject, run: savePicture },
 	{ id: 'file.auto', label: 'Auto Edit…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'auto-edit' }) },
 	{ id: 'file.film', label: 'Make a Film…', menu: 'File', enabled: hasProject, run: () => useEd.setState({ dialog: 'film' }) },
 	{ id: 'file.settings', label: 'Sequence Settings…', hidden: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'sequence-settings' }) },

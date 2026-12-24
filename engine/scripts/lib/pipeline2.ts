@@ -13,6 +13,7 @@ import { openBrowser, renderStill, selectComposition } from '@remotion/renderer'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { getTmpDir } from '../../../app/shared/app-paths';
+import { chapterFile, chaptersOf } from '../../src/seq/chapters';
 import { EFFECT_BY_TYPE } from '../../src/seq/defs';
 import { isAnimated, valueAt } from '../../src/seq/keyframes';
 import { dbToGain, transitionWindows } from '../../src/seq/render';
@@ -131,10 +132,16 @@ export interface ExportOptions {
 	useCache?: boolean;
 	/** A line of text in the corner of the whole video: exports after the trial (app/shared/licence.ts). */
 	mark?: string;
+	/** What comes out: a video, a moving picture without sound, only the sound, or the one picture at `at` (seconds). */
+	kind?: ExportKind;
+	gif?: { width: number; fps: number };
+	at?: number;
 	/** `shots` makes every frame by screenshot, as before (also: CLS_EXPORT_WAY=shots). For comparing, and if somebody's graphics card ever draws nonsense. */
 	way?: 'fast' | 'shots';
 	log?: (s: string) => void;
 }
+
+export type ExportKind = 'mp4' | 'gif' | 'mp3' | 'wav' | 'png';
 
 interface SmartPlan {
 	srcFile: string;
@@ -362,7 +369,7 @@ export function audioGraph(project: Project, seq: Sequence, projectDir: string, 
 	return { inputs, graph, count: clips.length };
 }
 
-interface SoundJob { project: Project; seq: Sequence; projectDir: string; from: number; to: number; full: number; target: number | null; bitrate: string; file: string; log: (s: string) => void }
+interface SoundJob { /** aac goes into a video; the others are files of their own. */ as?: 'aac' | 'mp3' | 'wav'; project: Project; seq: Sequence; projectDir: string; from: number; to: number; full: number; target: number | null; bitrate: string; file: string; log: (s: string) => void }
 /** Mixes the exported stretch once, measures it on the way, and writes it at the wanted loudness. */
 async function mixSound(j: SoundJob): Promise<{ clips: number; before: number | null; gain: number | null }> {
 	const { inputs, graph, count } = audioGraph(j.project, j.seq, j.projectDir, j.full), mix = `${j.file}.mix.wav`, script = `${j.file}.filter.txt`;
@@ -373,7 +380,7 @@ async function mixSound(j: SoundJob): Promise<{ clips: number; before: number | 
 		const before = j.target !== null && count ? Number(/Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(said)?.[1] ?? NaN) : null;
 		// Silence measures -70: there is nothing to make louder.
 		const gain = j.target !== null && before !== null && Number.isFinite(before) && before > -69 ? j.target - before : null;
-		await ffmpegJob(['-i', mix, ...(gain === null ? [] : ['-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=5:release=60:level=false`]), '-c:a', 'aac', '-b:a', j.bitrate, '-t', (j.to - j.from).toFixed(3), j.file]);
+		await ffmpegJob(['-i', mix, ...(gain === null ? [] : ['-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=5:release=60:level=false`]), ...(j.as === 'wav' ? ['-c:a', 'pcm_s24le', '-rf64', 'auto'] : j.as === 'mp3' ? ['-c:a', 'libmp3lame', '-b:a', j.bitrate, '-id3v2_version', '3'] : ['-c:a', 'aac', '-b:a', j.bitrate]), '-t', (j.to - j.from).toFixed(3), j.file]);
 		return { clips: count, before, gain };
 	} finally { rmSync(mix, { force: true }); rmSync(script, { force: true }); }
 }
@@ -393,20 +400,20 @@ function markTrack(seq: Sequence, text: string, duration: number): Track {
 	}] } }] });
 }
 
-export async function exportSequence(o: ExportOptions) {
-	const log = o.log ?? ((s: string) => console.log(s));
-	const t0 = performance.now();
+/** Temporary files stay on our own drive, also those that libraries write. */
+function ownTemp(): string {
 	const tmpDir = getTmpDir();
 	mkdirSync(tmpDir, { recursive: true });
 	if (!/^(1|true|yes)$/i.test((process.env.CLS_KEEP_SYSTEM_TEMP ?? '').trim())) {
 		process.env.TEMP = tmpDir;
 		process.env.TMP = tmpDir;
 	}
-	const projectDir = resolve(o.projectDir);
-	const project = Project.parse(JSON.parse(readFileSync(join(projectDir, 'studio.json'), 'utf8')));
-	const seq = project.sequences.find((s) => s.id === o.sequenceId) ?? project.sequences.find((s) => s.id === project.activeSequence) ?? project.sequences[0];
-	const fps = seq.fps;
-	const full = sequenceDuration(seq);
+	return tmpDir;
+}
+/** The sequence that is meant, and the stretch of it, in seconds. */
+function openSequence(o: ExportOptions) {
+	const projectDir = resolve(o.projectDir), project = Project.parse(JSON.parse(readFileSync(join(projectDir, 'studio.json'), 'utf8')));
+	const seq = project.sequences.find((s) => s.id === o.sequenceId) ?? project.sequences.find((s) => s.id === project.activeSequence) ?? project.sequences[0], full = sequenceDuration(seq);
 	if (full <= 0) throw new Error('the sequence is empty');
 	if (o.mark) seq.videoTracks.push(markTrack(seq, o.mark, full));
 	let [from, to] = [0, full];
@@ -414,13 +421,63 @@ export async function exportSequence(o: ExportOptions) {
 	else if (o.range === 'workarea' && seq.workArea) [from, to] = seq.workArea;
 	else if (o.range && typeof o.range === 'object') [from, to] = [o.range.from, o.range.to];
 	from = Math.max(0, from); to = Math.min(full, to);
-	if (to - from < 1 / fps) throw new Error('nothing to export in that range');
+	if (to - from < 1 / seq.fps) throw new Error('nothing to export in that range');
+	return { projectDir, project, seq, full, from, to };
+}
+const fileName = (seq: Sequence) => seq.name.replace(/[^\w.-]+/g, '_');
+
+/** Only what is heard, as a file of its own. */
+export async function exportSound(o: ExportOptions) {
+	const log = o.log ?? ((s: string) => console.log(s)), t0 = performance.now(), as = o.kind === 'wav' ? 'wav' : 'mp3', { projectDir, project, seq, full, from, to } = openSequence(o);
+	ownTemp();
+	const out = resolve(o.out ?? join(projectDir, 'renders', `${fileName(seq)}.${as}`));
+	mkdirSync(dirname(out), { recursive: true });
+	log('mixing audio…');
+	const { clips, before, gain } = await mixSound({ as, project, seq, projectDir, from, to, full, target: o.loudness === undefined ? seq.loudness : o.loudness, bitrate: o.audioBitrate ?? '256k', file: out, log });
+	if (!clips) { rmSync(out, { force: true }); throw new Error('there is no sound in this stretch'); }
+	log(gain === null || before === null ? 'loudness: left as is' : `loudness ${before.toFixed(1)} LUFS → ${(before + gain).toFixed(1).replace(/\.0$/, '')} LUFS`);
+	return { output: out, seconds: (performance.now() - t0) / 1000, clips };
+}
+
+/** One picture of the sequence, as large as it is, without the losses of a video. */
+export async function exportPicture(o: ExportOptions) {
+	const t0 = performance.now(), { projectDir, project, seq, full } = openSequence({ ...o, range: 'entire' }), at = Math.min(Math.max(0, o.at ?? 0), full - 1 / seq.fps);
+	ownTemp();
+	const out = resolve(o.out ?? join(projectDir, 'renders', `${fileName(seq)}-${at.toFixed(2).replace('.', '_')}s.png`));
+	mkdirSync(dirname(out), { recursive: true });
+	const { serveUrl } = await getBundle(true), hw = await probeHardware({ outputDir: dirname(out), skipChromeGl: true }), gl = hw.forceCpu ? 'swangle' : hw.chromeGl, browser = await openBrowser('chrome', { browserExecutable: requireRemotionBrowser(), chromiumOptions: { gl } }), media = await startMediaServer(projectDir);
+	try {
+		const inputProps = { project, sequenceId: seq.id, assetBase: media.url, noAudio: true, hideCaptions: o.captions !== undefined && o.captions !== 'burn' };
+		const composition = await selectComposition({ serveUrl, id: 'SequenceVideo', inputProps, puppeteerInstance: browser, logLevel: 'error' });
+		await renderStill({ composition, serveUrl, frame: Math.min(composition.durationInFrames - 1, Math.round(at * seq.fps)), output: out, inputProps, imageFormat: 'png', scale: o.scale ?? 1, puppeteerInstance: browser, chromiumOptions: { gl }, logLevel: 'error' });
+	} finally { try { await browser.close({ silent: true }); } finally { await media.close(); } }
+	return { output: out, seconds: (performance.now() - t0) / 1000 };
+}
+
+/** A moving picture for places where no video can be put. It has at most 256 colours at a time, so those are chosen from the video itself. */
+export async function exportGif(o: ExportOptions) {
+	const log = o.log ?? ((s: string) => console.log(s)), t0 = performance.now(), { projectDir, seq } = openSequence(o), width = Math.min(seq.width, o.gif?.width ?? 720), pace = Math.min(seq.fps, o.gif?.fps ?? 15), tmp = ownTemp();
+	const out = resolve(o.out ?? join(projectDir, 'renders', `${fileName(seq)}.gif`)), film = join(tmp, `cls-gif-${process.pid}.mp4`);
+	try {
+		const r = await exportSequence({ ...o, kind: 'mp4', out: film, scale: width / seq.width, crf: 12, loudness: null, captions: o.captions === 'burn' || o.captions === undefined ? 'burn' : 'none' });
+		log('writing the GIF…');
+		mkdirSync(dirname(out), { recursive: true });
+		await ffmpegJob(['-i', film, '-an', '-filter_complex', `[0:v]fps=${pace},split[a][b];[a]palettegen=max_colors=256:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle`, '-loop', '0', out]);
+		return { ...r, output: out, seconds: (performance.now() - t0) / 1000 };
+	} finally { rmSync(film, { force: true }); rmSync(`${film}.report.json`, { force: true }); }
+}
+
+export async function exportSequence(o: ExportOptions) {
+	const log = o.log ?? ((s: string) => console.log(s));
+	const t0 = performance.now();
+	const tmpDir = ownTemp();
+	const { projectDir, project, seq, full, from, to } = openSequence(o), fps = seq.fps;
 	const fa = Math.round(from * fps), fb = Math.round(to * fps);
 	const scale = o.scale ?? 1;
 	const W = Math.round((seq.width * scale) / 2) * 2, H = Math.round((seq.height * scale) / 2) * 2;
 	const crf = o.crf ?? 18, preset = o.preset ?? 'veryfast';
 	const captions = o.captions ?? 'burn';
-	const out = resolve(o.out ?? join(projectDir, 'renders', `${seq.name.replace(/[^\w.-]+/g, '_')}-${H}p.mp4`));
+	const out = resolve(o.out ?? join(projectDir, 'renders', `${fileName(seq)}-${H}p.mp4`));
 	mkdirSync(dirname(out), { recursive: true });
 	const cacheDir = join(projectDir, 'cache', 'seq-chunks');
 	mkdirSync(cacheDir, { recursive: true });
@@ -778,9 +835,12 @@ export async function exportSequence(o: ExportOptions) {
 		audioClips = clips;
 		if (clips && before !== null) log(gain === null ? 'loudness: could not measure, left as is' : `loudness ${before.toFixed(1)} LUFS → ${(before + gain).toFixed(1).replace(/\.0$/, '')} LUFS`);
 		writeFileSync(list, files.map((f) => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
-		await ffmpegJob(['-f', 'concat', '-safe', '0', '-i', list, '-i', soundFile, '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', span.toFixed(3), '-movflags', '+faststart', out]);
+		const chapters = chaptersOf(seq, from, to), named = chapters.length > 1;
+		if (named) writeFileSync(`${out}.chapters.txt`, chapterFile(chapters, span));
+		await ffmpegJob(['-f', 'concat', '-safe', '0', '-i', list, '-i', soundFile, ...(named ? ['-f', 'ffmetadata', '-i', `${out}.chapters.txt`, '-map_chapters', '2'] : []), '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', span.toFixed(3), '-movflags', '+faststart', out]);
 	} finally {
 		rmSync(list, { force: true });
+		rmSync(`${out}.chapters.txt`, { force: true });
 		rmSync(soundFile, { force: true });
 	}
 
