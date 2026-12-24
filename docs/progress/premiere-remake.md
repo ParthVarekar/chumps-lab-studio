@@ -791,3 +791,14 @@ had never been tried.
 - **Found on the way:** online models were never told which form their answer should have, so they always failed and the rules took over silently, in Auto Edit as well as in choosing a
   style and planning a film. Playing a silent part faster cut away zooms and clips a person had laid on it. `cls auto-edit --model cloud` still sent an old setting.
 
+## 58. Documentation and README (`T-0102`, 25 Dec 2026, Claude)
+
+- **README** rewritten around what the program does, with pictures of today's interface and a 14-second animation of an automatic edit. All of them come
+  from a copy of the sample project in a throwaway studio folder, so they show nobody's own projects or files.
+- **New pages:** AI models and settings (also in *Help > User Guide*) and Set up from source. The folder readmes of `app`, `engine` and `sidecar`, which still
+  described the first editor, describe today's code. The index keeps old documents apart, as history.
+- **Fixed what was wrong:** old button names, a picture of the old interface in *Go through an edit*, and what a fresh clone needs that was written nowhere:
+  the browser that draws the frames, the speech model, and other cache folders on a PC without a D: drive. The finished app now copies every picture the
+  guide uses (it copied three).
+- **Checked:** every link and section anchor of all documents, the guide test, and the pages as the app shows them.
+

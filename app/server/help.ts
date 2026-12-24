@@ -8,11 +8,14 @@ import { getResourcesDir } from '../shared/app-paths';
 
 export const PAGES: [file: string, title: string][] = [
 	['buyer/README', 'Welcome'], ['guide/getting-started', 'Getting started'], ['guide/recording', 'Record'], ['guide/auto-edit', 'Auto Edit'], ['guide/review', 'Go through an edit'], ['guide/styles', 'Styles'], ['guide/vertical', 'Vertical and square'],
+	['guide/ai-and-settings', 'AI and settings'],
 	['guide/editor-guide', 'The editor'], ['guide/quick-effects', 'Quick Effects'], ['guide/film-scenes', 'Film scenes'], ['reference/shortcuts', 'Keyboard shortcuts'], ['reference/effects', 'All effects'], ['guide/otio', 'Premiere and Resolve'],
 	['guide/offline-mode', 'Strict Offline Mode'], ['buyer/system-requirements', 'What your PC needs'], ['buyer/faq', 'Questions and answers'], ['buyer/troubleshooting', 'Troubleshooting'],
 ];
 /** Pictures and texts; the build copies them to <resources>/docs. */
 export const docsDir = () => path.join(getResourcesDir(), 'docs');
+/** The pictures the pages show, as paths inside docs. The build copies exactly these. */
+export const pictures = (): string[] => [...new Set(PAGES.flatMap(([page]) => [...readFileSync(path.join(docsDir(), `${page}.md`), 'utf8').matchAll(/!\[[^\]]*\]\(([^)#]+)\)/g)].map((m) => path.posix.join(path.posix.dirname(page), m[1]))))];
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const slug = (s: string) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 

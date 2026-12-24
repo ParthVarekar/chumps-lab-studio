@@ -17,7 +17,7 @@ node ../node_modules/tsx/dist/cli.mjs server/main.ts
 
 | Variable | Default | What it does |
 |---|---|---|
-| `CLS_STUDIO_ROOT` | `D:\ChumpsLabStudio` | Root of projects, caches, logs, environments and models (Node and Python). |
+| `CLS_STUDIO_ROOT` | see [setup](setup.md#where-things-are-stored) | Root of projects, caches, logs, environments and models (Node and Python). |
 | `CLS_WEB_PORT` | `4173` | Port of the editor. |
 | `CLS_AI` | `auto` | `auto` tries local Qwen first and allows cloud fallback. `qwen` uses Qwen exclusively in both services. `cloud` starts with OpenRouter. |
 | `CLS_OFFLINE` | off | `1` turns on **Strict Offline Mode**: the server, the Python sidecar and the Electron window can reach only this computer, enforced at the socket level. It also forces `CLS_AI=qwen` and stops model downloads. See [guide/offline-mode.md](../guide/offline-mode.md). |

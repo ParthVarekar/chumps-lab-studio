@@ -17,8 +17,8 @@ key stands in [Keyboard shortcuts](../reference/shortcuts.md).
 ## The window
 
 - **At the top:** the menus, the name of the project (click it for its size and speed), then the buttons you
-  need most: the style of the video, the safety check, **Auto Edit** and **Export**. The small arrow beside Export exports with the
-  last settings, without asking.
+  need most: the style of the video, the safety check, **Record**, **Auto Edit** and **Export**. The small arrow beside Export exports with
+  the last settings, without asking.
 - **At the bottom, on the left:** what was done last. Copying, listening and exporting show there how far they are.
 - **At the bottom, in the middle:** the workspaces, which arrange the panels for a job.
 
@@ -89,7 +89,8 @@ a word goes there. If nothing has been written down yet, press **Transcribe**; i
 **Um and uh:** *⋯ > Find Um and Uh…* lists them, along with words that were said twice and phrases such as "you know". Take the tick from
 what should stay, then cut out the rest in one go. A short breath stays where they were.
 
-*Settings > Speech* chooses who listens: Parakeet (fast, 25 languages) or Whisper (about 100 languages, slower).
+*Settings > Speech* chooses who listens: Whisper, which comes along and understands English (about 100 languages with
+a larger model), or Parakeet, fast and 25 European languages, where it is installed.
 
 ## Effects
 
@@ -143,11 +144,13 @@ Write what you want: "zoom on the code at 0:12 for two seconds", "music down whi
 nothing is saved until you press **Apply**. **Review each** goes through it piece by piece.
 
 It needs an AI model: a program on your PC (LM Studio, Ollama, llama.cpp), or an online one with your key. Choose it under
-*File > Settings > AI models*. Everything else in this guide works without one.
+*File > Settings* ([AI models and settings](ai-and-settings.md)). Everything else in this guide works without one.
 
 ## Exporting
 
 **Export** (`Ctrl+M`) shows the video and a few choices:
+
+![The Export screen: the file, sound and words on the left, the video on the right](../assets/export.jpg)
 
 - **Size and quality:** Best, Smaller file, 1080p, 720p, or Draft to look at quickly.
 - **What:** a video, the same as a **smaller file** (HEVC: two thirds of the size for screen recordings, half or less for camera footage, made by the

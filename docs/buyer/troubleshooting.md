@@ -64,7 +64,7 @@ The assistant is the only part that needs one. [Which ones work](system-requirem
 
 > The local model isn't running: nothing answers at
 
-Start LM Studio, Ollama or llama.cpp, load a model, and in LM Studio switch on the server (*Developer*). *Test* in the settings shows the models it offers.
+Start LM Studio, Ollama or llama.cpp, load a model, and in LM Studio switch on the server (*Developer*). *Try it* in the settings shows the models it offers.
 
 > The AI model has too little room for this request.
 

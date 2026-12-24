@@ -2,6 +2,8 @@
 
 Put a screen recording with your voice on the timeline and press **Auto Edit** (top right, or *File > Auto Edit…*).
 
+![The Auto Edit window: style, pace, captions, music and who chooses the lines that matter](../assets/auto-edit.jpg)
+
 You get:
 
 - **an opening line** in big type, if your first sentence is short enough to carry it;
@@ -14,7 +16,7 @@ You get:
   ("sorry, let me say that again") is cut out with the apology.
 
 Every shot is a normal clip with the same controls as if you had made it by hand. **One undo takes the whole edit back.**
-To keep most of it and drop a few things, press *Go through the edits*: [Go through an edit](review.md).
+To keep most of it and drop a few things, press *Go through it*: [Go through an edit](review.md).
 
 ## Settings
 
@@ -49,6 +51,8 @@ somebody else instead. Choose another way and press **Edit it** again. The repor
 - If you change the timeline while it works, or press **Stop**, nothing is saved.
 
 ## After it
+
+![The report: every shot with its time and what it is for](../assets/auto-report.jpg)
 
 The report lists every shot; click one to go there. The **Pacing** panel shows stretches that are still flat and offers a fix for
 each. Read [the film scenes guide](film-scenes.md) to change a shot.

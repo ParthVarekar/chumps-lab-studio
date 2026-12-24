@@ -1,6 +1,6 @@
 # Hand an edit to Premiere Pro or DaVinci Resolve (.otio)
 
-Chumps Lab Studio can export the timeline as an **OpenTimelineIO** file. Premiere Pro 26/27, DaVinci Resolve (18.5 and later) and Avid can open it. Use it to cut fast here, then finish, grade or deliver in the editor your team or client uses.
+Chumps Lab Studio can export the timeline as an **OpenTimelineIO** file. Premiere Pro 26/27, DaVinci Resolve (18.5 and later) and Avid read this format. We have not yet tried the result inside those programs. Use it to cut fast here, then finish, grade or deliver in the editor your team or client uses.
 
 **How:** in **Export** (Ctrl+M), choose **Hand off to another editor → OpenTimelineIO (.otio)**. These files appear in the project's `renders\` folder:
 

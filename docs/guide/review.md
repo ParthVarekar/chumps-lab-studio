@@ -3,11 +3,11 @@
 An automatic edit is rarely wrong as a whole. Usually it is one zoom too many and one pause that should have stayed. The **Review**
 panel lists everything an edit changed, piece by piece, like the changes of a commit.
 
-![](../assets/review.jpg)
+![The list of everything an edit changed, next to the picture and the timeline](../assets/review.jpg)
 
 **Open it** in one of three ways:
 
-- after **Auto Edit**: *Go through the edits*;
+- after **Auto Edit**: *Go through it*;
 - when the **AI Assistant** proposes several changes: *Review each*;
 - for anything else: *Edit > Review the Last Edit…*
 
@@ -34,7 +34,8 @@ length when you apply.
 - *Selected clips only*: select clips on the timeline, then tick it. What was done elsewhere is left out.
 - *Keep audio tracks*: no cuts, no sounds, no music. The audio tracks stay exactly as they were.
 
-**Apply** saves what is left as one step: one undo takes it all back. **Close** changes nothing. While a review is open the timeline
+**Done** keeps the edit as it is; once you have taken something back the button says **Apply**, and saves what is left as one step:
+one undo takes it all back. **Close** changes nothing. While a review is open the timeline
 cannot be edited, because what it shows is not saved yet.
 
 An edit that changes the shape of the video or makes a new sequence can only be kept or undone as a whole. The last edit is the one

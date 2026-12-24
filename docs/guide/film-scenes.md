@@ -50,7 +50,7 @@ Select its clip. **Effect Controls** shows its words, colour, places and times.
 - After moving clips or cutting speech, press **Sync** in the notice. *Sequence > Sync Scenes and Captions to the Voice*
   does it for everything.
 
-Films made with **File > Direct a Film with AI** are built from the same scenes and open with the same controls. Their
+Films made with **File > Make a Film…** are built from the same scenes and open with the same controls. Their
 script is also the transcript, so you can search it and cut it like any other.
 
 The 257 drawings are also in **Effects > Quick Effects > Pictures for ideas**, with a search. They draw themselves on a light

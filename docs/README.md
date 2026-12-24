@@ -1,98 +1,85 @@
 # Chumps Lab Studio documentation
 
-Start with **Getting started**, then the **Editor guide**. Developers: **Architecture**, then the references.
+New here? Read [Getting started](guide/getting-started.md), then [The editor](guide/editor-guide.md). The user pages are also in the app
+under **Help > User Guide**.
 
-## For editors (using the app)
+## Using the editor
 
-| Doc | What's in it |
+| Page | What you find in it |
 |---|---|
-| [guide/getting-started.md](guide/getting-started.md) | Install, start, where files go, your first edit, troubleshooting |
-| [guide/editor-guide.md](guide/editor-guide.md) | The whole interface: workspaces, every panel, editing, effects and keyframes, audio, captions, graphics, the AI assistant, export |
-| [guide/recording.md](guide/recording.md) | **Record** the screen, a camera and the microphone, and zoom in with a shortcut while you do |
-| [guide/quick-effects.md](guide/quick-effects.md) | The one-click effects: placing, editing their settings, what follows the zoom, every tile |
-| [guide/auto-edit.md](guide/auto-edit.md) | **Auto Edit**: a raw recording becomes an edited video with one button |
-| [guide/review.md](guide/review.md) | **Go through an edit**: keep or take back each cut, zoom, picture and sound the AI made |
-| [guide/styles.md](guide/styles.md) | **Styles**: 40 of them, how to choose one by saying what the video is for, and how to change it |
-| [style/results.md](style/results.md) | How well the styles work: adherence, differences, a blind check, a style from a video |
-| [guide/vertical.md](guide/vertical.md) | **Vertical, portrait and square**: make one from a landscape video, or start in it |
-| [guide/film-scenes.md](guide/film-scenes.md) | The launch film's effects: scenes that follow your voice, cuts with sound, pictures on words, one-click looks |
-| [reference/shortcuts.md](reference/shortcuts.md) | Every menu command and keyboard shortcut |
-| [guide/otio.md](guide/otio.md) | Hand an edit to Premiere Pro or DaVinci Resolve (OpenTimelineIO) |
-| [guide/offline-mode.md](guide/offline-mode.md) | Strict Offline Mode: nothing leaves your computer |
+| [Getting started](guide/getting-started.md) | From the first start to the first video |
+| [Record](guide/recording.md) | Screen, camera and voice, and the shortcut that zooms |
+| [Auto Edit](guide/auto-edit.md) | A recording becomes an edited video, and who chooses the lines |
+| [Go through an edit](guide/review.md) | Keep or take back each cut, zoom, picture and sound |
+| [The editor](guide/editor-guide.md) | Every part of the window: panels, cutting, effects, sound, captions, export |
+| [Quick Effects](guide/quick-effects.md) | The one-click effects |
+| [Film scenes, cuts and looks](guide/film-scenes.md) | The launch film's effects: scenes that follow your voice |
+| [Styles](guide/styles.md) | 40 looks for a whole video, and how to change one |
+| [Vertical and square](guide/vertical.md) | Versions for phones and feeds |
+| [Films](ai/film.md) | A launch video or explainer written from your facts (needs a model on your PC and the Kokoro voices) |
+| [AI models and settings](guide/ai-and-settings.md) | Which model is asked, a model on your PC, your own online key, speech recognition |
+| [Keyboard shortcuts](reference/shortcuts.md) | Every menu command and its keys |
+| [All effects](reference/effects.md) | Every effect and transition with its settings |
+| [Premiere and Resolve](guide/otio.md) | Hand an edit over as an OpenTimelineIO file |
+| [Strict Offline Mode](guide/offline-mode.md) | Nothing leaves the computer |
 
-## For customers
+## For people who buy it
 
-| Doc | What's in it |
+| Page | What you find in it |
 |---|---|
-| [buyer/README.md](buyer/README.md) | What a buyer reads: requirements, questions and answers, troubleshooting. With the guides above, these are *Help > User Guide* in the app (`app/server/help.ts`) |
+| [Welcome](buyer/README.md) | What it does, in a few lines |
+| [What your PC needs](buyer/system-requirements.md) | Requirements and how long things take |
+| [Questions and answers](buyer/faq.md) | What it is for, what leaves your PC, what you may do with your videos |
+| [Troubleshooting](buyer/troubleshooting.md) | What the program's messages mean |
 
-## For developers (changing the app)
+## Changing the program
 
-| Doc | What's in it |
+| Page | What you find in it |
 |---|---|
-| [dev/architecture.md](dev/architecture.md) | What runs where, the data model, how an edit flows, how a frame is drawn, the export pipeline, the UI code, the AI |
-| [dev/design.md](dev/design.md) | How the interface looks and speaks: colours, type, movement, words, building blocks |
-| [dev/server-api.md](dev/server-api.md) | Every HTTP route, with its body and answer |
-| [dev/operations.md](dev/operations.md) | Environment variables, CPU vs GPU paths, files on disk, logs |
-| [dev/testing.md](dev/testing.md) | Every test and script, and what to run before pushing |
-| [product/packaged-qa.md](product/packaged-qa.md) | **The finished app**: how to build it, what was tested, and what is missing before the first customer |
-| [product/licence-keys.md](product/licence-keys.md) | **Selling**: the trial, licence keys through Polar, how to switch it on, licences you sign yourself |
-| [product/packaging-plan.md](product/packaging-plan.md) | Windows standalone packaging blueprint, user data migration, and optional AI packs |
-| [product/pack-signing.md](product/pack-signing.md) | Signing and verifying hosted AI pack manifests with Ed25519 |
+| [Set up from source](dev/setup.md) | Requirements, installing, running, checking |
+| [Architecture](dev/architecture.md) | What runs where, how an edit flows, how a frame is drawn, the AI |
+| [Interface design](dev/design.md) | Colours, type, words and building blocks of the interface |
+| [Operations](dev/operations.md) | Environment variables, files on disk, logs |
+| [Server API](dev/server-api.md) | Every HTTP route |
+| [Testing](dev/testing.md) | Every test and what it proves |
+| [Command line](ai/cli.md) and [MCP](ai/mcp.md) | Editing from the terminal, or with an AI agent |
+| [Local model](ai/local-model.md), [intents](ai/intents.md) | Qwen on this PC, and how the assistant plans edits |
+| [Style design](style/design.md), [style results](style/results.md), [selection benchmark](style/selection-benchmark.md) | How styles work and how well |
+| [The finished app](product/packaged-qa.md), [packaging plan](product/packaging-plan.md) | Building the installer-free app, and what was tested |
+| [Licence keys](product/licence-keys.md), [pack signing](product/pack-signing.md) | For selling: built, not switched on |
+| [Licensing](legal/licensing.md) | The licences of what ships |
 
-## Reference (generated from the code)
+### Generated from the code
 
-These are written by `app/scripts/gen-docs.mts` and are always complete. Re-run it after changing a schema, op,
-effect, component or command: `cd app && node ../node_modules/tsx/dist/cli.mjs scripts/gen-docs.mts`.
+Written by `app/scripts/gen-docs.mts`. Run it again after changing a schema, operation, effect, component or command.
 
-| Doc | What's in it |
+| Page | What you find in it |
 |---|---|
-| [reference/project-format.md](reference/project-format.md) | `studio.json`, field by field |
-| [reference/ops.md](reference/ops.md) | Every command the editor, the AI and scripts use (v2 and v1) |
-| [reference/intents.md](reference/intents.md) | ID-based editing intents and their arguments |
-| [reference/effects.md](reference/effects.md) | Every effect and transition with its parameters |
-| [reference/components.md](reference/components.md) | Every motion component (Quick Effects, titles, callouts…) with its settings |
-| [reference/shortcuts.md](reference/shortcuts.md) | Menus and keyboard shortcuts |
+| [Project format](reference/project-format.md) | `studio.json`, field by field |
+| [Operations](reference/ops.md) | Every command the editor, the AI and scripts use |
+| [Intents](reference/intents.md) | Editing intents and their arguments |
+| [Components](reference/components.md) | Every motion component with its settings |
 
-## Premiere reference and the remake
+Folder READMEs: [app](../app/README.md), [engine](../engine/README.md), [sidecar](../sidecar/README.md).
 
-| Doc | What's in it |
+## Running the project
+
+| Page | What you find in it |
 |---|---|
-| [premiere/README.md](premiere/README.md) | How Adobe Premiere 27 works (interface, panels, tools, effects, export, every shortcut) and the gap analysis that drove the remake |
-| [premiere/effects-status.md](premiere/effects-status.md) | Effects test harness, results, everything fixed |
-| [premiere/qa-report.md](premiere/qa-report.md), [premiere/perf.md](premiere/perf.md) | Results of the full QA pass, and GPU vs CPU-laptop timings |
-| [premiere/qa-brief-antigravity.md](premiere/qa-brief-antigravity.md), [premiere/qa-log.md](premiere/qa-log.md) | The QA pass's brief and its issue-by-issue log |
-| [premiere/handoff-antigravity.md](premiere/handoff-antigravity.md) | Work split between Claude and Antigravity |
+| [CLAUDE.md](../CLAUDE.md), [AGENTS.md](../AGENTS.md) | The rules for whoever works on it |
+| [Task board](../board/PROTOCOL.md) | Claims, handoffs and checks; `node board/board.mjs serve` shows it |
+| [Progress notes](progress/README.md) | What was built, when, and how it was checked |
+| [Business](business/monetization-triage.md) | The plan for earning money with it, with [prospects](business/prospects.md) and the [offer](business/offer/offer-page.md) |
+| [Launch videos](launch/youtube-pack.md) | The launch film's [scripts](launch/directors-cut.md) and YouTube material |
 
-## AI system, effects work and coordination
+## History: how it was
 
-| Doc | What's in it |
+These describe earlier states and are kept for reference. **They are not how the program works now.**
+
+| Page | What it was |
 |---|---|
-| [../board/PROTOCOL.md](../board/PROTOCOL.md) | **The task board for the AI agents**, with task claims, handoffs, verification, references, and review. Live board command `node board/board.mjs serve` |
-| [workboard.md](workboard.md) | The earlier hand-written work board (superseded by the task board) |
-| [effects/antigravity-brief.md](effects/antigravity-brief.md) | Research and build the effects creators need: Chumps Lab's style first, combos of motion + camera + sound |
-| [ai/codex-brief.md](ai/codex-brief.md) | How the AI edits today (pipeline, assistant, designer), the plan → act → check design for weak local models, the agent CLI, and the local Qwen4-35B-A3B handover |
-| [ai/local-model.md](ai/local-model.md) | Run the assistant, designer, and planner on local Qwen |
-| [ai/auto-edit.md](ai/auto-edit.md) | The older, model-driven auto-edit that runs from the sidecar |
-| [ai/results.md](ai/results.md) | Benchmarks and QA measurements for the AI editing paths |
-| [ai/report.md](ai/report.md) | AI editing project report with phase results and remaining work |
-| [ai/test-video-qwen.md](ai/test-video-qwen.md) | End-to-end local Qwen video baseline test, issues table, and editor review (T-0012) |
-| [launch/launch-video.md](launch/launch-video.md) | Launch video production report (edited in Studio without LLM calls), renders, agent API notes |
-| [launch/launch-video-extended.md](launch/launch-video-extended.md) | Extended 2:50 product-tour launch video (all shipped features, no LLM), GPU/CPU parity, stills |
-| [launch/launch-video-youtube.md](launch/launch-video-youtube.md) | The earlier 5:39 YouTube cut (`T-0079`), replaced by the director's cut; kept for its captures and measurements |
-| [business/monetization-triage.md](business/monetization-triage.md) | The monetization plan, fact-checked against the code, and who does each part |
-| [legal/licensing.md](legal/licensing.md), [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Licences we ship, the risks (Remotion, FFmpeg, TTS) and decisions to make; the full dependency inventory |
-| [style/design.md](style/design.md) | **Style-adaptive editing**: any style from words, presets or a reference video. The `StyleProfile`, devices, how a request flows, how we test it, the work split |
-| [ai/intents.md](ai/intents.md) | How the assistant plans, checks, repairs, and previews edits |
-| [ai/mcp.md](ai/mcp.md) | **MCP**: let Claude Code, Codex or Antigravity edit your projects |
-| [ai/cli.md](ai/cli.md) | Edit and export through the cls agent CLI, with or without the Studio server |
-
-## History
-
-| Doc | What's in it |
-|---|---|
-| [progress/README.md](progress/README.md) | Changelog: every progress note, newest first |
-| [blueprint/README.md](blueprint/README.md) | The original research and design blueprint (5 Nov 2026): style study, architecture, stack and models, pipeline, costs and licences, roadmap. Historical: the editor has since become the Premiere-style one. |
-
-Component READMEs: [app/README.md](../app/README.md) (v1 editor and elements), [engine/README.md](../engine/README.md)
-(renderer), [sidecar/README.md](../sidecar/README.md) (Python side).
+| [Original blueprint](blueprint/README.md) | The research and design of 5 November 2026, before the Premiere-style editor |
+| [Premiere reference and remake](premiere/README.md) | How Premiere works, and the gap analysis that drove the remake, with [effects status](premiere/effects-status.md), [QA report](premiere/qa-report.md) and [timings](premiere/perf.md) |
+| [Earlier AI notes](ai/results.md) | [Measurements](ai/results.md), the [report](ai/report.md), the [first Qwen video test](ai/test-video-qwen.md), and the [older sidecar pipeline](ai/auto-edit.md) |
+| [Briefs for other agents](ai/codex-brief.md) | For [Codex](ai/codex-brief.md) and Antigravity ([effects](effects/antigravity-brief.md), [research](effects/research.md), [handover](premiere/handoff-antigravity.md), [QA brief](premiere/qa-brief-antigravity.md), [QA log](premiere/qa-log.md)), and the [earlier work board](workboard.md) |
+| [Tile sweep](effects/tile-sweep.md) | A check of all effect tiles |

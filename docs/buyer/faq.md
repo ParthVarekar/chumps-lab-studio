@@ -7,7 +7,7 @@ A camera recording of a face gets words, pictures and tidying, but no framing of
 
 ## Will the result be ready to publish?
 
-It is a good first version. Look through it once: *Go through the edits* shows every cut, zoom, picture and sound, and takes back what you don't like.
+It is a good first version. Look through it once: *Go through it* shows every cut, zoom, picture and sound, and takes back what you don't like.
 Speech recognition misunderstands names, and text on the screen can be misread.
 
 ## Does anything leave my PC?
@@ -40,7 +40,7 @@ camera's flat one (S-Log and the like) are shown to within about one hundredth.
 
 ## Does it find passwords in my recording?
 
-*Inspect* looks for keys, e-mail addresses and the like and can cover them. It is a help for looking, **not a guarantee**: it can miss things. Watch the
+*Safety Check* looks for keys, e-mail addresses and the like and can cover them. It is a help for looking, **not a guarantee**: it can miss things. Watch the
 video before you publish it.
 
 ## Whose are the videos?

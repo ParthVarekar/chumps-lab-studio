@@ -5,8 +5,10 @@ may claim. The local model writes and directs it, and the editor records, scores
 
 ## Make one
 
+It needs a model on your PC and the Kokoro voices, which are not installed with the program.
+
 1. Import screenshots or screen recordings of the thing you want to show.
-2. **File > Direct a Film with AI**. Fill in the brief and the facts, one per line, and pick a length.
+2. **File > Make a Film…**. Fill in the brief and the facts, one per line, and pick a length.
 3. Wait a few minutes. The film opens in a sequence of its own; whatever was on the timeline stays as it was.
 
 From the command line, with the editor running:

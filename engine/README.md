@@ -1,33 +1,28 @@
 # @cls/engine
 
-> The v1 Edit Decision Document below is the original model. Projects now use the v2 track model (`src/seq/`: `schema.ts`, `render.tsx`, `defs.ts`, `migrate.ts`), described in [architecture](../docs/dev/architecture.md) and [project-format](../docs/reference/project-format.md). Index of all docs: [docs/README.md](../docs/README.md).
+What draws the video: the data model, the compositions, the effects and the export. The same code draws the preview in the editor
+and the exported file. See [architecture](../docs/dev/architecture.md) and the [project format](../docs/reference/project-format.md).
 
-Edit Decision Document (EDD) schema, the motion component library, and the render pipeline.
-
-```
-src/edd/schema.ts        the EDD (Zod) — single source of truth for an edit
-src/components/          the component library + registry (what the planner may use)
-src/motion/              entrances/exits, camera (zoom/pan/tilt), moods — pure functions of the frame
-src/look/                looks (design tokens) and bundled fonts
-src/compositions/        BeatView (one beat), EddVideo (whole edit), EddBeat (one beat, for caching)
-scripts/lib/pipeline.ts  per-beat render with content-hash cache → concat → narration mux
-schema/                  generated JSON Schemas (npm run schema) for the Python sidecar and LLM tools
-```
-
-## Commands (run in `engine/`)
-
-| Command | What it does |
+| Folder | What is in it |
 |---|---|
-| `npm run schema` | Writes `schema/edd.schema.json`, `schema/components.schema.json`, and the demo document |
-| `npm run render -- <project>\edd.json [--scale 0.6667] [--concurrency 4] [--hw] [--no-cache]` | Renders to `<project>\renders\` |
-| `npm run bench -- <project>\edd.json` | Phase 2 benchmark (concurrency sweep, x264 vs NVENC, one-beat re-render) |
-| `npm run determinism -- <project>\edd.json` | Renders 30 frames twice and compares hashes |
-| `npm run studio` | Remotion Studio with the built-in demo document |
-| `npx tsx scripts/export-icons.ts <dir> <slug>…` | Exports Simple Icons (CC0) logos as SVG |
+| `src/seq/` | The track model (`schema.ts`), effects and transitions (`defs.ts`, `fx.tsx`), drawing a sequence (`render.tsx`), the pointer, LUTs, chapters |
+| `src/film/` | The launch film's scenes |
+| `src/components/`, `src/motion/`, `src/look/` | Titles, callouts and other graphics, their movement, looks and fonts |
+| `src/element/` | Draws the animated elements a model describes |
+| `src/fast/` | Exporting without screenshots, on the graphics card |
+| `scripts/lib/` | The export pipeline (`pipeline2.ts`), FFmpeg, hardware detection |
+| `src/edd/`, `src/compositions/` | The first editor's model, still used to open its projects |
 
-## Rules the code follows
+```powershell
+npx tsx scripts/export-seq.ts <project-folder>     # export a project from the command line
+npm run studio                                     # Remotion Studio with a built-in example
+npm run schema                                     # JSON schemas of the first editor's model, for the Python side
+```
 
-- **Media is never in `public/`.** On Windows Remotion copies `public/` into every bundle, so project media is served from the project folder by `scripts/lib/media-server.ts`; EDD paths are project-relative.
-- **Everything is a function of the frame.** No `Math.random()` (seeded `random()` only), no wall-clock time, fonts bundled locally and loaded before anything measures text.
-- **Beats render separately** and are cached under a hash of the beat, the format, the look, the engine source and the media fingerprints, so editing one beat re-renders one beat.
-- Positions and sizes are **percentages of the frame**, so a document renders identically at preview and final resolutions.
+Rules the code follows:
+
+- **Everything is a function of the frame.** No `Math.random()` (seeded `random()` only), no clock time, fonts bundled and loaded before
+  anything measures text.
+- **Media is never in `public/`.** On Windows Remotion copies `public/` into every bundle, so project media is served from the project
+  folder (`scripts/lib/media-server.ts`), and paths are relative to the project.
+- **Only what changed is exported again.** Finished parts are kept and reused.

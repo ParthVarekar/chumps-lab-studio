@@ -5,6 +5,8 @@ zooms in where your pointer is. When you stop, everything lies on the timeline.
 
 ## Start
 
+![The Record window: microphone, camera, the shortcut for zooming](../assets/record.jpg)
+
 1. Press **Record your screen** on the start screen (it makes a new project), or **Record** at the top of the editor.
 2. Choose the **microphone**. The bar beside it moves when it hears you. A **camera** is optional.
 3. Press **Choose the screen and start**, and pick a screen or a window. After three seconds it records.

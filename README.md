@@ -1,167 +1,110 @@
-<a id="top"></a>
+# Chumps Lab Studio
 
-<h1 align="center">🎬 Chumps Lab Studio</h1>
+A video editor for tutorials and screen recordings, for Windows. Record your screen while you talk. **Auto Edit** takes out
+the pauses and the sentences you said twice, moves the camera to what you are talking about, and puts words, pictures and
+sound where they belong. Then you decide what stays, on a timeline that works like Adobe Premiere's.
 
-<p align="center">
-  <img alt="TypeScript" src="https://img.shields.io/badge/typescript-5-f5c400?style=flat-square&labelColor=eef1f5&logo=typescript&logoColor=3178c6">
-  <img alt="Remotion" src="https://img.shields.io/badge/remotion-4-f5c400?style=flat-square&labelColor=eef1f5">
-  <img alt="React 19" src="https://img.shields.io/badge/react-19-f5c400?style=flat-square&labelColor=eef1f5&logo=react&logoColor=149eca">
-  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-f5c400?style=flat-square&labelColor=eef1f5&logo=python&logoColor=3776ab">
-  <img alt="Runs locally" src="https://img.shields.io/badge/AI-runs%20locally-12a26a?style=flat-square&labelColor=eef1f5">
-  <img alt="Effects harness: all 236 render checks pass" src="https://img.shields.io/badge/effects-236%20of%20236%20render%20checks-12a26a?style=flat-square&labelColor=eef1f5">
-</p>
+It runs on your own PC. There is no account, and nothing is uploaded unless you choose to use an online AI model.
 
-<p align="center">
-  <b>A Premiere-style video editor with AI built in, made for screen-recording tutorials.</b><br>
-  Same panels, tools and keys as Adobe Premiere, plus one-click Quick Effects, an assistant that edits,<br>
-  and an AI that can make the first cut. Runs on your own PC, on a GPU or a CPU-only laptop.
-</p>
+![The editor with a finished edit open: the files on the left, the picture in the middle, the settings of the selected title on the right, the timeline below](docs/assets/pro-editing.jpg)
 
-<p align="center">
-  <a href="#features"><b>Features</b></a> ·
-  <a href="#quick-start"><b>Quick start</b></a> ·
-  <a href="docs/README.md"><b>Documentation</b></a> ·
-  <a href="docs/assets/showcase.mp4"><b>Watch an edit with sound</b></a>
-</p>
+**Where it stands:** version 0.1.0. It is not for sale yet: there is no installer to download, and no licence has been chosen,
+so all rights are reserved.
 
-<br>
+## What an edit looks like
 
-<p align="center">
-  <img alt="The editor with a finished edit: files on the left, the picture in the middle, the settings of a title on the right, the timeline below" src="docs/assets/pro-editing.jpg" width="100%">
-</p>
-<p align="center">
-  <sub><b>The editor.</b> Premiere's panels, tools and keys. The colour of a clip says what it is, and nothing else has a colour.</sub>
-</p>
+![Fourteen seconds of an automatic edit of a short Python lesson](docs/assets/demo.webp)
 
-<p align="center">
-  <img alt="The Effects workspace: scenes and Quick Effects on the right, the settings of a highlight on the left" src="docs/assets/pro-effects.jpg" width="100%">
-</p>
-<p align="center">
-  <sub><b>Effects.</b> Scenes and Quick Effects, each with a small film of what it does, and the settings of the highlight in the picture.</sub>
-</p>
+A short sample lesson after one press of Auto Edit, with no AI model: big words on the opening sentence, the camera going to
+the code that is being talked about, an outline and a tag on it. The captions come from the transcript.
 
-## Features
+## What it does
 
-- **Works like Premiere.**
-  - **Workspaces:** Edit, Two Monitors, Effects, Color, Sound, Text, Assistant.
-  - **Panels:** Project, Source and Program monitors, Timeline, Tools, Effects, Effect Controls, Properties, Scopes,
-    Mixer, Sound, Text, History, Markers.
-  - **Editing:** insert/overwrite, three- and four-point edits, ripple, roll, slip, slide, rate stretch, razor, trim
-    mode, nesting, speed/duration with reverse and time remapping.
-  - **Keys:** Premiere's default shortcuts.
-- **Records too.** Screen or window, microphone, camera and the sound of the PC. The pointer is drawn afresh: smooth, as large
-  as you like, with a ring where it clicks. A shortcut you choose zooms in where it is while you record ([guide](docs/guide/recording.md)).
-- **A full effects stack:**
-  - Motion and Opacity with keyframes;
-  - blurs, colour (light, curves, wheels and looks, with scopes), keying (Ultra Key, Track Matte Key), masks
-    with tracking, transforms, stylize and more;
-  - light, lens, film and print: frame on a background, light leaks, VHS, halftone, tilt-shift and more, drawn the same in the
-    editor and in the export;
-  - LUTs (`.cube`);
-  - 27 video transitions with duration handles, one-sided at sequence edges;
-  - audio effects that play live in the preview.
-- **Quick Effects:** the tutorial-maker's one-click effects.
-  - Drag a box on the picture to zoom, highlight, circle, underline, spotlight, blur or label.
-  - Drag an arrow from tail to tip. Click for titles, badges and click ripples.
-  - One click for flashes, dips, irises, wipes, glitches, punch-ins and moods.
-  - Highlights follow the zoom; titles never do.
-  - Every setting (colour, size, shape, text) is editable afterwards.
-- **Captions** from the transcript: pop words, subtitle lines or karaoke, burned in or exported as SRT. Delete words
-  in the transcript to cut the video.
-- **An assistant that edits.** *"zoom into the code at 0:12 and add a whoosh"*. It answers with the same commands the
-  editor uses, previewed live until you Apply.
-- **Several cameras.** Matched by their sound, cut with the number keys while it plays, or by who speaks. **Shaky footage** is held still
-  ([guide](docs/guide/editor-guide.md#several-cameras)).
-- **Sound helps cutting.** Match camera and screen by their sound, mark the beats of a song and move cuts onto them, set a voice by
-  listening to it, take out um and uh. All of it is arithmetic on your PC.
-- **AI-designed animated elements.** *"a speedometer at 78%"*: the model writes a checked spec (never code) that you
-  can tune with sliders.
-- **Exports that match the monitor:**
-  - drawn and encoded on the graphics card, without screenshots: a 1080p edit of 1:48 in under 20 seconds, 4K in a third of its length;
-  - chunked, cached rendering (re-exports only redo what changed);
-  - an ffmpeg fast path for plain footage;
-  - loudness normalisation;
-  - HEVC for smaller files, GIF, MP3, WAV, a single picture, chapters for YouTube;
-  - NVENC/QSV/AMF on a GPU, x264 on a CPU, chosen automatically with a safe CPU retry.
-- **Hand off to Premiere Pro or DaVinci Resolve:** export the timeline as OpenTimelineIO (`.otio`). Cuts, tracks,
-  media, transitions, speed and markers carry over, and graphics and zooms arrive as markers
-  ([guide](docs/guide/otio.md)).
-- **Local first.** The assistant, element designer and auto-edit planner run on your own Qwen4-35B-A3B (llama.cpp),
-  with free cloud models only as an optional fallback ([local model](docs/ai/local-model.md)). **Strict Offline Mode**
-  (`CLS_OFFLINE=1`) makes sure nothing leaves your computer ([guide](docs/guide/offline-mode.md)). Parakeet
-  transcription, Kokoro TTS, CC0 sound library, CC-BY animated stickers. Licences:
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Records.** A screen or a window, with your voice, a camera and the sound of the PC. Press `Ctrl` + `Shift` + `L`, or keys of
+  your own, and the video zooms in where your pointer is. [Record](docs/guide/recording.md)
+- **Edits by itself.** One press of Auto Edit. You choose who picks the lines that matter: fixed rules (no AI), Qwen on your
+  PC, or an online model with your own key. One undo takes it all back. [Auto Edit](docs/guide/auto-edit.md)
+- **Lets you check its work.** Keep or take back each cut, zoom, picture and sound, one by one.
+  [Go through an edit](docs/guide/review.md)
+- **Is a real editor.** Premiere's panels, tools and keys; keyframes, masks, colour and LUTs; 51 video effects, 12 audio
+  effects and 30 transitions; several cameras; cutting by deleting words. [The editor](docs/guide/editor-guide.md)
+- **Has 40 styles.** Say what the video is for and how it should feel, and pick one. [Styles](docs/guide/styles.md)
+- **Makes other shapes.** A vertical or square version that follows what happens on the screen.
+  [Vertical and square](docs/guide/vertical.md)
+- **Exports** MP4 (or smaller HEVC files where the graphics card can make them), GIF, MP3, WAV, a picture for the thumbnail,
+  chapters for YouTube, and an OpenTimelineIO file for Premiere Pro or DaVinci Resolve (not yet tried inside those programs).
+  On a laptop with an RTX 5050, an edit of 1:48 exports in about 20 seconds; without a graphics card it is slower but works.
 
-<p align="center">
-  <img alt="An edited clip: an AI-designed counter, karaoke captions, a zoom with a kinetic word, a colour wipe, a highlight, an arrow and blur" src="docs/assets/showcase.webp" width="100%">
-</p>
-<p align="center">
-  <sub><b>What it makes.</b> 18 s from a raw recording: AI-designed counter, karaoke captions, zoom + kinetic word, blur over third-party thumbnails, colour wipe, highlight and arrow.</sub>
-</p>
+## A look around
 
-## Quick start
+| Auto Edit: the three ways to choose | Record: the zoom shortcut |
+|---|---|
+| ![The Auto Edit window with its style, pace and the choice of who chooses the lines that matter](docs/assets/auto-edit.jpg) | ![The Record window with the microphone, the shortcut for zooming and the other choices](docs/assets/record.jpg) |
 
-**Windows:** double-click `startup.bat`. It installs on first run, builds the editor, starts it and opens
-http://localhost:4173.
+| Effects, with a film of each one | Going through an edit |
+|---|---|
+| ![The Effects workspace with the film scenes and the settings of a framed screen](docs/assets/pro-effects.jpg) | ![The list of everything an edit changed, next to the picture and the timeline](docs/assets/review.jpg) |
 
-**By hand:**
+## Run it
 
-```bash
+There is no installer to download yet, so it runs from the source.
+
+**You need:** Windows 11, [Node.js](https://nodejs.org) 22 or newer, FFmpeg on the PATH, and Chrome or Edge. For listening and
+reading the screen also Python 3.12 with [uv](https://docs.astral.sh/uv/). A graphics card is optional.
+
+```powershell
+git clone https://github.com/ParthVarekar/chumps-lab-studio.git
+cd chumps-lab-studio
+# No D: drive? First run: $env:npm_config_cache="$env:LOCALAPPDATA\npm-cache"; $env:UV_CACHE_DIR="$env:LOCALAPPDATA\uv\cache"
 npm install
-cd app && npx vite build && node ../node_modules/tsx/dist/cli.mjs server/main.ts
+cd engine; npx remotion browser ensure; cd ..
+cd sidecar; uv sync; cd ..
+.\startup.bat
 ```
 
-- **AI:** run the local Qwen server ([local model](docs/ai/local-model.md)). Optionally, put `CLS_OPENROUTER_API_KEY=...` in
-  `.env` to use the free cloud models as a fallback.
-- Projects, caches and logs live under `D:\ChumpsLabStudio` (set `CLS_STUDIO_ROOT` to move them).
-- Full setup and your first edit: [Getting started](docs/guide/getting-started.md).
+`startup.bat` builds the editor, starts it and opens http://localhost:4173. Auto Edit listens to your recording, which needs a
+speech model: [fetch it once](docs/dev/setup.md#the-speech-model-once). [Set up from source](docs/dev/setup.md) also covers the
+sound effects and the desktop app.
+
+## An AI model is optional
+
+Recording, Auto Edit, the styles and all effects work without one. With a model, Auto Edit can let it choose the lines to show,
+and you can ask the **Assistant** for changes in words. It can be a program on your PC (LM Studio, Ollama, llama.cpp) or an
+online service with your own key. [AI models and settings](docs/guide/ai-and-settings.md)
 
 ## Documentation
 
 | | |
 |---|---|
-| **Use it** | [Getting started](docs/guide/getting-started.md) · [Editor guide](docs/guide/editor-guide.md) · [Quick Effects](docs/guide/quick-effects.md) · [Shortcuts](docs/reference/shortcuts.md) |
-| **Change it** | [Architecture](docs/dev/architecture.md) · [Server API](docs/dev/server-api.md) · [Operations](docs/dev/operations.md) · [Testing](docs/dev/testing.md) |
-| **Look it up** | [Project format](docs/reference/project-format.md) · [Ops](docs/reference/ops.md) · [Effects](docs/reference/effects.md) · [Components](docs/reference/components.md) (generated from the code) |
-| **Background** | [Premiere reference](docs/premiere/README.md) · [Changelog](docs/progress/README.md) · [Original blueprint](docs/blueprint/README.md) |
+| **Start** | [Getting started](docs/guide/getting-started.md) · [The editor](docs/guide/editor-guide.md) · [Keyboard shortcuts](docs/reference/shortcuts.md) · [Troubleshooting](docs/buyer/troubleshooting.md) |
+| **Make a video** | [Record](docs/guide/recording.md) · [Auto Edit](docs/guide/auto-edit.md) · [Go through an edit](docs/guide/review.md) · [Styles](docs/guide/styles.md) · [Quick Effects](docs/guide/quick-effects.md) |
+| **Develop** | [Set up from source](docs/dev/setup.md) · [Architecture](docs/dev/architecture.md) · [Testing](docs/dev/testing.md) · [Server API](docs/dev/server-api.md) |
 
-Everything is indexed in [docs/README.md](docs/README.md).
+Everything else is listed in [docs/README.md](docs/README.md). The same user pages are in the app under **Help > User Guide**.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  A[Raw recording] --> B[Sidecar<br>ASR · OCR · motion · TTS]
-  B --> C[AI planner]
-  C --> D[(studio.json<br>tracks · clips · effects)]
-  D <--> E[Editor + assistant<br>one command layer]
-  D --> F[Remotion renderer<br>same code for preview and export]
-  F --> G[Final MP4<br>−14 LUFS]
+  R[Recording] --> S["Listening, reading the screen,<br>following the pointer (Python)"]
+  S --> A["Auto Edit<br>rules, optionally a model for key lines"]
+  A --> P[("studio.json<br>tracks, clips, effects")]
+  P <--> E[Editor and assistant]
+  P --> X["Renderer: the same code<br>for preview and export"]
+  X --> V[MP4]
 ```
 
-- Every change, from the UI, the assistant or a script, is a list of typed **ops** applied by one function. Each batch
-  is one undo step, and AI passes never touch clips you locked.
-- The project file is plain JSON: a Premiere-style project with sequences, tracks, clips and effect stacks.
+Every change, from the mouse, the assistant or a script, is a list of typed operations applied by one function, so each one
+is a single undo step. The project is one readable JSON file.
 
-| Folder | What |
+| Folder | What is in it |
 |---|---|
-| `app/` | The editor (React, in `src/pro/`), the server, the command layer, the assistant, the element designer |
-| `engine/` | Remotion compositions and renderer, motion components, export pipeline |
-| `sidecar/` | Python: ingest, transcription, OCR, planning, compiler, TTS |
-| `docs/` | Guides, developer docs, generated references, the Premiere reference, the changelog |
+| `app/` | The editor (React), the server, the Electron shell, the `cls` command line and the server for AI agents (MCP) |
+| `engine/` | The compositions, effects and the export |
+| `sidecar/` | Python: listening, reading the screen, following the pointer, steadying shaky footage |
+| `docs/`, `board/` | The documentation and the task board |
 
-## The original editor
+## Licence
 
-The first version of the editor (a beat-based timeline with lanes for camera, overlays and sound) is still at
-`http://localhost:4173/?v1`, and its projects open in the new editor automatically.
-
-<p align="center">
-  <img alt="The original editor: draw a zoom, draw effects, add transitions and captions, place and tune an animated element, ask the assistant" src="docs/assets/editor-demo.webp" width="100%">
-</p>
-
-## Built with
-
-[Remotion](https://www.remotion.dev) · React · zustand · dockview · FFmpeg · llama.cpp
-([PrismML](https://github.com/PrismML-Eng/llama.cpp)) · Kokoro TTS · Parakeet ASR · RapidOCR
-
-<p align="right"><a href="#top">Back to top ↑</a></p>
+No licence has been chosen yet, so all rights are reserved. The parts it is built from have their own licences:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

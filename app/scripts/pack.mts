@@ -17,7 +17,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { PAGES } from '../server/help';
+import { PAGES, pictures } from '../server/help';
 import { findLocalFfmpegForStaging, buildDistBundles, buildRemotionBundle, stageRemotionBrowser, validateShippableFfmpeg } from './build-dist.mjs';
 import { stageAiRuntime } from './lib/ai-runtime.mjs';
 import { missingRuntime } from './lib/pe.mjs';
@@ -140,7 +140,7 @@ if (alone.length) refuse(`on a fresh PC these would not start:\n  ${alone.slice(
 
 // ------------------------------------------------------------------ last look at the licences, papers
 for (const [page] of PAGES) cpSync(path.join(REPO, 'docs', `${page}.md`), path.join(res, 'docs', `${page}.md`)); // Help > User Guide
-for (const f of ['pro-editing.jpg', 'pro-effects.jpg', 'review.jpg']) cpSync(path.join(REPO, 'docs/assets', f), path.join(res, 'docs/assets', f));
+for (const f of pictures()) cpSync(path.join(REPO, 'docs', f), path.join(res, 'docs', f));
 cpSync(path.join(REPO, 'THIRD_PARTY_NOTICES.md'), path.join(res, 'THIRD_PARTY_NOTICES.md'));
 cpSync(path.join(out, 'LICENSES.chromium.html'), path.join(res, 'LICENSES.chromium.html'));
 const libraries = [...readdirSync(compositor), ...readdirSync(path.join(res, 'bin'))].filter((f) => MEDIA.test(f)).map((f) => { const file = [path.join(compositor, f), path.join(res, 'bin', f)].find(existsSync)!; return { file: path.relative(out, file).replaceAll('\\', '/'), licence: licenceIn(file) }; });
