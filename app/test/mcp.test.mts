@@ -126,5 +126,5 @@ try {
 	console.log(`mcp.test: ${checks} checks passed (${tools.length} tools, ${size} characters)`);
 } finally {
 	await Promise.all(clients.filter((c) => c.process.exitCode === null).map((c) => new Promise((resolve) => { c.process.once('close', resolve); c.process.kill(); })));
-	rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+	rmSync(root, { recursive: true, force: true, maxRetries: 15, retryDelay: 300 });
 }

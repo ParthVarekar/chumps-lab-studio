@@ -3,8 +3,9 @@
  * and the marks that point at things (ring, dim, tag, cursor). Positions of UI elements are given as fractions of the
  * media (0…1), so the same region works at any slab size or zoom.
  */
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { Freeze, Img, Sequence, useVideoConfig } from 'remotion';
+import { PointerIn } from '../components/Pointer';
 import { Footage } from '../footage';
 import { useAsset } from '../context';
 import { at, BOLD, CASE, clamp, EASE, FONT, INK, isNarrow, lerp, rd, tk, useOwnBoard, WIDE, type BoardSize, type EaseName, type GroundTokens } from './kit';
@@ -40,11 +41,13 @@ export const camAt = (keys: CamKey[], t: number, drift = DRIFT): Cam => {
 	return pushed(cur, since, t);
 };
 
+/** How close the camera of a World is. */
+const Zoom = createContext(1);
 /** Everything inside is placed in board pixels and seen through the camera. */
 export const World: React.FC<{ cam: Cam; children: React.ReactNode }> = ({ cam, children }) => {
 	const tilt = Math.abs(cam.rx) + Math.abs(cam.ry) + Math.abs(cam.rz) > 0.01, b = useOwnBoard();
 	return (
-		<div style={{ position: 'absolute', left: b.W / 2, top: b.H / 2, width: 0, height: 0, transform: `${tilt ? `perspective(1500px) rotateX(${cam.rx}deg) rotateY(${cam.ry}deg) rotateZ(${cam.rz}deg) ` : ''}scale(${cam.z}) translate(${-cam.x}px, ${-cam.y}px)` }}>{children}</div>
+		<div style={{ position: 'absolute', left: b.W / 2, top: b.H / 2, width: 0, height: 0, transform: `${tilt ? `perspective(1500px) rotateX(${cam.rx}deg) rotateY(${cam.ry}deg) rotateZ(${cam.rz}deg) ` : ''}scale(${cam.z}) translate(${-cam.x}px, ${-cam.y}px)` }}><Zoom.Provider value={cam.z}>{children}</Zoom.Provider></div>
 	);
 };
 
@@ -76,13 +79,16 @@ export const Media: React.FC<{ m: MediaRef; t: number; style?: React.CSSProperti
 	return <Sequence from={Math.round(delay * fps)} layout="none"><Footage src={src} muted trimBefore={Math.max(0, Math.round(from * fps))} playbackRate={speed} style={css} /></Sequence>;
 };
 
+/** The moment of a recording that is seen at scene time `t`. */
+const momentOf = (m: MediaRef, t: number) => { const from = m.from ?? 0, delay = m.delay ?? 0; return t < delay ? from : Math.min(m.until ?? Infinity, from + (t - delay) * (m.speed ?? 1)); };
+
 /** The slab: product UI as an object with an edge and a shadow. `crop` shows only part of the media. */
 export const Slab: React.FC<{ r: R; m: MediaRef; t: number; crop?: R; radius?: number; g: GroundTokens; shadow?: boolean; children?: React.ReactNode; style?: React.CSSProperties }> = ({ r, m, t, crop, radius = 16, g, shadow = true, children, style }) => {
-	const c = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+	const c = crop ?? { x: 0, y: 0, w: 1, h: 1 }, zoom = useContext(Zoom);
 	return (
 		<div style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, borderRadius: rd(radius), boxShadow: shadow ? g.shadow : undefined, ...style }}>
 			<div style={{ position: 'absolute', inset: 0, borderRadius: rd(radius), overflow: 'hidden', background: '#161616' }}>
-				<div style={{ position: 'absolute', left: `${(-c.x / c.w) * 100}%`, top: `${(-c.y / c.h) * 100}%`, width: `${100 / c.w}%`, height: `${100 / c.h}%` }}><Media m={m} t={t} /></div>
+				<div style={{ position: 'absolute', left: `${(-c.x / c.w) * 100}%`, top: `${(-c.y / c.h) * 100}%`, width: `${100 / c.w}%`, height: `${100 / c.h}%` }}><Media m={m} t={t} /><PointerIn of={m.src} seconds={momentOf(m, t)} w={r.w / c.w} h={r.h / c.h} zoom={zoom} /></div>
 				{children}
 			</div>
 			<div style={{ position: 'absolute', inset: 0, borderRadius: rd(radius), boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.10)' }} />

@@ -7,13 +7,17 @@
  * a person made or changed stay; clips of an earlier Auto Edit are replaced.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
+import { PointerTrack } from '@cls/engine/src/seq/pointer';
 import { allTracks, type Clip, type Project, type Track } from '@cls/engine/src/seq/schema';
 import { brandsIn } from '../shared/brands';
 import { CUT_SOUND } from '../shared/cuts';
 import { flatStretches, pacingOf, type Activity } from '../shared/pacing';
 import { recapOps } from '../shared/recap';
 import { fillFrame, type Point } from '../shared/reframe';
+import { clickZooms, companions, keepInFront, ownClickZooms } from '../shared/recording';
 import type { SaidWord } from '../shared/scenes';
 import type { SeqOp } from '../shared/seqops';
 import { askedFor, composeStyle, projectStyleProfile, STYLE_CATALOGUE, type StyleProfile } from '../shared/style';
@@ -76,11 +80,18 @@ export function leftovers(dir: string, p: Project): string[] {
 	return allTracks(activeOf(p)).flatMap((t) => t.clips.filter((c) => ours(t, c)).map((c) => c.id));
 }
 
+/** Where the pointer was and clicked, for the recordings that were made here. */
+function pointersOf(dir: string, p: Project): Map<string, PointerTrack> {
+	const out = new Map<string, PointerTrack>();
+	for (const i of p.items) if (i.pointer) try { out.set(i.id, PointerTrack.parse(JSON.parse(readFileSync(path.join(dir, i.pointer), 'utf8')))); } catch { /* the notes are gone: then without them */ }
+	return out;
+}
+
 /** The recording as the planner sees it: words, readable text and movement, all in timeline seconds. */
 export function materialOf(dir: string, p: Project, words: readonly TWord[], activity: ReadonlyMap<string, Activity>): Material {
-	const seq = activeOf(p), said = placeWords(words, seq, p.items) as SaidWord[], items = new Map(p.items.map((i) => [i.id, i]));
+	const seq = activeOf(p), mine = companions(seq), said = placeWords(words, seq, p.items) as SaidWord[], items = new Map(p.items.map((i) => [i.id, i]));
 	const grounded = makeIntentContext(p, loadContext(dir), 0, { onPicture: true }), movement: Movement[] = [];
-	const shown = seq.videoTracks.filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && !c.component && items.get(c.itemId ?? '')?.kind === 'video'));
+	const shown = seq.videoTracks.filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && !c.component && !mine.has(c.id) && items.get(c.itemId ?? '')?.kind === 'video')); // (who is seen in the corner moves all the time)
 	for (const c of shown) {
 		const a = activity.get(items.get(c.itemId!)!.path!.replace(/\\/g, '/'));
 		if (!a) continue;
@@ -119,7 +130,7 @@ export interface MakeInput { dir: string; project: Project; words: readonly TWor
 /** The whole edit on a copy of the project. */
 export async function makeEdit(i: MakeInput): Promise<{ project: Project; report: AutoReport; style: StyleProfile }> {
 	const log = i.log ?? (() => undefined), o = i.options, know = (path: string) => i.activity.get(path);
-	const old = leftovers(i.dir, i.project), chosen = styleFor(i.project, o.style), start = pacingOf(i.project, activeOf(i.project), know);
+	const pointers = pointersOf(i.dir, i.project), old = [...new Set([...leftovers(i.dir, i.project), ...ownClickZooms(i.project, activeOf(i.project), pointers)])], chosen = styleFor(i.project, o.style), start = pacingOf(i.project, activeOf(i.project), know);
 	let p = run(i.project, [...(old.length ? [{ op: 'delete', ids: old, ripple: false, alone: true } as SeqOp] : []), ...chosen.ops]);
 	const style = chosen.profile;
 
@@ -134,7 +145,7 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 	const captionMode = o.captions === 'style' ? style.text.captions.mode : o.captions, captions = captionMode !== 'none' || seq.captionTracks.some((t) => t.enabled && t.segments.length > 0);
 	const base = pacingOf(p, seq, know), all = candidates(material, style, picked?.picks ?? {}, { captions });
 	// Whatever a person put on top of the recording stays, and nothing is laid over it.
-	const taken = seq.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress')).map((c) => ({ start: c.start, end: c.start + c.duration }));
+	const cameWith = companions(seq), taken = seq.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips.filter((c) => c.enabled && !cameWith.has(c.id) && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress')).map((c) => ({ start: c.start, end: c.start + c.duration }));
 	const main = joinUp(schedule(material, all, style, paceOf(material.duration, style, SPEED[o.pace], undefined, askedFor(style, (x) => x.pacing.visualsPerMin.demo) ? material : undefined), base.changes.map((c) => c.t), taken), material.duration), close = closeUps(material, main, style, taken), shots = [...main, ...close].sort((a, b) => a.at - b.at);
 	// A landscape recording in a vertical or square frame: it fills the frame, and the frame goes where the shots are about and where something happens.
 	if (seq.width / seq.height < 1.6) {
@@ -160,6 +171,15 @@ export async function makeEdit(i: MakeInput): Promise<{ project: Project; report
 			if (r.ops.length) { p = run(p, r.ops.map((x) => ('why' in x ? { ...x, why: `${AUTO_REASON} · recap` } : x)) as SeqOp[]); built.made.push({ device: 'recap', at: last.start + 0.2, end: last.start + 0.2 + r.seconds, why: `${r.shots} earlier moments` }); }
 		}
 	}
+
+	// Where the edit leaves the picture alone, the camera goes to the clicks.
+	if (pointers.size && style.devices.zoom_hold?.weight !== 0) {
+		const c = clickZooms(p, activeOf(p).id, pointers); p = c.project;
+		built.made.push(...c.made.map((m) => ({ device: 'zoom_hold', at: m.at, end: m.end, why: 'where you clicked' })));
+		if (c.made.length) log(`${c.made.length} zoom${c.made.length > 1 ? 's' : ''} to where you clicked`);
+	}
+
+	p = keepInFront(p, activeOf(p).id);
 
 	// Captions that were made for a landscape frame would sit under the title and the buttons of the app.
 	if (isTall(activeOf(p))) p = run(p, activeOf(p).captionTracks.filter((t) => t.style.position === 'bottom' && t.style.offset < 20).map((t) => ({ op: 'set_captions', track: t.id, style: { offset: 22, size: Math.max(t.style.size, Math.round(activeOf(p).width * 0.06)) } }) as SeqOp));

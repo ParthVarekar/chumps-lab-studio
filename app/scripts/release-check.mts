@@ -54,6 +54,7 @@ const CHECKS: Check[] = [
 	{ name: 'encoder-ladder', tier: 'full', minutes: 20, ...tsx('test/encoder-ladder.mts') },
 	{ name: 'export-verify:gpu', tier: 'full', minutes: 30, ...tsx('test/export-verify.mts') },
 	{ name: 'export-verify:cpu', tier: 'full', minutes: 30, ...tsx('test/export-verify.mts'), env: { CLS_FORCE_CPU: '1' } },
+	{ name: 'colour-labels', tier: 'full', minutes: 10, ...tsx('test/colour-labels.test.mts') },
 	{ name: 'editor', tier: 'full', minutes: 20, ...tsx('test/ui-all.mts') },
 	{ name: 'packaged-smoke', tier: 'full', minutes: 15, ...tsx('test/packaged-smoke.test.mts') },
 	{ name: 'effects-render', tier: 'full', minutes: 60, ...tsx('test/effects-render.mts', path.join(STUDIO, 'cache/effects-check')) },

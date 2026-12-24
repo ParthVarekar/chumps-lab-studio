@@ -3,9 +3,9 @@
  * smoothly, show where it clicks, and go away while nothing happens. It belongs to the clip as an effect, so cuts, speed,
  * zooms and moves of the recording take it along.
  */
-import React, { useLayoutEffect, useState } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useState } from 'react';
 import { useDelayRender } from 'remotion';
-import { useAsset, useCameraScale } from '../context';
+import { CameraScaleContext, useAsset, useCameraScale } from '../context';
 import { pointerAt, POINTER_SHAPES, type PointerTrack } from '../seq/pointer';
 
 const known = new Map<string, PointerTrack | null>(), loading = new Map<string, Promise<PointerTrack | null>>();
@@ -80,4 +80,12 @@ export const PointerLayer: React.FC<{ src: string; seconds: number; box: { x: nu
 			</svg>
 		</div>
 	);
+};
+
+/** By the path of a recording: its pointer, and how it looks on the timeline. Filled by SequenceVideo for the scenes that show a recording in a frame of their own. */
+export const PointersContext = createContext<ReadonlyMap<string, { src: string; lines: number; look: PointerLook }>>(new Map());
+/** The pointer over a recording that a scene shows: `w` and `h` are the size of the whole recording there, `zoom` how close the scene's camera is. */
+export const PointerIn: React.FC<{ of: string; seconds: number; w: number; h: number; zoom: number }> = ({ of, seconds, w, h, zoom }) => {
+	const p = useContext(PointersContext).get(of);
+	return p ? <CameraScaleContext.Provider value={zoom}><PointerLayer src={p.src} seconds={seconds} box={{ x: 0, y: 0, w, h }} lines={p.lines} look={p.look} /></CameraScaleContext.Provider> : null;
 };

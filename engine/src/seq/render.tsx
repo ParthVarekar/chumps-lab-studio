@@ -5,10 +5,10 @@
  *
  * The tree has the same shape on every frame (only styles change), so video elements are never remounted mid-playback.
  */
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import { AbsoluteFill, Audio, Easing, Freeze, getRemotionEnvironment, Img, OffthreadVideo, Sequence as RSequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Footage } from '../footage';
-import { PointerLayer } from '../components/Pointer';
+import { PointerLayer, PointersContext, type PointerLook } from '../components/Pointer';
 import { REGISTRY } from '../components/registry';
 import { SPEAKS_FOR_ITSELF } from '../film/index';
 import { CLIP_COLORS, filmVars, INK, PAPER } from '../film/kit';
@@ -1198,13 +1198,22 @@ export interface SequenceVideoProps extends Record<string, unknown> {
 	overlaysOnly?: boolean;
 }
 
+/** Scenes show a recording in a frame of their own; its pointer looks there as it does on the timeline, and stays away if it was taken off there. */
+function pointersOf(project: Project, seq: Sequence): Map<string, { src: string; lines: number; look: PointerLook }> {
+	const out = new Map<string, { src: string; lines: number; look: PointerLook }>();
+	for (const it of project.items) if (it.pointer && it.path && it.height) {
+		const e = seq.videoTracks.flatMap((t) => t.clips).filter((c) => c.itemId === it.id).flatMap((c) => c.effects).find((x) => x.type === 'pointer' && x.enabled), P = <T,>(k: string) => param<T>(e, k, 0, seq.width, seq.height);
+		if (e) out.set(it.path, { src: it.pointer, lines: it.height, look: { size: P<number>('size'), smooth: P<number>('smooth'), click: P<string>('click'), color: P<string>('color'), hide: P<boolean>('hide') } });
+	}
+	return out;
+}
 export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceId, assetBase, noAudio, muteAll, hideCaptions, captionsOnly, overlaysOnly }) => {
 	const ready = useFontsReady();
 	const seq = project.sequences.find((s) => s.id === sequenceId) ?? activeSequence(project);
-	const items = new Map(project.items.map((i) => [i.id, i]));
+	const items = new Map(project.items.map((i) => [i.id, i])), pointers = useMemo(() => pointersOf(project, seq), [project, seq]);
 	const transparent = captionsOnly || overlaysOnly;
 	return (
-		<Ctx.Provider value={{ project, items, seq, depth: 0, overlaysOnly }}>
+		<Ctx.Provider value={{ project, items, seq, depth: 0, overlaysOnly }}><PointersContext.Provider value={pointers}>
 			<StudioProvider look={seq.look} assetBase={assetBase}>
 				<AbsoluteFill style={{ ...filmVars(getLook(seq.look)), backgroundColor: transparent ? 'transparent' : '#000', overflow: 'hidden' }}>
 					{ready && !captionsOnly ? <VideoStack seq={seq} /> : null}
@@ -1212,7 +1221,7 @@ export const SequenceVideo: React.FC<SequenceVideoProps> = ({ project, sequenceI
 					{noAudio || transparent ? null : <AudioTracks seq={seq} muteAll={muteAll} />}
 				</AbsoluteFill>
 			</StudioProvider>
-		</Ctx.Provider>
+		</PointersContext.Provider></Ctx.Provider>
 	);
 };
 

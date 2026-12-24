@@ -765,5 +765,11 @@ is off by 0.6 of 255 on average.
 **Sound** (`app/server/sound-tools.ts`, no AI): recordings of the same moment are matched to a tenth of a millisecond, beats are found to within 2 ms, and a voice gets only the
 filters it needs. Um, uh, stumbles and empty phrases are listed from the transcript and cut in one go.
 
-**Not done:** HEVC and AV1 (the encoders of the browser could), stabilising, several cameras at once, automatic use of the clicks by Auto Edit (it replaces the zooms with its own).
+**Found by going the whole way, from recording to finished edit** (`test/record-auto.mts`): Auto Edit lays nothing over what a person put on top, and the camera picture lies on top all the
+time, so it did nothing at all. Now it knows what came with a recording, looks at the screen and not at the face, keeps the face in front, draws the pointer in its framed scenes too, and goes to the
+clicks where it has no plan of its own.
+
+**Found by the slow checks:** recordings that don't say how their colours are meant came out in the colours of old television when no graphics card helped, and small ones in the wrong ones when one did.
+
+**Not done:** HEVC and AV1 (the encoders of the browser could), stabilising, several cameras at once.
 

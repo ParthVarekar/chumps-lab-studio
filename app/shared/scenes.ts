@@ -9,6 +9,7 @@ import { boardFor, plainText, WIDE, type BoardSize, type ClipColor, type GroundN
 import { getLook } from '@cls/engine/src/look/index';
 import type { Clip, Project, Sequence } from '@cls/engine/src/seq/schema';
 import { boxPlace, parseBox, compileOne, cuesFor, Scene, type FilmLibrary, type SoundCue } from './film';
+import { fills } from './cuts';
 import { broken, typeSize } from './film-director';
 import { applySeqOps, type SeqOp } from './seqops';
 import { seenOf } from './shape';
@@ -35,10 +36,14 @@ export const wordsDuring = (words: SaidWord[], at: number, length: number): Said
 
 /** The footage under a moment: the topmost picture that is not a scene, a title or an adjustment. */
 export function footageAt(p: Project, seq: Sequence, t: number): { clip: Clip; itemId: string; from: number; left: number } | null {
+	// The picture that fills the frame before a small one on it (the round camera picture of a recording).
+	return footage(p, seq, t, true) ?? footage(p, seq, t, false);
+}
+function footage(p: Project, seq: Sequence, t: number, whole: boolean): ReturnType<typeof footageAt> {
 	for (const track of [...seq.videoTracks].reverse()) {
 		if (track.hidden) continue;
 		const clip = track.clips.find((c) => c.enabled && !c.component && !c.graphic && t >= c.start - 1e-3 && t < c.start + c.duration - 1e-3), item = clip && p.items.find((i) => i.id === clip.itemId);
-		if (clip && item?.path && (item.kind === 'video' || item.kind === 'image')) return { clip, itemId: item.id, from: r3(clip.srcIn + (t - clip.start) * clip.speed), left: clip.start + clip.duration - t };
+		if (clip && item?.path && (item.kind === 'video' || item.kind === 'image') && (!whole || fills(p, clip))) return { clip, itemId: item.id, from: r3(clip.srcIn + (t - clip.start) * clip.speed), left: clip.start + clip.duration - t };
 	}
 	return null;
 }

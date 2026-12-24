@@ -31,7 +31,9 @@ it along.
 
 *Properties > Framed* (or the tile **Framed** in Effects) puts the recording into a frame on a coloured background.
 
-If you use **Auto Edit** afterwards, its own camera moves take the place of the zooms.
+**Auto Edit** works with all of it. It makes its own camera moves first and goes to your clicks where nothing else happens. Your camera
+picture stays in its corner in front of zooms and frames, and makes way only for scenes of large type. A zoom that you have changed stays as
+you left it.
 
 ## Choices
 

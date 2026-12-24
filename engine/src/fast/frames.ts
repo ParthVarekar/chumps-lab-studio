@@ -18,6 +18,9 @@ function fileOf(url: string) {
 			if (!track) throw new Error(`no picture in ${url}`);
 			const config = await track.getDecoderConfig();
 			if (!config || !(await VideoDecoder.isConfigSupported(config)).supported) throw new Error(`the browser cannot decode ${url} (${config?.codec ?? 'unknown codec'})`);
+			// Many recorders don't say how their colours are meant. The editor (and ffmpeg.ts) then takes them for HD from 720 lines on, and for television below. Decoders
+			// have ideas of their own: on a graphics card everything is HD, on the processor everything is television. What the pictures themselves say still counts more.
+			if (!config.colorSpace?.matrix) { const like = (config.codedHeight ?? 1080) >= 720 ? 'bt709' : 'smpte170m'; config.colorSpace = { primaries: like, transfer: like, matrix: like, fullRange: config.colorSpace?.fullRange ?? false }; }
 			return { track, config, rotation: (track as unknown as { rotation?: number }).rotation ?? 0 };
 		})();
 		files.set(url, file);

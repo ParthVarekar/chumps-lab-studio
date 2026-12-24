@@ -12,7 +12,8 @@ import { keysToShow, pointerAt, pointerTrack, zoomsFromClicks, type PointerTrack
 import { Project } from '@cls/engine/src/seq/schema';
 import { probeFile } from '../server/media';
 import { cancelRecording, finishRecording, leftRecordings, resumeLeft, startRecording, writeRecording } from '../server/record';
-import { recordingOps } from '../shared/recording';
+import { clickZooms, companions, keepInFront, ownClickZooms, recordingOps } from '../shared/recording';
+import { componentContent } from '../src/pro/quick';
 import { applySeqOps } from '../shared/seqops';
 
 let n = 0; const ok = (name: string) => { n++; console.log(`  ok  ${name}`); };
@@ -63,6 +64,17 @@ const ops = recordingOps(q, q.activeSequence, { screen: 'i1', camera: 'i2', trac
 const seq = q.sequences[0], all = seq.videoTracks.flatMap((t, i) => t.clips.map((c) => ({ i, c }))), screen = all.find((x) => x.c.itemId === 'i1')!, camera = all.find((x) => x.c.itemId === 'i2')!, zoom = all.filter((x) => x.c.effects.some((e) => e.type === 'zoom')), keys = all.filter((x) => x.c.component?.component === 'KeyCaps');
 assert.equal(screen.c.srcIn, 0.5); assert.ok(Math.abs(screen.c.duration - 13.5) < 0.05); assert.ok(screen.c.effects.some((e) => e.type === 'pointer')); ok('beginning and end are left out, and the pointer belongs to the clip');
 assert.equal(zoom.length, 3); assert.ok(zoom.every((z) => z.i > screen.i && z.i < camera.i)); assert.equal(keys.length, 2); assert.ok(keys.every((k) => k.i > camera.i)); assert.ok(Math.abs(keys[0].c.start - 6.5) < 0.05); ok('zooms lie between the screen and the camera, shortcuts on top at their moment');
+{
+	// Auto Edit and a recording: what belongs to it, zooms where nothing else happens, and the face in front.
+	const id = q.activeSequence, own = companions(seq); assert.deepEqual([...own].sort(), [camera.c.id, ...keys.map((k) => k.c.id)].sort()); assert.equal(ownClickZooms(q, seq, new Map([['i1', track]])).length, 3);
+	const moved = applySeqOps(q, [{ op: 'set_param', id: zoom[0].c.id, effect: 'zoom', param: 'to', value: [0.1, 0.1, 0.5, 0.5] }] as never).project; assert.equal(ownClickZooms(moved, moved.sequences[0], new Map([['i1', track]])).length, 2, 'one that somebody changed is theirs'); ok('what belongs to a recording is known, and what somebody changed');
+	const bare = applySeqOps(q, [{ op: 'delete', ids: zoom.map((z) => z.c.id), ripple: false, alone: true }] as never).project, again = clickZooms(bare, id, new Map([['i1', track]])); assert.equal(again.made.length, 3); assert.ok(again.made.every((m, k) => Math.abs(m.at - zoom[k].c.start) < 0.05));
+	const scene = (type: string, at: number, len: number) => ({ op: 'add_clip', track: 'V9', at, duration: len, name: type, component: { ...componentContent('ChapterCard', { title: 'x' }, { x: 0, y: 0, w: 100, h: 100 }, 'screen'), component: type, props: { text: 'Now' } } }), more = applySeqOps(bare, [{ op: 'add_track', kind: 'video', count: 4 }] as never).project, withScene = applySeqOps(more, [{ ...scene('FilmStatement', zoom[0].c.start - 0.2, 3), track: more.sequences[0].videoTracks.at(-1)!.id }] as never);
+	assert.ok(withScene.notes.every((n) => n.ok), withScene.notes[0]?.message); const less = clickZooms(withScene.project, id, new Map([['i1', track]])); assert.equal(less.made.length, 2, 'not where a scene is'); ok('zooms go to the clicks where nothing else happens');
+	const late = clickZooms(withScene.project, id, new Map([['i1', track]])).project, rowOf = (p: typeof late, has: (c: (typeof all)[number]['c']) => boolean) => p.sequences[0].videoTracks.map((t, i) => (t.clips.some(has) ? i : -1)).filter((i) => i >= 0), front = keepInFront(late, id), face = rowOf(front, (c) => c.itemId === 'i2');
+	assert.equal(face.length, 1); assert.ok(rowOf(front, (c) => c.effects.some((e) => e.type === 'zoom')).every((i) => i < face[0])); assert.ok(rowOf(front, (c) => c.component?.component === 'KeyCaps').every((i) => i > face[0])); assert.ok(rowOf(front, (c) => c.component?.component === 'FilmStatement').every((i) => i > face[0]));
+	assert.equal(front.sequences[0].videoTracks[face[0]].name, 'Camera'); assert.equal(front.sequences[0].videoTracks.flatMap((t) => t.clips).length, late.sequences[0].videoTracks.flatMap((t) => t.clips).length, 'nothing is lost'); assert.deepEqual(keepInFront(front, id), front, 'once is enough'); ok('the face stays in front of zooms and makes way for type');
+}
 const links = new Set([screen, camera].map((x) => x.c.linkId)); assert.ok(links.size === 1 && ![...links].includes(undefined as never) && seq.audioTracks.flatMap((t) => t.clips).every((c) => links.has(c.linkId))); ok('screen, camera and sound belong together');
 writeFileSync(`${DIR}/studio.json`, JSON.stringify(q));
 if (!process.argv.includes('--keep')) rmSync(DIR, { recursive: true, force: true });

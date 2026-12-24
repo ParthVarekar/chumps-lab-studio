@@ -230,5 +230,5 @@ try {
 	}
 }
 
-rmSync(root, { recursive: true, force: true });
+rmSync(root, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 });
 console.log('CLI verification complete (temporary root removed)');

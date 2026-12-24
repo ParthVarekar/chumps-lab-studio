@@ -3,13 +3,65 @@
  * as a round picture in the corner, the sound of the PC on a track of its own, zooms to where was clicked, and the shortcuts that
  * were pressed. All of it is ordinary: every piece can be moved, changed or deleted.
  */
-import { keysToShow, zoomsFromClicks, type PointerTrack } from '@cls/engine/src/seq/pointer';
-import { sequenceDuration, type Item, type Project, type Sequence } from '@cls/engine/src/seq/schema';
+import { keysToShow, zoomsFromClicks, type ClickZoom, type PointerTrack } from '@cls/engine/src/seq/pointer';
+import { sequenceDuration, type Clip, type Item, type Project, type Sequence } from '@cls/engine/src/seq/schema';
+import { fills } from './cuts';
 import { applySeqOps, type SeqOp } from './seqops';
 import { zoomOps } from '../src/pro/quick';
 
-/** Auto Edit replaces what carries this reason: it moves the camera itself (server/auto-jobs.ts). */
-export const CLICK_REASON = 'Auto edit · where you clicked';
+/** Zooms with this reason were made from clicks. Auto Edit makes its own camera moves first and then puts these where nothing else happens. */
+export const CLICK_REASON = 'Auto edit · zoom_hold · where you clicked';
+const clickZoom = (p: Project, seq: Sequence, at: number, len: number, z: ClickZoom): SeqOp[] => zoomOps(p, seq, at, len, { x: z.view[0] * 100, y: z.view[1] * 100, w: z.view[2] * 100, h: z.view[3] * 100 }, z.clicks > 1 ? `Zoom · ${z.clicks} clicks` : 'Zoom · click').map((o) => (o.op === 'add_clip' ? { ...o, why: CLICK_REASON } : o));
+
+/** What came with a recording on the first track and belongs to it: its camera, the shortcuts that were pressed. Nobody has laid them over it. */
+export function companions(seq: Sequence): Set<string> {
+	const main = new Set(seq.videoTracks[0]?.clips.map((c) => c.linkId).filter(Boolean));
+	return new Set(seq.videoTracks.slice(1).flatMap((t) => t.clips).filter((c) => (c.linkId && main.has(c.linkId)) || c.component?.component === 'KeyCaps').map((c) => c.id));
+}
+/** `tracks`: the pointers of recordings, by item. */
+type Tracks = ReadonlyMap<string, PointerTrack>;
+const viewOf = (c: Clip) => JSON.stringify(c.effects.find((e) => e.type === 'zoom')?.params.to);
+/** The zooms to clicks that are still as they were made. One that somebody has changed belongs to them. */
+export function ownClickZooms(p: Project, seq: Sequence, tracks: Tracks): string[] {
+	const made = new Set([...tracks].flatMap(([id, t]) => zoomsFromClicks(t, p.items.find((i) => i.id === id)?.duration ?? 0).flatMap((z) => clickZoom(p, seq, 0, 1, z).flatMap((o) => (o.op === 'add_clip' ? [JSON.stringify((o.effects as unknown as { type: string; params: { to?: unknown } }[] | undefined)?.find((e) => e.type === 'zoom')?.params.to)] : [])))));
+	return seq.videoTracks.filter((t) => !t.locked).flatMap((t) => t.clips).filter((c) => !c.meta.locked && c.meta.reason === CLICK_REASON && made.has(viewOf(c)!)).map((c) => c.id);
+}
+/** Zooms to the clicks of all recordings on the first track, where the picture is otherwise left alone. */
+export function clickZooms(project: Project, seqId: string, tracks: Tracks, author: 'ai' | 'user' = 'ai'): { project: Project; made: { at: number; end: number }[] } {
+	let p = project; const made: { at: number; end: number }[] = [], seqNow = () => p.sequences.find((s) => s.id === seqId)!, first = seqNow(), with_ = companions(first), items = new Map(p.items.map((i) => [i.id, i]));
+	const busy = first.videoTracks.slice(1).filter((t) => !t.hidden).flatMap((t) => t.clips).filter((c) => c.enabled && !with_.has(c.id) && c.component?.component !== 'Captions' && c.component?.component !== 'FilmProgress' && (c.component || c.graphic || items.get(c.itemId ?? '')?.kind !== 'adjustment' || c.effects.some((e) => e.type === 'zoom'))).map((c) => [c.start - 0.5, c.start + c.duration + 0.5]);
+	for (const c of first.videoTracks[0].clips) {
+		const track = tracks.get(c.itemId ?? ''); if (!track || !c.enabled || !fills(p, c)) continue;
+		for (const z of zoomsFromClicks(track, items.get(c.itemId!)?.duration ?? 0)) {
+			const a = Math.max(z.from, c.srcIn), b = Math.min(z.to, c.srcIn + c.duration * c.speed), at = c.start + (a - c.srcIn) / c.speed; let end = c.start + (b - c.srcIn) / c.speed;
+			// A scene that comes a little later cuts the zoom short; one that is there already leaves no room for it.
+			for (const [from, to] of [...busy, ...made.map((m) => [m.at, m.end])]) if (from < end && to > at) end = Math.min(end, from > at ? from : at);
+			if (end - at < 1.3) continue;
+			const r = applySeqOps(p, clickZoom(p, seqNow(), at, end - at, z), author); if (r.notes.some((n) => !n.ok)) continue;
+			p = r.project; made.push({ at, end });
+		}
+	}
+	return { project: p, made };
+}
+
+/** Nothing but type and colour: the recording cannot be seen in it, and who speaks doesn't have to be either. */
+const typeOnly = (p: Project, c: Clip) => !!c.component && /^Film/.test(c.component.component) && c.component.component !== 'FilmWindow' && fills(p, c);
+/**
+ * Puts the camera picture and the shortcuts in front of what was made since: a zoom would enlarge the face, too, and a framed scene would hide it. Only scenes
+ * of type alone come before them.
+ */
+export function keepInFront(project: Project, seqId: string, author: 'ai' | 'user' = 'ai'): Project {
+	let p = project; const seqNow = () => p.sequences.find((s) => s.id === seqId)!, run = (ops: SeqOp[]) => { const r = applySeqOps(p, ops, author); if (r.notes.some((n) => !n.ok)) throw new Error(r.notes.find((n) => !n.ok)!.message); p = r.project; };
+	const own = companions(seqNow()), rows = seqNow().videoTracks, rowOf = (has: (c: Clip) => boolean) => rows.map((t, i) => (t.clips.some(has) ? i : -1)).filter((i) => i > 0), mine = rowOf((c) => own.has(c.id)), behind = Math.max(0, ...rowOf((c) => !own.has(c.id) && !typeOnly(p, c)));
+	if (!mine.length || behind < mine[0] || rows.some((t, i) => i > 0 && t.locked && t.clips.length)) return project;
+	const top = Math.max(rows.length - 1, behind + mine.length), lift = (i: number, to: number, which: (c: Clip) => boolean) => { const ids = rows[i].clips.filter(which).map((c) => c.id); if (ids.length && to !== i) run([{ op: 'move', seq: seqId, ids, trackDelta: to - i, alone: true }]); };
+	// The scenes of type go first, far up: they never lie over each other, so one track holds them all. Then there is room.
+	for (const i of rowOf((c) => !own.has(c.id) && typeOnly(p, c))) if (i > mine[0]) lift(i, top + 1, (c) => !own.has(c.id) && typeOnly(p, c));
+	[...mine].reverse().forEach((i, k) => { const to = behind + mine.length - k, name = rows[i].name; if (to === i) return; lift(i, to, (c) => own.has(c.id)); run([{ op: 'set_track', seq: seqId, id: rows[i].id, name: rows[i].id }, { op: 'set_track', seq: seqId, id: seqNow().videoTracks[to].id, name }]); });
+	// What is empty now and lies in between only takes up room.
+	run([...seqNow().videoTracks].reverse().filter((t, _, all) => !t.clips.length && all.length > 3 && !t.locked).slice(0, Math.max(0, seqNow().videoTracks.length - 3)).map((t) => ({ op: 'remove_track', seq: seqId, id: t.id })));
+	return p;
+}
 
 export interface Taken {
 	screen: string; camera?: string; sound?: string; // ids of the items
@@ -44,9 +96,9 @@ export function recordingOps(project: Project, seqId: string, r: Taken): SeqOp[]
 
 	const zooms = r.track && r.zooms ? zoomsFromClicks(r.track, to).filter((z) => z.to > from + 0.4).map((z) => ({ ...z, from: Math.max(from, z.from) })) : [];
 	for (const z of zooms) {
-		const len = Math.min(z.to, to) - z.from, [x, y, w, h] = z.view;
+		const len = Math.min(z.to, to) - z.from;
 		if (len < 0.6) continue;
-		run(zoomOps(p, seqNow(), at + z.from - from, len, { x: x * 100, y: y * 100, w: w * 100, h: h * 100 }, z.clicks > 1 ? `Zoom · ${z.clicks} clicks` : 'Zoom · click').map((o) => (o.op === 'add_clip' ? { ...o, why: CLICK_REASON } : o)));
+		run(clickZoom(p, seqNow(), at + z.from - from, len, z));
 	}
 
 	if (r.camera) {
