@@ -47,6 +47,16 @@ try {
 	await page.click('[data-testid=header-record-btn]'); await page.waitForSelector('[data-testid=record-start]:not([disabled])'); await page.click('[data-testid=record-start]'); await page.waitForSelector('[data-testid=record-bar]', { timeout: 20000 }); await sleep(800);
 	await page.click('[data-testid=record-discard]'); await sleep(900);
 	check(!(await page.$('[data-testid=record-bar]')) && !readdirSync(`${DIR}/cache`).some((f) => f.startsWith('recording-')) && readdirSync(`${DIR}/media`).filter((f) => /\.mp4$/.test(f)).length === 2, 'a recording that is thrown away is gone', readdirSync(`${DIR}/media`));
+	// The start screen in windows of all sizes: nothing lies on its buttons.
+	{
+		const start = await browser.newPage(), hidden: string[] = [];
+		for (const [w, h] of [[1600, 950], [1000, 620], [680, 830], [420, 760]]) {
+			await start.setViewport({ width: w, height: h }); await start.goto(`http://localhost:${port}/`, { waitUntil: 'load' }); await start.waitForSelector('[data-testid=home-record]', { timeout: 20000 }); await sleep(400);
+			for (const id of ['home-drop', 'home-record']) if (!(await start.evaluate(`(() => { const b = document.querySelector('[data-testid=${id}]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && b.contains(e); })()`))) hidden.push(`${id} at ${w} x ${h}`);
+		}
+		await start.close(); check(!hidden.length, 'nothing lies on the buttons of the start screen, however small the window', hidden);
+	}
+
 	// The power went off in the middle of a recording.
 	const lost = `${DIR}/cache/recording-lost9`, whole = `${DIR}/whole.mp4`; mkdirSync(lost, { recursive: true });
 	spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-t', '8', '-i', 'testsrc2=s=1280x720:r=30', '-f', 'lavfi', '-t', '8', '-i', 'sine=300', '-c:v', 'libx264', '-g', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', 'frag_keyframe+empty_moov', whole]);

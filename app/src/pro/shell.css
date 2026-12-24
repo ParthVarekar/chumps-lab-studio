@@ -366,5 +366,5 @@
 .home-pc li b { color: var(--t2); }
 .home-pc li svg { align-self: center; color: var(--t4); }
 .home-pc li.ok svg { color: var(--mint); }
-@media (max-width: 900px) { .home { grid-template-columns: 1fr; } .home-side { padding-right: 40px; min-height: 0; } }
+@media (max-width: 900px) { .home { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content; } .home-side { padding-right: 40px; min-height: auto; } .home-main { padding-left: 40px; } }
 @media (max-height: 760px) { .home-side { gap: 14px; padding-top: 22px; } .home-main { padding-top: 22px; } .home-drop { min-height: 160px; } .home-drop b { font-size: 28px; } .home-first h2 { font-size: 38px; } .home-cut { margin: 20px 0; } }
