@@ -28,6 +28,7 @@ import { designElement, listElements, saveElement } from './elements';
 import { loadContext } from './context';
 import { BRAND_ALIASES, LIB, icons, libraryOp, memeCatalog, sfxCatalog } from './library';
 import { converting, createProject, deleteMedia, listMedia, receiveUpload, roomFor } from './media';
+import { stopAllRecordings, writeRecording } from './record';
 import { autoRoutes } from './auto-jobs';
 import { filmRoutes } from './film-jobs';
 import { help } from './help';
@@ -294,6 +295,8 @@ routes['POST /api/v2/export/otio'] = async (b) => {
 	return exportOtio(project, dir, { seqId, name, overlays, overlayMarkers: b.overlayMarkers !== false });
 };
 
+// (Helpers that follow the pointer end with us.)
+process.once('exit', stopAllRecordings);
 http
 	.createServer(guardRequests(async (req, res) => {
 		let url: URL;
@@ -310,6 +313,11 @@ http
 				res.write(': connected\n\n');
 				clients.set(res, url.searchParams.get('client') ?? '');
 				req.on('close', () => clients.delete(res));
+				return;
+			}
+			// A recording that is being made, second by second (record.ts).
+			if (url.pathname === '/api/record/write' && req.method === 'POST') {
+				try { await writeRecording(url.searchParams.get('id') ?? '', url.searchParams.get('file') ?? '', req); sendJson(res, 200, { ok: true }); } catch (e) { sendJson(res, 400, errorBody(e)); req.resume(); }
 				return;
 			}
 			// Uploads stream straight to disk (a clip can be gigabytes), so they bypass the JSON body reader.

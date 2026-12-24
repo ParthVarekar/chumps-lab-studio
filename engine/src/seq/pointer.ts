@@ -54,10 +54,10 @@ export function pointerTrack(notes: string, rec: RecordingTimes): PointerTrack {
 	return { v: 1, path: thin(points), clicks, keys };
 }
 
-/** Leaves out points that lie on the straight line between their neighbours, to a quarter of a pixel of full HD and one beat in time. */
+/** Leaves out points that lie on the straight line between their neighbours, to half a pixel of full HD. */
 function thin(p: [number, number, number, number][]): [number, number, number, number][] {
 	if (p.length < 3) return p;
-	const out = [p[0]], near = 0.00013;
+	const out = [p[0]], near = 0.0003;
 	let from = 0;
 	for (let i = 2; i < p.length; i++) {
 		const a = p[from], b = p[i];

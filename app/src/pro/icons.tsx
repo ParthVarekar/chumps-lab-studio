@@ -7,6 +7,7 @@ import React from 'react';
 const F = { fill: 'currentColor', stroke: 'none' } as const;
 const P = {
 	// transport
+	record: <circle cx="8" cy="8" r="4.6" {...F} />,
 	play: <path d="M4.5 2.5v11L13 8z" {...F} />,
 	pause: <><rect x="4" y="3" width="3" height="10" {...F} /><rect x="9" y="3" width="3" height="10" {...F} /></>,
 	stepBack: <><path d="M12 3.5v9L6 8z" {...F} /><path d="M4.5 3.5v9" /></>,

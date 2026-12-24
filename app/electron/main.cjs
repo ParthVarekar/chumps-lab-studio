@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { resolveAppPaths, pickFreePort } = require('./paths.cjs');
+const { setupRecording } = require('./record.cjs');
 const { clearElectronSecret, getElectronSecretStatus, loadElectronSecrets, saveElectronSecret } = require('./secrets.cjs');
 
 const APP = path.resolve(__dirname, '..');
@@ -155,6 +156,7 @@ app.whenReady().then(async () => {
 		if (dialog.showMessageBoxSync(mainWin, { type: 'question', message: 'Something is still running', detail: 'An export or another piece of work is not finished. It stops when the window closes.', buttons: ['Keep it open', 'Close anyway'], defaultId: 0, cancelId: 0, noLink: true }) === 1) e.preventDefault();
 	});
 	mainWin.webContents.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && mainWin) { console.error('[window] the page ended:', d.reason); mainWin.webContents.reload(); } });
+	setupRecording({ window: () => mainWin });
 	ipcMain.on('window:titlebar', (_e, color) => { if (mainWin && /^#[0-9a-f]{6}$/i.test(String(color))) try { mainWin.setTitleBarOverlay({ color, symbolColor: '#c4c5c4', height: 40 }); } catch { /* not on this system */ } });
 	void mainWin.loadURL(splash('Starting…'));
 	const slow = setTimeout(() => { if (mainWin) void mainWin.loadURL(splash('Starting…', 'The first start takes a little longer, because Windows checks the new program.')); }, 4000);

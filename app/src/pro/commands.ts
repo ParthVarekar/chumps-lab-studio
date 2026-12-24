@@ -104,6 +104,7 @@ export const COMMANDS: Command[] = [
 	{ id: 'file.close', label: 'Close Project', menu: 'File', keys: ['Ctrl+Shift+W'], enabled: hasProject, run: closeProject },
 	{ id: 'file.save', label: 'Save', menu: 'File', keys: ['Ctrl+S'], sep: true, enabled: hasProject, run: () => useEd.setState({ status: 'Saved. Every change is saved as you make it.' }) },
 	{ id: 'file.import', label: 'Import…', menu: 'File', keys: ['Ctrl+I'], sep: true, enabled: hasProject, run: openFilePicker },
+	{ id: 'file.record', label: 'Record…', menu: 'File', keys: ['Ctrl+Alt+Shift+R'], enabled: hasProject, run: () => useEd.setState({ dialog: 'record' }) },
 	{ id: 'file.export', label: 'Export…', menu: 'File', keys: ['Ctrl+M'], enabled: hasProject, run: () => useEd.setState({ exportOpen: true }) },
 	{ id: 'file.auto', label: 'Auto Edit…', menu: 'File', sep: true, enabled: hasProject, run: () => useEd.setState({ dialog: 'auto-edit' }) },
 	{ id: 'file.film', label: 'Make a Film…', menu: 'File', enabled: hasProject, run: () => useEd.setState({ dialog: 'film' }) },

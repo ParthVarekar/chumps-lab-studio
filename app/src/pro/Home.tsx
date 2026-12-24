@@ -8,6 +8,8 @@ import { openExample } from './example';
 import { Icon, Mark } from './icons';
 import { KINDS } from './kinds';
 import { LicenceButton } from './Licence';
+import { canRecord } from './record/recorder';
+import { recordingName } from './record/RecordDialog';
 import { reveal } from './reveal';
 import { kindOf, NOT_USABLE } from '../../shared/media-kinds';
 import { arrival, reason, useEd } from './store';
@@ -81,7 +83,7 @@ const FirstVideo: React.FC = () => {
 			<Cut />
 			<div className="home-try"><button type="button" className="btn primary big" data-testid="home-example" disabled={busy} onClick={() => { setBusy(true); setErr(null); void openExample().catch((e: Error) => setErr(reason(e))).finally(() => setBusy(false)); }}>{busy ? 'Opening…' : 'Try it with an example'}</button><span className="dim">36 seconds of somebody writing a small program.</span></div>
 			{err ? <div className="err">{err}</div> : null}
-			<ol><li><b>Record</b>With OBS or whatever you like. If you slip, say “let me say that again” and repeat the sentence.</li><li><b>Drop it here</b>It becomes a project, as large as your recording.</li><li><b>Auto Edit, then your turn</b>Go through the edits, take back what you don’t like, and export.</li></ol>
+			<ol><li><b>Record</b>Here, or with OBS. If you slip, say “let me say that again” and repeat the sentence.</li><li><b>Drop it here</b>It becomes a project, as large as your recording.</li><li><b>Auto Edit, then your turn</b>Go through the edits, take back what you don’t like, and export.</li></ol>
 			{pc.length ? <ul className="home-pc" aria-label="On this PC">{pc.map((x) => <li key={x.name} className={x.ok ? 'ok' : ''}><Icon name={x.ok ? 'check' : 'minus'} size={13} /><b>{x.name}</b><span>{x.say}</span></li>)}</ul> : null}
 		</div>
 	);
@@ -116,6 +118,7 @@ export const Home: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
 					{busy ? <span>{copying ? arrival(copying).say : 'Making the project'}<Strip value={copying ? arrival(copying).share : undefined} /></span> : <span>Or click to choose it. A project is made from it, with everything at its size.</span>}
 				</button>
 				<input ref={files} type="file" multiple hidden accept="video/*,.mkv,audio/*,image/*" data-testid="home-files" onChange={(e) => { const l = e.target.files; take(l); e.target.value = ''; }} />
+				{canRecord() ? <button type="button" className="home-rec" data-testid="home-record" disabled={!!busy} onClick={() => void make(recordingName(), [], false).then(() => { if (useEd.getState().dir) useEd.setState({ dialog: 'record' }); })}><i /><b>Record your screen</b><span>With microphone and camera. The zooms to where you click are made for you.</span></button> : null}
 				<div className="home-new">
 					<div className="home-h">Or start empty</div>
 					<div className="home-shapes" role="radiogroup" aria-label="Shape of the video">{SHAPES.map((s, i) => { const k = 27 / Math.max(s.w, s.h * 1.05); return <button key={s.name} type="button" role="radio" aria-checked={shape === i} className={shape === i ? 'on' : ''} title={s.hint} onClick={() => setShape(i)}><i style={{ width: Math.round(s.w * k) + (s.w > 3000 ? 7 : 0), height: Math.round(s.h * k) + (s.w > 3000 ? 4 : 0) }} />{s.name}</button>; })}</div>

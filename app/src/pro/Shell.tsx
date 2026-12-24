@@ -16,6 +16,7 @@ import { PRESETS } from '../../shared/export-presets';
 import { ExportMode } from './ExportMode';
 import { isExporting, startExport } from './exporting';
 import { Home } from './Home';
+import { RecordBar } from './record/RecordDialog';
 import { Icon, Mark } from './icons';
 import { LicenceLine } from './Licence';
 import { AudioMeters, AudioTrackMixer, EssentialSound } from './panels/AudioPanels';
@@ -240,6 +241,7 @@ const Header: React.FC = () => {
 				<div className="hd-tools">
 					<button type="button" className="hd-btn quiet hd-style" data-testid="header-style-btn" title="How this video looks, moves and sounds" onClick={() => showPanel('style')}><i style={{ background: colour }} /><span>{style?.name ?? 'Style'}</span></button>
 					<button type="button" className="hd-btn quiet" data-testid="header-inspector-btn" title="Safety check: finds passwords, keys and addresses on the screen before you publish" aria-label="Safety check" onClick={() => showPanel('inspector')}><Icon name="shield" />{risk > 0 ? <span className="hd-warn-badge">{risk}</span> : null}</button>
+					<button type="button" className="hd-btn" data-testid="header-record-btn" title="Record your screen, with a microphone and a camera if you like" onClick={() => useEd.setState({ dialog: 'record' })}><Icon name="record" /> Record</button>
 					<button type="button" className="hd-btn" data-testid="header-auto-btn" title="Turn the recording on the timeline into an edited video" onClick={() => useEd.setState({ dialog: 'auto-edit' })}><Icon name="auto" /> Auto Edit</button>
 					<div className="hd-export">
 						<button type="button" className="hd-btn primary" title="Export (Ctrl+M)" onClick={() => { setQuick(false); useEd.setState({ exportOpen: true }); }}>Export</button>
@@ -339,6 +341,7 @@ export const Shell: React.FC = () => {
 	return (
 		<div className={`pro-app${desktop?.frameless ? ' frameless' : ''}`}>
 			<Header />
+			<RecordBar />
 			{!online ? <div className="bar-note warn" role="alert" data-testid="offline-bar"><b>The editor’s engine does not answer.</b><span>It is being started again. Everything up to your last change is saved.</span></div> : null}
 			{!diskSeen && low ? <div className="bar-note" data-testid="startup-disk-warning"><b>Little space left</b><span>{low.join(' ')}</span><span className="grow" /><button type="button" className="btn mini" onClick={() => setDiskSeen(true)}>OK</button></div> : null}
 			<ReviewBar onShow={() => showPanel('review')} />

@@ -25,6 +25,7 @@ import { cancelExportJob, exportJobStatus, startExportJob } from './export-jobs'
 import { activateLicence, checkLicence, exportPermit, licenceStatus, removeLicence } from './licence';
 import { Jobs } from './jobs';
 import { listen, stopListening } from './listen';
+import { cancelRecording, finishRecording, leftRecordings, resumeLeft, startRecording } from './record';
 import { ensureWebPlayable, kindOf, listMedia, probeFile, type MediaKind } from './media';
 import type { RedactScanResult } from './redact';
 import { run } from './run';
@@ -474,6 +475,12 @@ export function routes2(deps: Deps): Record<string, Handler> {
 			}
 		},
 
+		// Recording the screen (record.ts). The bytes come in by POST /api/record/write.
+		'POST /api/v2/record/start': (b) => startRecording(b, safeDir(b.dir)),
+		'POST /api/v2/record/finish': (b) => finishRecording(b),
+		'POST /api/v2/record/cancel': (b) => cancelRecording(String(b.id ?? '')),
+		'GET /api/v2/record/left': (_b, url) => ({ recordings: leftRecordings(safeDir(url.searchParams.get('dir') ?? '')) }),
+		'POST /api/v2/record/resume': (b) => { resumeLeft(safeDir(b.dir), String(b.id ?? '')); return { ok: true }; },
 		'POST /api/v2/transcribe': (b) => { const dir = safeDir(b.dir); return listen(dir, openDoc2(dir).project, emit); },
 		'POST /api/v2/transcribe/stop': (b) => ({ ok: stopListening(safeDir(b.dir)) }),
 

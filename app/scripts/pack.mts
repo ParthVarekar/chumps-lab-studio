@@ -65,7 +65,7 @@ log(`${NAME}.exe has its name, version and icon`);
 const main = path.join(res, 'app');
 mkdirSync(main, { recursive: true });
 writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'chumps-lab-studio', productName: NAME, version, main: 'electron/main.cjs' }, null, '\t'));
-for (const f of ['main.cjs', 'paths.cjs', 'preload.cjs', 'secrets.cjs']) cpSync(path.join(APP, 'electron', f), path.join(main, 'electron', f));
+for (const f of ['main.cjs', 'paths.cjs', 'preload.cjs', 'secrets.cjs', 'record.cjs', 'record-bar.cjs']) cpSync(path.join(APP, 'electron', f), path.join(main, 'electron', f));
 cpSync(path.join(APP, 'assets/icon.png'), path.join(main, 'assets/icon.png'));
 cpSync(path.join(APP, 'dist'), path.join(res, 'dist'), { recursive: true });
 cpSync(path.join(APP, 'dist-server'), path.join(res, 'dist-server'), { recursive: true });

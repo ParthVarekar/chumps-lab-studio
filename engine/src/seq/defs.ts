@@ -136,7 +136,7 @@ export const EFFECTS: EffectDef[] = [
 	{ type: 'color_matte_fill', name: 'Fill', kind: 'video', category: 'Generate', description: 'Fills the clip with a color.', params: [{ key: 'color', label: 'Color', type: 'color', default: '#ff0000' }, pct('opacity', 'Opacity', 100)] },
 	{
 		type: 'pointer', name: 'Pointer', kind: 'video', category: 'Video', description: 'The mouse pointer over a recording made in this program: smooth, as large as you like, with a mark where it clicks.',
-		params: [num('size', 'Size', 170, 50, 600, 5, '%'), num('smooth', 'Smoothness', 55, 0, 100), sel('click', 'Mark Clicks', ['Ring', 'None']), { key: 'color', label: 'Color of the Mark', type: 'color', default: '#FFB224' }, { key: 'hide', label: 'Hide While It Rests', type: 'bool', default: true, animatable: false }],
+		params: [num('size', 'Size', 200, 50, 600, 5, '%'), num('smooth', 'Smoothness', 55, 0, 100), sel('click', 'Mark Clicks', ['Ring', 'None']), { key: 'color', label: 'Color of the Mark', type: 'color', default: '#FFB224' }, { key: 'hide', label: 'Hide While It Rests', type: 'bool', default: true, animatable: false }],
 	},
 	{ type: 'timecode', name: 'Timecode', kind: 'video', category: 'Video', description: 'Burns the timecode in.', params: [num('size', 'Size', 6, 1, 30, 0.1, '%'), sel('source', 'Time Display', ['Sequence', 'Clip']), num('x', 'Position X', 50, 0, 100, 0.1, '%'), num('y', 'Position Y', 90, 0, 100, 0.1, '%')] },
 	{ type: 'clip_name', name: 'Clip Name', kind: 'video', category: 'Video', description: 'Burns the clip name in.', params: [num('size', 'Size', 5, 1, 30, 0.1, '%'), num('x', 'Position X', 50, 0, 100, 0.1, '%'), num('y', 'Position Y', 10, 0, 100, 0.1, '%')] },

@@ -6,6 +6,7 @@ import { applySeqOps, type SeqOp } from '../../shared/seqops';
 import { placeWords } from '../../shared/transcript';
 import { editFromSource, newSyntheticItem } from './actions';
 import { AutoEditDialog } from './AutoEditDialog';
+import { RecordDialog } from './record/RecordDialog';
 import { COMMANDS, PANELS, type Command } from './commands';
 import { FilmDialog } from './FilmDialog';
 import { Icon, Mark } from './icons';
@@ -42,6 +43,7 @@ export const Dialogs: React.FC = () => {
 		case 'music': return <MusicDialog />;
 		case 'reframe': return <ReframeDialog />;
 		case 'auto-edit': return <AutoEditDialog />;
+		case 'record': return <RecordDialog />;
 		case 'film': return <FilmDialog />;
 		case 'licence': return <LicenceDialog />;
 		default: return null;
