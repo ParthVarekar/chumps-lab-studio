@@ -19,7 +19,7 @@
  */
 import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { findRemotionBrowser, isForceCpu, probeHardware, resolveEncoder } from '@cls/engine/scripts/lib/hw';
 import { ffmpegPath, ffprobePath } from '@cls/engine/scripts/lib/ffmpeg';
@@ -374,6 +374,7 @@ async function main() {
 	console.log(`  Max A/V sync offset: ${maxOffsetMs.toFixed(1)} ms`);
 
 	console.log(`\n=== Result: ${failures === 0 ? 'ALL PASSED' : `${failures} FAILED`} ===\n`);
+	if (!failures) rmSync(PROJ_DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // (kept when something failed, to look at)
 	process.exit(failures === 0 ? 0 : 1);
 }
 

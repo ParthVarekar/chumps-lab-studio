@@ -8,7 +8,7 @@
   <img alt="React 19" src="https://img.shields.io/badge/react-19-f5c400?style=flat-square&labelColor=eef1f5&logo=react&logoColor=149eca">
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-f5c400?style=flat-square&labelColor=eef1f5&logo=python&logoColor=3776ab">
   <img alt="Runs locally" src="https://img.shields.io/badge/AI-runs%20locally-12a26a?style=flat-square&labelColor=eef1f5">
-  <img alt="Effects harness: all 189 render checks pass" src="https://img.shields.io/badge/effects-189%20of%20189%20render%20checks-12a26a?style=flat-square&labelColor=eef1f5">
+  <img alt="Effects harness: all 236 render checks pass" src="https://img.shields.io/badge/effects-236%20of%20236%20render%20checks-12a26a?style=flat-square&labelColor=eef1f5">
 </p>
 
 <p align="center">
